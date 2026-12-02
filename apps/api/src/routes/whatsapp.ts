@@ -29,8 +29,14 @@ whatsappRoutes.get('/outbox', async (req, res, next) => {
 });
 whatsappRoutes.post('/outbox/:id/retry', async (req, res, next) => {
   try {
-    const updated = await prisma.whatsappMessage.updateMany({ where: { id: req.params.id, tenantId: req.auth!.tenantId!, status: 'FAILED', toPhone: { not: 'redacted' } }, data: { status: 'QUEUED', error: null } });
-    return updated.count === 1 ? res.status(204).end() : res.status(409).json({ message: 'Only failed messages can be retried' });
+    const tenantId = req.auth!.tenantId!;
+    const updated = await prisma.whatsappMessage.updateMany({ where: { id: req.params.id, tenantId, status: 'FAILED', toPhone: { not: 'redacted' } }, data: { status: 'QUEUED', error: null, attempts: 0, nextAttemptAt: null, createdAt: new Date() } });
+    if (updated.count !== 1) return res.status(409).json({ message: 'Only failed messages can be retried' });
+    // The conversation message that follows this outbox item goes back to "sending" with it.
+    const item = await prisma.whatsappMessage.findFirst({ where: { id: req.params.id, tenantId }, select: { payload: true } });
+    const payload = item?.payload && typeof item.payload === 'object' ? item.payload as Record<string, unknown> : {};
+    if (typeof payload.chatMessageId === 'string') await prisma.whatsappChatMessage.updateMany({ where: { id: payload.chatMessageId, tenantId, status: 'FAILED' }, data: { status: 'QUEUED', error: null, attempts: 0 } });
+    return res.status(204).end();
   } catch (error) { return next(error); }
 });
 
@@ -40,14 +46,20 @@ whatsappRoutes.post('/outbox/:id/retry', async (req, res, next) => {
 // The session itself lives in the session manager process (lib/whatsapp-sessions.ts); these routes only coordinate through the DB.
 // ---------------------------------------------------------------------------------------------------------------------
 const manage = requireRoles(...MANAGEMENT_ROLES);
+// A number is only reported as connected while something is really looking after it: the session manager answers and its own heartbeat for this number is recent.
+const SESSION_HEARTBEAT_STALE_MS = 120_000;
 const sessionView = async (tenantId: string) => {
   const [row, manager] = await Promise.all([
     prisma.whatsappSession.upsert({ where: { tenantId }, create: { tenantId }, update: {} }),
     prisma.whatsappManager.findUnique({ where: { id: 'default' } }),
   ]);
+  const managerOnline = Boolean(manager && Date.now() - manager.heartbeatAt.getTime() < MANAGER_STALE_MS);
+  const looked = Boolean(row.heartbeatAt && Date.now() - row.heartbeatAt.getTime() < SESSION_HEARTBEAT_STALE_MS);
   return {
-    status: row.status, desired: row.desired === 'CONNECTED' || row.desired === 'RENEW' ? 'CONNECTED' : 'DISCONNECTED', qr: row.status === 'QR_READY' ? row.qr : null, phone: row.phone, pushName: row.pushName,
-    lastError: row.lastError, connectedAt: row.connectedAt, managerOnline: Boolean(manager && Date.now() - manager.heartbeatAt.getTime() < MANAGER_STALE_MS),
+    status: row.status === 'CONNECTED' && !(managerOnline && looked) ? 'CONNECTING' : row.status, desired: row.desired === 'CONNECTED' || row.desired === 'RENEW' ? 'CONNECTED' : 'DISCONNECTED', qr: row.status === 'QR_READY' ? row.qr : null, phone: row.phone, pushName: row.pushName,
+    lastError: row.lastError, connectedAt: row.connectedAt, managerOnline,
+    // What the number has really done, not just whether it is "connected": the last sign of life from WhatsApp, the last customer message received, the last message sent.
+    lastEventAt: row.lastEventAt, lastInboundAt: row.lastInboundAt, lastOutboundAt: row.lastOutboundAt,
     cloudConfigured: Boolean(process.env.WHATSAPP_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID), aiConfigured: currentAiProvider() !== null,
   };
 };
@@ -128,10 +140,15 @@ whatsappRoutes.get('/conversations/:id/messages', async (req, res, next) => {
     const tenantId = req.auth!.tenantId!;
     const conversation = await prisma.whatsappConversation.findFirst({ where: { id: req.params.id, tenantId }, select: { id: true } });
     if (!conversation) return res.status(404).json({ message: 'Conversation not found' });
-    const rows = await prisma.whatsappChatMessage.findMany({ where: { conversationId: conversation.id }, orderBy: { createdAt: 'desc' }, take: 200, select: { id: true, direction: true, source: true, body: true, createdAt: true } });
+    const rows = await prisma.whatsappChatMessage.findMany({ where: { conversationId: conversation.id }, orderBy: { createdAt: 'desc' }, take: 200, select: { id: true, direction: true, source: true, body: true, createdAt: true, status: true, error: true } });
     await prisma.whatsappConversation.update({ where: { id: conversation.id }, data: { unread: 0 } });
-    return res.json({ items: rows.reverse(), total: rows.length });
+    return res.json({ items: rows.reverse().map(chatMessageView), total: rows.length });
   } catch (error) { return next(error); }
+});
+// What the panel shows for a message. Messages the customer sent have no delivery status; messages saved before statuses existed were sent.
+const chatMessageView = (row: { id: string; direction: string; source: string; body: string; createdAt: Date; status: string | null; error: string | null }) => ({
+  id: row.id, direction: row.direction, source: row.source, body: row.body, createdAt: row.createdAt,
+  status: row.direction === 'OUT' ? row.status ?? 'SENT' : null, error: row.status === 'FAILED' ? row.error : null,
 });
 whatsappRoutes.post('/conversations/:id/messages', async (req, res, next) => {
   try {
@@ -139,13 +156,34 @@ whatsappRoutes.post('/conversations/:id/messages', async (req, res, next) => {
     const tenantId = req.auth!.tenantId!;
     const conversation = await prisma.whatsappConversation.findFirst({ where: { id: req.params.id, tenantId } });
     if (!conversation) return res.status(404).json({ message: 'Conversation not found' });
+    // A customer who keeps the number private (a "LID" address) has no phone to show, but the conversation knows the exact WhatsApp address to answer at.
     const phone = conversation.phone ?? (conversation.jid.endsWith('@s.whatsapp.net') ? conversation.jid.split('@')[0] : null);
-    if (!phone) return res.status(409).json({ message: 'Este contato não tem número de telefone identificado' });
+    if (!phone && !conversation.jid.endsWith('@lid')) return res.status(409).json({ message: 'Este contato não tem número de telefone identificado' });
     const settings = await loadSettings(prisma, tenantId);
-    await prisma.$transaction([
-      prisma.whatsappMessage.create({ data: { tenantId, toPhone: phone, template: 'free_text', payload: { text: parsed.data.text }, status: 'QUEUED' } }),
-      prisma.whatsappConversation.update({ where: { id: conversation.id }, data: { handoff: true, handoffUntil: new Date(Date.now() + settings.whatsapp.handoffMinutes * 60_000) } }),
-    ]);
+    // The message exists in the conversation from this moment ("enviando…") and follows the outbox item: sent, delivered, read — or failed, with the reason.
+    const created = await prisma.$transaction(async tx => {
+      const chat = await tx.whatsappChatMessage.create({ data: { tenantId, conversationId: conversation.id, direction: 'OUT', source: 'STAFF', body: parsed.data.text, status: 'QUEUED' } });
+      await tx.whatsappMessage.create({ data: { tenantId, toPhone: phone ?? conversation.jid.split('@')[0], template: 'free_text', payload: { text: parsed.data.text, chatMessageId: chat.id, jid: conversation.jid }, status: 'QUEUED' } });
+      await tx.whatsappConversation.update({ where: { id: conversation.id }, data: { handoff: true, handoffUntil: new Date(Date.now() + settings.whatsapp.handoffMinutes * 60_000), lastMessageAt: chat.createdAt } });
+      return chat;
+    });
+    return res.status(202).json({ queued: true, message: chatMessageView(created) });
+  } catch (error) { return next(error); }
+});
+// "Tentar de novo" on a message that failed: it goes back to the queue and the same bubble follows the new attempt.
+whatsappRoutes.post('/conversations/:id/messages/:messageId/retry', async (req, res, next) => {
+  try {
+    const tenantId = req.auth!.tenantId!;
+    const message = await prisma.whatsappChatMessage.findFirst({ where: { id: req.params.messageId, conversationId: req.params.id, tenantId, direction: 'OUT', status: 'FAILED' }, include: { conversation: { select: { jid: true, phone: true } } } });
+    if (!message) return res.status(409).json({ message: 'Only a message that failed to send can be sent again' });
+    const { phone, jid } = message.conversation;
+    const toPhone = phone ?? jid.split('@')[0];
+    await prisma.$transaction(async tx => {
+      await tx.whatsappChatMessage.update({ where: { id: message.id }, data: { status: 'QUEUED', error: null, attempts: 0 } });
+      const outbox = await tx.whatsappMessage.findFirst({ where: { tenantId, template: 'free_text', payload: { path: ['chatMessageId'], equals: message.id } }, orderBy: { createdAt: 'desc' } });
+      if (outbox) await tx.whatsappMessage.update({ where: { id: outbox.id }, data: { status: 'QUEUED', error: null, attempts: 0, nextAttemptAt: null, createdAt: new Date() } });
+      else await tx.whatsappMessage.create({ data: { tenantId, toPhone, template: 'free_text', payload: { text: message.body, chatMessageId: message.id, jid }, status: 'QUEUED' } });
+    });
     return res.status(202).json({ queued: true });
   } catch (error) { return next(error); }
 });

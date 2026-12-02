@@ -740,6 +740,9 @@ model WhatsappMessage {
   status      MessageStatus @default(QUEUED)
   providerRef String?
   error       String?
+  // Sending can fail for a moment (the connection is being re-established): the manager tries again after `nextAttemptAt` instead of giving up.
+  attempts      Int         @default(0)
+  nextAttemptAt DateTime?
   createdAt   DateTime      @default(now())
   sentAt      DateTime?
   tenant      Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
@@ -1888,8 +1891,13 @@ model WhatsappSession {
   phone       String?
   pushName    String?
   lastError   String?
+  // Written by the manager every ~30 s while the socket is open: proof that something is really looking after this number.
   heartbeatAt DateTime?
   connectedAt DateTime?
+  // What the socket has really done (not just "connected"): the last frame/event from WhatsApp, the last customer message received and the last message sent.
+  lastEventAt    DateTime?
+  lastInboundAt  DateTime?
+  lastOutboundAt DateTime?
   // Last time someone had the connection screen open: while it is recent the manager keeps renewing expired QR Codes.
   viewedAt    DateTime?
   updatedAt   DateTime  @updatedAt
@@ -1954,11 +1962,18 @@ model WhatsappChatMessage {
   source         String
   body           String
   externalId     String?
+  // Outgoing messages: QUEUED (waiting to be sent), SENT, DELIVERED, READ or FAILED. Empty for incoming ones (and for messages sent before this column existed, which count as SENT).
+  status         String?
+  error          String?
+  // Incoming messages: when the robot finished with it (answered, or decided no answer was due). Empty means it still has to be handled, which is how a restart never loses a customer.
+  processedAt    DateTime?
+  attempts       Int                  @default(0)
   createdAt      DateTime             @default(now())
   conversation   WhatsappConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
 
   @@index([conversationId, createdAt])
   @@index([tenantId, createdAt])
+  @@index([tenantId, externalId])
 }
 
 model WhatsappAutoMessage {

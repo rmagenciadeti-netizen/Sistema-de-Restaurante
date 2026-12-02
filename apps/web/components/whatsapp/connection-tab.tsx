@@ -6,7 +6,7 @@ import { api, formatDateTime } from '../../lib/api';
 import type { WhatsappSession, WhatsappSessionStatus } from '../../lib/types-whatsapp';
 import { Notice, buttonClass, panelClass, secondaryButtonClass } from '../app-shell';
 import { Badge, dangerButtonClass } from '../ui';
-import { Flash, displayPhone, friendlyError } from './common';
+import { Flash, ago, displayPhone, friendlyError } from './common';
 
 const statusInfo: Record<WhatsappSessionStatus, { label: string; tone: 'neutral' | 'gold' | 'green' | 'red' | 'blue' | 'amber' }> = {
   DISCONNECTED: { label: 'Desconectado', tone: 'neutral' },
@@ -63,7 +63,10 @@ export function ConnectionTab({ session, loadError, onSession }: { session: What
           <div><dt className="inline font-semibold">Número: </dt><dd className="inline">{displayPhone(session.phone)}</dd></div>
           {session.pushName && <div><dt className="inline font-semibold">Nome no WhatsApp: </dt><dd className="inline">{session.pushName}</dd></div>}
           {session.connectedAt && <div><dt className="inline font-semibold">Conectado desde: </dt><dd className="inline">{formatDateTime(session.connectedAt)}</dd></div>}
+          <div><dt className="inline font-semibold">Última mensagem de cliente recebida: </dt><dd className="inline">{session.lastInboundAt ? ago(session.lastInboundAt) : 'nenhuma desde que o serviço iniciou'}</dd></div>
+          <div><dt className="inline font-semibold">Última mensagem enviada: </dt><dd className="inline">{session.lastOutboundAt ? ago(session.lastOutboundAt) : 'nenhuma desde que o serviço iniciou'}</dd></div>
         </dl>}
+        {status === 'CONNECTED' && <p className="mt-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-600">Para conferir o recebimento, envie uma mensagem de outro celular para este número: ela aparece em <strong>Conversas</strong> em poucos segundos e o robô responde.</p>}
         {session.lastError && status !== 'CONNECTED' && <p className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">Último erro: {session.lastError}</p>}
         <div className="mt-5 flex flex-wrap gap-2">
           {canConnect && <button type="button" className={`${buttonClass} min-h-11`} disabled={busy} onClick={() => void run('/whatsapp/session/connect', undefined, 'Iniciando conexão…')}>Conectar</button>}

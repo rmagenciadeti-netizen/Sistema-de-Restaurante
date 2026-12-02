@@ -185,6 +185,11 @@ test('WhatsApp bot, QR session manager and panel API', { skip: !enabled }, async
     transports[0].handlers.onOpen({ phone: '5566900001111', name: 'Cantina' });
     const connected = await waitFor(async () => { const view = (await call('GET', '/whatsapp/session', admin)).body; return view.status === 'CONNECTED' ? view : null; });
     assert.equal(connected.qr, null); assert.equal(connected.phone, '5566900001111');
+    // "Connected" is only reported while something really looks after the number: a heartbeat that stopped means the manager lost it, whatever the stored status says.
+    await prisma.whatsappSession.update({ where: { tenantId: tenant.id }, data: { heartbeatAt: new Date(Date.now() - 5 * 60_000) } });
+    assert.equal((await call('GET', '/whatsapp/session', admin)).body.status, 'CONNECTING');
+    await manager.maintain(true);
+    assert.equal((await call('GET', '/whatsapp/session', admin)).body.status, 'CONNECTED', 'the manager refreshes its heartbeat by itself');
 
     const jid = '5566111110000@s.whatsapp.net';
     transports[0].handlers.onMessage({ jid, phone: '5566111110000', name: 'Pedro', text: 'olá, qual o cardápio?', id: `wa-${suffix()}`, timestamp: Math.floor(Date.now() / 1000) });
@@ -267,8 +272,15 @@ test('WhatsApp bot, QR session manager and panel API', { skip: !enabled }, async
     assert.equal((await call('GET', `/whatsapp/conversations/${maria.id}/messages`, otherAdmin)).status, 404);
     const sent = await call('POST', `/whatsapp/conversations/${maria.id}/messages`, cashier, { text: 'Oi Maria, tudo bem?' });
     assert.equal(sent.status, 202);
+    // The reply is a message of the conversation from the moment it is queued ("sending"), linked to the outbox item that will carry it.
+    assert.equal(sent.body.message.status, 'QUEUED'); assert.equal(sent.body.message.source, 'STAFF');
     const queued = await prisma.whatsappMessage.findFirstOrThrow({ where: { tenantId: tenant.id, template: 'free_text', toPhone: '5566999991111' } });
-    assert.deepEqual(queued.payload, { text: 'Oi Maria, tudo bem?' });
+    assert.deepEqual(queued.payload, { text: 'Oi Maria, tudo bem?', chatMessageId: sent.body.message.id, jid: '5566999991111@s.whatsapp.net' });
+    const shown = await call('GET', `/whatsapp/conversations/${maria.id}/messages`, cashier);
+    assert.equal(shown.body.items.find((item: any) => item.id === sent.body.message.id).status, 'QUEUED');
+    assert.ok(shown.body.items.filter((item: any) => item.direction === 'IN').every((item: any) => item.status === null), 'customer messages have no delivery status');
+    assert.equal((await call('POST', `/whatsapp/conversations/${maria.id}/messages/${sent.body.message.id}/retry`, cashier)).status, 409, 'only a failed message can be sent again');
+    assert.equal((await call('POST', `/whatsapp/conversations/${maria.id}/messages/${sent.body.message.id}/retry`, otherAdmin)).status, 409, 'and only by its own restaurant');
     assert.equal((await call('PATCH', `/whatsapp/conversations/${maria.id}`, cashier, { handoff: false })).body.handoff, false);
     const stats = await call('GET', '/whatsapp/stats', cashier);
     assert.ok(stats.body.conversations > 3 && stats.body.inboundToday > 5);
