@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { OrderEngineError } from '../lib/order-engine';
 import { placeStoreOrder, StoreOrderError } from '../lib/store-order';
+import { ordersAreAnnouncedByWhatsapp } from '../lib/whatsapp-order-notice';
 import { loadSettings } from '../lib/settings';
 import { positiveQuantitySchema } from '../lib/money';
 import { isStoreOpen } from '../lib/scheduling';
@@ -133,7 +134,8 @@ storeRoutes.post('/:slug/orders', async (req, res, next) => {
       tenantId: store.tenant.id, unitId: store.unit.id, fulfillment: input.fulfillment, customer: input.customer, address: input.address, deliveryZoneId: input.deliveryZoneId, couponCode: input.couponCode,
       scheduledFor: input.scheduledFor ? new Date(input.scheduledFor) : undefined, notes: input.notes, paymentMethodId: input.paymentMethodId, changeFor: input.changeFor, adultConfirmed: input.adultConfirmed, items: input.items,
     });
-    return res.status(201).json({ code: order.code, number: order.number, total: order.total, deliveryFee: order.deliveryFee, scheduledFor: order.scheduledFor, autoAccept: order.autoAccept });
+    const whatsappUpdates = await ordersAreAnnouncedByWhatsapp(prisma, store.tenant.id).catch(() => false);
+    return res.status(201).json({ code: order.code, number: order.number, total: order.total, deliveryFee: order.deliveryFee, scheduledFor: order.scheduledFor, autoAccept: order.autoAccept, whatsappUpdates });
   } catch (error) {
     if (error instanceof StoreOrderError) return res.status(error.status).json({ message: error.code });
     if (error instanceof OrderEngineError) return res.status(error.httpStatus).json({ message: error.reason === 'FRACTIONAL_QUANTITY_NOT_ALLOWED' ? 'Este produto não permite quantidade fracionada.' : error.reason === 'PACKAGING_NOT_ALLOWED' ? 'Este produto não permite embalagem.' : error.reason });

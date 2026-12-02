@@ -5,7 +5,7 @@ import { prisma } from '../lib/prisma';
 import { requireAuth, requireTenant } from '../middleware/auth';
 import { allowRead, DELIVERY_ROLES, MANAGEMENT_ROLES, requireRoles } from '../lib/permissions';
 import { moneySchema } from '../lib/money';
-import { brl, enqueueAutoMessage, orderLabel } from '../lib/whatsapp-auto';
+import { enqueueOrderNotice } from '../lib/whatsapp-order-notice';
 
 export const deliveryRoutes = Router();
 deliveryRoutes.use(requireAuth, requireTenant, requireRoles(...DELIVERY_ROLES));
@@ -99,12 +99,10 @@ deliveryRoutes.patch('/:id/courier', async (req, res, next) => {
     return res.json(await prisma.deliveryJob.update({ where: { id: job.id }, data }));
   } catch (error) { return next(error); }
 });
-const notifyOutForDelivery = (order: { id: string; code: string; number: number | null; total: Prisma.Decimal; customer: { name: string; phone: string } | null }, job: { tenantId: string; courierName: string | null }) => {
-  if (!order.customer) return Promise.resolve();
-  return enqueueAutoMessage(prisma, { tenantId: job.tenantId, key: 'order_out_for_delivery', phone: order.customer.phone, orderId: order.id, vars: { nome: order.customer.name.split(' ')[0], pedido: orderLabel(order), orderCode: order.code, customerName: order.customer.name, total: brl(order.total), entregador: job.courierName ? ` com ${job.courierName}` : '' } }).then(() => undefined).catch(() => undefined);
-};
+// Built from the order and its delivery (address, courier) by the same code that writes every other step of an order; a failure here never blocks the dispatch.
+const notifyOutForDelivery = (order: { id: string; tenantId: string }) => enqueueOrderNotice(prisma, 'order_out_for_delivery', order).then(() => undefined).catch(() => undefined);
 deliveryRoutes.patch('/:id/status', async (req, res, next) => {
-  try { const status = z.nativeEnum(DeliveryStatus).safeParse(req.body?.status); if (!status.success) return res.status(400).json({ message: 'Invalid delivery status' }); const job = await prisma.deliveryJob.findFirst({ where: { id: req.params.id, tenantId: req.auth!.tenantId!, ...(req.auth!.unitId ? { unitId: req.auth!.unitId } : {}) } }); if (!job) return res.status(404).json({ message: 'Delivery job not found' }); const updated = await prisma.deliveryJob.update({ where: { id: job.id }, data: { status: status.data, ...(status.data === 'PICKED_UP' ? { dispatchedAt: new Date() } : {}), ...(status.data === 'DELIVERED' ? { deliveredAt: new Date(), payout: await courierPayout(job) } : {}) } }); if (status.data === 'PICKED_UP' && job.status !== 'PICKED_UP') { const order = await prisma.order.findUnique({ where: { id: job.orderId }, include: { customer: { select: { name: true, phone: true } } } }); if (order) await notifyOutForDelivery(order, updated); } return res.json(updated); }
+  try { const status = z.nativeEnum(DeliveryStatus).safeParse(req.body?.status); if (!status.success) return res.status(400).json({ message: 'Invalid delivery status' }); const job = await prisma.deliveryJob.findFirst({ where: { id: req.params.id, tenantId: req.auth!.tenantId!, ...(req.auth!.unitId ? { unitId: req.auth!.unitId } : {}) } }); if (!job) return res.status(404).json({ message: 'Delivery job not found' }); const updated = await prisma.deliveryJob.update({ where: { id: job.id }, data: { status: status.data, ...(status.data === 'PICKED_UP' ? { dispatchedAt: new Date() } : {}), ...(status.data === 'DELIVERED' ? { deliveredAt: new Date(), payout: await courierPayout(job) } : {}) } }); if (status.data === 'PICKED_UP' && job.status !== 'PICKED_UP') { const order = await prisma.order.findUnique({ where: { id: job.orderId }, include: { customer: { select: { name: true, phone: true } } } }); if (order) await notifyOutForDelivery(order); } return res.json(updated); }
   catch (error) { return next(error); }
 });
 // One step from the order board: creates the delivery when the order has none, sets the courier and marks it as out for delivery.
@@ -127,7 +125,7 @@ deliveryRoutes.post('/orders/:orderId/dispatch', async (req, res, next) => {
     const address = input.data.address || current?.address || undefined;
     const data = { ...courier, ...(address ? { address } : {}), status: 'PICKED_UP' as const, dispatchedAt: new Date() };
     const job = current ? await prisma.deliveryJob.update({ where: { id: current.id }, data }) : await prisma.deliveryJob.create({ data: { ...data, tenantId, unitId: order.unitId, orderId: order.id } });
-    if (current?.status !== 'PICKED_UP') await notifyOutForDelivery(order, job);
+    if (current?.status !== 'PICKED_UP') await notifyOutForDelivery(order);
     return res.status(current ? 200 : 201).json(job);
   } catch (error) { return next(error); }
 });

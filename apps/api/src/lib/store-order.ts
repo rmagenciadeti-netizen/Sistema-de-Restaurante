@@ -3,6 +3,7 @@ import { serializable } from './serializable';
 import { createOrder, OrderEngineError, type NewOrderInput } from './order-engine';
 import { loadSettings } from './settings';
 import { isStoreOpen } from './scheduling';
+import { enqueueOrderNotice } from './whatsapp-order-notice';
 
 // A rule of the virtual store refused the order. `code` is the public message the store has always returned.
 export class StoreOrderError extends Error {
@@ -52,7 +53,9 @@ export async function placeStoreOrder(db: PrismaClient, input: StoreOrderInput) 
     const created = await createOrder(tx, {
       tenantId, unitId, channel, items, couponCode: input.couponCode, deliveryZoneId: input.deliveryZoneId, deliveryFeeOverride,
       customer: { name: input.customer.name, phone: input.customer.phone, untrusted: true }, scheduledFor: input.scheduledFor,
-      ...(origin.clientRequestId ? { clientRequestId: origin.clientRequestId } : {}), ...(origin.notifyCustomer === false ? { notifyCustomer: false } : {}),
+      // "Order received" is sent below, once the order is final (delivery job with its address, free-delivery adjustment): the message must carry the real total.
+      notifyCustomer: false,
+      ...(origin.clientRequestId ? { clientRequestId: origin.clientRequestId } : {}),
     });
     let { total, deliveryFee } = created;
     if (channel === OrderChannel.DELIVERY) {
@@ -70,6 +73,7 @@ export async function placeStoreOrder(db: PrismaClient, input: StoreOrderInput) 
         metadata: { fulfillment: input.fulfillment, address: input.address ?? null, notes: input.notes ?? null, payment: method ? { name: method.name, equivalent: method.equivalent, changeFor: input.changeFor ?? null } : null, autoAccept: settings.store.autoAccept, adultConfirmed: settings.store.minorControl ? input.adultConfirmed === true : null, ...(origin.label ? { origin: origin.label } : {}) },
       },
     });
+    if (origin.notifyCustomer !== false) await enqueueOrderNotice(tx, 'order_received', created);
     return { ...created, total, deliveryFee, autoAccept: settings.store.autoAccept };
   });
 }
