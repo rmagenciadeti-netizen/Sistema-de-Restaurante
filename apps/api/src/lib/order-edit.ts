@@ -4,6 +4,7 @@ import { consumeOrderInventory, consumeOrderProductStock, reverseOrderInventory,
 import { enqueueProductionPrints } from './print-queue';
 import { ORDER_INCLUDE } from './order-engine-shared';
 import { isHeldOrder } from './scheduling';
+import { methodLabelFor } from './payment-methods';
 
 export type OrderEditInput = {
   customerName?: string | null;
@@ -15,7 +16,7 @@ export type OrderEditInput = {
   discount?: number;
   serviceFee?: number;
   items?: NewOrderInput['items'];
-  payments?: Array<{ id: string; method: PaymentMethod }>;
+  payments?: Array<{ id: string; method: PaymentMethod; methodId?: string }>;
 };
 
 const round2 = (value: Prisma.Decimal) => value.toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
@@ -97,9 +98,11 @@ export async function editOrder(tx: Prisma.TransactionClient, scope: { orderId: 
   for (const change of input.payments ?? []) {
     const payment = order.payments.find(candidate => candidate.id === change.id);
     if (!payment) throw new OrderEngineError('PAYMENT_NOT_FOUND', 404);
-    if (payment.method !== change.method) {
-      await tx.payment.update({ where: { id: payment.id }, data: { method: change.method } });
-      await tx.auditLog.create({ data: { tenantId, actorUserId, action: 'PAYMENT_METHOD_CHANGED', entityType: 'Payment', entityId: payment.id, metadata: { orderId, from: payment.method, to: change.method } } });
+    // The method picked from the system's list keeps its name on the payment; picking only a kind (older screens) leaves the name as it was unless the kind changes.
+    const methodLabel = change.methodId !== undefined ? await methodLabelFor(tx, tenantId, change.method, change.methodId) : payment.method === change.method ? payment.methodLabel : null;
+    if (payment.method !== change.method || payment.methodLabel !== methodLabel) {
+      await tx.payment.update({ where: { id: payment.id }, data: { method: change.method, methodLabel } });
+      await tx.auditLog.create({ data: { tenantId, actorUserId, action: 'PAYMENT_METHOD_CHANGED', entityType: 'Payment', entityId: payment.id, metadata: { orderId, from: payment.methodLabel ?? payment.method, to: methodLabel ?? change.method } } });
       changed.push('payments');
     }
   }

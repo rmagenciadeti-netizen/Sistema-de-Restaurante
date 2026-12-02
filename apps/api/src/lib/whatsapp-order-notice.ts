@@ -80,9 +80,15 @@ export async function enqueueOrderNotice(db: Db, key: OrderNoticeKey, ref: { id:
   return enqueueAutoMessage(db, { tenantId: order.tenantId, key, phone: order.customer.phone, orderId: order.id, vars: orderNoticeVars({ ...order, customer: order.customer }, settings) });
 }
 
+// Whether the restaurant's WhatsApp number is connected right now and something is really looking after it (the same freshness rule the connection screen uses).
+export async function whatsappIsConnected(db: Db, tenantId: string): Promise<boolean> {
+  const session = await db.whatsappSession.findUnique({ where: { tenantId }, select: { desired: true, status: true, heartbeatAt: true } });
+  return session?.desired === 'CONNECTED' && session.status === 'CONNECTED' && Boolean(session.heartbeatAt && Date.now() - session.heartbeatAt.getTime() < 120_000);
+}
+
 // Whether a customer who orders right now will really be told about each step: the restaurant keeps its automatic messages on and its WhatsApp number is connected at this
-// moment (the same freshness rule the connection screen uses). The digital menu says so on the confirmation only when it is true.
+// moment. The digital menu says so on the confirmation only when it is true.
 export async function ordersAreAnnouncedByWhatsapp(db: Db, tenantId: string): Promise<boolean> {
-  const [settings, session] = await Promise.all([loadSettings(db, tenantId), db.whatsappSession.findUnique({ where: { tenantId }, select: { desired: true, status: true, heartbeatAt: true } })]);
-  return settings.whatsapp.autoMessagesEnabled && session?.desired === 'CONNECTED' && session.status === 'CONNECTED' && Boolean(session.heartbeatAt && Date.now() - session.heartbeatAt.getTime() < 120_000);
+  const [settings, connected] = await Promise.all([loadSettings(db, tenantId), whatsappIsConnected(db, tenantId)]);
+  return settings.whatsapp.autoMessagesEnabled && connected;
 }

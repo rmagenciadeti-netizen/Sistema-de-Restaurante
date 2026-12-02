@@ -57,6 +57,10 @@ export const SETTINGS_SECTIONS = {
     allowBuyWhenClosed: z.boolean().default(false), autoAccept: z.boolean().default(true), brandColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).default('#b89235'),
     mode: z.enum(['MENU', 'ECOMMERCE']).default('MENU'), minorControl: z.boolean().default(false),
     metaPixelId: z.string().trim().regex(/^(\d{8,20})?$/, 'O ID do Pixel deve ter de 8 a 20 dígitos').default(''),
+    // Texts of the storefront (banner and "Sobre nós"). Empty falls back to the slogan of Configurações › Painel and a neutral invitation.
+    headline: z.string().trim().max(60).default(''), subtitle: z.string().trim().max(140).default(''), about: z.string().trim().max(1200).default(''),
+    // Order of the categories on the menu (category ids, first to last); categories not listed follow in alphabetical order.
+    categoryOrder: z.array(z.string().uuid()).max(200).default([]),
   }),
   pdv: z.object({
     layout: z.enum(['FOOD', 'RETAIL']).default('FOOD'), side: z.enum(['LEFT', 'RIGHT']).default('RIGHT'),

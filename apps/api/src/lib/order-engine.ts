@@ -9,6 +9,10 @@ import { loadSettings, nextOrderNumber } from './settings';
 import { effectiveUnitPrice, type ActivePromotion } from './promotions';
 import { enqueueOrderNotice } from './whatsapp-order-notice';
 
+export type HoldReason = 'QR_CONFIRMATION' | 'STORE_CONFIRMATION';
+// Orders waiting for the staff to accept them carry one of these reasons until `releasedAt` is set.
+export const CONFIRMATION_HOLDS: HoldReason[] = ['QR_CONFIRMATION', 'STORE_CONFIRMATION'];
+
 export class OrderEngineError extends Error {
   constructor(readonly reason: string, readonly httpStatus = 400) { super(reason); }
 }
@@ -21,7 +25,7 @@ export type NewOrderInput = {
   initialStatus?: OrderStatus;
   items: Array<{ productId: string; quantity: number; weightKg?: number; unitPrice?: number; withPackaging?: boolean; notes?: string; modifiers?: Array<{ optionId: string; quantity?: number }> }>;
   // untrusted (anonymous QR-code) callers can create customers but never modify an existing customer record.
-  customer?: { name: string; phone?: string; marketingConsent?: boolean; untrusted?: boolean };
+  customer?: { name: string; phone?: string; document?: string; marketingConsent?: boolean; untrusted?: boolean };
   tableId?: string;
   tableLabel?: string;
   couponCode?: string;
@@ -31,8 +35,9 @@ export type NewOrderInput = {
   deliveryFeeOverride?: Prisma.Decimal;
   // Future date/time: the order is accepted now but only reaches production at `releaseAt` (see scheduling.ts).
   scheduledFor?: Date;
-  // Waits for the staff to accept it before reaching production/printing (QR table orders when the restaurant asks for confirmation).
-  holdForConfirmation?: boolean;
+  // Waits for the staff to accept it before reaching production/printing (QR table orders when the restaurant asks for confirmation, online orders when the store does not accept automatically).
+  // `true` keeps the original QR reason.
+  holdForConfirmation?: boolean | HoldReason;
   // Idempotency key of the offline PDV queue (unique per tenant).
   clientRequestId?: string;
   // Number of guests charged with the artistic cover of the active event (table orders only).
@@ -49,6 +54,16 @@ export function normalizePhone(phone: string): string | null {
 }
 
 const round2 = (value: Prisma.Decimal) => value.toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+
+export type CouponRules = { validFrom: Date | null; validUntil: Date | null; minOrder: Prisma.Decimal | null; maxUses: number | null; usedCount: number };
+// Why a coupon cannot be used on this subtotal right now (null = usable). The order engine and the store's price quote ask the same question.
+export function couponProblem(coupon: CouponRules, subtotal: Prisma.Decimal, now: Date): 'NOT_STARTED' | 'EXPIRED' | 'MIN_ORDER' | 'EXHAUSTED' | null {
+  if (coupon.validFrom && coupon.validFrom > now) return 'NOT_STARTED';
+  if (coupon.validUntil && coupon.validUntil < now) return 'EXPIRED';
+  if (coupon.minOrder && subtotal.lt(coupon.minOrder)) return 'MIN_ORDER';
+  if (coupon.maxUses !== null && coupon.usedCount >= coupon.maxUses) return 'EXHAUSTED';
+  return null;
+}
 
 export function computeDiscount(coupon: { type: DiscountType; value: Prisma.Decimal }, base: Prisma.Decimal): Prisma.Decimal {
   const raw = coupon.type === DiscountType.PERCENT ? base.mul(coupon.value).div(100) : coupon.value;
@@ -177,10 +192,11 @@ export async function createOrder(tx: Prisma.TransactionClient, input: NewOrderI
   if (input.customer?.phone) {
     const phone = normalizePhone(input.customer.phone);
     if (!phone) throw new OrderEngineError('INVALID_PHONE');
+    const document = input.customer.document ? { document: input.customer.document } : {};
     const customer = await tx.customer.upsert({
       where: { tenantId_phone: { tenantId, phone } },
-      create: { tenantId, phone, name: input.customer.name, marketingConsent: input.customer.marketingConsent ?? false },
-      update: input.customer.untrusted ? {} : { name: input.customer.name, ...(input.customer.marketingConsent !== undefined ? { marketingConsent: input.customer.marketingConsent } : {}) },
+      create: { tenantId, phone, name: input.customer.name, marketingConsent: input.customer.marketingConsent ?? false, ...document },
+      update: input.customer.untrusted ? {} : { name: input.customer.name, ...(input.customer.marketingConsent !== undefined ? { marketingConsent: input.customer.marketingConsent } : {}), ...document },
     });
     customerId = customer.id;
     customerName = customer.name;
@@ -192,12 +208,7 @@ export async function createOrder(tx: Prisma.TransactionClient, input: NewOrderI
   if (input.couponCode) {
     const now = new Date();
     const coupon = await tx.coupon.findFirst({ where: { tenantId, code: input.couponCode.trim().toUpperCase(), active: true } });
-    const valid = coupon
-      && (!coupon.validFrom || coupon.validFrom <= now)
-      && (!coupon.validUntil || coupon.validUntil >= now)
-      && (!coupon.minOrder || subtotal.gte(coupon.minOrder))
-      && (coupon.maxUses === null || coupon.usedCount < coupon.maxUses);
-    if (!coupon || !valid) throw new OrderEngineError('COUPON_UNAVAILABLE');
+    if (!coupon || couponProblem(coupon, subtotal, now) !== null) throw new OrderEngineError('COUPON_UNAVAILABLE');
     const claimed = await tx.coupon.updateMany({ where: { id: coupon.id, usedCount: coupon.usedCount }, data: { usedCount: { increment: 1 } } });
     if (claimed.count !== 1) throw new OrderEngineError('COUPON_UNAVAILABLE', 409);
     couponId = coupon.id;
@@ -268,7 +279,7 @@ export async function createOrder(tx: Prisma.TransactionClient, input: NewOrderI
       tenantId, unitId, code: newOrderCode(), number: await nextOrderNumber(tx, tenantId, now), channel: input.channel, status: initialStatus, createdByUserId: input.actorUserId ?? null,
       customerName, customerId, tableId, tableLabel, couponId, deliveryZoneId,
       subtotal, discount, serviceFee, deliveryFee, couvertFee, total, ...(scheduling ?? {}),
-      ...(input.holdForConfirmation ? { holdReason: 'QR_CONFIRMATION' } : {}), ...(input.clientRequestId ? { clientRequestId: input.clientRequestId } : {}),
+      ...(input.holdForConfirmation ? { holdReason: input.holdForConfirmation === true ? 'QR_CONFIRMATION' : input.holdForConfirmation } : {}), ...(input.clientRequestId ? { clientRequestId: input.clientRequestId } : {}),
     },
   });
   await insertOrderLines(tx, created.id, lines);

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { marginSimulation, parseMenuLayout, replaceDaySlots, scaleBarcodeExample, serializeMenuLayout } from './settings-helpers.ts';
+import { isValidPixKey, marginSimulation, moveShelf, parseMenuLayout, replaceDaySlots, scaleBarcodeExample, serializeMenuLayout, shelfOrder } from './settings-helpers.ts';
 
 test('scale barcode example follows prefix + code + value + EAN check digit', () => {
   const example = scaleBarcodeExample({ prefix: '2', codeLength: 6, barcodeLength: 13, saleType: 'WEIGHT' }, 123, 1.25);
@@ -31,4 +31,20 @@ test('foreign totals convert only configured currencies', async () => {
   const both = foreignTotals(10, { usdRate: 5, pesoRate: 180 });
   assert.deepEqual(both.map(row => row.code), ['USD', 'ARS']);
   assert.equal(both[0].value, '2.00');
+});
+
+test('pix key: the five kinds banks accept, the same rule the API uses to make the code', () => {
+  for (const good of ['', '  ', '529.982.247-25', '52998224725', '11.222.333/0001-81', 'contato@restaurante.com.br', '+55 (11) 99999-8888', '+5511999998888', '123e4567-e12b-12d1-a456-426655440000']) assert.equal(isValidPixKey(good), true, `"${good}"`);
+  for (const bad of ['11999998888', '123.456.789-00', '11.222.333/0001-80', 'sem-arroba', '+1 555 0100', 'x'.repeat(78)]) assert.equal(isValidPixKey(bad), false, `"${bad}"`);
+});
+
+test('store shelves: the chosen order first, the rest alphabetical, and one step at a time', () => {
+  const categories = [{ id: 'a', name: 'Bebidas' }, { id: 'b', name: 'Pizzas' }, { id: 'c', name: 'Açaí' }, { id: 'd', name: 'Burgers' }];
+  assert.deepEqual(shelfOrder(categories, []).map(item => item.id), ['c', 'a', 'd', 'b'], 'nothing chosen: alphabetical');
+  const ordered = shelfOrder(categories, ['d', 'ghost', 'b']);
+  assert.deepEqual(ordered.map(item => item.id), ['d', 'b', 'c', 'a'], 'unknown ids are ignored; the ones not placed follow alphabetically');
+  assert.deepEqual(moveShelf(ordered, 'b', -1), ['b', 'd', 'c', 'a']);
+  assert.deepEqual(moveShelf(ordered, 'a', 1), ['d', 'b', 'c', 'a'], 'the last one cannot go further down');
+  assert.deepEqual(moveShelf(ordered, 'd', -1), ['d', 'b', 'c', 'a'], 'the first one cannot go further up');
+  assert.deepEqual(moveShelf(ordered, 'zzz', 1), ['d', 'b', 'c', 'a'], 'a shelf that does not exist changes nothing');
 });

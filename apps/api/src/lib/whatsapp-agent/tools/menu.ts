@@ -3,6 +3,7 @@ import { OrderChannel, Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { hiddenCategoryIds } from '../../menu-visibility';
 import { OrderEngineError, priceOrderLines } from '../../order-engine';
+import { offeredInStore, paymentOptions } from '../../payment-methods';
 import { effectiveUnitPrice, type ActivePromotion } from '../../promotions';
 import { distinctiveWords, matchScore, normalizeText } from '../../whatsapp-text';
 import { addAddress, touch, type DraftItem } from '../memory';
@@ -97,7 +98,8 @@ export type DraftQuote = {
 };
 
 export async function resolvePaymentMethod(ctx: ToolContext, wanted: string) {
-  const rows = await ctx.db.paymentMethodConfig.findMany({ where: { tenantId: ctx.tenantId, active: true, showStore: true }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] });
+  // The same methods the virtual store offers for this way of receiving: the system's payment methods (or the usual ones while the restaurant has not registered its own).
+  const rows = offeredInStore(await paymentOptions(ctx.db, ctx.tenantId), ctx.memory.order.fulfillment ?? undefined);
   const n = normalizeText(wanted);
   const hint = /pix/.test(n) ? 'PIX' : /dinheiro|especie|cash/.test(n) ? 'CASH' : /credito|credit/.test(n) ? 'CREDIT_CARD' : /debito|debit/.test(n) ? 'DEBIT_CARD' : /vale|voucher|ticket|alimentacao|refeicao/.test(n) ? 'VOUCHER' : null;
   const found = !n ? undefined : rows.find(row => row.id === wanted) ?? rows.find(row => normalizeText(row.name) === n) ?? rows.find(row => normalizeText(row.name).includes(n) || n.includes(normalizeText(row.name))) ?? (hint ? rows.filter(row => row.equivalent === hint)[0] : undefined);

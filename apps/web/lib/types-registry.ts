@@ -2,7 +2,7 @@ export type Courier = { id: string; name: string; phone?: string | null; payment
 export type Carrier = { id: string; name: string; document?: string | null; phone?: string | null; email?: string | null; notes?: string | null; active: boolean; createdAt?: string };
 
 export type PaymentEquivalent = 'CASH' | 'PIX' | 'CREDIT_CARD' | 'DEBIT_CARD' | 'VOUCHER' | 'OTHER';
-export type PaymentMethodConfig = { id: string; name: string; equivalent: PaymentEquivalent; active: boolean; showLocal: boolean; showStore: boolean; showApp: boolean; allowChange: boolean; requireDocument: boolean; sortOrder: number };
+export type PaymentMethodConfig = { id: string; name: string; equivalent: PaymentEquivalent; active: boolean; showLocal: boolean; showStore: boolean; showApp: boolean; allowChange: boolean; requireDocument: boolean; sortOrder: number; storeDelivery: boolean; storePickup: boolean; storeNote: string | null; pixKey: string | null };
 
 export type FinancialCategoryType = 'INCOME' | 'EXPENSE';
 export type FinancialCategory = { id: string; type: FinancialCategoryType; name: string; active: boolean };

@@ -3,7 +3,8 @@
 import Link from './nav-link';
 import { useEffect, useMemo, useState } from 'react';
 import { api, formatMoney, ListResponse } from '../lib/api';
-import { methodLabels, opsError, orderTitle, type OpsOrder, type OpsProduct, type OpsZone } from '../lib/types-ops';
+import { opsError, orderTitle, type OpsOrder, type OpsProduct, type OpsZone, type PaymentMethodOption, DEFAULT_PAYMENT_METHODS } from '../lib/types-ops';
+import { currentOption, editableMethods } from '../lib/payment-display';
 import { buttonClass, inputClass, secondaryButtonClass } from './app-shell';
 import { parseQuantity } from '../lib/quantity';
 
@@ -19,11 +20,13 @@ export function OrderEditDialog({ order, onClose, onSaved }: { order: OpsOrder; 
     customerName: order.customerName ?? order.customer?.name ?? '', customerPhone: order.customer?.phone ?? '', tableLabel: order.tableLabel ?? '',
     address: order.deliveryJob?.address ?? '', zoneId: order.deliveryZone?.id ?? '', deliveryFee: money(order.deliveryFee), discount: money(order.discount), serviceFee: money(order.serviceFee),
     lines: order.items.filter(item => !item.parentItemId).map((item, index): Line => ({ key: index, productId: item.product.id ?? '', quantity: Number(item.quantity), weightKg: item.weightKg ? String(Number(item.weightKg)) : '', unitPrice: money(item.unitPrice), withPackaging: Boolean(item.withPackaging), notes: item.notes ?? '', modifiers: (item.modifiers ?? []).filter(modifier => modifier.optionId).map(modifier => ({ optionId: modifier.optionId!, quantity: modifier.quantity })) })),
-    payments: (order.payments ?? []).map(payment => ({ id: payment.id, amount: payment.amount, method: payment.method })),
+    payments: (order.payments ?? []).map(payment => ({ id: payment.id, amount: payment.amount, method: payment.method, methodLabel: payment.methodLabel ?? null })),
   }), [order]);
   const [form, setForm] = useState({ customerName: initial.customerName, customerPhone: initial.customerPhone, tableLabel: initial.tableLabel, address: initial.address, zoneId: initial.zoneId, deliveryFee: initial.deliveryFee, discount: initial.discount, serviceFee: initial.serviceFee });
   const [lines, setLines] = useState<Line[]>(initial.lines);
-  const [methods, setMethods] = useState<Record<string, string>>(() => Object.fromEntries(initial.payments.map(payment => [payment.id, payment.method])));
+  // Payments are edited with the system's own methods ("Formas de pagamento"): `picked` holds only what was changed by hand, payment id → method id.
+  const [picked, setPicked] = useState<Record<string, string>>({});
+  const [options, setOptions] = useState<PaymentMethodOption[]>(DEFAULT_PAYMENT_METHODS);
   const [products, setProducts] = useState<OpsProduct[]>([]);
   const [zones, setZones] = useState<OpsZone[]>([]);
   const [error, setError] = useState('');
@@ -32,8 +35,8 @@ export function OrderEditDialog({ order, onClose, onSaved }: { order: OpsOrder; 
 
   useEffect(() => {
     let alive = true;
-    void Promise.all([api<ListResponse<OpsProduct>>('/products'), isDelivery ? api<ListResponse<OpsZone>>('/delivery/zones').catch(() => ({ items: [] as OpsZone[] })) : Promise.resolve({ items: [] as OpsZone[] })])
-      .then(([catalog, zoneList]) => { if (alive) { setProducts(catalog.items.filter(product => product.active)); setZones(zoneList.items); } })
+    void Promise.all([api<ListResponse<OpsProduct>>('/products'), isDelivery ? api<ListResponse<OpsZone>>('/delivery/zones').catch(() => ({ items: [] as OpsZone[] })) : Promise.resolve({ items: [] as OpsZone[] }), api<{ items: PaymentMethodOption[] }>('/payment-methods/options').catch(() => ({ items: [] as PaymentMethodOption[] }))])
+      .then(([catalog, zoneList, methodList]) => { if (alive) { setProducts(catalog.items.filter(product => product.active)); setZones(zoneList.items); if (methodList.items.length > 0) setOptions(methodList.items); } })
       .catch(e => { if (alive) setError(opsError(e, 'Erro ao carregar produtos')); });
     return () => { alive = false; };
   }, [isDelivery]);
@@ -70,7 +73,13 @@ export function OrderEditDialog({ order, onClose, onSaved }: { order: OpsOrder; 
     if (JSON.stringify(lines.map(lineKey)) !== JSON.stringify(initial.lines.map(lineKey))) {
       body.items = lines.map(line => ({ productId: line.productId, quantity: parseQuantity(line.quantity, Boolean(productOf(line.productId)?.allowFractionalQuantity && !productOf(line.productId)?.soldByWeight), 999), weightKg: productOf(line.productId)?.soldByWeight && line.weightKg ? Number(line.weightKg) : undefined, unitPrice: order.channel === 'POS' && productOf(line.productId)?.allowFreePrice && line.unitPrice.trim() ? Number(line.unitPrice.replace(',', '.')) : undefined, withPackaging: line.withPackaging || undefined, notes: line.notes.trim() || undefined, modifiers: line.modifiers.length ? line.modifiers : undefined }));
     }
-    const payments = initial.payments.filter(payment => methods[payment.id] !== payment.method).map(payment => ({ id: payment.id, method: methods[payment.id] }));
+    // Only the payments whose method was changed go to the API; the kind is the accounting one, the name is the configured one.
+    const payments = initial.payments.flatMap(payment => {
+      const list = editableMethods(options, payment);
+      const chosen = list.find(option => option.id === picked[payment.id]);
+      if (!chosen || chosen.id === currentOption(list, payment)?.id) return [];
+      return [{ id: payment.id, method: chosen.equivalent, ...(chosen.id.startsWith('kept-') ? {} : { methodId: chosen.id }) }];
+    });
     if (payments.length) body.payments = payments;
     if (Object.keys(body).length === 0) { onClose(); return; }
     setBusy(true);
@@ -127,8 +136,8 @@ export function OrderEditDialog({ order, onClose, onSaved }: { order: OpsOrder; 
 
       <fieldset className="mt-5"><legend className="mb-2 text-sm font-bold uppercase tracking-wider text-slate-600">Pagamento</legend>
         {initial.payments.length === 0 ? <p className="text-sm text-slate-500">Nenhum pagamento registrado.</p>
-          : <div className="grid gap-2">{initial.payments.map(payment => <label key={payment.id} className={`${label} flex flex-wrap items-center gap-3`}><span className="min-w-24">{formatMoney(payment.amount)}</span>
-            <select className={`${inputClass} !mt-0 w-auto`} value={methods[payment.id]} onChange={e => setMethods(current => ({ ...current, [payment.id]: e.target.value }))}>{Object.entries(methodLabels).map(([value, text]) => <option key={value} value={value}>{text}</option>)}</select></label>)}</div>}
+          : <div className="grid gap-2">{initial.payments.map(payment => { const list = editableMethods(options, payment); return <label key={payment.id} className={`${label} flex flex-wrap items-center gap-3`}><span className="min-w-24">{formatMoney(payment.amount)}</span>
+            <select className={`${inputClass} !mt-0 w-auto`} value={picked[payment.id] ?? currentOption(list, payment)?.id ?? ''} onChange={e => setPicked(current => ({ ...current, [payment.id]: e.target.value }))}>{list.map(option => <option key={option.id} value={option.id}>{option.name}</option>)}</select></label>; })}</div>}
         <Link href={`/cash?orderId=${encodeURIComponent(order.id)}#pagamento`} className="mt-2 inline-block text-sm font-semibold text-brand-700 hover:text-brand-600">Registrar novo pagamento no caixa ›</Link>
       </fieldset>
 
