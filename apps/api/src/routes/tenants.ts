@@ -9,6 +9,8 @@ import { invalidateBlockedModules, routesOfModule } from '../lib/licensing';
 import { ensureModuleCatalogOnce, isFeatureLinked, moduleSetProblem } from '../lib/module-catalog';
 import { loadSettings, saveSettingsSection, SETTINGS_SECTIONS } from '../lib/settings';
 import { formatCnpj, isValidCnpj, onlyDigits } from '../lib/cnpj';
+import { actorOf } from '../lib/contracts/actor';
+import { syncAddendum } from '../lib/contracts/addendum';
 
 export const tenantRoutes = Router();
 tenantRoutes.use(requireAuth, requireMaster);
@@ -308,7 +310,9 @@ tenantRoutes.put('/:id/license', async (req, res, next) => {
       return license;
     });
     invalidateBlockedModules();
-    return res.json({ license: result, modules: wanted });
+    // A module released to a company that already signed a contract becomes a pending addendum (never throws: the license change above stays).
+    const addendum = await syncAddendum({ tenantId: tenant.id, actor: await actorOf(req), source: 'LICENSE_UPDATED', reason: reason ?? null });
+    return res.json({ license: result, modules: wanted, addendum });
   } catch (error) { return next(error); }
 });
 
@@ -356,7 +360,8 @@ tenantRoutes.put('/:id/modules', async (req, res, next) => {
       await tx.auditLog.create({ data: { actorUserId: req.auth!.userId, tenantId: tenant.id, action: 'TENANT_MODULES_UPDATED', entityType: 'Tenant', entityId: tenant.id, metadata: { reason: parsed.data.reason ?? null, licenseStatus: parsed.data.status ?? null, validUntil: parsed.data.validUntil ?? undefined, before, after: wanted, added: wanted.filter(key => !before.includes(key)), removed: before.filter(key => !wanted.includes(key)) } } });
     });
     invalidateBlockedModules();
-    return res.json({ modules: wanted });
+    const addendum = await syncAddendum({ tenantId: tenant.id, actor: await actorOf(req), source: 'TENANT_MODULES_UPDATED', reason: parsed.data.reason ?? null });
+    return res.json({ modules: wanted, addendum });
   } catch (error) { return next(error); }
 });
 

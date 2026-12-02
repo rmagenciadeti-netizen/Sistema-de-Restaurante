@@ -102,6 +102,9 @@ model Tenant {
   productPricings       ProductPricing[]
   priceHistory          PriceHistory[]
   bankAccounts          BankAccount[]
+  profile               TenantProfile?
+  commercialTerms       TenantCommercialTerms?
+  contracts             Contract[]
 
   @@index([status, createdAt])
 }
@@ -2788,4 +2791,232 @@ model AiMessage {
 
   @@index([conversationId, createdAt])
   @@index([tenantId, createdAt])
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// RM Painel Admin: company registry, commercial conditions, contracts and electronic signature (MASTER_ADMIN only, never tenant-readable).
+// ---------------------------------------------------------------------------------------------------------------------------------
+
+// What `TenantSettings.company` has no place for (Receita Federal data) plus who signs and who pays. CPF and RG are stored sealed (AES-256-GCM, lib/secret-box.ts).
+model TenantProfile {
+  tenantId              String    @id
+  stateRegistration     String?
+  municipalRegistration String?
+  legalNature           String?
+  companySize           String?
+  openedAt              DateTime? @db.Date
+  registrationStatus    String?
+  registrationStatusAt  DateTime? @db.Date
+  mainCnaeCode          String?
+  mainCnaeDescription   String?
+  secondaryCnaes        Json      @default("[]")
+  complement            String?
+  country               String    @default("Brasil")
+  legalRepName          String?
+  legalRepCpfSealed     String?
+  legalRepRgSealed      String?
+  legalRepRole          String?
+  legalRepEmail         String?
+  legalRepPhone         String?
+  legalRepWhatsapp      String?
+  financeName           String?
+  financeEmail          String?
+  financePhone          String?
+  financeWhatsapp       String?
+  cnpjCheckedAt         DateTime?
+  cnpjSource            String?
+  updatedAt             DateTime  @updatedAt
+  tenant                Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+}
+
+// Negotiated conditions the contract needs on top of the license (plan, period, price, fees, discount and modules stay in TenantLicense/TenantModule).
+model TenantCommercialTerms {
+  tenantId              String    @id
+  setupDiscount         Decimal?  @db.Decimal(12, 2)
+  setupPaymentDate      DateTime? @db.Date
+  firstMonthlyAmount    Decimal?  @db.Decimal(12, 2)
+  firstMonthlyDueDate   DateTime? @db.Date
+  dueDay                Int?
+  billingStartsAt       DateTime? @db.Date
+  paymentMethod         String?
+  contractStartsAt      DateTime? @db.Date
+  indeterminateTerm     Boolean   @default(true)
+  termMonths            Int?
+  autoRenew             Boolean   @default(true)
+  hasLoyalty            Boolean   @default(false)
+  loyaltyMonths         Int?
+  loyaltyStartsAt       DateTime? @db.Date
+  loyaltyEndsAt         DateTime? @db.Date
+  loyaltyPenaltyPercent Decimal   @default(30) @db.Decimal(5, 2)
+  notes                 String?
+  updatedAt             DateTime  @updatedAt
+  tenant                Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+}
+
+enum ContractTemplateStatus {
+  DRAFT
+  APPROVED
+}
+
+// Configurable SaaS license contract: `clauses` are the editable texts, `settings` the provider (RM Agência de TI) data and defaults.
+// Any edit raises `version` and sends the template back to DRAFT: only an APPROVED template (legal review recorded) can be sent for signature.
+model ContractTemplate {
+  id           String                 @id @default(uuid())
+  key          String                 @unique
+  name         String
+  version      Int                    @default(1)
+  clauses      Json
+  settings     Json
+  status       ContractTemplateStatus @default(DRAFT)
+  reviewedById String?
+  reviewedAt   DateTime?
+  reviewNotes  String?
+  updatedById  String?
+  createdAt    DateTime               @default(now())
+  updatedAt    DateTime               @updatedAt
+}
+
+enum ContractKind {
+  CONTRACT
+  ADDENDUM
+}
+
+enum ContractStatus {
+  DRAFT
+  AWAITING_SIGNATURE
+  SIGNED
+  REFUSED
+  EXPIRED
+  CANCELLED
+}
+
+enum ContractSignatureStatus {
+  PENDING
+  SIGNED
+  REFUSED
+  EXPIRED
+  CANCELLED
+}
+
+// A contract or an addendum (parentId) of one company. Signed documents are never edited: changes become a new addendum or a new contract.
+model Contract {
+  id             String              @id @default(uuid())
+  seq            Int                 @unique @default(autoincrement())
+  number         String              @unique
+  kind           ContractKind        @default(CONTRACT)
+  tenantId       String
+  parentId       String?
+  status         ContractStatus      @default(DRAFT)
+  title          String
+  currentVersion Int                 @default(1)
+  // Commercial snapshot the current version was generated from: a later divergence between it and the license blocks the sending.
+  terms          Json
+  clientName     String
+  clientCnpj     String
+  sentAt         DateTime?
+  signedAt       DateTime?
+  startsAt       DateTime?           @db.Date
+  endsAt         DateTime?           @db.Date
+  cancelledAt    DateTime?
+  cancelReason   String?
+  createdById    String?
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+  tenant         Tenant              @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  parent         Contract?           @relation("ContractAddenda", fields: [parentId], references: [id], onDelete: NoAction)
+  addenda        Contract[]          @relation("ContractAddenda")
+  versions       ContractVersion[]
+  signatures     ContractSignature[]
+  events         ContractEvent[]
+
+  @@index([tenantId, createdAt])
+  @@index([status, createdAt])
+  @@index([kind, createdAt])
+  @@index([parentId])
+}
+
+// One immutable document version: the structured content, its hash and the PDF generated once from it (sealed at rest, hash of the plain bytes kept).
+model ContractVersion {
+  id              String              @id @default(uuid())
+  contractId      String
+  version         Int
+  content         Json
+  contentHash     String
+  pdf             Bytes
+  pdfHash         String
+  pdfSize         Int
+  templateVersion Int?
+  reason          String?
+  createdById     String?
+  createdAt       DateTime            @default(now())
+  contract        Contract            @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  signatures      ContractSignature[]
+
+  @@unique([contractId, version])
+}
+
+// A signature request for one version. The link token is stored as a hash (lookup) and sealed (so the admin can copy the link again), never in plain text.
+model ContractSignature {
+  id                 String                  @id @default(uuid())
+  contractId         String
+  versionId          String
+  status             ContractSignatureStatus @default(PENDING)
+  tokenHash          String                  @unique
+  tokenSealed        String
+  signerName         String
+  signerEmail        String
+  signerCpfMasked    String?
+  message            String?
+  expiresAt          DateTime
+  sentAt             DateTime?
+  lastSentAt         DateTime?
+  sendCount          Int                     @default(0)
+  lastSendError      String?
+  viewedAt           DateTime?
+  viewCount          Int                     @default(0)
+  otpHash            String?
+  otpExpiresAt       DateTime?
+  otpSentAt          DateTime?
+  otpAttempts        Int                     @default(0)
+  otpSendCount       Int                     @default(0)
+  otpWindowStartedAt DateTime?
+  signedAt           DateTime?
+  signerIp           String?
+  signerUserAgent    String?
+  evidence           Json?
+  signatureHash      String?
+  evidenceSeal       String?
+  signedPdf          Bytes?
+  signedPdfHash      String?
+  refusedAt          DateTime?
+  refusalReason      String?
+  cancelledAt        DateTime?
+  cancelReason       String?
+  createdById        String?
+  createdAt          DateTime                @default(now())
+  updatedAt          DateTime                @updatedAt
+  contract           Contract                @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  version            ContractVersion         @relation(fields: [versionId], references: [id], onDelete: NoAction)
+
+  @@index([contractId, status])
+  @@index([status, expiresAt])
+}
+
+// Append-only history of a contract (administrator, signer and system events).
+model ContractEvent {
+  id          String   @id @default(uuid())
+  contractId  String
+  signatureId String?
+  type        String
+  actorType   String
+  actorUserId String?
+  actorLabel  String?
+  ip          String?
+  userAgent   String?
+  metadata    Json?
+  createdAt   DateTime @default(now())
+  contract    Contract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+
+  @@index([contractId, createdAt])
+  @@index([type, createdAt])
 }
