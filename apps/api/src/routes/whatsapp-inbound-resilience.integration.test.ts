@@ -446,7 +446,9 @@ test('connection policy: a paired number is never given up, a lost pairing is re
   const paired = await make('par-a'); const fresh = await make('par-b'); const lost = await make('par-c'); const abandoned = await make('par-d'); const stranger = await make('par-e'); const chosen = await make('par-f');
   // `linked`: the phone accepted the QR Code (the pairing was saved) but the first connection never completed and an earlier version gave up. `scanned`: a pairing in progress.
   const linked = await make('par-g'); const scanned = await make('par-h'); const invalid = await make('par-i');
-  const all = [paired, fresh, lost, abandoned, stranger, chosen, linked, scanned, invalid];
+  // `removed`: WhatsApp itself ended a connected, paired session (the linked device was removed).
+  const removed = await make('par-j');
+  const all = [paired, fresh, lost, abandoned, stranger, chosen, linked, scanned, invalid, removed];
   const lockId = `lock-policy-${id}`;
   const made = new Map<string, FakeTransport[]>(); const logs: string[] = [];
   const manager = new WhatsappSessionManager(prisma, { lockId, tenantIds: all.map(tenant => tenant.id), identity: { pid: 6001, host: 'test' }, factory: tenantId => { const fake = new FakeTransport(); made.set(tenantId, [...(made.get(tenantId) ?? []), fake]); return fake; }, sleep: async () => undefined, log: line => logs.push(line) });
@@ -471,6 +473,8 @@ test('connection policy: a paired number is never given up, a lost pairing is re
   await upsert(scanned.id, { desired: 'CONNECTED' });
   await saveCreds(invalid.id, { me: { id: '5566900009999:7@s.whatsapp.net' } });
   await upsert(invalid.id, { desired: 'CONNECTED' });
+  await saveCreds(removed.id, { me: { id: '5566900010000:7@s.whatsapp.net' } });
+  await upsert(removed.id, { desired: 'CONNECTED', status: 'CONNECTED', phone: '5566900010000' });
   await manager.tick();
 
   await t.test('a number paired before keeps being retried after any number of failed attempts; one never paired stops generating codes nobody reads', async () => {
@@ -529,5 +533,33 @@ test('connection policy: a paired number is never given up, a lost pairing is re
     await waitFor(async () => (await session(invalid.id)).status === 'LOGGED_OUT' && true);
     assert.equal(await prisma.whatsappAuthKey.count({ where: { tenantId: invalid.id } }), 0, 'the useless pairing is gone');
     assert.equal(await hasPairing(prisma, invalid.id), false);
+  });
+
+  await t.test('WhatsApp itself ends a connected session (401, the linked device was removed): the saved pairing is discarded, nothing reconnects by itself, the history stays, and "Conectar" starts a clean first pairing', async () => {
+    const live = made.get(removed.id)![0];
+    live.handlers.onOpen({ phone: '5566900010000', name: 'Removida' });
+    await waitFor(async () => (await session(removed.id)).status === 'CONNECTED' && true);
+    const conversation = await prisma.whatsappConversation.create({ data: { tenantId: removed.id, jid: '5566111117777@s.whatsapp.net', phone: '5566111117777', name: 'Cliente' } });
+    await prisma.whatsappChatMessage.create({ data: { tenantId: removed.id, conversationId: conversation.id, direction: 'IN', source: 'CUSTOMER', body: 'oi', processedAt: new Date() } });
+    live.handlers.onClose({ loggedOut: true, code: 401, error: 'Stream Errored (conflict)' });
+    const row = await waitFor(async () => { const view = await session(removed.id); return view.status === 'LOGGED_OUT' ? view : null; });
+    assert.deepEqual([row.desired, row.phone, row.qr], ['DISCONNECTED', null, null]);
+    assert.match(row.lastError ?? '', /O WhatsApp encerrou esta sessão/);
+    assert.equal(live.stopped, true);
+    assert.equal(await prisma.whatsappAuthKey.count({ where: { tenantId: removed.id } }), 0, 'the saved pairing is discarded');
+    assert.equal(await prisma.whatsappChatMessage.count({ where: { tenantId: removed.id } }), 1, 'the conversation history stays');
+    const attempts = made.get(removed.id)!.length;
+    await manager.tick(); await manager.tick();
+    assert.equal(made.get(removed.id)!.length, attempts, 'nothing reconnects by itself: it would only produce QR Codes nobody expects');
+    // The owner presses "Conectar": a clean first pairing — the code is shown, and the new scan connects the number.
+    await upsert(removed.id, { desired: 'CONNECTED', status: 'CONNECTING', lastError: null });
+    await manager.tick();
+    const again = made.get(removed.id)!.at(-1)!;
+    assert.equal(made.get(removed.id)!.length, attempts + 1, 'one new socket');
+    again.handlers.onQr('2@brand-new-code');
+    assert.equal((await waitFor(async () => { const view = await session(removed.id); return view.status === 'QR_READY' ? view : null; })).qr, '2@brand-new-code');
+    again.handlers.onOpen({ phone: '5566900010000', name: 'Removida' });
+    const connected = await waitFor(async () => { const view = await session(removed.id); return view.status === 'CONNECTED' ? view : null; });
+    assert.deepEqual([connected.phone, connected.qr], ['5566900010000', null]);
   });
 });
