@@ -23,7 +23,7 @@ function Documents({ title, hint, rows, empty, onView, onEvidence, onError }: { 
           <td className="whitespace-nowrap font-semibold"><Link className="text-brand-700 underline" href={`/contracts/${row.id}`}>{row.number}</Link><div className="text-xs font-normal text-slate-500">{row.kind === 'ADDENDUM' ? 'Aditivo' : 'Contrato'} · v{row.currentVersion} · {dateBr(row.createdAt)}{row.createdByName ? ` · ${row.createdByName}` : ''}</div></td>
           <td><StatusBadge status={row.status} /></td><td className="whitespace-nowrap text-xs">{row.signedAt ? dateTimeBr(row.signedAt) : row.sentAt ? `Enviado em ${dateBr(row.sentAt)}` : '—'}</td>
           <td className="whitespace-nowrap text-xs">{row.startsAt ? `${dateBr(row.startsAt)} → ${row.endsAt ? dateBr(row.endsAt) : 'indeterminado'}` : '—'}</td>
-          <td className="whitespace-nowrap text-right"><button type="button" className={`${link} mr-3`} onClick={() => onView(row)}>Visualizar</button><button type="button" className={`${link} mr-3`} onClick={() => guard(printPdf(path(row)))}>Imprimir</button><button type="button" className={link} onClick={() => guard(downloadPdf(path(row, true), `${row.number}.pdf`))}>Baixar</button>{row.signatures.length > 0 && <button type="button" className={`${link} ml-3`} onClick={() => onEvidence(row)}>Assinatura</button>}</td>
+          <td className="text-right"><div className="flex flex-wrap justify-end gap-x-3 gap-y-1"><button type="button" className={link} onClick={() => onView(row)}>Visualizar</button><button type="button" className={link} onClick={() => guard(printPdf(path(row)))}>Imprimir</button><button type="button" className={link} onClick={() => guard(downloadPdf(path(row, true), `${row.number}.pdf`))}>Baixar</button>{row.signatures.length > 0 && <button type="button" className={link} onClick={() => onEvidence(row)}>Assinatura</button>}</div></td>
         </tr>)}
       </DataTable>}
   </section>;
@@ -37,6 +37,8 @@ export function DocumentsTab({ tenantId, onClose }: { tenantId: string; onClose?
   useEffect(() => { void load(); }, [load]);
   if (!data) return message ? <Notice message={message} /> : <PanelSkeleton lines={8} label="Carregando documentos…" />;
   const none = !data.original && data.inProgress.length === 0;
+  // The draft addendum is kept in step with every license change, so while it exists the next action is to review and send it.
+  const openAddendum = data.addenda.find(item => item.status === 'DRAFT') ?? null;
   const onError = (text: string) => { setOk(false); setMessage(text); };
   async function addendum() {
     setBusy(true); setMessage('');
@@ -53,7 +55,8 @@ export function DocumentsTab({ tenantId, onClose }: { tenantId: string; onClose?
       <p className="font-semibold">A licença atual difere do último documento assinado ({data.drift.lastSignedNumber}).</p>
       <ul className="ml-4 mt-1 list-disc">{data.drift.added.length > 0 && <li>Módulos incluídos: {data.drift.added.map(item => item.name).join(', ')}.</li>}{data.drift.removed.length > 0 && <li>Módulos retirados: {data.drift.removed.map(item => item.name).join(', ')} (a retirada de módulos é tratada por distrato/novo contrato).</li>}
         {Math.abs(data.drift.monthlyNow - data.drift.monthlyBefore) >= 0.01 && <li>Mensalidade: {moneyBr(data.drift.monthlyBefore)} → {moneyBr(data.drift.monthlyNow)}.</li>}{data.drift.periodBefore !== data.drift.periodNow && <li>Periodicidade: {periodLabels[data.drift.periodBefore] ?? data.drift.periodBefore} → {periodLabels[data.drift.periodNow] ?? data.drift.periodNow}.</li>}</ul>
-      {data.drift.added.length > 0 && <button type="button" className={`${secondaryButtonClass} mt-3`} disabled={busy} onClick={() => void addendum()}>{busy ? 'Gerando…' : 'Gerar aditivo agora'}</button>}
+      {data.drift.added.length > 0 && openAddendum && <p className="mt-3 text-xs">O aditivo <Link href={`/contracts/${openAddendum.id}`} onClick={onClose} className="font-semibold underline">{openAddendum.number}</Link> já cobre estes módulos e está em elaboração: confira e envie para assinatura.</p>}
+      {data.drift.added.length > 0 && !openAddendum && <button type="button" className={`${secondaryButtonClass} mt-3`} disabled={busy} onClick={() => void addendum()}>{busy ? 'Gerando…' : 'Gerar aditivo agora'}</button>}
     </div>}
 
     {none && <div className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-600"><p className="font-semibold text-slate-800">Esta empresa ainda não tem contrato.</p><p className="mt-1">Complete o cadastro e as condições comerciais e gere o contrato em Gestão de contratos.</p><Link className="mt-3 inline-block font-semibold text-brand-700 underline" href="/contracts" onClick={onClose}>Gerar contrato</Link></div>}
