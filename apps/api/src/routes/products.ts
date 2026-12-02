@@ -1,23 +1,18 @@
-import { Router, type Request } from 'express';
+import { Router } from 'express';
 import { Prisma, ProductStockMovementType } from '@prisma/client';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { requireAuth, requireTenant } from '../middleware/auth';
 import { ALL_TENANT_ROLES, MANAGEMENT_ROLES, allowRead, requireRoles } from '../lib/permissions';
 import { parseImageDataUrl, toDataUrl } from '../lib/product-image';
+import { createProductSchema as createSchema, duplicateMessage, emptyToNull, productSchema as schema, productScope, validateCatalogFields } from '../lib/product-models-fields';
 import { serializable } from '../lib/serializable';
+import { productModelRoutes } from './product-models';
 
 export const productRoutes = Router();
 productRoutes.use(requireAuth, requireTenant, allowRead(ALL_TENANT_ROLES, MANAGEMENT_ROLES));
-const schema = z.object({ name: z.string().min(2).max(160), categoryId: z.string().uuid().optional().nullable(), sectorId: z.string().uuid().optional().nullable(), unitId: z.string().uuid().optional().nullable(), code: z.string().max(50).optional().nullable(), description: z.string().max(2000).optional().nullable(), price: z.number().nonnegative(), cost: z.number().nonnegative().optional().nullable(), active: z.boolean().default(true), prepTimeMinutes: z.number().int().nonnegative().optional().nullable(),
-  barcode: z.string().trim().max(40).optional().nullable(), favorite: z.boolean().optional(), soldByWeight: z.boolean().optional(), sendToScale: z.boolean().optional(),
-  scaleCode: z.number().int().min(1).max(9999999).optional().nullable(), scaleDepartment: z.number().int().min(0).max(99).optional().nullable(), shelfLifeDays: z.number().int().min(0).max(999).optional().nullable(),
-  scaleNotes: z.string().trim().max(500).optional().nullable(), ncm: z.string().regex(/^\d{8}$/, 'NCM deve ter 8 dígitos').optional().nullable(), cest: z.string().regex(/^\d{7}$/, 'CEST deve ter 7 dígitos').optional().nullable(),
-  taxRuleId: z.string().uuid().optional().nullable(),
-  gtin: z.string().regex(/^(\d{8}|\d{12}|\d{13}|\d{14})$/, 'GTIN deve ter 8, 12, 13 ou 14 dígitos').optional().nullable(),
-  measureUnit: z.enum(['UN', 'KG', 'G', 'L', 'ML', 'CX', 'PCT', 'PORC']).optional(), localOnly: z.boolean().optional(), isComponent: z.boolean().optional(),
-  allowNotes: z.boolean().optional(), allowFreePrice: z.boolean().optional(), alwaysShowDescription: z.boolean().optional(), allowFractionalQuantity: z.boolean().optional(), pickupTicket: z.boolean().optional(), packagingEnabled: z.boolean().optional(), packagingPrice: z.number().min(0).max(9999999999.99).refine(value => new Prisma.Decimal(value).decimalPlaces() <= 2).optional(), stockControlled: z.boolean().optional(), stockMin: z.number().min(0).max(999999999.999).refine(value => new Prisma.Decimal(value).decimalPlaces() <= 3).nullable().optional(), productType: z.enum(['MERCHANDISE', 'RAW_MATERIAL', 'PACKAGING', 'IN_PROCESS', 'FINISHED', 'BY_PRODUCT', 'CONSUMABLE', 'SERVICE', 'OTHER']).optional() });
-const createSchema = schema.extend({ initialStock: z.number().min(0).max(999999999.999).refine(value => new Prisma.Decimal(value).decimalPlaces() <= 3).optional() });
+// Product models (pastel, açaí): create/read/update the product together with its groups, recipe and pricing in one operation.
+productRoutes.use(productModelRoutes);
 const stockMovementSchema = z.object({
   type: z.enum(['PURCHASE', 'ADJUSTMENT', 'WASTE']),
   action: z.enum(['ADD', 'REMOVE']),
@@ -28,17 +23,6 @@ const priceText = z.string().regex(/^\d{1,10}(?:\.\d{1,2})?$/);
 const bulkPricesSchema = z.object({
   items: z.array(z.object({ id: z.string().uuid(), expectedPrice: priceText, price: priceText })).min(1).max(100),
 }).refine(value => new Set(value.items.map(item => item.id.toLowerCase())).size === value.items.length, 'Duplicate product');
-const emptyToNull = <T extends { barcode?: string | null; scaleNotes?: string | null }>(data: T): T => ({ ...data, ...(data.barcode !== undefined ? { barcode: data.barcode || null } : {}), ...(data.scaleNotes !== undefined ? { scaleNotes: data.scaleNotes || null } : {}) });
-const duplicateMessage = (error: unknown) => {
-  if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== 'P2002') return null;
-  const target = Array.isArray(error.meta?.target) ? error.meta.target.join(',') : String(error.meta?.target ?? '');
-  return target.includes('scaleCode') ? 'Já existe um produto com esse código de balança.' : 'Já existe um produto com esse código.';
-};
-async function validateCatalogFields(tenantId: string, data: { sendToScale?: boolean; scaleCode?: number | null; taxRuleId?: string | null }, current?: { sendToScale: boolean; scaleCode: number | null }) {
-  if ((data.sendToScale ?? current?.sendToScale) && (data.scaleCode === undefined ? current?.scaleCode : data.scaleCode) == null) return 'Informe o código da balança para enviar o produto à balança.';
-  if (data.taxRuleId && !await prisma.taxRule.findFirst({ where: { id: data.taxRuleId, tenantId } })) return 'A regra tributária não pertence a este restaurante.';
-  return null;
-}
 const categorySchema = z.object({ name: z.string().trim().min(2).max(100) });
 productRoutes.get('/categories', async (req, res, next) => {
   try {
@@ -146,7 +130,6 @@ productRoutes.patch('/prices/bulk', async (req, res, next) => {
     return next(error);
   }
 });
-const productScope = (req: Request, id: string) => ({ id, tenantId: req.auth!.tenantId!, ...(req.auth!.unitId ? { OR: [{ unitId: req.auth!.unitId }, { unitId: null }] } : {}) });
 productRoutes.get('/:id/stock-movements', async (req, res, next) => {
   try {
     const product = await prisma.product.findFirst({ where: productScope(req, req.params.id), select: { id: true } });

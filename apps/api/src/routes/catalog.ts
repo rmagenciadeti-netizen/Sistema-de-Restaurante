@@ -25,7 +25,8 @@ async function sectorsBelongToTenant(tenantId: string, sectorIds: Array<string |
 }
 
 catalogRoutes.get('/modifier-groups', async (req, res, next) => {
-  try { const items = await prisma.modifierGroup.findMany({ where: { tenantId: req.auth!.tenantId! }, include: { options: { orderBy: { name: 'asc' } }, products: { select: { productId: true } } }, orderBy: { name: 'asc' }, take: 200 }); return res.json({ items, total: items.length }); }
+  // The PDV and the manual-order screen load the whole catalog and match each product's groups on it, so the cap must leave room for the private groups of product models (about four to eight per product).
+  try { const items = await prisma.modifierGroup.findMany({ where: { tenantId: req.auth!.tenantId! }, include: { options: { orderBy: { name: 'asc' } }, products: { select: { productId: true } } }, orderBy: { name: 'asc' }, take: 2000 }); return res.json({ items, total: items.length }); }
   catch (error) { return next(error); }
 });
 catalogRoutes.post('/modifier-groups', async (req, res, next) => {
