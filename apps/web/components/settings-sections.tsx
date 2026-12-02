@@ -4,8 +4,8 @@ import Link from './nav-link';
 import { useRef, useState, type ReactNode } from 'react';
 import { alwaysVisibleHrefs, menuCatalog } from '../lib/menu-catalog';
 import { type TenantSettings } from '../lib/settings';
-import { marginSimulation, parseMenuLayout, scaleBarcodeExample, serializeMenuLayout, suggestPassword } from '../lib/settings-helpers';
-import { api, errorMessage, formatMoney } from '../lib/api';
+import { marginSimulation, moveShelf, parseMenuLayout, scaleBarcodeExample, serializeMenuLayout, shelfOrder, suggestPassword } from '../lib/settings-helpers';
+import { api, errorMessage, formatMoney, type ListResponse, type ProductCategory } from '../lib/api';
 import { useAutoLoad } from '../lib/use-auto-load';
 import { fileToDataUrl } from '../lib/image-resize';
 import { Field, inputClass, buttonClass, secondaryButtonClass, Select } from './app-shell';
@@ -222,6 +222,29 @@ function StoreProfileControl({ disabled }: { disabled: boolean }) {
   </div>;
 }
 
+// Order of the shelves (categories) of the virtual store and of the table menu; saved with the rest of the section.
+function ShelfOrderControl({ order, disabled, onChange }: { order: string[]; disabled: boolean; onChange: (ids: string[]) => void }) {
+  const [categories, setCategories] = useState<ProductCategory[] | null>(null);
+  useAutoLoad(async () => {
+    try { setCategories((await api<ListResponse<ProductCategory>>('/products/categories')).items); } catch { setCategories([]); }
+  });
+  const ordered = shelfOrder(categories ?? [], order);
+  return <div>
+    <Subtitle>Ordem das categorias</Subtitle>
+    {categories === null ? <p className="text-sm text-slate-500">Carregando as categorias…</p>
+      : ordered.length === 0 ? <p className="text-sm text-slate-500">Cadastre categorias de produtos para escolher a ordem em que aparecem na loja.</p>
+        : <>
+          <ol className="max-w-md space-y-2" aria-label="Ordem das categorias na loja">{ordered.map((category, index) => <li key={category.id} className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm">
+            <span className="w-6 text-center text-xs font-bold text-slate-400">{index + 1}</span>
+            <span className="min-w-0 flex-1 truncate font-medium text-slate-800">{category.name}</span>
+            <button type="button" className={secondaryButtonClass} disabled={disabled || index === 0} aria-label={`Subir ${category.name}`} onClick={() => onChange(moveShelf(ordered, category.id, -1))}>↑</button>
+            <button type="button" className={secondaryButtonClass} disabled={disabled || index === ordered.length - 1} aria-label={`Descer ${category.name}`} onClick={() => onChange(moveShelf(ordered, category.id, 1))}>↓</button>
+          </li>)}</ol>
+          <p className="mt-2 text-xs text-slate-500">Vale para a loja virtual e para o cardápio do QR Code da mesa. Produtos sem categoria aparecem por último, em “Outros”.</p>
+        </>}
+  </div>;
+}
+
 export function StoreSection({ value, onChange, disabled }: SectionProps<'store'>) {
   return <div>
     <Subtitle>Aparência</Subtitle>
@@ -231,6 +254,22 @@ export function StoreSection({ value, onChange, disabled }: SectionProps<'store'
       <span aria-hidden="true" className="mb-1 inline-block h-9 w-24 rounded-xl border border-slate-200" style={{ backgroundColor: /^#[0-9a-fA-F]{6}$/.test(value.brandColor) ? value.brandColor : '#ffffff' }} />
     </div>
     <StoreProfileControl disabled={disabled} />
+    <Subtitle>Textos da loja</Subtitle>
+    <div className="grid gap-4 md:grid-cols-2">
+      <label className="block text-sm font-medium text-slate-700">Frase de destaque do banner
+        <input value={value.headline} disabled={disabled} maxLength={60} placeholder="Ex.: Sabor Incomparável!" onChange={event => onChange({ headline: event.target.value })} className={inputClass} />
+        <span className="mt-1 block text-xs font-normal text-slate-500">Vazio: usa o slogan de Configurações › Painel.</span>
+      </label>
+      <label className="block text-sm font-medium text-slate-700">Subtítulo do banner
+        <input value={value.subtitle} disabled={disabled} maxLength={140} placeholder="Ex.: Peça agora e receba no conforto da sua casa!" onChange={event => onChange({ subtitle: event.target.value })} className={inputClass} />
+        <span className="mt-1 block text-xs font-normal text-slate-500">Vazio: a loja usa um convite neutro, conforme entrega e retirada.</span>
+      </label>
+    </div>
+    <label className="mt-4 block text-sm font-medium text-slate-700">Sobre nós
+      <textarea value={value.about} disabled={disabled} maxLength={1200} rows={4} placeholder="Conte a história do restaurante, o que o torna especial." onChange={event => onChange({ about: event.target.value })} className={inputClass} />
+      <span className="mt-1 block text-xs font-normal text-slate-500">Aparece na seção “Sobre Nós” da loja e do cardápio da mesa. {value.about.length}/1200</span>
+    </label>
+    <ShelfOrderControl order={value.categoryOrder} disabled={disabled} onChange={categoryOrder => onChange({ categoryOrder })} />
     <Subtitle>Rastreamento</Subtitle>
     <label className="block max-w-sm text-sm font-medium text-slate-700">ID do Pixel da Meta (Facebook/Instagram)
       <input inputMode="numeric" value={value.metaPixelId} disabled={disabled} maxLength={20} placeholder="Ex.: 123456789012345" onChange={event => onChange({ metaPixelId: event.target.value.replace(/\D/g, '') })} className={`${inputClass} font-mono`} aria-invalid={!/^(\d{8,20})?$/.test(value.metaPixelId)} />

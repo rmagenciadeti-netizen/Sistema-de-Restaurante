@@ -46,6 +46,19 @@ export function marginSimulation(cost: number, marginPercent: number) {
   return { price, profit: Math.round((price - cost) * 100) / 100 };
 }
 
+// Shelves of the virtual store: the order the restaurant chose first, then the ones it never placed, alphabetically (the same rule the public menu applies).
+export function shelfOrder<T extends { id: string; name: string }>(categories: T[], order: string[]): T[] {
+  const rank = (id: string) => { const position = order.indexOf(id); return position < 0 ? Number.MAX_SAFE_INTEGER : position; };
+  return categories.slice().sort((a, b) => rank(a.id) - rank(b.id) || a.name.localeCompare(b.name));
+}
+// One step up (-1) or down (+1); returns the full list of ids to save (the API keeps at most 200).
+export function moveShelf(ordered: { id: string }[], id: string, step: -1 | 1): string[] {
+  const ids = ordered.map(item => item.id);
+  const from = ids.indexOf(id); const to = from + step;
+  if (from >= 0 && to >= 0 && to < ids.length) [ids[from], ids[to]] = [ids[to], ids[from]];
+  return ids.slice(0, 200);
+}
+
 export const slotsOfDay = (slots: Slot[], day: number) => slots.filter(slot => slot.day === day);
 export const replaceDaySlots = (slots: Slot[], day: number, next: Slot[]): Slot[] => [...slots.filter(slot => slot.day !== day), ...next.map(slot => ({ ...slot, day }))].sort((a, b) => a.day - b.day || a.start.localeCompare(b.start));
 export const invalidSlots = (slots: Slot[]) => slots.filter(slot => !slot.start || !slot.end || slot.start >= slot.end);

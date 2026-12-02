@@ -9,6 +9,7 @@ import { OpsNav } from '../../components/ops-nav';
 import { OrderEditDialog } from '../../components/order-edit-dialog';
 import { OrderReceipt, PickupTicket, pickupTicketItems } from '../../components/order-receipt';
 import { PasswordReleaseDialog } from '../../components/password-release';
+import { TableRequestsPanel } from '../../components/tables/requests';
 import { Badge, EmptyState } from '../../components/ui';
 import { channelLabels, elapsedLabel, isHeld, lineText, opsError, orderTitle, paidTotal, type OpsOrder } from '../../lib/types-ops';
 import type { Courier } from '../../lib/types-registry';
@@ -166,6 +167,7 @@ export default function MonitorPage() {
   return <AppShell title="Pedidos">
     <div className="print:hidden">
     <OpsNav />
+    <TableRequestsPanel />
     {message && <Notice message={message} />}
     {settingsError && <Notice message={settingsError} />}
     {success && <Notice message={success} kind="success" />}

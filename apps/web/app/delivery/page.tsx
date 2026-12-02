@@ -7,6 +7,7 @@ import { useAutoLoad } from '../../lib/use-auto-load';
 import { AppShell, buttonClass, Field, Notice, panelClass, secondaryButtonClass, Select } from '../../components/app-shell';
 import type { Courier } from '../../lib/types-registry';
 import { DataTable, PageHeader, StatCard } from '../../components/ui';
+import { TableRequestsPanel } from '../../components/tables/requests';
 
 type Summary = { openNow: number; total: number; delivered: number; cancelled: number; averageMinutes: number | null; feesCollected: number; deliveredRevenue: number; byCourier: { id: string; name: string; active: boolean; assigned: number; delivered: number; averageMinutes: number | null; paymentPerDelivery: number | null; amountDue: number | null }[] };
 
@@ -49,6 +50,7 @@ export default function DeliveryPage() {
 
   return <AppShell title="RM Delivery — Central de Delivery">
     <PageHeader title="RM Delivery — Central de Delivery" subtitle="Pedidos de entrega, entregadores, regiões, taxas e tempo estimado em um só lugar." actions={<Link href="/couriers" className={secondaryButtonClass}>Entregadores</Link>} />
+    <TableRequestsPanel />
     {summary && <>
       <div className="mb-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         <StatCard tone="dark" icon="🛵" label="Em andamento" value={summary.openNow} hint="Pendentes, atribuídas ou em rota" />

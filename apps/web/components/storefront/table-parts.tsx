@@ -7,6 +7,7 @@ import { useAutoLoad } from '../../lib/use-auto-load';
 import { cartItems, lineProblem, type CartLine } from '../../lib/storefront/cart';
 import { friendly } from '../../lib/storefront/messages';
 import { isValidPhone, maskPhone } from '../../lib/storefront/mask';
+import { tableName } from '../../lib/storefront/table';
 import { Icon } from './icons';
 import { Dialog } from './parts';
 import type { TableInfo } from './types';
@@ -81,7 +82,7 @@ export function TableCheckout({ table, serviceName, lines, byId, subtotal, onClo
     } catch (cause) { setError(cause instanceof ApiError && cause.status === 429 ? 'Muitos pedidos em aberto nesta mesa. Aguarde um instante ou chame um garçom.' : friendly(cause)); } finally { setBusy(false); }
   }
 
-  return <Dialog label="Enviar pedido da mesa" onClose={onClose} title={<><Icon name="table" size={20} /><span>Mesa {table.label}</span></>} footer={<>
+  return <Dialog label="Enviar pedido da mesa" onClose={onClose} title={<><Icon name="table" size={20} /><span>{tableName(table.label)}</span></>} footer={<>
     {error && <div role="alert" className="sf-alert sf-alert-error">{error}</div>}
     <button type="button" className="sf-btn sf-btn-gold sf-btn-lg sf-btn-block" disabled={busy} onClick={() => void submit()}>{busy ? 'Enviando…' : `Enviar pedido · ${formatMoney(subtotal + fee)}`}<Icon name="arrow" size={18} /></button>
   </>}>
@@ -100,7 +101,7 @@ export function TableCheckout({ table, serviceName, lines, byId, subtotal, onClo
 }
 
 export function TableConfirmation({ table, result, onClose }: { table: TableInfo; result: TableOrderResult; onClose: () => void }) {
-  return <Dialog label="Pedido enviado" title={<span>Mesa {table.label}</span>} onClose={onClose}>
+  return <Dialog label="Pedido enviado" title={<span>{tableName(table.label)}</span>} onClose={onClose}>
     <div className="sf-confirm" style={{ margin: '-16px -18px -22px' }}>
       <span className="sf-seal"><Icon name="check" size={42} /></span>
       <h2>{result.awaitingConfirmation ? 'Pedido Recebido!' : 'Pedido Enviado!'}</h2>

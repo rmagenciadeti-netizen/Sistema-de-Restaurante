@@ -1,6 +1,10 @@
 import type { StoreData, TableMenu } from '../types-store';
 import type { TableInfo } from '../../components/storefront/types';
 
+// Restaurants register tables as "05" or as "Mesa 5": the customer always reads "Mesa 05", never "Mesa Mesa 5".
+export const tableNumber = (label: string) => label.replace(/^\s*mesa\s*/i, '').trim() || label.trim();
+export const tableName = (label: string) => `Mesa ${tableNumber(label)}`;
+
 // The menu of a table has the same shape as the virtual store's, minus what a table does not have: delivery, pickup, scheduling and online payment methods.
 export function tableToStore(menu: TableMenu, token: string): { data: StoreData; table: TableInfo } {
   const data: StoreData = {

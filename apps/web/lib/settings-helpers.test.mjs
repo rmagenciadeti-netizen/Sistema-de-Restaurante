@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { marginSimulation, parseMenuLayout, replaceDaySlots, scaleBarcodeExample, serializeMenuLayout } from './settings-helpers.ts';
+import { marginSimulation, moveShelf, parseMenuLayout, replaceDaySlots, scaleBarcodeExample, serializeMenuLayout, shelfOrder } from './settings-helpers.ts';
 
 test('scale barcode example follows prefix + code + value + EAN check digit', () => {
   const example = scaleBarcodeExample({ prefix: '2', codeLength: 6, barcodeLength: 13, saleType: 'WEIGHT' }, 123, 1.25);
@@ -31,4 +31,15 @@ test('foreign totals convert only configured currencies', async () => {
   const both = foreignTotals(10, { usdRate: 5, pesoRate: 180 });
   assert.deepEqual(both.map(row => row.code), ['USD', 'ARS']);
   assert.equal(both[0].value, '2.00');
+});
+
+test('store shelves: the chosen order first, the rest alphabetical, and one step at a time', () => {
+  const categories = [{ id: 'a', name: 'Bebidas' }, { id: 'b', name: 'Pizzas' }, { id: 'c', name: 'Açaí' }, { id: 'd', name: 'Burgers' }];
+  assert.deepEqual(shelfOrder(categories, []).map(item => item.id), ['c', 'a', 'd', 'b'], 'nothing chosen: alphabetical');
+  const ordered = shelfOrder(categories, ['d', 'ghost', 'b']);
+  assert.deepEqual(ordered.map(item => item.id), ['d', 'b', 'c', 'a'], 'unknown ids are ignored; the ones not placed follow alphabetically');
+  assert.deepEqual(moveShelf(ordered, 'b', -1), ['b', 'd', 'c', 'a']);
+  assert.deepEqual(moveShelf(ordered, 'a', 1), ['d', 'b', 'c', 'a'], 'the last one cannot go further down');
+  assert.deepEqual(moveShelf(ordered, 'd', -1), ['d', 'b', 'c', 'a'], 'the first one cannot go further up');
+  assert.deepEqual(moveShelf(ordered, 'zzz', 1), ['d', 'b', 'c', 'a'], 'a shelf that does not exist changes nothing');
 });

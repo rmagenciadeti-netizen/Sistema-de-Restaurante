@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { formatMoney } from '../../lib/api';
 import type { StoreData } from '../../lib/types-store';
 import { weeklyLines } from '../../lib/storefront/hours';
+import { tableName } from '../../lib/storefront/table';
 import { storeImageUrl } from '../../lib/storefront/urls';
 import { Icon, paymentIcon, type IconName } from './icons';
 import { Photo } from './parts';
@@ -32,7 +33,7 @@ export function Header({ data, cartCount, active, table, onNav, onCart, onAccoun
         {NAV.map(item => <a key={item.id} href={`#${item.id}`} aria-current={active === item.id} onClick={event => { event.preventDefault(); onNav(item.id); }}><Icon name={item.icon} size={18} />{item.label}</a>)}
       </nav>
       <div className="sf-actions">
-        {table && <span className="sf-table-chip"><Icon name="table" size={16} />Mesa {table}</span>}
+        {table && <span className="sf-table-chip"><Icon name="table" size={16} />{tableName(table)}</span>}
         <button type="button" className="sf-cart-btn" onClick={onCart} aria-label={`Abrir carrinho, ${cartCount} ${cartCount === 1 ? 'item' : 'itens'}`}><Icon name="cart" size={22} />{cartCount > 0 && <span className="sf-badge-count" aria-hidden="true">{cartCount}</span>}</button>
         <button type="button" className="sf-btn sf-btn-gold sf-account-btn" onClick={onAccount}>Minha Conta</button>
         <button type="button" className="sf-cart-btn sf-burger" onClick={onMenu} aria-label="Abrir menu"><Icon name="menu" size={22} /></button>

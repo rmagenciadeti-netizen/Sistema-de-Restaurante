@@ -7,6 +7,7 @@ import { useAutoLoad } from '../../lib/use-auto-load';
 import { parseQuantity } from '../../lib/quantity';
 import { ModifierPicker, ModifierSelection, modifiersPayload, selectionError } from '../../components/modifier-picker';
 import { AppShell, buttonClass, Check, Field, Notice, panelClass, secondaryButtonClass, Select } from '../../components/app-shell';
+import { TableRequestsPanel } from '../../components/tables/requests';
 
 const nextOrderStatuses: Record<string, string[]> = {
   OPEN: ['PREPARING', 'CANCELLED'],
@@ -74,6 +75,7 @@ export default function OrdersPage() {
     window.print();
   }
   return <AppShell title="Pedidos e PDV">
+    <TableRequestsPanel />
     {message && <Notice message={message} kind={message.includes('criado') || message.includes('reenviada') ? 'success' : 'error'} />}
     <div className="mb-6 grid items-start gap-4 xl:grid-cols-[minmax(0,1.3fr)_minmax(22rem,1fr)]">
       <section className={panelClass}>

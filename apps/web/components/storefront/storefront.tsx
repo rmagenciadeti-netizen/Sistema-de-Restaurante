@@ -12,7 +12,7 @@ import { buildPalette, paletteVars } from '../../lib/storefront/palette';
 import { loadMetaPixel } from '../../lib/storefront/pixel';
 import { ordersKey, profileKey, readOrders, readProfile, rememberOrder } from '../../lib/storefront/profile';
 import { buildSlides, featuredProducts } from '../../lib/storefront/slides';
-import { tableToStore } from '../../lib/storefront/table';
+import { tableName, tableToStore } from '../../lib/storefront/table';
 import { weeklyLines, openLabel } from '../../lib/storefront/hours';
 import { productImageUrl, storeImageUrl } from '../../lib/storefront/urls';
 import { emptyAddress } from '../../lib/storefront/zones';
@@ -92,7 +92,7 @@ export function Storefront({ source }: { source: StoreSource }) {
   const glyph = useCallback((product: StoreProduct): GlyphName => glyphById[product.id] ?? 'cloche', [glyphById]);
 
   useEffect(() => { if (hydrated.current) tryStorage(() => localStorage.setItem(cartStorageKey(scope), JSON.stringify(lines)), undefined); }, [lines, scope]);
-  useEffect(() => { if (data) document.title = `${data.restaurant.name}${isTable && table ? ` · Mesa ${table.label}` : ''}`; }, [data, isTable, table]);
+  useEffect(() => { if (data) document.title = `${data.restaurant.name}${isTable && table ? ` · ${tableName(table.label)}` : ''}`; }, [data, isTable, table]);
   useEffect(() => { if (!toast) return undefined; const timer = setTimeout(() => setToast(''), 3200); return () => clearTimeout(timer); }, [toast]);
 
   const patch = useCallback((change: Partial<OrderDraft>) => setDraft(current => ({ ...current, ...change })), []);
@@ -191,7 +191,7 @@ export function Storefront({ source }: { source: StoreSource }) {
   const cart = <CartPanel lines={validLines} byId={byId} slug={slug} glyph={glyph} totals={totals} notices={notices} busy={false} heading={cartHeading} action={validLines.length > 0 ? checkoutAction : null} onStep={step} onRemove={remove} />;
 
   const statusPill = table
-    ? <span className="sf-pill sf-pill-table"><Icon name="table" size={16} />Mesa {table.label}</span>
+    ? <span className="sf-pill sf-pill-table"><Icon name="table" size={16} />{tableName(table.label)}</span>
     : <span className={`sf-pill ${data.open ? 'sf-pill-open' : 'sf-pill-closed'}`}><i />{status.text}</span>;
 
   return <div className={`sf ${uiFont.variable} ${scriptFont.variable}`} style={cssVars}>
