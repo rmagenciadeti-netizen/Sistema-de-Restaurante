@@ -10,8 +10,11 @@ import { Flash, friendlyError } from './common';
 
 const sampleValues: Record<string, string> = {
   nome: 'Maria', cliente: 'Maria', pedido: '#128', codigo: '#128', total: 'R$ 89,90', restaurante: 'Restaurante Exemplo', loja: 'Restaurante Exemplo',
-  horario: 'das 11h às 23h', horarios: 'Seg a Dom, das 11h às 23h', endereco: 'Rua das Flores, 123', tempo: '40 minutos', previsao: '40 minutos', data: '20/11/2026', hora: '19:30',
-  pessoas: '4', mesa: '12', link: 'https://exemplo.com/loja', entregador: 'João', taxa: 'R$ 6,00', pagamento: 'PIX',
+  horario: 'das 11h às 23h', horarios: 'Seg a Dom, das 11h às 23h', tempo: '40 minutos', data: '20/11/2026', hora: '19:30',
+  pessoas: '4', mesa: '12', link: 'https://exemplo.com/loja', pagamento: 'PIX',
+  // Order messages: these variables bring their own punctuation and line breaks (or are empty when they do not apply), exactly as the server fills them.
+  itens: '• 2x Pizza Calabresa\n• 1x Coca-Cola 2L', modalidade: '\n\n*Entrega* — Rua das Flores, 123', taxa: 'Taxa de entrega: R$ 6,00\n', previsao: '\n⏱️ Previsão: cerca de 40 min',
+  endereco: '\n📍 Rua das Flores, 123', entregador: ' com João', proximo: ' Assim que o entregador sair, avisamos você por aqui.', agendado: '',
 };
 const maxBody = 1000;
 

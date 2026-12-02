@@ -300,6 +300,6 @@ test('WhatsApp bot, QR session manager and panel API', { skip: !enabled }, async
     assert.equal((received.payload as any).nome, 'Rita');
     for (const status of ['PREPARING', 'READY']) assert.equal((await call('PATCH', `/orders/${order.body.id}/status`, admin, { status })).status, 200);
     assert.equal(await prisma.whatsappMessage.count({ where: { tenantId: tenant.id, template: 'order_ready' } }), 1);
-    assert.equal(await prisma.whatsappMessage.count({ where: { tenantId: tenant.id, template: 'order_preparing' } }), 0); // off by default
+    assert.equal(await prisma.whatsappMessage.count({ where: { tenantId: tenant.id, template: 'order_preparing' } }), 1); // every step tells the customer by default
   });
 });

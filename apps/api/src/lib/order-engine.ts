@@ -7,7 +7,7 @@ import { ORDER_INCLUDE } from './order-engine-shared';
 import { decideSchedule } from './scheduling';
 import { loadSettings, nextOrderNumber } from './settings';
 import { effectiveUnitPrice, type ActivePromotion } from './promotions';
-import { brl, enqueueAutoMessage, orderLabel, scheduledSuffix } from './whatsapp-auto';
+import { enqueueOrderNotice } from './whatsapp-order-notice';
 
 export class OrderEngineError extends Error {
   constructor(readonly reason: string, readonly httpStatus = 400) { super(reason); }
@@ -294,9 +294,6 @@ export async function createOrder(tx: Prisma.TransactionClient, input: NewOrderI
   // Orders waiting for their scheduled release must not reach the kitchen yet.
   if (!scheduling || scheduling.releasedAt) await enqueueProductionPrints(tx, order, { onlyAutoPrint: true });
   await tx.auditLog.create({ data: { tenantId, actorUserId: input.actorUserId ?? null, action: 'ORDER_CREATED', entityType: 'Order', entityId: order.id, metadata: { channel: input.channel, scheduledFor: scheduling?.scheduledFor.toISOString() ?? null, freePriceItems: input.items.filter(item => item.unitPrice !== undefined).map(item => ({ productId: item.productId, unitPrice: item.unitPrice })) } } });
-  if (input.notifyCustomer !== false && customerPhone) {
-    const settings = await loadSettings(tx, tenantId);
-    await enqueueAutoMessage(tx, { tenantId, key: 'order_received', phone: customerPhone, orderId: order.id, vars: { orderCode: order.code, customerName: customerName ?? '', nome: (customerName ?? 'cliente').split(' ')[0], pedido: orderLabel(order), total: brl(order.total), agendado: scheduledSuffix(scheduling?.scheduledFor, settings.hours.timezone) } });
-  }
+  if (input.notifyCustomer !== false && customerPhone) await enqueueOrderNotice(tx, 'order_received', order);
   return order;
 }
