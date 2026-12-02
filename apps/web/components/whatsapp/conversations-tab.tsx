@@ -11,7 +11,7 @@ import { Flash, contactLabel, contactLine, deliveryMark, friendlyError, shortTim
 const filters: { key: ConversationFilter; label: string }[] = [{ key: 'all', label: 'Todas' }, { key: 'handoff', label: 'Aguardando atendente' }, { key: 'unread', label: 'Não lidas' }];
 const conversationName = contactLabel;
 
-export function ConversationsTab({ onChanged }: { onChanged: () => void }) {
+export function ConversationsTab({ onChanged, botEnabled }: { onChanged: () => void; botEnabled?: boolean }) {
   const [items, setItems] = useState<WhatsappConversation[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [q, setQ] = useState('');
@@ -126,6 +126,7 @@ export function ConversationsTab({ onChanged }: { onChanged: () => void }) {
 
   return <div>
     {flash && <Notice message={flash.text} kind={flash.kind} />}
+    {botEnabled === false && <p role="status" className="mb-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900"><strong>O robô de atendimento está desligado.</strong> As mensagens dos clientes chegam aqui, mas ninguém as responde automaticamente. Para o robô atender, ligue a chave “Robô de atendimento” no topo desta página.</p>}
     <div className="grid gap-4 md:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
       <section className={`${panelClass} !p-3 ${showChat ? 'hidden md:block' : 'block'}`} aria-label="Lista de conversas">
         <label className="block text-sm font-medium text-slate-700">Buscar conversa<input type="search" className={inputClass} placeholder="Nome ou telefone" value={q} onChange={event => changeSearch(event.target.value)} /></label>

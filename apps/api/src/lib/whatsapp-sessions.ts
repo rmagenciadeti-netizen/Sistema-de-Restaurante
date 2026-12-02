@@ -6,7 +6,7 @@ import { NOT_FAILED, answerInbound, applyDeliveryStatus, findOrCreateConversatio
 import { isOptedOut, renderStored, toWhatsappDigits } from './whatsapp-auto';
 import { autoMessageDef } from './whatsapp-messages';
 import { effectiveModules, globallyBlockedModules, licenseDenial } from './licensing';
-import { wipeAllAuth } from './whatsapp-auth-store';
+import { hasPairing, wipeAllAuth } from './whatsapp-auth-store';
 import { defaultTransportFactory, emptyStats, type DeliveryUpdate, type InboundMessage, type TransportFactory, type TransportStats, type WaTransport } from './whatsapp-transport';
 
 export const MANAGER_STALE_MS = 20_000;
@@ -138,7 +138,8 @@ export class WhatsappSessionManager {
     if (!this.resumedAbandoned) {
       this.resumedAbandoned = true;
       for (const row of rows) {
-        if (row.desired !== 'DISCONNECTED' || !row.phone || !row.lastError?.startsWith(QR_EXPIRED_NOTE)) continue;
+        if (row.desired !== 'DISCONNECTED' || !row.lastError?.startsWith(QR_EXPIRED_NOTE)) continue;
+        if (!row.phone && !await hasPairing(this.prisma, row.tenantId)) continue;
         this.log(`tenant ${row.tenantId} was given up by an earlier version although it had been paired: connecting it again`);
         await this.setSession(row.tenantId, { desired: 'CONNECTED', status: 'CONNECTING', lastError: null });
         row.desired = 'CONNECTED'; row.status = 'CONNECTING'; row.lastError = null;
@@ -259,9 +260,10 @@ export class WhatsappSessionManager {
     this.log(`tenant ${tenantId} could not connect (attempt ${attempts}): ${reason.slice(0, 200)}`);
     const row = await this.prisma.whatsappSession.findUnique({ where: { tenantId }, select: { viewedAt: true, phone: true } }).catch(() => null);
     // A number that was paired before is never given up: its pairing is still valid, WhatsApp or the network is just not answering for a while, and giving up would leave the
-    // restaurant without its robot until someone noticed. Only a number that never finished pairing stops generating QR codes nobody reads — unless someone is still looking at
-    // the screen, in which case the code keeps being renewed. The pairing screen opening again reconnects by itself.
-    const paired = Boolean(row?.phone);
+    // restaurant without its robot until someone noticed. "Paired" includes a link the phone accepted but whose first connection never completed here (the credentials are
+    // saved at that moment). Only a number that never paired stops generating QR codes nobody reads — unless someone is still looking at the screen, in which case the
+    // code keeps being renewed. The pairing screen opening again reconnects by itself.
+    const paired = Boolean(row?.phone) || await hasPairing(this.prisma, tenantId);
     const viewing = Boolean(row?.viewedAt && Date.now() - row.viewedAt.getTime() < VIEWER_ACTIVE_MS);
     if (!paired && !entry.connected && attempts >= MAX_UNCONFIRMED_CLOSES && !viewing) {
       this.failures.delete(tenantId); this.retryAt.delete(tenantId);
@@ -276,11 +278,14 @@ export class WhatsappSessionManager {
   // (WhatsApp forgot it, or it cannot be read): reconnecting would only produce codes nobody expects, so the session is stopped and says so, ready for a new pairing.
   private async qrReady(tenantId: string, entry: Live, qr: string) {
     const row = await this.prisma.whatsappSession.findUnique({ where: { tenantId }, select: { phone: true } }).catch(() => null);
-    if (!row?.phone) { await this.setSession(tenantId, { status: 'QR_READY', qr, lastError: null }); return; }
+    const saved = await hasPairing(this.prisma, tenantId);
+    if (!row?.phone && !saved) { await this.setSession(tenantId, { status: 'QR_READY', qr, lastError: null }); return; }
     if (this.live.get(tenantId) !== entry) return;
     this.live.delete(tenantId); await entry.transport.stop().catch(() => undefined);
     this.failures.delete(tenantId); this.retryAt.delete(tenantId);
     this.log(`tenant ${tenantId} WhatsApp asked for a new QR Code: the saved pairing no longer works`);
+    // Credentials that claim a pairing WhatsApp refuses are useless: removed, so the next "Conectar" is a clean first pairing.
+    if (saved) await wipeAllAuth(this.prisma, tenantId);
     await this.setSession(tenantId, { desired: 'DISCONNECTED', status: 'LOGGED_OUT', qr: null, phone: null, pushName: null, connectedAt: null, lastError: 'O pareamento deste número se perdeu (o WhatsApp pediu um novo QR Code). Clique em Conectar e leia o QR Code de novo.' });
   }
 
@@ -296,6 +301,9 @@ export class WhatsappSessionManager {
       return;
     }
     const note = closeNote(info.code, info.error)?.slice(0, 300) ?? null;
+    // 515: WhatsApp asks for a fresh connection right after the phone accepted the QR Code. The pairing is done and this is the normal next step: it must neither count as a
+    // failure (a few of those would stop the session at the very moment it was paired) nor wait.
+    if (info.code === 515) { this.failures.delete(tenantId); this.retryAt.set(tenantId, Date.now() + 500); await this.setSession(tenantId, { status: 'CONNECTING', qr: null, lastError: null }); return; }
     // 440: another connection took this number over. Reconnecting at once would only start a tug of war between the two.
     if (entry.connected) { this.failures.delete(tenantId); this.retryAt.set(tenantId, Date.now() + (info.code === 440 ? 30_000 : 2_000)); await this.setSession(tenantId, { status: 'CONNECTING', lastError: note }); return; }
     await this.failConnection(tenantId, entry, note ?? 'CONNECTION_CLOSED');

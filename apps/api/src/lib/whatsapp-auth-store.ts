@@ -75,3 +75,14 @@ export async function wipeAllAuth(prisma: PrismaClient, tenantId: string) {
   await new DbAuthStore(prisma, tenantId).wipe().catch(() => undefined);
   await new FileAuthStore(authDirFor(tenantId)).wipe().catch(() => undefined);
 }
+
+// Is there a finished pairing saved for this restaurant: credentials that name the WhatsApp account this device was linked to? They are saved the moment the phone accepts the
+// link, before the connection is first reported as open — so this is true even for a number whose first connection never completed in this system.
+export async function hasPairing(prisma: PrismaClient, tenantId: string): Promise<boolean> {
+  try {
+    const row = await prisma.whatsappAuthKey.findUnique({ where: { tenantId_name: { tenantId, name: 'creds' } }, select: { value: true } });
+    if (!row) return false;
+    const creds = JSON.parse(decryptAuth(row.value)) as { me?: { id?: unknown } } | null;
+    return typeof creds?.me?.id === 'string' && creds.me.id.length > 0;
+  } catch { return false; }
+}

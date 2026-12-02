@@ -123,7 +123,7 @@ function WhatsappCenter() {
     <GeneralSwitches settings={wa} saving={saving} canEdit={canEdit} aiConfigured={session?.aiConfigured} onChange={change => void saveWhatsapp(change)} />
     <Tabs tabs={[...tabs]} value={tab} onChange={changeTab} label="Seções do WhatsApp" />
     {tab === 'connection' && <ConnectionTab session={session} loadError={sessionError} onSession={setSession} />}
-    {tab === 'conversations' && <ConversationsTab onChanged={() => void loadStats()} />}
+    {tab === 'conversations' && <ConversationsTab botEnabled={wa?.botEnabled} onChanged={() => void loadStats()} />}
     {tab === 'agent' && (wa ? <AgentTab settings={wa} canEdit={canEdit} saving={saving} onSave={change => saveWhatsapp(change, 'Atendente de IA salvo.')} /> : <p className="text-sm text-slate-500">Carregando configurações do atendente…</p>)}
     {tab === 'auto' && <AutoMessagesTab autoMessagesEnabled={autoMessagesEnabled} />}
     {tab === 'bot' && <div className="grid gap-4">

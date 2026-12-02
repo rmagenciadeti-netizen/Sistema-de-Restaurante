@@ -8,6 +8,7 @@ import { signAccessToken } from '../middleware/auth';
 import { saveSettingsSection } from '../lib/settings';
 import { setAiProvider } from '../lib/ai-provider';
 import { WhatsappSessionManager } from '../lib/whatsapp-sessions';
+import { encryptAuth, hasPairing } from '../lib/whatsapp-auth-store';
 import { summarizeSessions } from '../lib/worker-health';
 import type { InboundMessage, TransportHandlers, TransportStats, WaTransport } from '../lib/whatsapp-transport';
 import { emptyStats } from '../lib/whatsapp-transport';
@@ -325,7 +326,9 @@ test('connection policy: a paired number is never given up, a lost pairing is re
   const id = suffix();
   const make = async (label: string) => prisma.tenant.create({ data: { name: `${label} ${id}`, slug: `${label}-${id}`, status: 'ACTIVE' } });
   const paired = await make('par-a'); const fresh = await make('par-b'); const lost = await make('par-c'); const abandoned = await make('par-d'); const stranger = await make('par-e'); const chosen = await make('par-f');
-  const all = [paired, fresh, lost, abandoned, stranger, chosen];
+  // `linked`: the phone accepted the QR Code (the pairing was saved) but the first connection never completed and an earlier version gave up. `scanned`: a pairing in progress.
+  const linked = await make('par-g'); const scanned = await make('par-h'); const invalid = await make('par-i');
+  const all = [paired, fresh, lost, abandoned, stranger, chosen, linked, scanned, invalid];
   const lockId = `lock-policy-${id}`;
   const made = new Map<string, FakeTransport[]>(); const logs: string[] = [];
   const manager = new WhatsappSessionManager(prisma, { lockId, tenantIds: all.map(tenant => tenant.id), identity: { pid: 6001, host: 'test' }, factory: tenantId => { const fake = new FakeTransport(); made.set(tenantId, [...(made.get(tenantId) ?? []), fake]); return fake; }, sleep: async () => undefined, log: line => logs.push(line) });
@@ -344,6 +347,12 @@ test('connection policy: a paired number is never given up, a lost pairing is re
   await upsert(abandoned.id, { desired: 'DISCONNECTED', status: 'DISCONNECTED', phone: '5566900006666', lastError: GAVE_UP });
   await upsert(stranger.id, { desired: 'DISCONNECTED', status: 'DISCONNECTED', phone: null, lastError: GAVE_UP });
   await upsert(chosen.id, { desired: 'DISCONNECTED', status: 'DISCONNECTED', phone: '5566900007777', lastError: null });
+  const saveCreds = (tenantId: string, creds: object) => prisma.whatsappAuthKey.upsert({ where: { tenantId_name: { tenantId, name: 'creds' } }, create: { tenantId, name: 'creds', value: encryptAuth(JSON.stringify(creds)) }, update: { value: encryptAuth(JSON.stringify(creds)) } });
+  await saveCreds(linked.id, { me: { id: '5566900008888:7@s.whatsapp.net' } });
+  await upsert(linked.id, { desired: 'DISCONNECTED', status: 'DISCONNECTED', phone: null, lastError: GAVE_UP });
+  await upsert(scanned.id, { desired: 'CONNECTED' });
+  await saveCreds(invalid.id, { me: { id: '5566900009999:7@s.whatsapp.net' } });
+  await upsert(invalid.id, { desired: 'CONNECTED' });
   await manager.tick();
 
   await t.test('a number paired before keeps being retried after any number of failed attempts; one never paired stops generating codes nobody reads', async () => {
@@ -378,5 +387,29 @@ test('connection policy: a paired number is never given up, a lost pairing is re
     assert.ok(logs.some(line => line.includes(`tenant ${abandoned.id} was given up by an earlier version`)));
     assert.equal(made.get(stranger.id), undefined); assert.equal((await session(stranger.id)).desired, 'DISCONNECTED');
     assert.equal(made.get(chosen.id), undefined); assert.equal((await session(chosen.id)).desired, 'DISCONNECTED', 'a deliberate disconnect is respected');
+  });
+
+  await t.test('a link the phone accepted but whose first connection never completed is resumed with the saved pairing; WhatsApp\'s "restart" right after a scan is not a failure', async () => {
+    assert.equal(made.get(linked.id)?.length, 1, 'resumed although the number was never reported as open');
+    assert.deepEqual([(await session(linked.id)).desired, (await session(linked.id)).lastError], ['CONNECTED', null]);
+    // A fresh pairing: QR shown, scanned, and WhatsApp closes with 515 again and again (restart required). It must reconnect each time and never be given up.
+    for (let round = 0; round < 8; round += 1) {
+      const list = made.get(scanned.id)!; const live = list[list.length - 1];
+      live.handlers.onQr('2@scan-me'); live.handlers.onClose({ loggedOut: false, error: 'Stream Errored (restart required)', code: 515 });
+      await new Promise(resolve => setTimeout(resolve, 60));
+      assert.ok(((manager as any).retryAt.get(scanned.id) ?? 0) - Date.now() <= 600, 'the next connection is due within a moment, not after a back-off');
+      (manager as any).retryAt.clear(); await manager.tick();
+    }
+    assert.equal((await session(scanned.id)).desired, 'CONNECTED', 'never given up while the pairing completes');
+    assert.ok(made.get(scanned.id)!.length >= 8, 'and reconnected every time');
+  });
+
+  await t.test('saved credentials that WhatsApp refuses (it asks for a QR Code) are removed so the next "Conectar" is a clean first pairing', async () => {
+    const live = made.get(invalid.id)![0];
+    assert.equal(await prisma.whatsappAuthKey.count({ where: { tenantId: invalid.id } }), 1);
+    live.handlers.onQr('2@code');
+    await waitFor(async () => (await session(invalid.id)).status === 'LOGGED_OUT' && true);
+    assert.equal(await prisma.whatsappAuthKey.count({ where: { tenantId: invalid.id } }), 0, 'the useless pairing is gone');
+    assert.equal(await hasPairing(prisma, invalid.id), false);
   });
 });
