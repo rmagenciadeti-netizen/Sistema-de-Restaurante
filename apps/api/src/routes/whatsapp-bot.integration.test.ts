@@ -193,6 +193,11 @@ test('WhatsApp bot, QR session manager and panel API', { skip: !enabled }, async
     // The reply is recorded right after it is sent: wait for it instead of racing the database.
     assert.equal(await waitFor(async () => (await prisma.whatsappChatMessage.count({ where: { tenantId: tenant.id, source: 'BOT', conversation: { jid } } })) > 0), true);
     transports[0].handlers.onMessage({ jid, phone: '5566111110000', name: 'Pedro', text: 'antiga', id: 'old', timestamp: Math.floor(Date.now() / 1000) - 3600 });
+    // An hour-old message (it waited in WhatsApp's queue) is kept in the conversation for the staff, but the robot does not answer it.
+    const kept = await waitFor(async () => prisma.whatsappChatMessage.findFirst({ where: { tenantId: tenant.id, externalId: 'old' } }));
+    assert.equal(kept.direction, 'IN');
+    await new Promise(resolve => setTimeout(resolve, 100));
+    assert.equal(await prisma.whatsappChatMessage.count({ where: { tenantId: tenant.id, source: 'BOT', conversation: { jid } } }), 1);
 
     // Automatic notices go through the same session; order_received is on by default.
     assert.equal(await enqueueAutoMessage(prisma, { tenantId: tenant.id, key: 'order_ready', phone: '66999991111', vars: { nome: 'Maria', pedido: '#42', orderCode: 'P-1', customerName: 'Maria Silva' } }), true);

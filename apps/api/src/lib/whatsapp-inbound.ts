@@ -4,8 +4,10 @@ import { loadBotEnv } from './whatsapp-bot';
 import { botStateSchema, respond, type BotState } from './whatsapp-router';
 import { agentGate, runConversationTurn } from './whatsapp-agent';
 import { normalizeText } from './whatsapp-text';
+import { MEDIA_REPLY, mediaOnlyKind } from './whatsapp-message-parser';
 
-export type InboundInput = { tenantId: string; jid: string; phone: string | null; name: string | null; text: string; externalId?: string | null };
+// `sentAt`: when the customer really sent it (WhatsApp's own timestamp). Messages that were waiting while the connection was down arrive late; the history keeps the real time.
+export type InboundInput = { tenantId: string; jid: string; phone: string | null; name: string | null; text: string; externalId?: string | null; sentAt?: Date | null };
 export type InboundOutcome = { conversationId: string | null; replies: string[]; intent: string; duplicate?: boolean };
 // What arrival leaves behind: the stored customer message, ready to be answered later (and in order).
 export type StoredInbound = { conversationId: string; rowId: string; createdAt: Date; text: string };
@@ -30,16 +32,19 @@ export async function findOrCreateConversation(db: PrismaClient | Prisma.Transac
 
 // Step 1, the moment the message arrives: keep it. Returns null for an empty message or one that was already received (a re-delivery never gets a second answer).
 // Callers must store the messages of one customer one at a time, in the order they arrived.
-export async function storeInbound(db: PrismaClient, input: InboundInput, now = new Date()): Promise<StoredInbound | null> {
+export async function storeInbound(db: PrismaClient, input: InboundInput): Promise<StoredInbound | null> {
   const text = input.text.trim();
   if (!text) return null;
   if (input.externalId && await db.whatsappChatMessage.findFirst({ where: { tenantId: input.tenantId, externalId: input.externalId }, select: { id: true } })) return null;
   const conversation = await findOrCreateConversation(db, input.tenantId, input.jid, input.phone, input.name);
-  // Strictly increasing within the conversation, so "which message is the newest" never depends on a tie in the clock.
+  // Strictly increasing within the conversation, so "which message is the newest" never depends on a tie in the clock. A late message keeps the time the customer sent it.
   const latest = await db.whatsappChatMessage.findFirst({ where: { conversationId: conversation.id, direction: 'IN' }, orderBy: { createdAt: 'desc' }, select: { createdAt: true } });
-  const createdAt = new Date(Math.max(Date.now(), (latest?.createdAt.getTime() ?? 0) + 1));
+  const sent = input.sentAt && input.sentAt.getTime() > 0 ? Math.min(input.sentAt.getTime(), Date.now()) : Date.now();
+  const createdAt = new Date(Math.max(sent, (latest?.createdAt.getTime() ?? 0) + 1));
   const row = await db.whatsappChatMessage.create({ data: { tenantId: input.tenantId, conversationId: conversation.id, direction: 'IN', source: 'CUSTOMER', body: text.slice(0, 4000), externalId: input.externalId ?? null, createdAt } });
-  await db.whatsappConversation.update({ where: { id: conversation.id }, data: { unread: { increment: 1 }, lastMessageAt: now } });
+  // The conversation climbs the list by the time of its newest message (a late message does not make an old chat look fresh).
+  const newest = await db.whatsappChatMessage.findFirst({ where: { conversationId: conversation.id }, orderBy: { createdAt: 'desc' }, select: { createdAt: true } });
+  await db.whatsappConversation.update({ where: { id: conversation.id }, data: { unread: { increment: 1 }, lastMessageAt: newest?.createdAt ?? createdAt } });
   return { conversationId: conversation.id, rowId: row.id, createdAt, text: text.slice(0, 4000) };
 }
 
@@ -78,6 +83,15 @@ export async function answerInbound(db: PrismaClient, input: InboundInput, store
 
   const wantsBack = /^(voltar|iniciar|retomar)$/i.test(text);
   if (conversation.optOut && !wantsBack) return { ...base, replies: [], intent: 'opted_out' };
+
+  // Only media (an audio, a photo…): the history keeps it, and the customer is asked once to write instead of the bot trying to "understand" a placeholder.
+  const mediaKind = mediaOnlyKind(text);
+  if (mediaKind) {
+    const note = MEDIA_REPLY[mediaKind];
+    if (!note) return { ...base, replies: [], intent: 'media_ignored' };
+    const repeated = await db.whatsappChatMessage.findFirst({ where: { conversationId: conversation.id, direction: 'OUT', source: 'BOT', body: note, createdAt: { gt: new Date(now.getTime() - 10 * 60_000) } }, select: { id: true } });
+    return { ...base, replies: repeated ? [] : [note], intent: 'media' };
+  }
 
   const env = await loadBotEnv(db, input.tenantId, now);
   const greetDue = !conversation.lastGreetingAt || now.getTime() - conversation.lastGreetingAt.getTime() > settings.whatsapp.greetingCooldownHours * 3_600_000;
@@ -122,7 +136,7 @@ export async function answerInbound(db: PrismaClient, input: InboundInput, store
 // Store and answer in one go: for callers that handle one message at a time (the tests, the Cloud API webhook path).
 export async function processInbound(db: PrismaClient, input: InboundInput, now = new Date()): Promise<InboundOutcome> {
   if (!input.text.trim()) return { conversationId: null, replies: [], intent: 'empty' };
-  const stored = await storeInbound(db, input, now);
+  const stored = await storeInbound(db, input);
   if (!stored) return { conversationId: null, replies: [], intent: 'duplicate', duplicate: true };
   return answerInbound(db, input, stored, now);
 }

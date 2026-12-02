@@ -5,13 +5,15 @@ import { releaseDueOrders } from './scheduling';
 import { whatsappProviderFromEnv } from './whatsapp-cloud';
 import { whatsappSessionsMode } from './whatsapp-sessions';
 import { processWhatsappOutbox } from './whatsapp-worker';
-import { claimWorkerRow, describeError, WorkerMonitor, writeHeartbeat, writeStopped, type TaskName } from './worker-health';
+import { claimWorkerRow, describeError, summarizeSessions, WorkerMonitor, writeHeartbeat, writeStopped, type TaskName } from './worker-health';
+import type { SessionDiagnostics } from './whatsapp-sessions';
 
 // The work of the "worker" — release scheduled orders, run the automations, send the WhatsApp Cloud outbox, and say so in a heartbeat — as a runtime that can live in
 // its own service (apps/api/src/worker.ts) or, when the host has no separate worker (a free plan), inside the API process ("embedded"). Both modes record the same
 // proof in the same heartbeat row, served at GET /api/v1/health/worker.
+export type SessionManagerView = { isLeader(): boolean; loopAlive?(): boolean; diagnostics?(): SessionDiagnostics[] };
 export type WorkerRuntimeOptions = {
-  prisma: PrismaClient; monitor: WorkerMonitor; manager: { isLeader(): boolean } | null; cloud: ReturnType<typeof whatsappProviderFromEnv>;
+  prisma: PrismaClient; monitor: WorkerMonitor; manager: SessionManagerView | null; cloud: ReturnType<typeof whatsappProviderFromEnv>;
   intervalMs: number; automationsEveryMs: number; summaryEveryMs: number; beatMs: number; log: (message: string) => void;
   // Embedded runtimes only work while nobody else has a fresh heartbeat; a heartbeat older than this means its owner is gone.
   staleMs?: number;
@@ -32,7 +34,9 @@ export function createWorkerRuntime(options: WorkerRuntimeOptions) {
   // Independent of the task loop, so a long task never makes a healthy worker look dead. Failing to save it never stops the work itself.
   const beat = async () => {
     if (beating) return;
-    beating = true; monitor.whatsapp.leader = manager?.isLeader() ?? false;
+    beating = true; monitor.whatsapp.leader = (manager?.isLeader() ?? false) && (manager?.loopAlive?.() ?? true);
+    // What the sockets have really done (messages seen, stored, answered, connections closed): counters only, they go out in the heartbeat.
+    try { monitor.whatsapp.sessions = monitor.whatsapp.leader && manager?.diagnostics ? summarizeSessions(manager.diagnostics()) : null; } catch { monitor.whatsapp.sessions = null; }
     try {
       if (embedded) {
         const owned = await claimWorkerRow(prisma, monitor.instance, staleMs);
@@ -116,7 +120,7 @@ export function embeddedWorkerEnabled(env: NodeJS.ProcessEnv = process.env): boo
   return value === 'auto' && env.NODE_ENV === 'production';
 }
 
-export function startEmbeddedWorker(prisma: PrismaClient, manager: { isLeader(): boolean } | null, env: NodeJS.ProcessEnv = process.env) {
+export function startEmbeddedWorker(prisma: PrismaClient, manager: SessionManagerView | null, env: NodeJS.ProcessEnv = process.env) {
   const intervalMs = Math.max(100, Number(env.WORKER_INTERVAL_MS) || 10_000);
   const automationsEveryMs = Number(env.AUTOMATIONS_INTERVAL_MS) || 15 * 60_000;
   const beatMs = Math.min(intervalMs, 10_000);

@@ -36,4 +36,15 @@ for (const [name, task] of Object.entries(tasks)) {
 }
 const progressed = (second.body.tasks?.scheduling?.runs ?? 0) - (first.body.tasks?.scheduling?.runs ?? 0);
 if (progressed < 1) fail(`the scheduling task did not run during ${wait}s: the worker is alive but not processing`);
+const runtime = second.body.runtime;
+if (runtime) console.log(`   runtime     node=${runtime.node} whatsappLibrary=${runtime.whatsappLibrary ?? '-'}`);
+// What the WhatsApp sockets have really done since the process started: a number that is "connected" but has never received anything is not proof of receiving.
+const wa = second.body.whatsappSessions;
+if (wa) {
+  const s = wa.sessions;
+  console.log(`   whatsapp    mode=${wa.mode} leader=${wa.leader}${s ? ` live=${s.live} connected=${s.connected} lastEvent=${s.lastEventAgeSeconds ?? '-'}s lastCustomerMessage=${s.lastInboundAgeSeconds ?? '-'}s received(live+queued)=${s.received.notify}+${s.received.append} stored=${s.stored} answered=${s.answered} replies=${s.replies} undecryptable=${s.undecryptable} failures=${s.failures} closes=${s.closes}` : ''}`);
+  if (wa.leader === false && wa.mode !== 'off') fail('no process is running the WhatsApp session manager');
+  if (s && s.live > 0 && s.connected === 0) console.warn('WARN: WhatsApp sessions are live but none is connected yet');
+  if (s && s.undecryptable > 0) console.warn(`WARN: ${s.undecryptable} customer message(s) could not be decrypted (see the service log, lines "[baileys:...]")`);
+}
 console.log(`OK: the worker is up, stable since ${second.body.startedAt}, and ran the scheduling task ${progressed} time(s) in ${wait}s.`);
