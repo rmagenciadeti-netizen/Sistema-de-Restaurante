@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { WorkerMonitor, describeError, evaluateWorkerHealth, type MonitorConfig } from './worker-health';
+import { WorkerMonitor, describeError, evaluateWorkerHealth, summarizeSessions, type MonitorConfig } from './worker-health';
 
 const t0 = new Date('2026-11-21T12:00:00.000Z');
 const at = (seconds: number) => new Date(t0.getTime() + seconds * 1000);
@@ -21,7 +21,31 @@ test('a fresh heartbeat with every task succeeding is up and exposes progress co
   assert.deepEqual(health.tasks?.scheduling, { status: 'ok', runs: 1, processed: 2, failures: 0, lastSuccessAgeSeconds: 10 });
   assert.equal(health.tasks?.automations.processed, 3);
   assert.equal(health.tasks?.outbox.status, 'disabled', 'a channel that is not configured is not a problem');
-  assert.deepEqual(health.whatsappSessions, { mode: 'auto', leader: false });
+  assert.deepEqual(health.whatsappSessions, { mode: 'auto', leader: false, sessions: null });
+});
+
+test('the WhatsApp sockets prove themselves with counters (messages seen, stored, answered, closes) and nothing that identifies a restaurant or a customer', () => {
+  const transport = (extra: object = {}) => ({ openedAt: 1, lastEventAt: t0.getTime() + 99_000, lastInboundAt: t0.getTime() + 90_000, upserts: { notify: 3, append: 2, other: 0 }, accepted: 4, offline: 2, own: 1, undecryptable: 1, deliveries: 2, closes: 1, dropped: { group: 5, empty: 1 }, lastClose: { code: 440, reason: 'secret 5566999991111', at: t0.getTime() + 50_000 }, ...extra });
+  const inbound = { stored: 4, duplicates: 1, answered: 3, replies: 3, stale: 1, failures: 0, lastStoredAt: t0.getTime() + 90_000, lastReplyAt: t0.getTime() + 95_000 };
+  const monitor = new WorkerMonitor(config, t0);
+  monitor.success('scheduling', 0, at(100)); monitor.success('automations', 0, at(100));
+  monitor.whatsapp.leader = true;
+  monitor.whatsapp.sessions = summarizeSessions([
+    { tenantId: 'tenant-a-secret', connected: true, transport: transport(), inbound },
+    { tenantId: 'tenant-b-secret', connected: false, transport: transport({ lastInboundAt: null, lastEventAt: t0.getTime() + 10_000, dropped: { group: 1 }, lastClose: null, closes: 0 }), inbound: { ...inbound, lastReplyAt: null, stored: 0 } },
+  ], t0.getTime() + 100_000);
+  const health = evaluateWorkerHealth(rowFrom(monitor, at(105)), at(110));
+  assert.deepEqual(health.whatsappSessions?.sessions, {
+    live: 2, connected: 1, lastEventAgeSeconds: 1, lastInboundAgeSeconds: 10, lastReplyAgeSeconds: 5, received: { notify: 6, append: 4 }, accepted: 8, offline: 4, stored: 4, duplicates: 2, answered: 6, replies: 6, stale: 2, failures: 0,
+    own: 2, undecryptable: 2, deliveries: 4, dropped: { group: 6, empty: 1 }, closes: 1, lastClose: { code: 440, ageSeconds: 50 },
+  });
+  assert.match(monitor.summary(at(110)), /live=2 connected=1 received=6\+4offline stored=4 answered=6 replies=6 undecryptable=2 failures=0 closes=1/);
+  const text = JSON.stringify(health);
+  assert.ok(!text.includes('secret') && !text.includes('tenant-'), 'no restaurant, number or message detail in the public view');
+  // Whatever the stored row holds, only numbers come out.
+  const tampered = rowFrom(monitor, at(105)); (tampered.details as any).whatsapp.sessions.dropped = { '<script>': 'x'.repeat(50) }; (tampered.details as any).whatsapp.sessions.lastClose = { code: 'x', ageSeconds: -4 };
+  const safe = evaluateWorkerHealth(tampered, at(110)).whatsappSessions?.sessions;
+  assert.deepEqual(safe?.dropped, { '<script>': 0 }); assert.deepEqual(safe?.lastClose, { code: null, ageSeconds: 0 });
 });
 
 test('a stale heartbeat means down, and so does a worker that announced it stopped', () => {

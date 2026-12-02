@@ -1,13 +1,30 @@
 import type { PrismaClient } from '@prisma/client';
 import { authStoreFor, type AuthStore } from './whatsapp-auth-store';
+import { createBaileysLogger, redact, type LogSink } from './whatsapp-log';
+import { digitsOfJid, interpretMessage, readContent, type DropReason, type InboundMessage, type WaMessage } from './whatsapp-message-parser';
 
-export type InboundMessage = { jid: string; phone: string | null; name: string | null; text: string; id: string | null; timestamp: number | null };
+export type { InboundMessage, MediaKind } from './whatsapp-message-parser';
+export type DeliveryUpdate = { id: string; status: 'DELIVERED' | 'READ' | 'FAILED' };
 export type TransportHandlers = {
   onQr(qr: string): void;
   onOpen(info: { phone: string | null; name: string | null }): void;
-  onClose(info: { loggedOut: boolean; error?: string }): void;
+  onClose(info: { loggedOut: boolean; error?: string; code?: number | null }): void;
   onMessage(message: InboundMessage): void;
+  // Something typed on the restaurant's own phone (or another linked device) to a customer.
+  onOwnMessage?(message: InboundMessage): void;
+  // The customer's phone received / read a message this system sent.
+  onDelivery?(update: DeliveryUpdate): void;
 };
+
+// What the socket has really done, for the health view: "connected" alone proves nothing, a message that arrived does.
+export type TransportStats = {
+  openedAt: number | null; lastEventAt: number | null; lastInboundAt: number | null;
+  upserts: { notify: number; append: number; other: number };
+  accepted: number; offline: number; own: number; undecryptable: number; deliveries: number; closes: number;
+  dropped: Partial<Record<DropReason, number>>;
+  lastClose: { code: number | null; reason: string | null; at: number } | null;
+};
+export const emptyStats = (): TransportStats => ({ openedAt: null, lastEventAt: null, lastInboundAt: null, upserts: { notify: 0, append: 0, other: 0 }, accepted: 0, offline: 0, own: 0, undecryptable: 0, deliveries: 0, closes: 0, dropped: {}, lastClose: null });
 
 // One live connection to WhatsApp Web for one tenant. The manager only depends on this interface, so tests use a fake.
 export interface WaTransport {
@@ -15,70 +32,190 @@ export interface WaTransport {
   sendText(jid: string, text: string, options?: { typingMs?: number }): Promise<string | null>;
   resolveJid(digits: string): Promise<string | null>;
   stop(options?: { logout?: boolean }): Promise<void>;
+  stats?(): TransportStats;
 }
 export type TransportFactory = (tenantId: string) => WaTransport;
 
-
-const digitsOf = (jid: string | null | undefined) => (jid && jid.endsWith('@s.whatsapp.net') ? jid.split('@')[0].split(':')[0].replace(/\D/g, '') : null);
-
-type BaileysMessage = { key: { remoteJid?: string | null; remoteJidAlt?: string | null; fromMe?: boolean | null; id?: string | null }; pushName?: string | null; messageTimestamp?: number | { toNumber(): number } | null; message?: Record<string, any> | null };
-
-export function extractText(message: BaileysMessage['message']): string {
-  if (!message) return '';
-  const inner = message.ephemeralMessage?.message ?? message.viewOnceMessage?.message ?? message;
-  return inner.conversation ?? inner.extendedTextMessage?.text ?? inner.buttonsResponseMessage?.selectedDisplayText ?? inner.listResponseMessage?.title ?? inner.templateButtonReplyMessage?.selectedDisplayText ?? '';
+// Kept for callers that only want the text of a message.
+export function extractText(message: Record<string, any> | null | undefined): string {
+  const content = readContent(message);
+  return content && 'text' in content ? content.text : '';
 }
+
+const SEND_TIMEOUT_MS = Number(process.env.WHATSAPP_SEND_TIMEOUT_MS) || 45_000;
+const VERSION_TIMEOUT_MS = 8_000;
+const VERSION_TTL_MS = 6 * 3_600_000;
+const SENT_MEMORY = 300;
+
+function withTimeout<T>(work: Promise<T>, ms: number, label: string): Promise<T> {
+  let timer: NodeJS.Timeout;
+  const limit = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(label)), ms); });
+  return Promise.race([work, limit]).finally(() => clearTimeout(timer));
+}
+
+// The WhatsApp Web version the library announces. Fetched with a time limit (a hung request must never freeze the connection) and kept for hours;
+// when it cannot be fetched the library's own default is used.
+let versionCache: { at: number; version: number[] } | null = null;
+async function waVersion(baileys: any): Promise<number[] | undefined> {
+  if (versionCache && Date.now() - versionCache.at < VERSION_TTL_MS) return versionCache.version;
+  try {
+    const latest = await withTimeout(Promise.resolve(baileys.fetchLatestBaileysVersion({ timeout: VERSION_TIMEOUT_MS })), VERSION_TIMEOUT_MS + 2_000, 'VERSION_TIMEOUT');
+    if (Array.isArray(latest?.version) && latest.version.length === 3) versionCache = { at: Date.now(), version: latest.version };
+  } catch { /* the cached or bundled version is used */ }
+  return versionCache?.version;
+}
+
+export type BaileysOptions = {
+  load?: () => Promise<any>;
+  log?: LogSink;
+  // The text of a message this system sent, by WhatsApp id: lets the library re-send it when the customer's phone asks (otherwise the customer sees "Aguardando mensagem").
+  lookupSent?: (id: string) => Promise<string | null>;
+  now?: () => number;
+};
 
 // Unofficial WhatsApp Web client (Baileys). Credentials come from the AuthStore (encrypted in the database by default); treat them like a password.
 export class BaileysTransport implements WaTransport {
   private sock: any = null;
-  constructor(private readonly auth: AuthStore) {}
+  private baileys: any = null;
+  private readonly counters = emptyStats();
+  private readonly sent = new Map<string, { at: number; text: string }>();
+  private chain: Promise<void> = Promise.resolve();
+  private readonly load: () => Promise<any>;
+  private readonly log: LogSink;
+  private readonly now: () => number;
+  private lastUndecryptableLog = 0;
+
+  constructor(private readonly auth: AuthStore, private readonly options: BaileysOptions = {}) {
+    this.load = options.load ?? (() => import('@whiskeysockets/baileys'));
+    this.log = options.log ?? ((level, line) => (level === 'error' ? console.error : console.log)(`[baileys] ${line}`));
+    this.now = options.now ?? Date.now;
+  }
+
+  stats(): TransportStats { return { ...this.counters, upserts: { ...this.counters.upserts }, dropped: { ...this.counters.dropped }, lastClose: this.counters.lastClose ? { ...this.counters.lastClose } : null }; }
+  private touch() { this.counters.lastEventAt = this.now(); }
 
   async start(handlers: TransportHandlers): Promise<void> {
-    const baileys: any = await import('@whiskeysockets/baileys');
+    const baileys: any = this.baileys = await this.load();
     const makeSocket = baileys.default?.default ?? baileys.default ?? baileys.makeWASocket;
-    const pino = (await import('pino')).default;
     const { state, saveCreds } = await this.auth.load(baileys);
-    const latest = await baileys.fetchLatestBaileysVersion().catch(() => ({ version: undefined }));
-    const sock = makeSocket({ version: latest.version, auth: state, logger: pino({ level: 'silent' }), printQRInTerminal: false, browser: ['RM Restaurant', 'Chrome', '1.0.0'], markOnlineOnConnect: false, syncFullHistory: false });
+    const version = await waVersion(baileys);
+    this.log('info', `connecting (WhatsApp Web version ${version?.join('.') ?? 'bundled with the library'})`);
+    const sock = makeSocket({
+      ...(version ? { version } : {}), auth: state, logger: createBaileysLogger(this.log, 'warn'), printQRInTerminal: false, browser: ['RM Restaurant', 'Chrome', '1.0.0'], markOnlineOnConnect: false, syncFullHistory: false,
+      // Groups, status updates and channels are never answered: the library skips decrypting them (less work for a small server, fewer retry storms).
+      shouldIgnoreJid: (jid: string) => jid.endsWith('@g.us') || jid.endsWith('@broadcast') || jid.endsWith('@newsletter'),
+      getMessage: async (key: { id?: string | null }) => { const text = await this.sentText(key?.id); return text ? { conversation: text } : undefined; },
+    });
     this.sock = sock;
-    sock.ev.on('creds.update', saveCreds);
-    sock.ev.on('connection.update', (update: { connection?: string; qr?: string; lastDisconnect?: { error?: { message?: string; output?: { statusCode?: number } } } }) => {
+    this.counters.lastEventAt = this.now();
+    sock.ev.on('creds.update', () => { this.touch(); saveCreds().catch((error: unknown) => this.log('error', `the pairing could not be saved: ${error instanceof Error ? error.message : String(error)}`)); });
+    sock.ev.on('connection.update', (update: { connection?: string; qr?: string; receivedPendingNotifications?: boolean; lastDisconnect?: { error?: { message?: string; output?: { statusCode?: number } } } }) => {
+      this.touch();
       if (update.qr) handlers.onQr(update.qr);
-      if (update.connection === 'open') handlers.onOpen({ phone: digitsOf(sock.user?.id ?? null) ?? (sock.user?.id ? String(sock.user.id).split(':')[0].split('@')[0] : null), name: sock.user?.name ?? null });
+      if (update.connection === 'open') {
+        this.counters.openedAt = this.now();
+        this.log('info', `connection open (private-number id ${sock.user?.lid ? 'known' : 'not provided'})`);
+        handlers.onOpen({ phone: digitsOfJid(sock.user?.id ?? null) ?? (sock.user?.id ? String(sock.user.id).split(':')[0].split('@')[0] : null), name: sock.user?.name ?? null });
+      }
+      if (update.receivedPendingNotifications) this.log('info', `messages waiting while offline were delivered (accepted so far: ${this.counters.accepted}, offline: ${this.counters.offline})`);
       if (update.connection === 'close') {
-        const code = update.lastDisconnect?.error?.output?.statusCode;
-        handlers.onClose({ loggedOut: code === baileys.DisconnectReason.loggedOut, error: update.lastDisconnect?.error?.message });
+        const code = update.lastDisconnect?.error?.output?.statusCode ?? null;
+        const reason = update.lastDisconnect?.error?.message ?? null;
+        this.counters.closes += 1; this.counters.lastClose = { code, reason: reason ? redact(reason).slice(0, 160) : null, at: this.now() };
+        handlers.onClose({ loggedOut: code === baileys.DisconnectReason?.loggedOut, error: reason ?? undefined, code });
       }
     });
-    sock.ev.on('messages.upsert', ({ messages, type }: { messages: BaileysMessage[]; type: string }) => {
-      if (type !== 'notify') return;
-      for (const item of messages) {
-        const jid = item.key.remoteJid;
-        if (!jid || item.key.fromMe || jid.endsWith('@g.us') || jid.endsWith('@broadcast') || jid.endsWith('@newsletter')) continue;
-        const text = extractText(item.message).trim();
-        if (!text) continue;
-        const ts = item.messageTimestamp;
-        handlers.onMessage({ jid, phone: digitsOf(jid) ?? digitsOf(item.key.remoteJidAlt), name: item.pushName ?? null, text, id: item.key.id ?? null, timestamp: ts == null ? null : typeof ts === 'number' ? ts : ts.toNumber() });
+    sock.ev.on('messages.upsert', ({ messages, type }: { messages: WaMessage[]; type: string }) => {
+      this.touch();
+      this.chain = this.chain.then(() => this.upsert(sock, handlers, messages ?? [], type)).catch(error => { this.log('error', `a WhatsApp event could not be processed: ${error instanceof Error ? error.message : String(error)}`); });
+    });
+    sock.ev.on('messages.update', (updates: { key?: { id?: string | null; fromMe?: boolean | null }; update?: { status?: number | null } }[]) => {
+      this.touch();
+      for (const item of updates ?? []) {
+        const id = item.key?.id; const status = item.update?.status;
+        if (!id || !item.key?.fromMe || typeof status !== 'number') continue;
+        // proto.WebMessageInfo.Status: 0 error, 2 server ack, 3 delivered, 4 read, 5 played.
+        if (status === 3) { this.counters.deliveries += 1; handlers.onDelivery?.({ id, status: 'DELIVERED' }); }
+        else if (status >= 4) { this.counters.deliveries += 1; handlers.onDelivery?.({ id, status: 'READ' }); }
+        else if (status === 0) handlers.onDelivery?.({ id, status: 'FAILED' });
       }
     });
   }
 
-  async sendText(jid: string, text: string, options: { typingMs?: number } = {}): Promise<string | null> {
-    if (!this.sock) throw new Error('NOT_CONNECTED');
-    if (options.typingMs && options.typingMs > 0) {
-      await this.sock.presenceSubscribe(jid).catch(() => undefined);
-      await this.sock.sendPresenceUpdate('composing', jid).catch(() => undefined);
-      await new Promise(resolve => setTimeout(resolve, options.typingMs));
-      await this.sock.sendPresenceUpdate('paused', jid).catch(() => undefined);
+  // "notify" is a live message; "append" is what WhatsApp had queued while the connection was down (or recovered from the phone). Both are customer messages.
+  private async upsert(sock: any, handlers: TransportHandlers, messages: WaMessage[], type: string) {
+    const kind = type === 'notify' ? 'notify' : type === 'append' ? 'append' : 'other';
+    this.counters.upserts[kind] += 1;
+    for (const item of messages) {
+      const result = interpretMessage(item, kind !== 'notify');
+      if (result.kind === 'dropped') { this.drop(result.reason, item); continue; }
+      const message = result.message;
+      if (!message.phone && message.jid.endsWith('@lid')) message.phone = await this.phoneForLid(sock, message.jid);
+      if (result.kind === 'own') {
+        if (message.id && this.sent.has(message.id)) { this.drop('echo', item); continue; }
+        this.counters.own += 1; handlers.onOwnMessage?.(message);
+        continue;
+      }
+      this.counters.accepted += 1; if (kind !== 'notify') this.counters.offline += 1;
+      this.counters.lastInboundAt = this.now();
+      handlers.onMessage(message);
     }
-    const sent = await this.sock.sendMessage(jid, { text });
-    return sent?.key?.id ?? null;
+  }
+
+  private drop(reason: DropReason, item: WaMessage) {
+    this.counters.dropped[reason] = (this.counters.dropped[reason] ?? 0) + 1;
+    if (reason !== 'undecryptable') return;
+    this.counters.undecryptable += 1;
+    if (this.now() - this.lastUndecryptableLog < 10_000) return;
+    this.lastUndecryptableLog = this.now();
+    this.log('warn', `a message from ${redact(String(item.key?.remoteJid ?? '?'))} arrived but could not be decrypted; WhatsApp is asked to send it again (${this.counters.undecryptable} so far)`);
+  }
+
+  // The customer's phone number behind a LID, when this library version can look it up (the number is private when WhatsApp says so).
+  private async phoneForLid(sock: any, lid: string): Promise<string | null> {
+    try {
+      const store = sock.signalRepository?.lidMapping;
+      if (typeof store?.getPNForLID !== 'function') return null;
+      return digitsOfJid(await withTimeout(Promise.resolve(store.getPNForLID(lid)), 3_000, 'LID_TIMEOUT'));
+    } catch { return null; }
+  }
+
+  private rememberSent(id: string | null | undefined, text: string) {
+    if (!id) return;
+    this.sent.set(id, { at: this.now(), text });
+    if (this.sent.size <= SENT_MEMORY) return;
+    // Oldest first (Map keeps insertion order): drop what is no longer needed for retries.
+    for (const key of this.sent.keys()) { if (this.sent.size <= SENT_MEMORY * 0.8) break; this.sent.delete(key); }
+  }
+  private async sentText(id: string | null | undefined): Promise<string | null> {
+    if (!id) return null;
+    const known = this.sent.get(id);
+    if (known) return known.text;
+    try { return (await this.options.lookupSent?.(id)) ?? null; } catch { return null; }
+  }
+
+  async sendText(jid: string, text: string, options: { typingMs?: number } = {}): Promise<string | null> {
+    const sock = this.sock;
+    if (!sock) throw new Error('NOT_CONNECTED');
+    if (options.typingMs && options.typingMs > 0) {
+      await withTimeout(Promise.resolve(sock.presenceSubscribe(jid)), 5_000, 'PRESENCE_TIMEOUT').catch(() => undefined);
+      await withTimeout(Promise.resolve(sock.sendPresenceUpdate('composing', jid)), 5_000, 'PRESENCE_TIMEOUT').catch(() => undefined);
+      await new Promise(resolve => setTimeout(resolve, options.typingMs));
+      await withTimeout(Promise.resolve(sock.sendPresenceUpdate('paused', jid)), 5_000, 'PRESENCE_TIMEOUT').catch(() => undefined);
+    }
+    // The id is chosen here, before sending, so the echo of this message (which the library reports as "sent by this account") is never mistaken for staff typing on the phone.
+    const baileys = this.baileys ?? {};
+    const id: string | undefined = typeof baileys.generateMessageIDV2 === 'function' ? baileys.generateMessageIDV2(sock.user?.id) : typeof baileys.generateMessageID === 'function' ? baileys.generateMessageID() : undefined;
+    this.rememberSent(id, text);
+    const sent = await withTimeout(Promise.resolve(sock.sendMessage(jid, { text }, id ? { messageId: id } : undefined)), SEND_TIMEOUT_MS, 'SEND_TIMEOUT');
+    const finalId: string | null = sent?.key?.id ?? id ?? null;
+    this.rememberSent(finalId, text);
+    return finalId;
   }
 
   async resolveJid(digits: string): Promise<string | null> {
     if (!this.sock) throw new Error('NOT_CONNECTED');
-    const [found] = (await this.sock.onWhatsApp(digits)) ?? [];
+    const [found] = (await withTimeout(Promise.resolve(this.sock.onWhatsApp(digits)), 30_000, 'LOOKUP_TIMEOUT')) ?? [];
     return found?.exists ? found.jid : null;
   }
 
@@ -92,4 +229,10 @@ export class BaileysTransport implements WaTransport {
   }
 }
 
-export const defaultTransportFactory = (prisma: PrismaClient): TransportFactory => tenantId => new BaileysTransport(authStoreFor(prisma, tenantId));
+export const defaultTransportFactory = (prisma: PrismaClient, log?: LogSink): TransportFactory => tenantId => {
+  const tag = tenantId.slice(0, 8);
+  return new BaileysTransport(authStoreFor(prisma, tenantId), {
+    log: (level, line) => (log ?? ((lvl, text) => (lvl === 'error' ? console.error : console.log)(`[baileys:${tag}] ${text}`)))(level, line),
+    lookupSent: async id => (await prisma.whatsappChatMessage.findFirst({ where: { tenantId, direction: 'OUT', externalId: id }, select: { body: true } }))?.body ?? null,
+  });
+};

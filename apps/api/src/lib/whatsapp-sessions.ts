@@ -6,7 +6,7 @@ import { isOptedOut, renderStored, toWhatsappDigits } from './whatsapp-auto';
 import { autoMessageDef } from './whatsapp-messages';
 import { effectiveModules, globallyBlockedModules, licenseDenial } from './licensing';
 import { wipeAllAuth } from './whatsapp-auth-store';
-import { defaultTransportFactory, type InboundMessage, type TransportFactory, type WaTransport } from './whatsapp-transport';
+import { defaultTransportFactory, emptyStats, type InboundMessage, type TransportFactory, type TransportStats, type WaTransport } from './whatsapp-transport';
 
 export const MANAGER_STALE_MS = 20_000;
 const MESSAGE_TTL_MS = 60 * 60 * 1000;
@@ -15,11 +15,30 @@ const MAX_UNCONFIRMED_CLOSES = 4;
 // While someone is looking at the connection screen the QR Code keeps being renewed (Baileys rotates it every ~20 s and closes after ~1 min).
 export const VIEWER_ACTIVE_MS = 3 * 60_000;
 const MAX_SESSIONS = () => Math.max(1, Number(process.env.WHATSAPP_MAX_SESSIONS) || 25);
+// A customer message that waited in WhatsApp's queue (the connection was down) longer than this is kept in the conversation for the staff, but the robot does not answer it hours later.
+export const answerMaxAgeMs = () => Math.max(60_000, Number(process.env.WHATSAPP_ANSWER_MAX_AGE_MS) || 30 * 60_000);
 
-type Live = { transport: WaTransport; connected: boolean; unconfirmedCloses: number; sentAt: number[]; chains: Map<string, Promise<void>>; storing: Map<string, Promise<unknown>> };
+// What this manager did with the messages of one restaurant since it started: shown in the health view, so "it receives and answers" is a fact and not a belief.
+export type InboundCounters = { stored: number; duplicates: number; answered: number; replies: number; stale: number; failures: number; lastStoredAt: number | null; lastReplyAt: number | null };
+const emptyCounters = (): InboundCounters => ({ stored: 0, duplicates: 0, answered: 0, replies: 0, stale: 0, failures: 0, lastStoredAt: null, lastReplyAt: null });
+export type SessionDiagnostics = { tenantId: string; connected: boolean; transport: TransportStats; inbound: InboundCounters };
+
+type Live = { transport: WaTransport; connected: boolean; unconfirmedCloses: number; sentAt: number[]; chains: Map<string, Promise<void>>; storing: Map<string, Promise<unknown>>; counters: InboundCounters };
 type Options = { factory?: TransportFactory; pollMs?: number; sleep?: (ms: number) => Promise<void>; log?: (message: string) => void; identity?: { pid: number; host: string }; lockId?: string; tenantIds?: string[] };
 
 const defaultSleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
+
+// The service says in plain words why WhatsApp closed the connection (the technical text of the library is for the log, not for the restaurant).
+const CLOSE_NOTES: Record<number, string> = {
+  403: 'O WhatsApp recusou a conexão deste número (conta restrita ou bloqueada).',
+  405: 'O WhatsApp recusou a versão da conexão; o serviço tenta de novo sozinho.',
+  411: 'O WhatsApp pediu que o aparelho seja conectado de novo.',
+  428: 'A conexão com o WhatsApp foi encerrada; reconectando.',
+  440: 'Este número foi aberto em outro lugar ao mesmo tempo; reconectando.',
+  500: 'A sessão do WhatsApp ficou inválida. Se continuar, leia o QR Code de novo.',
+  515: 'O WhatsApp pediu para reiniciar a conexão; reconectando.',
+};
+const closeNote = (code: number | null | undefined, error: string | undefined) => (code != null ? CLOSE_NOTES[code] : undefined) ?? error;
 
 // Owns every WhatsApp socket of this deployment. Coordinates with the API only through the WhatsappSession rows:
 // the API writes `desired`; the manager writes status/qr/phone. Run exactly one manager (worker or API process).
@@ -34,6 +53,7 @@ export class WhatsappSessionManager {
   private readonly log: (message: string) => void;
 
   private leader = false;
+  private lastTickAt = 0;
   private readonly me: { pid: number; host: string };
   private readonly lockId: string;
   private readonly only?: string[];
@@ -69,6 +89,8 @@ export class WhatsappSessionManager {
   }
 
   isLeader() { return this.leader; }
+  // The loop that keeps the sockets alive ran recently: a loop stuck on a slow call is not really leading, whatever the flag says.
+  loopAlive(maxAgeMs = MANAGER_STALE_MS) { return this.running && Date.now() - this.lastTickAt < maxAgeMs; }
 
   private async acquire(): Promise<boolean> {
     const mine = this.me;
@@ -81,6 +103,7 @@ export class WhatsappSessionManager {
   connectedTenantIds() { return [...this.live.entries()].filter(([, entry]) => entry.connected).map(([tenantId]) => tenantId); }
 
   async tick() {
+    this.lastTickAt = Date.now();
     const leader = await this.acquire();
     if (!leader) {
       if (this.leader) { this.log('another manager took over: standing by'); for (const [tenantId, entry] of this.live) { this.live.delete(tenantId); await entry.transport.stop().catch(() => undefined); } }
@@ -138,7 +161,7 @@ export class WhatsappSessionManager {
 
   private async connect(tenantId: string) {
     const transport = this.factory(tenantId);
-    const entry: Live = { transport, connected: false, unconfirmedCloses: this.failures.get(tenantId) ?? 0, sentAt: [], chains: new Map(), storing: new Map() };
+    const entry: Live = { transport, connected: false, unconfirmedCloses: this.failures.get(tenantId) ?? 0, sentAt: [], chains: new Map(), storing: new Map(), counters: emptyCounters() };
     this.live.set(tenantId, entry);
     await this.setSession(tenantId, { status: 'CONNECTING', qr: null });
     try {
@@ -174,18 +197,21 @@ export class WhatsappSessionManager {
     await this.setSession(tenantId, { status: 'CONNECTING', lastError: reason.slice(0, 300) });
   }
 
-  private async handleClose(tenantId: string, entry: Live, info: { loggedOut: boolean; error?: string }) {
+  private async handleClose(tenantId: string, entry: Live, info: { loggedOut: boolean; error?: string; code?: number | null }) {
     if (this.live.get(tenantId) !== entry) return;
     this.live.delete(tenantId);
     await entry.transport.stop().catch(() => undefined);
+    this.log(`tenant ${tenantId} connection closed (code=${info.code ?? 'n/a'} wasConnected=${entry.connected}${info.loggedOut ? ' loggedOut' : ''})`);
     if (info.loggedOut) {
       await wipeAllAuth(this.prisma, tenantId); this.failures.delete(tenantId); this.retryAt.delete(tenantId);
       this.log(`tenant ${tenantId} logged out from the phone`);
       await this.setSession(tenantId, { desired: 'DISCONNECTED', status: 'LOGGED_OUT', qr: null, phone: null, pushName: null, connectedAt: null, lastError: 'A sessão foi encerrada pelo celular. Conecte novamente.' });
       return;
     }
-    if (entry.connected) { this.failures.delete(tenantId); this.retryAt.set(tenantId, Date.now() + 2_000); await this.setSession(tenantId, { status: 'CONNECTING', lastError: info.error?.slice(0, 300) ?? null }); return; }
-    await this.failConnection(tenantId, entry, info.error ?? 'CONNECTION_CLOSED');
+    const note = closeNote(info.code, info.error)?.slice(0, 300) ?? null;
+    // 440: another connection took this number over. Reconnecting at once would only start a tug of war between the two.
+    if (entry.connected) { this.failures.delete(tenantId); this.retryAt.set(tenantId, Date.now() + (info.code === 440 ? 30_000 : 2_000)); await this.setSession(tenantId, { status: 'CONNECTING', lastError: note }); return; }
+    await this.failConnection(tenantId, entry, note ?? 'CONNECTION_CLOSED');
   }
 
   // The AI attendant can take seconds per message: a few conversations run at once (the provider has its own rate limits), the rest wait their turn.
@@ -207,18 +233,28 @@ export class WhatsappSessionManager {
 
   // A customer's message is stored the moment it arrives (one at a time, in arrival order) and answered when its turn comes: one customer's messages are handled
   // strictly in order, so a reply may rely on the previous one, and a burst of messages sent in pieces is answered once, together. Different customers run in parallel.
+  // Every message is kept, however late it arrives (WhatsApp delivers what was queued while the connection was down); only a fresh one is answered by the robot.
   private receive(tenantId: string, entry: Live, message: InboundMessage) {
-    if (message.timestamp && Date.now() / 1000 - message.timestamp > 120) return;
-    const input: InboundInput = { tenantId, jid: message.jid, phone: message.phone, name: message.name, text: message.text, externalId: message.id };
+    const sentAtMs = message.timestamp ? message.timestamp * 1000 : null;
+    const input: InboundInput = { tenantId, jid: message.jid, phone: message.phone, name: message.name, text: message.text, externalId: message.id, sentAt: sentAtMs ? new Date(sentAtMs) : null };
     const previousStore = entry.storing.get(message.jid) ?? Promise.resolve();
-    const stored: Promise<StoredInbound | null> = previousStore.then(() => storeInbound(this.prisma, input)).catch(error => { this.log(`could not store a message: ${error instanceof Error ? error.message : String(error)}`); return null; });
+    const stored: Promise<StoredInbound | null> = previousStore.then(() => storeInbound(this.prisma, input)).then(saved => {
+      if (saved) { entry.counters.stored += 1; entry.counters.lastStoredAt = Date.now(); } else entry.counters.duplicates += 1;
+      return saved;
+    }).catch(error => { entry.counters.failures += 1; this.log(`could not store a message: ${error instanceof Error ? error.message : String(error)}`); return null; });
     const storeTail = stored.then(() => undefined);
     entry.storing.set(message.jid, storeTail);
     void storeTail.then(() => { if (entry.storing.get(message.jid) === storeTail) entry.storing.delete(message.jid); });
     const previous = entry.chains.get(message.jid) ?? Promise.resolve();
     const next: Promise<void> = previous
-      .then(async () => { const saved = await stored; if (!saved) return; await this.settle(entry, message.jid); await this.withSlot(() => this.answer(tenantId, entry, input, saved, message.jid)); })
-      .catch(error => this.log(`message error: ${error instanceof Error ? error.message : String(error)}`))
+      .then(async () => {
+        const saved = await stored; if (!saved) return;
+        const waitedMs = sentAtMs ? Math.max(0, Date.now() - sentAtMs) : 0;
+        this.log(`tenant ${tenantId} customer message stored${message.offline ? ' (it was waiting while offline)' : ''}${waitedMs > 60_000 ? ` waited=${Math.round(waitedMs / 1000)}s` : ''}`);
+        if (waitedMs > answerMaxAgeMs()) { entry.counters.stale += 1; this.log(`tenant ${tenantId} message is too old to be answered by the robot; it stays in the conversation for the staff`); return; }
+        await this.settle(entry, message.jid); await this.withSlot(() => this.answer(tenantId, entry, input, saved, message.jid));
+      })
+      .catch(error => { entry.counters.failures += 1; this.log(`message error: ${error instanceof Error ? error.message : String(error)}`); })
       .finally(() => { if (entry.chains.get(message.jid) === next) entry.chains.delete(message.jid); });
     entry.chains.set(message.jid, next);
   }
@@ -233,7 +269,8 @@ export class WhatsappSessionManager {
 
   private async answer(tenantId: string, entry: Live, input: InboundInput, stored: StoredInbound, jid: string) {
     const outcome = await answerInbound(this.prisma, input, stored, new Date(), { batch: true });
-    if (!outcome.conversationId || outcome.replies.length === 0) return;
+    if (!outcome.conversationId || outcome.replies.length === 0) { this.log(`tenant ${tenantId} no reply sent (${outcome.intent})`); return; }
+    entry.counters.answered += 1;
     const settings = await loadSettings(this.prisma, tenantId);
     for (const reply of outcome.replies) {
       await this.throttle(entry);
@@ -241,9 +278,15 @@ export class WhatsappSessionManager {
       if (settings.whatsapp.replyDelaySeconds > 0) await this.sleep(settings.whatsapp.replyDelaySeconds * 1000);
       try {
         const id = await entry.transport.sendText(jid, reply, { typingMs });
+        entry.counters.replies += 1; entry.counters.lastReplyAt = Date.now();
         await recordOutbound(this.prisma, tenantId, outcome.conversationId, reply, 'BOT', id);
-      } catch (error) { this.log(`reply failed: ${error instanceof Error ? error.message : String(error)}`); break; }
+      } catch (error) { entry.counters.failures += 1; this.log(`reply failed: ${error instanceof Error ? error.message : String(error)}`); break; }
     }
+  }
+
+  // What each live session has really done since it started (for the health view): sockets opened, messages seen and why some were not kept, messages stored and answered.
+  diagnostics(): SessionDiagnostics[] {
+    return [...this.live.entries()].map(([tenantId, entry]) => ({ tenantId, connected: entry.connected, transport: entry.transport.stats?.() ?? emptyStats(), inbound: { ...entry.counters } }));
   }
 
   // Sends queued messages (automatic notices and staff replies) for tenants whose QR session is connected.
