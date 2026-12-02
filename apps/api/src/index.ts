@@ -28,6 +28,9 @@ import { taxRuleRoutes } from './routes/tax-rules';
 import { reportsExtraRoutes } from './routes/reports-extra';
 import { storeRoutes } from './routes/store';
 import { tenantRoutes } from './routes/tenants';
+import { companyRegistryRoutes } from './routes/company-registry';
+import { contractRoutes } from './routes/contracts';
+import { publicContractRoutes } from './routes/public-contracts';
 import { planRoutes } from './routes/plans';
 import { commercialRoutes } from './routes/commercial';
 import { intelligenceRoutes } from './routes/intelligence';
@@ -110,7 +113,12 @@ app.use('/api/v1', rateLimit({ windowMs: 15 * 60 * 1000, limit: 300, standardHea
 app.use(`/api/v1${printAgentPaths}`, rateLimit({ windowMs: 15 * 60 * 1000, limit: 1500, standardHeaders: 'draft-7', legacyHeaders: false, message: limiterMessage }));
 app.use('/api/v1/inbound', rateLimit({ windowMs: 15 * 60 * 1000, limit: 1000, standardHeaders: 'draft-7', legacyHeaders: false, message: limiterMessage }));
 app.use('/api/v1/payments/webhook', rateLimit({ windowMs: 15 * 60 * 1000, limit: 1000, standardHeaders: 'draft-7', legacyHeaders: false, message: limiterMessage }));
-app.use('/api/v1/public', rateLimit({ windowMs: 15 * 60 * 1000, limit: 100, standardHeaders: 'draft-7', legacyHeaders: false, message: limiterMessage, skip: req => productImagePath.test(req.path) }));
+// Signing pages have their own limits: browsers reach the API through the shared proxy address, so a per-IP budget of 100 would let a few signers lock each other out.
+// Per IP the budget is generous; per link (the token in the path) it is tight, which is what stops abuse of one invitation.
+const signingPaths = /^\/contracts\//;
+app.use('/api/v1/public/contracts', rateLimit({ windowMs: 15 * 60 * 1000, limit: 1000, standardHeaders: 'draft-7', legacyHeaders: false, message: limiterMessage }));
+app.use('/api/v1/public/contracts', rateLimit({ windowMs: 15 * 60 * 1000, limit: 90, standardHeaders: 'draft-7', legacyHeaders: false, message: limiterMessage, keyGenerator: req => `contract-link:${req.path.split('/')[1] ?? ''}` }));
+app.use('/api/v1/public', rateLimit({ windowMs: 15 * 60 * 1000, limit: 100, standardHeaders: 'draft-7', legacyHeaders: false, message: limiterMessage, skip: req => productImagePath.test(req.path) || signingPaths.test(req.path) }));
 app.use('/api/v1/public', rateLimit({ windowMs: 15 * 60 * 1000, limit: 1000, standardHeaders: 'draft-7', legacyHeaders: false, message: limiterMessage, skip: req => !productImagePath.test(req.path) }));
 // Webhook signatures are verified over the exact bytes received, so this path must bypass JSON parsing.
 app.use('/api/v1/payments/webhook', express.raw({ type: () => true, limit: '256kb' }), paymentWebhookRoutes);
@@ -132,6 +140,8 @@ app.get('/api/v1/health/worker', async (_req, res) => {
 });
 app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/tenants', tenantRoutes);
+app.use('/api/v1/company-registry', companyRegistryRoutes);
+app.use('/api/v1/contracts', contractRoutes);
 app.use('/api/v1/migrations', migrationRoutes);
 app.use('/api/v1/plans', planRoutes);
 app.use('/api/v1/intelligence', intelligenceRoutes);
@@ -170,6 +180,8 @@ app.use('/api/v1/guide', guideRoutes);
 app.use('/api/v1/platform/ai', platformAiRoutes);
 app.use('/api/v1/bank-reconciliation', bankReconciliationRoutes);
 app.use('/api/v1/public/leads', leadPublicRoutes);
+// Electronic signature pages: the individual token in the path is the credential (see routes/public-contracts.ts).
+app.use('/api/v1/public/contracts', publicContractRoutes);
 app.use('/api/v1/public/store', storeRoutes);
 app.use('/api/v1/public', publicRoutes);
 app.use('/api/v1/customers', customerRoutes);

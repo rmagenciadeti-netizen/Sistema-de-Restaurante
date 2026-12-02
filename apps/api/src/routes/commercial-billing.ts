@@ -7,6 +7,8 @@ import { isFeatureLinked, moduleSetProblem } from '../lib/module-catalog';
 import { addMonths, addonRecurringCents, computeQuote, invoiceReference, PERIOD_MONTHS, promotionDenial, toCents, type DiscountRule, type Quote } from '../lib/commercial';
 import { requireAuth, requireMaster } from '../middleware/auth';
 import { audit } from './commercial';
+import { actorOf } from '../lib/contracts/actor';
+import { syncAddendum } from '../lib/contracts/addendum';
 
 export const commercialBillingRoutes = Router();
 commercialBillingRoutes.use(requireAuth, requireMaster);
@@ -291,7 +293,8 @@ commercialBillingRoutes.put('/tenants/:id/addons', async (req, res, next) => {
       await tx.auditLog.create({ data: { actorUserId: req.auth!.userId, tenantId: tenant.id, action: `ADDON_${input.action}`, entityType: 'TenantModule', entityId: current?.id ?? null, metadata: JSON.parse(JSON.stringify({ moduleKey: input.moduleKey, reason: input.reason, linked: isFeatureLinked(input.moduleKey), before: current ? { unitPrice: current.unitPrice, discountPercent: current.discountPercent, free: current.free, blocked: current.blocked, startsAt: current.startsAt, endsAt: current.endsAt } : null, after: fields })) } });
     });
     invalidateBlockedModules();
-    return res.json({ ok: true });
+    const addendum = await syncAddendum({ tenantId: tenant.id, actor: await actorOf(req), source: `ADDON_${input.action}`, reason: input.reason });
+    return res.json({ ok: true, addendum });
   } catch (error) { return next(error); }
 });
 

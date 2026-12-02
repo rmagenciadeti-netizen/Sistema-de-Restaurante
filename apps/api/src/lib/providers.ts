@@ -5,7 +5,8 @@ import type { FiscalIssuer } from './fiscal-config';
 export type ChargeRequest = { chargeId: string; method: PaymentMethod; amount: string; description: string };
 export type ChargeResult = { externalRef: string; qrPayload?: string };
 export type WebhookEvent = { externalRef: string; status: 'PAID' | 'FAILED' | 'EXPIRED' | 'REFUNDED' };
-export type EmailMessage = { to: string; subject: string; text: string; html: string };
+export type EmailAttachment = { filename: string; content: Buffer; contentType?: string };
+export type EmailMessage = { to: string; subject: string; text: string; html: string; cc?: string[]; attachments?: EmailAttachment[] };
 export interface EmailProvider {
   readonly name: string;
   send(message: EmailMessage): Promise<void>;
