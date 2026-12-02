@@ -1974,6 +1974,8 @@ model WhatsappChatMessage {
   @@index([conversationId, createdAt])
   @@index([tenantId, createdAt])
   @@index([tenantId, externalId])
+  // The sweep that sends replies still waiting asks for (restaurant, QUEUED) every few seconds: without this it would read the whole history each time.
+  @@index([tenantId, status, createdAt])
 }
 
 model WhatsappAutoMessage {

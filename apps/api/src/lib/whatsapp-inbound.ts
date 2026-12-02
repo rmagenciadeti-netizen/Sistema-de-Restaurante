@@ -33,16 +33,17 @@ export async function queueOutbound(db: Prisma.TransactionClient | PrismaClient,
   await db.whatsappConversation.update({ where: { id: conversationId }, data: { lastMessageAt: row.createdAt } });
   return row.id;
 }
-export const markOutboundSent = (db: Prisma.TransactionClient | PrismaClient, id: string, externalId?: string | null) =>
-  db.whatsappChatMessage.updateMany({ where: { id, status: 'QUEUED' }, data: { status: 'SENT', error: null, ...(externalId ? { externalId } : {}) } });
-export const markOutboundFailed = (db: Prisma.TransactionClient | PrismaClient, id: string, error: string) =>
-  db.whatsappChatMessage.updateMany({ where: { id, status: 'QUEUED' }, data: { status: 'FAILED', error: error.slice(0, 300) } });
+// The status helpers below always carry the tenant: a row id that arrived from anywhere else (an outbox payload typed by a user) can never touch another restaurant's message.
+export const markOutboundSent = (db: Prisma.TransactionClient | PrismaClient, tenantId: string, id: string, externalId?: string | null) =>
+  db.whatsappChatMessage.updateMany({ where: { id, tenantId, status: 'QUEUED' }, data: { status: 'SENT', error: null, ...(externalId ? { externalId } : {}) } });
+export const markOutboundFailed = (db: Prisma.TransactionClient | PrismaClient, tenantId: string, id: string, error: string) =>
+  db.whatsappChatMessage.updateMany({ where: { id, tenantId, status: 'QUEUED' }, data: { status: 'FAILED', error: error.slice(0, 300) } });
 // What the customer's phone reports about a message this system sent: it only ever moves forward (sent → delivered → read).
 const BEFORE: Record<'DELIVERED' | 'READ', string[]> = { DELIVERED: ['QUEUED', 'SENT'], READ: ['QUEUED', 'SENT', 'DELIVERED'] };
 export const applyDeliveryStatus = (db: PrismaClient, tenantId: string, externalId: string, status: 'DELIVERED' | 'READ') =>
   db.whatsappChatMessage.updateMany({ where: { tenantId, direction: 'OUT', externalId, OR: [{ status: { in: BEFORE[status] } }, { status: null }] }, data: { status, error: null } });
 // The customer message has been dealt with: answered, or nothing was due. Until then a restart or an error will bring it back.
-export const markInboundProcessed = (db: Prisma.TransactionClient | PrismaClient, rowId: string) => db.whatsappChatMessage.updateMany({ where: { id: rowId, processedAt: null }, data: { processedAt: new Date() } });
+export const markInboundProcessed = (db: Prisma.TransactionClient | PrismaClient, tenantId: string, rowId: string) => db.whatsappChatMessage.updateMany({ where: { id: rowId, tenantId, processedAt: null }, data: { processedAt: new Date() } });
 
 export async function findOrCreateConversation(db: PrismaClient | Prisma.TransactionClient, tenantId: string, jid: string, phone: string | null, name: string | null) {
   return db.whatsappConversation.upsert({ where: { tenantId_jid: { tenantId, jid } }, create: { tenantId, jid, phone, name }, update: { ...(name ? { name } : {}), ...(phone ? { phone } : {}) } });
@@ -160,6 +161,6 @@ export async function processInbound(db: PrismaClient, input: InboundInput, now 
   const stored = await storeInbound(db, input);
   if (!stored) return { conversationId: null, replies: [], intent: 'duplicate', duplicate: true };
   const outcome = await answerInbound(db, input, stored, now);
-  await markInboundProcessed(db, stored.rowId);
+  await markInboundProcessed(db, input.tenantId, stored.rowId);
   return outcome;
 }
