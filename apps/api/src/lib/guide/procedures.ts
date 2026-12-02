@@ -464,6 +464,21 @@ export const PROCEDURES: Procedure[] = [
     verify: ['Reabra a aba e confira se o valor foi mantido.'], mistakes: ['Esquecer de salvar a aba antes de sair.'], related: ['tributacao-empresa', 'setor-producao'],
   },
   {
+    id: 'loja-banners', title: 'Escolher a capa e os banners da loja virtual (modelos ou imagens suas)', href: '/settings', menuHref: '/settings', tab: 'Loja', view: 'ALL', edit: 'MANAGEMENT',
+    aliases: ['banner da loja', 'banners da loja', 'capa da loja', 'imagem da loja', 'imagem na loja', 'imagem na loja virtual', 'imagem da loja virtual', 'imagens da loja', 'imagens na minha loja', 'colocar imagens na loja', 'foto na loja', 'foto da loja', 'foto da loja virtual', 'colocar imagem na loja', 'colocar foto na loja', 'trocar imagem da loja', 'modelos de imagem', 'imagem do topo da loja', 'carrossel da loja', 'banner de pastel', 'trocar banner', 'remover banner', 'imagem do cardapio digital', 'loja sem imagem', 'capa e banner'],
+    summary: 'Em Configurações › Loja você escolhe a capa e até 5 banners do topo da loja virtual e do cardápio da mesa: use os modelos prontos (pastelaria, lanches, pizza, café e outros) ou envie as suas imagens. Sem nenhum banner, a loja mostra a foto de um produto ou um fundo elegante padrão.',
+    steps: [
+      'Abra Configurações gerais › Empresa e clique na aba "Loja".',
+      'Role até o título "Capa e banners do topo".',
+      'Em "Modelos prontos", escolha o tipo (por exemplo, Pastelaria) e clique no modelo desejado: ele entra no primeiro banner livre.',
+      'Para usar a sua própria imagem, clique em "Enviar imagem" num banner vazio (ou em "Trocar" para substituir um). Prefira imagens horizontais, como 1200×420.',
+      'Para tirar um banner, clique em "Remover" no banner. Cada mudança vale na hora, sem precisar clicar em "Salvar".',
+      'Abra a loja virtual (botão "Abrir loja") e veja o carrossel do topo.',
+    ],
+    fields: [],
+    buttons: ['Remover'], verify: ['O banner aparece no espaço escolhido e o contador "banners em uso" sobe.', 'Na loja virtual, o carrossel do topo passa por todos os banners, um de cada vez.'], mistakes: ['Esperar que os 5 espaços aceitem mais modelos: com todos em uso, remova um banner antes de adicionar outro.', 'Enviar imagem muito grande ou vertical: use imagens horizontais de até 300 KB (a tela reduz sozinha).'], related: ['config-empresa'],
+  },
+  {
     id: 'unidade-cadastrar', title: 'Cadastrar unidades (filiais) e comparar a rede', href: '/units', menuHref: '/units', view: 'ALL', edit: 'MANAGEMENT',
     aliases: ['unidade', 'unidades', 'filial', 'loja nova', 'rede de unidades', 'multiunidades', 'comparar unidades'],
     summary: 'Cada unidade (loja/filial) tem seu estoque, mesas e usuários. A tela Rede de unidades compara o desempenho entre elas.',

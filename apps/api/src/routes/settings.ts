@@ -8,6 +8,7 @@ import { ALL_TENANT_ROLES, MANAGEMENT_ROLES, requireRoles } from '../lib/permiss
 import { loadSettings, saveSettingsSection, SETTINGS_SECTIONS, SettingsSectionName } from '../lib/settings';
 import { settingsSectionIssues } from '../lib/settings-checks';
 import { parseImageDataUrl, toDataUrl } from '../lib/product-image';
+import { STORE_IMAGE_KINDS } from '../lib/store-images';
 
 export const settingsRoutes = Router();
 settingsRoutes.use(requireAuth, requireTenant);
@@ -37,8 +38,8 @@ settingsRoutes.post('/admin-password', requireRoles(UserRole.ADMIN), async (req,
   } catch (error) { return next(error); }
 });
 
-// Store profile pictures (logo and cover) shown on the public virtual store.
-const imageKind = z.enum(['LOGO', 'COVER']);
+// Store pictures (logo and the banners of the carousel at the top) shown on the public virtual store.
+const imageKind = z.enum(STORE_IMAGE_KINDS);
 settingsRoutes.get('/store-image/:kind', requireRoles(...ALL_TENANT_ROLES), async (req, res, next) => {
   try {
     const kind = imageKind.safeParse(req.params.kind); if (!kind.success) return res.status(404).json({ message: 'Imagem não encontrada.' });

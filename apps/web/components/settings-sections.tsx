@@ -9,6 +9,7 @@ import { api, errorMessage, formatMoney, type ListResponse, type ProductCategory
 import { useAutoLoad } from '../lib/use-auto-load';
 import { fileToDataUrl } from '../lib/image-resize';
 import { Field, inputClass, buttonClass, secondaryButtonClass, Select } from './app-shell';
+import { StoreBanners } from './store-banners';
 import { Badge, dangerButtonClass, DataTable, Toggle } from './ui';
 import { WeekSlots } from './week-slots';
 
@@ -163,16 +164,16 @@ export function FulfillmentSection({ value, onChange, disabled }: SectionProps<'
   </div>;
 }
 
-type StoreImageKind = 'LOGO' | 'COVER';
-// Logo and cover are saved immediately through their own endpoints (not with the settings draft).
+type StoreImageKind = 'LOGO';
+// The logo is saved immediately through its own endpoint (not with the settings draft); the cover and the banners are handled by StoreBanners.
 function StoreProfileControl({ disabled }: { disabled: boolean }) {
   const [images, setImages] = useState<Partial<Record<StoreImageKind, string>>>({}); const [busy, setBusy] = useState<StoreImageKind | null>(null);
   const [message, setMessage] = useState<{ text: string; ok: boolean } | null>(null); const [slug, setSlug] = useState(''); const [origin, setOrigin] = useState('');
   useAutoLoad(async () => {
     try {
-      const [settings, me] = await Promise.all([api<{ storeImages: Partial<Record<StoreImageKind, number>> }>('/settings'), api<{ user: { tenant?: { slug?: string } | null } }>('/auth/me')]);
+      const [settings, me] = await Promise.all([api<{ storeImages: Partial<Record<string, number>> }>('/settings'), api<{ user: { tenant?: { slug?: string } | null } }>('/auth/me')]);
       setSlug(me.user.tenant?.slug ?? ''); setOrigin(window.location.origin);
-      for (const kind of ['LOGO', 'COVER'] as const) if (settings.storeImages?.[kind]) api<{ dataUrl: string }>(`/settings/store-image/${kind}`).then(result => setImages(current => ({ ...current, [kind]: result.dataUrl }))).catch(e => setMessage({ text: errorMessage(e, 'Erro ao carregar as imagens da loja'), ok: false }));
+      if (settings.storeImages?.LOGO) api<{ dataUrl: string }>('/settings/store-image/LOGO').then(result => setImages(current => ({ ...current, LOGO: result.dataUrl }))).catch(e => setMessage({ text: errorMessage(e, 'Erro ao carregar as imagens da loja'), ok: false }));
     } catch (e) { setMessage({ text: errorMessage(e, 'Erro ao carregar o perfil da loja'), ok: false }); }
   });
   const storeUrl = slug && origin ? `${origin}/loja/${slug}` : '';
@@ -183,7 +184,7 @@ function StoreProfileControl({ disabled }: { disabled: boolean }) {
   async function choose(kind: StoreImageKind, file: File | undefined) {
     if (!file) return;
     setBusy(kind); setMessage(null);
-    try { const dataUrl = await fileToDataUrl(file, kind === 'COVER' ? 1200 : 400); await api(`/settings/store-image/${kind}`, { method: 'PUT', body: JSON.stringify({ dataUrl }) }); setImages(current => ({ ...current, [kind]: dataUrl })); setMessage({ text: kind === 'LOGO' ? 'Logo atualizado.' : 'Capa atualizada.', ok: true }); }
+    try { const dataUrl = await fileToDataUrl(file, 400); await api(`/settings/store-image/${kind}`, { method: 'PUT', body: JSON.stringify({ dataUrl }) }); setImages(current => ({ ...current, [kind]: dataUrl })); setMessage({ text: 'Logo atualizado.', ok: true }); }
     catch (e) { setMessage({ text: errorMessage(e, 'Erro ao enviar a imagem'), ok: false }); } finally { setBusy(null); }
   }
   async function remove(kind: StoreImageKind) {
@@ -213,11 +214,12 @@ function StoreProfileControl({ disabled }: { disabled: boolean }) {
       <a className={secondaryButtonClass} href={storeUrl} target="_blank" rel="noreferrer">↗ Abrir loja</a>
     </div> : <p className="text-sm text-slate-500">Carregando o endereço público da loja…</p>}
     <Subtitle>Perfil da loja</Subtitle>
-    <div className="grid gap-6 md:grid-cols-[10rem_1fr]">
+    <div className="max-w-[10rem]">
       {slot('LOGO', 'Foto de perfil (logo)', 'Quadrada, aparece ao lado do nome.', 'h-32 w-32 rounded-2xl')}
-      {slot('COVER', 'Capa', 'Horizontal (ex.: 1200×400), aparece no topo da loja.', 'h-32 w-full rounded-2xl')}
     </div>
     {message && <p role="status" className={`mt-2 text-sm ${message.ok ? 'text-emerald-700' : 'text-red-700'}`}>{message.text}</p>}
+    <Subtitle>Capa e banners do topo</Subtitle>
+    <StoreBanners disabled={disabled} />
     {storeUrl && <p className="mt-3 text-xs text-slate-500">As imagens aparecem na <Link className="font-semibold text-brand-700 underline" href={`/loja/${slug}`} target="_blank">loja virtual</Link>.</p>}
   </div>;
 }

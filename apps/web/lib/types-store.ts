@@ -1,5 +1,6 @@
 import type { ModifierGroupView } from './api';
 import type { Slot } from './settings';
+import type { BannerKind } from './storefront/models';
 
 // What the customer-facing pages read: GET /public/store/:slug and GET /public/tables/:token/menu (apps/api/src/lib/store-catalog.ts).
 export type StoreStock = { soldOut: boolean; max: number; left: number | null };
@@ -13,7 +14,7 @@ export type StoreCategory = { id: string | null; name: string; imageProductId?: 
 export type StoreZone = { id: string; name: string; fee: string | number; minOrder?: string | number | null; estimatedMinutes?: number | null; neighborhoods?: string[] };
 // A payment method of the system as the digital menu offers it: the restaurant edits all of it in "Formas de pagamento".
 export type StorePaymentMethod = { id: string; name: string; equivalent: string; allowChange: boolean; requireDocument?: boolean; note?: string; delivery?: boolean; pickup?: boolean; payOnline?: boolean };
-export type StoreProfile = { name: string; slug: string; tagline?: string; about?: string; phone?: string; whatsapp?: string; address?: string; zip?: string; logoVersion?: number | null; coverVersion?: number | null };
+export type StoreProfile = { name: string; slug: string; tagline?: string; about?: string; phone?: string; whatsapp?: string; address?: string; zip?: string; logoVersion?: number | null; coverVersion?: number | null; banners?: { kind: BannerKind; version: number }[] };
 export type StoreLoyalty = { enabled: boolean; pointsPerReal: number; valuePerPoint: number; minRedeemPoints: number; cashbackPercent: number };
 export type StoreHours = { timezone: string; mode: 'OPEN' | 'CLOSED' | 'SCHEDULE'; weekly: Slot[] };
 export type StoreFulfillment = { allowPickup: boolean; allowDelivery: boolean; allowDineIn?: boolean; estimatedTime: boolean; pickupMinutes: number; deliveryMinutes: number; deliveryFeeMode: 'SINGLE' | 'UNMAPPED' | 'ZONES' | 'DISTRICT'; singleFee: number; minDelivery: number; freeDeliveryMin: number };

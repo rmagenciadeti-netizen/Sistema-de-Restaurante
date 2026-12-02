@@ -5,6 +5,7 @@ import { formatMoney } from '../../lib/api';
 import type { StoreCategory, StoreData, StoreProduct } from '../../lib/types-store';
 import { currentPrice, needsChoices, onSale, soldOut } from '../../lib/storefront/cart';
 import { categoryGlyph, type GlyphName } from '../../lib/storefront/category-icon';
+import { DEFAULT_HERO } from '../../lib/storefront/models';
 import type { Slide } from '../../lib/storefront/slides';
 import { productImageUrl } from '../../lib/storefront/urls';
 import { Glyph } from './glyphs';
@@ -61,8 +62,8 @@ function Swirl() {
 
 const SLIDE_MS = 7000;
 
-export function Hero({ data, slides, art, table, status, onOrder, onOffers, onAccount, infoLines }: {
-  data: StoreData; slides: Slide[]; art: string | null; table: string | null; status: ReactNode; onOrder: () => void; onOffers: () => void; onAccount: () => void; infoLines: { icon: 'pin' | 'clock'; text: string }[];
+export function Hero({ data, slides, arts, table, status, onOrder, onOffers, onAccount, infoLines }: {
+  data: StoreData; slides: Slide[]; arts: string[]; table: string | null; status: ReactNode; onOrder: () => void; onOffers: () => void; onAccount: () => void; infoLines: { icon: 'pin' | 'clock'; text: string }[];
 }) {
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -98,9 +99,9 @@ export function Hero({ data, slides, art, table, status, onOrder, onOffers, onAc
         : <button type="button" className="sf-btn sf-btn-gold sf-btn-lg" onClick={onOrder}><Icon name="bike" size={20} />Pedir agora</button>}</div>
     </>;
   };
-  return <section id="inicio" className="sf-hero" aria-roledescription="carrossel" aria-label="Destaques da loja" onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)} onFocus={() => setPaused(true)} onBlur={() => setPaused(false)}>
+  return <section id="inicio" className="sf-hero" data-fixed={arts.length > 1 || arts[0] === DEFAULT_HERO} aria-roledescription="carrossel" aria-label="Destaques da loja" onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)} onFocus={() => setPaused(true)} onBlur={() => setPaused(false)}>
     {slides.map((slide, position) => <div key={`${slide.kind}-${position}`} className="sf-slide" data-kind={slide.kind} data-active={position === current} aria-hidden={position !== current}>
-      <div className="sf-slide-art">{art ? <Photo src={art} alt="" fallback="" /> : null}</div>
+      <div className="sf-slide-art">{arts.length > 0 ? <Photo src={arts[position % arts.length]} alt="" fallback="" /> : null}</div>
       <Swirl />
       <div className="sf-slide-body">{position === current && body(slide)}</div>
     </div>)}

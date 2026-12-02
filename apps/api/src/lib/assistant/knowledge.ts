@@ -100,7 +100,7 @@ export const AREAS: Area[] = [
   {
     key: 'configuracoes', name: 'Configurações e demais módulos', icon: '⚙️', aliases: ['configuracao', 'configuracoes', 'empresa', 'horario de funcionamento', 'unidade', 'unidades', 'filial', 'filiais', 'rede', 'aparencia', 'personalizacao', 'auditoria', 'suporte', 'chamado', 'chamados'],
     intro: 'Dados da empresa, horário de funcionamento, entrega e retirada, loja, PDV, impressão, status dos pedidos e configurações fiscais ficam em Configurações. Também há Unidades (filiais) e Rede de unidades, aparência, auditoria e o canal de suporte.',
-    procedures: ['config-empresa', 'unidade-cadastrar'], hrefs: ['/settings', '/units', '/network', '/audit', '/support'],
+    procedures: ['config-empresa', 'loja-banners', 'unidade-cadastrar'], hrefs: ['/settings', '/units', '/network', '/audit', '/support'],
     asks: [],
   },
 ];
