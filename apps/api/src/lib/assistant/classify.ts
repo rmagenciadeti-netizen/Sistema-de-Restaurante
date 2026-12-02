@@ -4,7 +4,7 @@ import { answerGuide, scoreProcedures, type GuideResponse } from '../guide/engin
 import { PROCEDURES } from '../guide/procedures';
 import { detectIntents, detectPeriods, type Intent, type SalesPeriod } from '../intelligence';
 import type { AssistantContext } from './context';
-import { AREAS, areaQuestion, findConcept, matchAreas, type Area, type Concept } from './knowledge';
+import { AREAS, areaQuestion, findConcept, headlineArea, matchAreas, type Area, type Concept } from './knowledge';
 import { wordsOf } from './text';
 
 // Intent classification: decides WHAT the message is before any lesson, tool or query runs. Pure and synchronous, so it is cheap to test and to audit.
@@ -60,9 +60,9 @@ const STATE_COMO = /^como (?:esta|estao|foi|foram|vai|vao|anda|andam|ficou|ficar
 const HOWTO = /^(?:como|onde)\b|\b(?:passo a passo|tutorial|me ensina|ensina|ensine|ensinar|aprender|treinamento|treinar|capacitacao|qual (?:e )?(?:o )?(?:menu|caminho|tela)|em que (?:menu|tela))\b/;
 const TRAIL = /\b(?:por onde (?:eu )?(?:comeco|comecar|inicio|iniciar)|primeiros passos|comecar a usar|como comecar|como comeco|aprender a usar o sistema|como usar o sistema|treinamento|me ensina(?:r)? (?:a )?usar o sistema|tutorial do sistema)\b/;
 const CONCEPT_CUE = /\b(?:o que (?:e|sao|significa|significam|quer dizer|seria)|para que serve|pra que serve|qual (?:e )?(?:a )?diferenca|significado|conceito|defina|definicao)\b/;
-const OVERVIEW = /\b(?:(?:quais|que) (?:sao )?(?:os )?(?:modulos|funcionalidades|recursos|funcoes|telas|areas|opcoes)|o que (?:o )?(?:sistema|rm restaurant|rm|programa) (?:faz|tem|oferece|consegue|pode)|me (?:fale|fala|conte|conta) sobre (?:o )?(?:sistema|rm restaurant|rm)|para que serve o (?:sistema|rm restaurant|rm)|o que e o (?:sistema|rm restaurant|rm)|o que (?:da|posso) (?:para|pra) fazer (?:no|com o) (?:sistema|rm))\b/;
+const OVERVIEW = /\b(?:(?:quais|que) (?:sao )?(?:os )?(?:modulos|funcionalidades|recursos|funcoes|telas|areas|opcoes)|o que (?:o )?(?:sistema|rm restaurant|rm|programa) (?:faz|tem|oferece|consegue|pode)|me (?:fale|fala|conte|conta) sobre (?:o )?(?:sistema|rm restaurant|rm)$|para que serve o (?:sistema|rm restaurant|rm)$|o que e o (?:sistema|rm restaurant|rm)$|o que (?:da|posso) (?:para|pra) fazer (?:no|com o) (?:sistema|rm))\b/;
 const AVAILABILITY = /^(?:o sistema|voces|o rm|o rm restaurant|o programa)\s+(?:faz|fazem|tem|tem como|emite|emitem|aceita|aceitam|permite|permitem|suporta|integra|possui|controla|calcula|gera|imprime)\b|^(?:tem|existe|ha|da|e possivel|consigo|posso)\s+(?:como\s+|para\s+|pra\s+)?\w+/;
-const SCREEN_ASK = /\b(?:explic\w* (?:esta|essa|a) tela|o que (?:e|faz) (?:esta|essa) tela|para que serve (?:esta|essa) tela|ajuda (?:desta|dessa) tela|onde estou)\b/;
+const SCREEN_ASK = /\b(?:expli[cq]\w* (?:esta|essa|a) tela|o que (?:e|faz) (?:esta|essa) tela|para que serve (?:esta|essa) tela|ajuda (?:desta|dessa) tela|onde estou)\b/;
 const ABOUT = /^(?:(?:me )?(?:fale|fala|conte|conta|explique|explica|mostre|mostra)(?: um pouco| mais)? (?:sobre|de|do|da|dos|das)|(?:quero|queria|gostaria de) saber (?:mais )?(?:sobre|de|do|da)|sobre)\s+(?:o |a |os |as )?(.+)$/;
 
 const NAV = /^(?:(?:eu )?(?:quero|queria|preciso|gostaria de|vou|pode|poderia|bora)\s+)*(?:me )?(?:leva|levar|ir|vai|acessar|acesse|entrar|entra)\s+(?:(?:para|pra|a|ao|na|no|em|ate)\s+)*(?:a |o |as |os )?(?:tela |pagina |menu |modulo |area |secao )?(?:de |do |da |dos |das )?(.+)$|^(?:onde (?:fica|ficam|esta|estao|encontro|acho|vejo)|atalho (?:para|do|da)|link (?:para|do|da))\s+(?:o |a |os |as )?(.+)$/;
@@ -238,6 +238,8 @@ export function classify({ canon: c, context, page, role }: ClassifyInput): Deci
   // 10. A bare topic ("nota fiscal", "financeiro") is introduced and the lesson is offered.
   if (words.length <= 6) {
     const areas = matchAreas(c);
+    const headline = headlineArea(words.filter(word => !AREA_FILLERS.has(word)).join(' '));
+    if (headline) return { type: 'area', area: headline };
     const guide = answerGuide(c, { page, role });
     if (guide.matched && guide.kind === 'procedure' && guide.confidence === 'high') return { type: 'topic', guide };
     if (areas.length > 0 && areaOnly(c, areas[0].area)) return areaChoice(areas);

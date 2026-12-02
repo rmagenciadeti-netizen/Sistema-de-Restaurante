@@ -30,7 +30,8 @@ export type Vocabulary = { words: ReadonlySet<string>; list: readonly string[] }
 export const makeVocabulary = (words: Iterable<string>): Vocabulary => { const set = new Set([...words].filter(word => /^[a-z]{4,}$/.test(word))); return { words: set, list: [...set] }; };
 
 // A misspelled token close to a known word is read as that word: "cadastro de prodtuo" still finds the product lesson. Deliberately conservative — a wrong fix
-// ("serve" → "serie", "preciso" → "previsao") is worse than no fix: short words only accept a swap of two neighbouring letters, long ones one edit to a single candidate.
+// ("serve" → "serie", "vendendo" → "vencendo", "preciso" → "previsao") is worse than no fix: a swap of two neighbouring letters is always accepted, and a long word
+// accepts one missing or extra letter against a single known word; one letter replaced by another is never guessed (two real words often differ by one letter).
 function correct(token: string, vocabulary: Vocabulary): string {
   if (token.length < 5 || !/^[a-z]+$/.test(token) || vocabulary.words.has(token)) return token;
   for (let i = 0; i < token.length - 1; i += 1) {
@@ -38,7 +39,7 @@ function correct(token: string, vocabulary: Vocabulary): string {
     if (swapped !== token && vocabulary.words.has(swapped)) return swapped;
   }
   if (token.length < 7) return token;
-  const candidates = vocabulary.list.filter(word => word.length >= 7 && Math.abs(word.length - token.length) <= 1 && word.slice(0, 2) === token.slice(0, 2) && distance(token, word) === 1);
+  const candidates = vocabulary.list.filter(word => word.length >= 7 && Math.abs(word.length - token.length) === 1 && word.slice(0, 2) === token.slice(0, 2) && distance(token, word) === 1);
   return candidates.length === 1 ? candidates[0] : token;
 }
 

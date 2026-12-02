@@ -129,7 +129,7 @@ export async function converse(input: ChatInput, deps: Deps): Promise<AssistantR
   const substantive = hasSocialPrefix ? social.rest : canon;
   const decision = classify({ canon: substantive, raw: message, context, page: input.page, role: deps.role });
   const draft = await execute(decision, { message, canon: substantive, context, d, page: input.page, now: deps.now });
-  if (hasSocialPrefix) draft.social = [...(draft.social ?? []), ...social.acts.filter(act => act === 'GREETING' || act === 'WELLBEING_ASK')];
+  if (hasSocialPrefix) draft.social = [...(draft.social ?? []), ...social.acts.filter(act => act === 'GREETING' || act === 'WELLBEING_ASK' || act === 'TOPIC_SWITCH')];
   return finish(draft, prefix);
 }
 
@@ -142,16 +142,21 @@ function canOpen(href: string, role: UserRole, modules: string[] | null): boolea
   return lessons.length === 0 || lessons.some(procedure => ROLE_GROUPS[procedure.view].includes(role));
 }
 
-function lessonDraft(guide: GuideResponse, how: 'training' | 'action' | 'topic', context: AssistantContext): Draft {
-  const topic = guide.topic!; const lesson = lessonOf(topic.id);
-  const title = lowerFirst(topic.title); const n = context.counts.TRAINING ?? 0;
-  const access = guide.access;
-  const warnings: string[] = [];
+// What the profile and the plan say about a lesson's screen; the same words are used wherever the lesson shows up.
+function accessWarnings(guide: GuideResponse): string[] {
+  const access = guide.access; const warnings: string[] = [];
   if (access?.module && access.moduleAvailable === false) warnings.push('⚠️ Esta área não está habilitada no plano da sua empresa. Fale com o suporte para contratar.');
   if (access && !access.canView) warnings.push(`⚠️ Seu perfil não acessa esta tela. Quem acessa: ${access.viewRoles.join(', ')}.`);
   else if (access && !access.canEdit) warnings.push(`⚠️ Seu perfil só consulta esta tela. Quem altera: ${access.editRoles.join(', ')}.`);
-  const open = !access || (access.canView && access.moduleAvailable !== false);
-  const links = open ? linksOf([topic.href]) : [];
+  return warnings;
+}
+const canOpenLesson = (guide: GuideResponse) => !guide.access || (guide.access.canView && guide.access.moduleAvailable !== false);
+
+function lessonDraft(guide: GuideResponse, how: 'training' | 'action' | 'topic', context: AssistantContext): Draft {
+  const topic = guide.topic!; const lesson = lessonOf(topic.id);
+  const title = lowerFirst(topic.title); const n = context.counts.TRAINING ?? 0;
+  const warnings = accessWarnings(guide);
+  const links = canOpenLesson(guide) ? linksOf([topic.href]) : [];
   const related = guide.related.slice(0, 3);
   if (how === 'topic') {
     return {
@@ -268,10 +273,12 @@ function trailDraft(d: Deps): Draft {
 }
 
 async function execute(decision: Decision, env: Env): Promise<Draft> {
-  const { d, context, canon } = env;
+  const { d, context } = env;
+  // The probe made while classifying knows nothing about the plan; the lesson shown carries the company's real modules (and what the profile may open).
+  const withPlan = async (guide: GuideResponse): Promise<GuideResponse> => (guide.kind === 'procedure' && guide.topic ? topicById(guide.topic.id, d.role, await d.modules()) ?? guide : guide);
   switch (decision.type) {
-    case 'training': return decision.guide.kind === 'fallback' ? fallbackDraft(decision.guide) : lessonDraft(decision.guide, 'training', context);
-    case 'topic': return lessonDraft(decision.guide, 'topic', context);
+    case 'training': return decision.guide.kind === 'fallback' ? fallbackDraft(decision.guide) : lessonDraft(await withPlan(decision.guide), 'training', context);
+    case 'topic': return lessonDraft(await withPlan(decision.guide), 'topic', context);
     case 'screen': {
       const guide = decision.guide;
       return { intent: 'SYSTEM_HELP', topic: 'SCREEN', text: `Claro! Aqui está o que encontrei sobre a tela em que você está:\n\n${guide.answer}`, links: guide.topic && guide.kind === 'screen' ? linksOf([guide.topic.href]) : [], notes: [guide.notice], last: 'keep' };
@@ -291,19 +298,22 @@ async function execute(decision: Decision, env: Env): Promise<Draft> {
     case 'trail': return trailDraft(d);
     case 'availability': {
       if (decision.guide?.topic) {
-        const guide = decision.guide; const topic = guide.topic!;
-        return { intent: 'SYSTEM_HELP', topic: 'AVAILABILITY', text: `Sim! ${guide.summary ?? topic.title}\n\n📍 Onde: ${topic.menuPath}\n\nQuer que eu mostre o passo a passo?`, links: linksOf([topic.href]), offer: { kind: 'procedure', ref: topic.id }, suggestions: ['Sim, quero o passo a passo'], last: { intent: 'SYSTEM_HELP', topic: 'AVAILABILITY', ref: topic.id } };
+        const guide = await withPlan(decision.guide); const topic = guide.topic!;
+        return { intent: 'SYSTEM_HELP', topic: 'AVAILABILITY', text: [`Sim! ${guide.summary ?? topic.title}`, '', `📍 Onde: ${topic.menuPath}`, ...accessWarnings(guide), '', 'Quer que eu mostre o passo a passo?'].join('\n'), links: canOpenLesson(guide) ? linksOf([topic.href]) : [], offer: { kind: 'procedure', ref: topic.id }, suggestions: ['Sim, quero o passo a passo'], last: { intent: 'SYSTEM_HELP', topic: 'AVAILABILITY', ref: topic.id } };
       }
       const area = decision.area!;
       return { ...areaDraft(area, area.asks), text: `Sim, o RM Restaurant tem essa parte: ${area.name}.\n\n${areaDraft(area, []).text}`, topic: 'AVAILABILITY' };
     }
     case 'navigate': {
-      if (decision.guide?.topic) { const topic = decision.guide.topic; return { intent: 'ACTION', topic: 'NAVIGATE', text: `Claro! Aqui está o atalho: ${topic.title}.\n📍 ${topic.menuPath}`, links: linksOf([topic.href]), offer: { kind: 'procedure', ref: topic.id }, suggestions: ['Sim, quero o passo a passo'], last: { intent: 'ACTION', topic: 'NAVIGATE', ref: topic.id } }; }
+      if (decision.guide?.topic) {
+        const guide = await withPlan(decision.guide); const topic = guide.topic!;
+        return { intent: 'ACTION', topic: 'NAVIGATE', text: [`Claro! Aqui está o atalho: ${topic.title}.`, `📍 ${topic.menuPath}`, ...accessWarnings(guide)].join('\n'), links: canOpenLesson(guide) ? linksOf([topic.href]) : [], offer: { kind: 'procedure', ref: topic.id }, suggestions: ['Sim, quero o passo a passo'], last: { intent: 'ACTION', topic: 'NAVIGATE', ref: topic.id } };
+      }
       const area = decision.area!;
       return { intent: 'ACTION', topic: 'NAVIGATE', text: `Claro! Aqui estão os atalhos para ${area.name}:\n${area.hrefs.map(href => menuPathOfHref(href)).filter(Boolean).slice(0, 4).map(path => `• ${path}`).join('\n')}`, hrefs: area.hrefs, offer: { kind: 'area', ref: area.key }, last: { intent: 'ACTION', topic: 'NAVIGATE' } };
     }
     case 'action': {
-      if (decision.guide?.topic) return lessonDraft(decision.guide, 'action', context);
+      if (decision.guide?.topic) return lessonDraft(await withPlan(decision.guide), 'action', context);
       if (decision.area) {
         const area = decision.area; const lessons = area.procedures.flatMap(id => lessonOf(id) ?? []).slice(0, 4);
         return { intent: 'ACTION', topic: 'ACTION_AREA', text: `${SCOPE_NOTE}\n\nEssa tarefa fica em ${area.name}. Quer que eu te mostre como fazer? Posso ensinar:\n${lessons.map(lesson => `• ${shortTitle(lesson.title)}`).join('\n')}`, hrefs: area.hrefs, suggestions: lessons.slice(0, 3).map(lesson => lessonQuestion(lesson.id)), last: { intent: 'ACTION', topic: 'ACTION_AREA', ref: area.key }, offer: { kind: 'area', ref: area.key } };

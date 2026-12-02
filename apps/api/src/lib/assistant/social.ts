@@ -5,7 +5,7 @@ import { pick } from './text';
 export type PartOfDay = 'morning' | 'afternoon' | 'night';
 export type SocialAct =
   | 'GREETING' | 'WELLBEING_ASK' | 'WELLBEING_TELL' | 'MOOD_DOWN' | 'THANKS' | 'GOODBYE' | 'APOLOGY' | 'IDENTITY' | 'CAPABILITIES'
-  | 'COMPLIMENT' | 'COMPLAINT' | 'AFFIRM' | 'NEGATE' | 'ACK' | 'LAUGH' | 'DATETIME' | 'JOKE';
+  | 'COMPLIMENT' | 'COMPLAINT' | 'AFFIRM' | 'NEGATE' | 'ACK' | 'LAUGH' | 'DATETIME' | 'JOKE' | 'TOPIC_SWITCH';
 export type SocialParse = { acts: SocialAct[]; rest: string; part: PartOfDay | null; pure: boolean };
 
 type Rule = { act: SocialAct; re: RegExp; part?: PartOfDay };
@@ -21,6 +21,8 @@ const LEADING: Rule[] = [
   { act: 'THANKS', re: /^(?:(?:muito|super|mto|imensamente|sinceramente) )?(?:obrigad[oa]s?|obrigadissim[oa]|obrigadao|valeu|agradeco|agradecido|agradecida|grato|grata|thanks|thank you|tmj)\b/ },
   { act: 'GOODBYE', re: /^(?:tchau|xau|ate (?:logo|mais|amanha|breve|a proxima|depois|ja|a volta|segunda|sexta|sabado|domingo|a noite)|falou|fui|bye|adeus|vou nessa|vou indo|ja vou|bom descanso|boa semana|bom fim de semana|bom trabalho|tenha (?:um )?(?:otimo|bom|excelente) (?:dia|trabalho|fim de semana|semana)|era so isso|e so isso|so isso)\b/ },
   { act: 'APOLOGY', re: /^(?:desculpa|desculpe|desculpas|perdao|me perdoe|foi mal|sinto muito|sorry|ops)\b/ },
+  // "Mudando de assunto, como cadastro um produto?": the old topic is dropped and the new request is read on its own.
+  { act: 'TOPIC_SWITCH', re: /^(?:mudando de assunto|mudando de pergunta|trocando de assunto|mudar de assunto|vamos mudar de assunto|outro assunto|novo assunto|outra coisa|outra pergunta|outra duvida|uma outra duvida|uma outra pergunta|mais uma pergunta|mais uma duvida|agora outra pergunta)\b/ },
 ];
 // What may follow a "thank you" without being a new request ("obrigado pela ajuda", "valeu mesmo").
 const THANKS_TAIL = /^(?:(?:de novo|mesmo|demais|viu|ai|gente|pessoal|amigo|amiga) )*(?:(?:pel[ao]s?|por) (?:tudo|isso|ajuda|ajudar|me ajudar|atencao|informacao|informacoes|dica|dicas|explicacao|resposta|respostas|paciencia|orientacao|suporte)(?: de hoje| hoje| agora)?)?/;
@@ -139,6 +141,7 @@ export function socialReply(parse: SocialParse, env: SocialEnv): SocialReply {
   if (has('APOLOGY')) parts.push(pick(['Imagina, sem problema nenhum! 😊', 'Tranquilo! Pode falar, estou aqui.'], n('APOLOGY')));
   if (has('THANKS')) parts.push(pick(['Por nada! 😊 Fico feliz em ajudar. Se surgir outra dúvida, é só chamar.', 'Disponha! Qualquer coisa, estou por aqui. 🙌', 'Imagina! Foi um prazer ajudar. Precisando, é só falar.', 'De nada! Se quiser seguir com outra coisa, estou à disposição.'], n('THANKS')));
   if (has('COMPLIMENT')) parts.push(pick(['Muito obrigado! 😊 Fico feliz que esteja sendo útil.', 'Que bom ouvir isso! 🙌 Obrigado pelo carinho.', 'Obrigado! 😊 Isso me motiva a continuar ajudando.'], n('COMPLIMENT')));
+  if (has('TOPIC_SWITCH')) { parts.push('Claro, vamos mudar de assunto! 😊 Sobre o que você quer falar agora?'); suggestions = chips; }
   if (has('LAUGH')) parts.push(pick(['😄 Rs!', 'Haha! 😄', '😄'], n('LAUGH')));
   if (has('IDENTITY')) {
     parts.push(pick(['Eu sou o RM Assistente, o assistente virtual do RM Restaurant. 🤖 Não sou uma pessoa, mas estou aqui para conversar, te ensinar a usar o sistema passo a passo e consultar os números reais do seu restaurante — sem inventar nada.', 'Sou um assistente virtual, sim — o RM Assistente. 😊 Não tenho carne e osso, mas tenho paciência de sobra para ensinar o sistema e conferir os seus números reais, sem inventar nada.'], n('IDENTITY')));
@@ -154,7 +157,7 @@ export function socialReply(parse: SocialParse, env: SocialEnv): SocialReply {
 
   // A greeting or a well-being exchange ends by offering help (and, the first time, by saying what the assistant is for).
   const opening = has('GREETING') || has('WELLBEING_ASK') || has('WELLBEING_TELL') || has('MOOD_DOWN') || has('APOLOGY');
-  const answeredOther = has('IDENTITY') || has('CAPABILITIES') || has('COMPLAINT') || has('DATETIME') || has('JOKE') || has('NEGATE') || has('AFFIRM');
+  const answeredOther = has('IDENTITY') || has('CAPABILITIES') || has('COMPLAINT') || has('DATETIME') || has('JOKE') || has('NEGATE') || has('AFFIRM') || has('TOPIC_SWITCH');
   if (opening && !answeredOther) {
     if (!env.greeted && (has('GREETING') || has('WELLBEING_ASK'))) {
       parts.push('Eu sou o RM Assistente: posso conversar com você, te ensinar a usar o RM Restaurant passo a passo e consultar os números do seu restaurante. Como posso ajudar?');
@@ -177,5 +180,6 @@ export function socialPrefix(parse: SocialParse, env: SocialEnv): string {
   }
   if (has('WELLBEING_ASK')) bits.push('Tudo ótimo por aqui, obrigado por perguntar! 😊');
   if (has('THANKS')) bits.push('Por nada! 😊');
+  if (has('TOPIC_SWITCH')) bits.push(pick(['Sem problemas, vamos a outro assunto! 😊', 'Claro, novo assunto! 😊'], env.counts.TOPIC_SWITCH ?? 0));
   return bits.join(' ');
 }

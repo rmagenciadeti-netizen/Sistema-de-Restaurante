@@ -105,6 +105,13 @@ export const AREAS: Area[] = [
   },
 ];
 export const AREA_BY_KEY = new Map(AREAS.map(area => [area.key, area]));
+// Words that, said alone, mean "tell me about this whole area" (unlike "nota fiscal" or "pdv", which name one lesson).
+const HEADLINES: Record<string, string[]> = {
+  produtos: ['produto', 'produtos', 'cardapio'], estoque: ['estoque', 'insumos', 'ingredientes'], financeiro: ['financeiro', 'financas'], mesas: ['mesa', 'mesas', 'comandas', 'reservas'], delivery: ['delivery', 'entrega', 'entregas'],
+  clientes: ['cliente', 'clientes', 'crm'], relatorios: ['relatorio', 'relatorios'], cozinha: ['cozinha', 'producao'], equipe: ['equipe', 'funcionarios', 'usuarios', 'permissoes'], fiscal: ['fiscal'],
+  inteligencia: ['inteligencia', 'rm inteligencia'], integracoes: ['integracoes', 'integracao'], configuracoes: ['configuracao', 'configuracoes', 'empresa'],
+};
+export const headlineArea = (canon: string): Area | null => AREAS.find(area => HEADLINES[area.key]?.includes(canon)) ?? null;
 // Chip text that asks for the introduction of an area; the classifier turns it back into that area (checked by the tests).
 export const areaQuestion = (area: Area) => `Me fale sobre ${area.name.charAt(0).toLowerCase()}${area.name.slice(1)}`;
 
