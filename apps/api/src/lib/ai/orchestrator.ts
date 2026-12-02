@@ -21,7 +21,7 @@ export function parsePeriod(from?: string, to?: string): Period {
 }
 
 // ---- Access: license (contracted module) and user permission (role) are separate checks, both enforced here on every call ----
-async function licensed(tenantId: string, module: DomainDef['module']): Promise<boolean> {
+export async function licensed(tenantId: string, module: DomainDef['module']): Promise<boolean> {
   const tenant = await prisma.tenant.findUnique({ where: { id: tenantId }, select: { license: true, modules: true } });
   if (!tenant) return false;
   const blocked = await globallyBlockedModules(async () => (await prisma.saaSModule.findMany({ where: { blocked: true }, select: { key: true } })).map(item => item.key));

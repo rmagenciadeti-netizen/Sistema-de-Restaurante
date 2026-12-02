@@ -16,7 +16,7 @@ const stem = (word: string) => (word.length >= 6 ? word.slice(0, 5) : word.lengt
 const tokens = (text: string) => normalize(text).split(' ').filter(word => word.length > 1 && !STOP.has(word)).map(stem);
 
 // Action verbs that make "como …" a how-to question about the system (and not a question about the business numbers).
-const HOW_TO = /\b(como|onde|qual (o )?(menu|tela|caminho)|passo a passo|ensin\w*|me (explica|ajuda)|ajuda)\b.*\b(cadastr\w*|configur\w*|emit\w*|abr\w*|fech\w*|faz\w*|cri\w*|liber\w*|lanc\w*|registr\w*|us\w*|acess\w*|encontr\w*|imprim\w*|ativ\w*|vincul\w*|adicion\w*|alter\w*|edit\w*|exclu\w*|cancel\w*|import\w*|export\w*|consult\w*|conect\w*|receb\w*|pag\w*|baix\w*|conferir|conferencia|incluir|ajust\w*|montar|operar|funciona\w*|form\w*|calcul\w*|atend\w*|reserv\w*|particip\w*|control\w*)\b|\b(passo a passo|ensin\w*)\b/;
+const HOW_TO = /\b(como|onde|qual (o )?(menu|tela|caminho)|passo a passo|ensin\w*|me (explica|ajuda)|ajuda)\b.*\b(cadastr\w*|configur\w*|emit\w*|abr\w*|fech\w*|faz\w*|faco|cri\w*|liber\w*|lanc\w*|registr\w*|us\w*|acess\w*|encontr\w*|imprim\w*|ativ\w*|vincul\w*|adicion\w*|alter\w*|edit\w*|exclu\w*|cancel\w*|import\w*|export\w*|consult\w*|conect\w*|receb\w*|pag\w*|baix\w*|conferir|conferencia|incluir|ajust\w*|montar|operar|funciona\w*|form\w*|calcul\w*|atend\w*|reserv\w*|particip\w*|control\w*)\b|\b(passo a passo|ensin\w*)\b/;
 const FIELD_QUESTION = /\b(o que (e|significa|quer dizer)|para que serve|qual a diferenca|o que preencho|o que coloco|como preencho)\b/;
 const SCREEN_QUESTION = /\b(expli[cq]\w* (esta|essa|a) tela|o que (e|faz) (esta|essa) tela|para que serve (esta|essa) tela|ajuda (desta|dessa) tela|como (usar|uso|funciona) (esta|essa) tela|onde estou)\b/;
 
