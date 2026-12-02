@@ -8,16 +8,21 @@ datasource db {
 }
 
 model Tenant {
-  id                    String                 @id @default(uuid())
+  id                    String                   @id @default(uuid())
   name                  String
-  slug                  String                 @unique
-  status                TenantStatus           @default(TRIAL)
-  plan                  PlanType               @default(BASIC)
-  country               String                 @default("BR")
-  createdAt             DateTime               @default(now())
-  updatedAt             DateTime               @updatedAt
+  slug                  String                   @unique
+  status                TenantStatus             @default(TRIAL)
+  plan                  PlanType                 @default(BASIC)
+  country               String                   @default("BR")
+  // Bumped in the same transaction as every change of groups, grants, exceptions or group assignment: the API re-reads the permissions of the company when it moves.
+  accessVersion         Int                      @default(0)
+  createdAt             DateTime                 @default(now())
+  updatedAt             DateTime                 @updatedAt
   units                 Unit[]
   users                 User[]
+  permissionGroups      PermissionGroup[]
+  permissionOverrides   UserPermissionOverride[]
+  permissionChangeLogs  PermissionChangeLog[]
   employees             Employee[]
   categories            ProductCategory[]
   sectors               ProductionSector[]
@@ -148,42 +153,51 @@ model Unit {
   posDevices            PosDevice[]
   migrationSessions     MigrationSession[]
   productUnitPrices     ProductUnitPrice[]
+  permissionGroupUnits  PermissionGroupUnit[]
 
   @@unique([tenantId, code])
   @@index([tenantId, status])
 }
 
 model User {
-  id                       String     @id @default(uuid())
+  id                       String                   @id @default(uuid())
   tenantId                 String?
   unitId                   String?
-  employeeId               String?    @unique
-  username                 String?    @unique
+  employeeId               String?                  @unique
+  username                 String?                  @unique
   name                     String
-  email                    String     @unique
+  email                    String                   @unique
   passwordHash             String
-  mfaEnabled               Boolean    @default(false)
+  mfaEnabled               Boolean                  @default(false)
   mfaSecretEncrypted       String?
-  mfaRecoveryCodeHashes    String[]   @default([])
+  mfaRecoveryCodeHashes    String[]                 @default([])
   mfaLastUsedStep          BigInt?
-  authVersion              Int        @default(0)
-  passwordResetTokenHash   String?    @unique
+  authVersion              Int                      @default(0)
+  passwordResetTokenHash   String?                  @unique
   passwordResetExpiresAt   DateTime?
   passwordResetRequestedAt DateTime?
-  mustChangePassword       Boolean    @default(false)
-  role                     UserRole   @default(ADMIN)
-  status                   UserStatus @default(ACTIVE)
-  createdAt                DateTime   @default(now())
-  updatedAt                DateTime   @updatedAt
-  tenant                   Tenant?    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  unit                     Unit?      @relation(fields: [unitId], references: [id], onDelete: SetNull)
-  employee                 Employee?  @relation(fields: [employeeId], references: [id], onDelete: SetNull)
+  mustChangePassword       Boolean                  @default(false)
+  role                     UserRole                 @default(ADMIN)
+  status                   UserStatus               @default(ACTIVE)
+  createdAt                DateTime                 @default(now())
+  updatedAt                DateTime                 @updatedAt
+  tenant                   Tenant?                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  unit                     Unit?                    @relation(fields: [unitId], references: [id], onDelete: SetNull)
+  employee                 Employee?                @relation(fields: [employeeId], references: [id], onDelete: SetNull)
   auditLogs                AuditLog[]
-  createdOrders            Order[]    @relation("OrderCreator")
-  commissionPercent        Decimal    @default(0) @db.Decimal(5, 2)
+  createdOrders            Order[]                  @relation("OrderCreator")
+  commissionPercent        Decimal                  @default(0) @db.Decimal(5, 2)
   appearance               Json?
+  // Access control: the group the user inherits permissions from (null = the standard group of the user's role), the last authenticated use,
+  // and the individual exceptions (see lib/access).
+  permissionGroupId        String?
+  lastAccessAt             DateTime?
+  permissionGroup          PermissionGroup?         @relation("PermissionGroupMembers", fields: [permissionGroupId], references: [id], onDelete: NoAction)
+  permissionOverrides      UserPermissionOverride[] @relation("PermissionOverrideTarget")
+  permissionChanges        PermissionChangeLog[]    @relation("PermissionChangeActor")
 
   @@index([tenantId, unitId, status])
+  @@index([tenantId, permissionGroupId])
 }
 
 model Employee {
@@ -1404,6 +1418,8 @@ enum UserRole {
   DELIVERY
   FINANCE
   SUPPORT
+  SUPERVISOR
+  STAFF
 }
 
 enum UserStatus {
@@ -3019,4 +3035,139 @@ model ContractEvent {
 
   @@index([contractId, createdAt])
   @@index([type, createdAt])
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// Access control: configurable groups, granular permissions, individual exceptions and the permission history. The permission catalog lives
+// in code (apps/api/src/lib/access/catalog.ts) and is mirrored in PermissionDefinition so every grant has referential integrity.
+// ---------------------------------------------------------------------------------------------------------------------------------
+
+enum PermissionUnitScope {
+  ALL_UNITS
+  OWN_UNIT
+  SELECTED_UNITS
+}
+
+enum PermissionEffect {
+  GRANT
+  DENY
+}
+
+// Register of every permission the code declares ("module.feature:action"). Rows are only added or deprecated, never deleted.
+model PermissionDefinition {
+  key           String                   @id
+  moduleKey     String
+  featureKey    String
+  action        String
+  label         String
+  deprecated    Boolean                  @default(false)
+  createdAt     DateTime                 @default(now())
+  updatedAt     DateTime                 @updatedAt
+  groupGrants   PermissionGroupGrant[]
+  userOverrides UserPermissionOverride[]
+
+  @@index([moduleKey, featureKey])
+}
+
+// A named set of permissions for the employees of one restaurant. The standard groups (systemKey) are created automatically and stay editable;
+// `fullAccess` (the Administrador group) always holds every permission of the catalog, including the ones added later, and cannot be reduced.
+model PermissionGroup {
+  id                  String                 @id @default(uuid())
+  tenantId            String
+  name                String
+  description         String?
+  color               String?
+  icon                String?
+  systemKey           String?
+  baseRole            UserRole
+  fullAccess          Boolean                @default(false)
+  active              Boolean                @default(true)
+  unitScope           PermissionUnitScope    @default(ALL_UNITS)
+  crossUnitRead       Boolean                @default(false)
+  consolidatedReports Boolean                @default(false)
+  sortOrder           Int                    @default(100)
+  version             Int                    @default(1)
+  createdByUserId     String?
+  createdAt           DateTime               @default(now())
+  updatedAt           DateTime               @updatedAt
+  tenant              Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  grants              PermissionGroupGrant[]
+  units               PermissionGroupUnit[]
+  users               User[]                 @relation("PermissionGroupMembers")
+
+  @@unique([tenantId, name])
+  @@unique([tenantId, systemKey])
+  @@index([tenantId, active])
+}
+
+model PermissionGroupGrant {
+  groupId       String
+  permissionKey String
+  grantedById   String?
+  createdAt     DateTime             @default(now())
+  group         PermissionGroup      @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  permission    PermissionDefinition @relation(fields: [permissionKey], references: [key], onDelete: NoAction)
+
+  @@id([groupId, permissionKey])
+  @@index([permissionKey])
+}
+
+// Units a group may operate in when its scope is SELECTED_UNITS.
+model PermissionGroupUnit {
+  groupId String
+  unitId  String
+  group   PermissionGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  unit    Unit            @relation(fields: [unitId], references: [id], onDelete: Cascade)
+
+  @@id([groupId, unitId])
+  @@index([unitId])
+}
+
+// Individual exception on top of the group: GRANT adds a permission the group does not have, DENY removes one it has (an explicit DENY always wins).
+model UserPermissionOverride {
+  id              String               @id @default(uuid())
+  tenantId        String
+  userId          String
+  permissionKey   String
+  effect          PermissionEffect
+  reason          String?
+  createdByUserId String?
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
+  tenant          Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user            User                 @relation("PermissionOverrideTarget", fields: [userId], references: [id], onDelete: Cascade)
+  permission      PermissionDefinition @relation(fields: [permissionKey], references: [key], onDelete: NoAction)
+
+  @@unique([userId, permissionKey])
+  @@index([tenantId, userId])
+  @@index([permissionKey])
+}
+
+// Append-only history of every access change: who changed what, for whom, from which value to which value, where and when.
+// There is no route that edits or deletes it.
+model PermissionChangeLog {
+  id            String   @id @default(uuid())
+  tenantId      String
+  unitId        String?
+  actorUserId   String?
+  actorName     String?
+  targetType    String
+  targetId      String?
+  targetName    String?
+  action        String
+  permissionKey String?
+  field         String?
+  previousValue String?
+  newValue      String?
+  source        String?
+  ip            String?
+  userAgent     String?
+  createdAt     DateTime @default(now())
+  tenant        Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  actor         User?    @relation("PermissionChangeActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, createdAt])
+  @@index([tenantId, targetType, targetId, createdAt])
+  @@index([tenantId, permissionKey, createdAt])
+  @@index([actorUserId, createdAt])
 }
