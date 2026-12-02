@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { api, errorMessage, KdsItem, KdsStage, ListResponse, ProductionSector, userStorageKey } from '../../lib/api';
+import { api, errorMessage, KdsItem, KdsStage, ListResponse, ProductionSector } from '../../lib/api';
+import { useCan } from '../../lib/use-access';
 import { useAutoLoad } from '../../lib/use-auto-load';
 import { AppShell, Notice, secondaryButtonClass, Select } from '../../components/app-shell';
 import { PageHeader, StatCard } from '../../components/ui';
@@ -19,7 +20,8 @@ const sectorAccents = ['border-l-amber-500', 'border-l-red-500', 'border-l-sky-5
 const sectorDots = ['bg-amber-500', 'bg-red-500', 'bg-sky-500', 'bg-purple-500', 'bg-emerald-500', 'bg-brand-500'];
 
 export default function KdsPage() {
-  const [sectors, setSectors] = useState<ProductionSector[]>([]); const [sectorId, setSectorId] = useState(''); const [items, setItems] = useState<KdsItem[]>([]); const [stages, setStages] = useState<KdsStage[]>([]); const [canEdit, setCanEdit] = useState(false);
+  const [sectors, setSectors] = useState<ProductionSector[]>([]); const [sectorId, setSectorId] = useState(''); const [items, setItems] = useState<KdsItem[]>([]); const [stages, setStages] = useState<KdsStage[]>([]);
+  const canEdit = useCan()('production.stages:configure');
   const [message, setMessage] = useState(''); const [now, setNow] = useState(0); const [updatedAt, setUpdatedAt] = useState('');
   const [readyOrders, setReadyOrders] = useState<{ id: string; label: string }[]>([]); const [history, setHistory] = useState<History | null>(null);
   const inflight = useRef(false);
@@ -36,7 +38,6 @@ export default function KdsPage() {
     try { const data = await api<ListResponse<ProductionSector>>('/production/sectors'); setSectors(data.items.filter(sector => sector.active && sector.showOnKds)); } catch (e) { setMessage(errorMessage(e, 'Erro ao carregar setores')); }
   }
   useAutoLoad(loadSectors);
-  useEffect(() => { try { setCanEdit(['ADMIN', 'MANAGER'].includes(JSON.parse(localStorage.getItem(userStorageKey) ?? '{}').role)); } catch { setCanEdit(false); } }, []);
   useAutoLoad(() => loadItems(), 10000);
 
   async function advance(item: KdsItem, stage: string) {

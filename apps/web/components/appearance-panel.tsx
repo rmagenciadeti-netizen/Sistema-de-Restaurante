@@ -1,8 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { api, errorMessage, storedUser } from '../lib/api';
-import { MANAGEMENT_ROLES } from '../lib/settings-helpers';
+import { api, errorMessage } from '../lib/api';
+import { useCan } from '../lib/use-access';
 import { applyTheme, DEFAULT_THEME, modeOptions, primaryOptions, refreshTheme, sidebarOptions, type AppearanceResponse, type ThemePreference } from '../lib/theme';
 import { buttonClass, Check, Notice, secondaryButtonClass } from './app-shell';
 import { RmLogo } from './rm-logo';
@@ -40,8 +40,7 @@ function Preview({ theme }: { theme: ThemePreference }) {
 }
 
 export function AppearancePanel() {
-  const role = storedUser().role;
-  const canManage = MANAGEMENT_ROLES.includes(role ?? '');
+  const canManage = useCan()('settings.layout:configure');
   const [data, setData] = useState<AppearanceResponse | null>(null);
   const [scope, setScope] = useState<Scope>('USER');
   const [draft, setDraft] = useState<ThemePreference>(DEFAULT_THEME);

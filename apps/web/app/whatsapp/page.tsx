@@ -2,9 +2,9 @@
 
 import { Suspense, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { api, storedUser } from '../../lib/api';
+import { api } from '../../lib/api';
 import type { SettingsResponse, TenantSettings } from '../../lib/settings';
-import { MANAGEMENT_ROLES } from '../../lib/settings-helpers';
+import { useCan } from '../../lib/use-access';
 import type { WhatsappSession, WhatsappStats } from '../../lib/types-whatsapp';
 import { useAutoLoad } from '../../lib/use-auto-load';
 import { AppShell, Notice } from '../../components/app-shell';
@@ -47,7 +47,6 @@ function WhatsappCenter() {
   const [stats, setStats] = useState<WhatsappStats | null>(null);
   const [serviceVersion, setServiceVersion] = useState('—');
   const [wa, setWa] = useState<WhatsappSettings | null>(null);
-  const [role, setRole] = useState<string | undefined>();
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<Flash>(null);
   const waRef = useRef<WhatsappSettings | null>(null);
@@ -73,7 +72,7 @@ function WhatsappCenter() {
     try {
       const result = await api<SettingsResponse>('/settings');
       const value = { ...result.settings.whatsapp, autoMessagesEnabled: result.settings.whatsapp.autoMessagesEnabled ?? true, agent: { ...DEFAULT_AGENT, ...result.settings.whatsapp.agent } };
-      waRef.current = value; setWa(value); setRole(storedUser().role);
+      waRef.current = value; setWa(value);
     } catch (e) { setNotice({ text: friendlyError(e, 'Erro ao carregar as configurações do robô'), kind: 'error' }); }
   }
 
@@ -105,7 +104,10 @@ function WhatsappCenter() {
     window.history.replaceState(null, '', url);
   }
 
-  const canEdit = MANAGEMENT_ROLES.includes(role ?? '');
+  const can = useCan();
+  // The bot and agent settings and the knowledge base have their own permissions.
+  const canEdit = can('whatsapp.agent:configure');
+  const canTeach = can('whatsapp.knowledge:edit');
   const autoMessagesEnabled = wa?.autoMessagesEnabled ?? true;
 
   return <>
@@ -128,7 +130,7 @@ function WhatsappCenter() {
     {tab === 'auto' && <AutoMessagesTab autoMessagesEnabled={autoMessagesEnabled} />}
     {tab === 'bot' && <div className="grid gap-4">
       {wa ? <BotSettingsPanel settings={wa} canEdit={canEdit} saving={saving} onSave={change => saveWhatsapp(change, 'Configurações do robô salvas.')} /> : <p className="text-sm text-slate-500">Carregando configurações do robô…</p>}
-      <KnowledgePanel canEdit={canEdit} onChanged={() => void loadStats()} />
+      <KnowledgePanel canEdit={canTeach} onChanged={() => void loadStats()} />
     </div>}
     {tab === 'simulator' && <SimulatorTab />}
     {tab === 'outbox' && <OutboxTab onChanged={() => void loadStats()} />}

@@ -60,6 +60,18 @@
  ],
  "screens": [
   {
+   "href": "/acesso-negado",
+   "menu": [],
+   "module": null,
+   "title": "Acesso negado",
+   "subtitle": null,
+   "tabs": [],
+   "fields": [],
+   "buttons": [
+    "Tentar novamente"
+   ]
+  },
+  {
    "href": "/ai",
    "menu": [
     {

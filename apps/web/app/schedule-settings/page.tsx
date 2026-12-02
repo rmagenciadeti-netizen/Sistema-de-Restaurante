@@ -8,8 +8,9 @@ import { invalidSlots } from '../../lib/settings-helpers';
 import { useSettings } from '../../lib/use-settings';
 
 export default function ScheduleSettingsPage() {
-  const { draft, canEdit, notice, setNotice, saving, isDirty, patch, save } = useSettings();
+  const { draft, canEdit: canEditSection, notice, setNotice, saving, isDirty, patch, save } = useSettings();
   const value = draft?.scheduling;
+  const canEdit = canEditSection('scheduling');
   const disabled = !canEdit || saving;
 
   async function submit() {
@@ -24,7 +25,7 @@ export default function ScheduleSettingsPage() {
     <PageHeader title="Agendamento de pedidos" subtitle="Permita que clientes e atendentes marquem pedidos para outro dia ou horário. O pedido só entra na produção na antecedência definida abaixo."
       actions={<button type="button" onClick={() => void submit()} disabled={!canEdit || saving || !value || !isDirty('scheduling')} className={buttonClass}>{saving ? 'Salvando…' : 'Salvar'}</button>} />
     {notice && <Notice message={notice.text} kind={notice.kind} />}
-    {draft && !canEdit && <Notice message="Seu perfil pode apenas consultar; somente administradores e gerentes podem alterar o agendamento." />}
+    {draft && !canEdit && <Notice message="Seu perfil pode apenas consultar o agendamento; para alterá-lo é preciso a permissão de configurar os dados da empresa." />}
     {!value ? <p className="text-sm text-slate-500">Carregando…</p> : <div className="space-y-4">
       <section className={panelClass} aria-label="Regras gerais">
         <Toggle label="Habilitar agendamento de pedidos" hint="Desligado: nenhum pedido pode ser agendado." checked={value.enabled} disabled={disabled} onChange={enabled => patch('scheduling', { enabled })} />

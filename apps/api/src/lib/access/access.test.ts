@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { resolve as resolvePath } from 'node:path';
 import { UserRole } from '@prisma/client';
 import { AI_DOMAIN_ACCESS, CATALOG, CATALOG_DUPLICATES, FEATURES, PERMISSIONS, PERMISSION_KEYS, REPORT_KINDS, SCREEN_PERMISSIONS, UNIVERSAL_SCREENS, catalogTree, screenPermission } from './catalog';
 import { BROADER, decide, isConsolidatedPermission, matchRule, parseRoute, policyPath, satisfies } from './policy';
@@ -243,4 +245,9 @@ test('assignment: profile and group are resolved together, the Administrador pro
   assert.equal(unitScopeProblem({ unitScope: 'OWN_UNIT', unitIds: [] }, { unitId: null }) !== null, true); assert.equal(unitScopeProblem({ unitScope: 'OWN_UNIT', unitIds: [] }, { unitId: 'u1' }), null);
   assert.equal(unitScopeProblem({ unitScope: 'SELECTED_UNITS', unitIds: ['u1'] }, { unitId: 'u2' }) !== null, true); assert.equal(unitScopeProblem({ unitScope: 'SELECTED_UNITS', unitIds: ['u1'] }, { unitId: null }), null);
   assert.equal(unitScopeProblem({ unitScope: 'SELECTED_UNITS', unitIds: [] }, { unitId: null }) !== null, true); assert.equal(unitScopeProblem({ unitScope: 'ALL_UNITS', unitIds: [] }, { unitId: 'u9' }), null);
+});
+
+test('the web app copy of the screen permissions matches the catalog (regenerate with scripts/generate-access-screens.mjs when a screen or permission changes)', () => {
+  const run = spawnSync('node', ['--import', 'tsx', 'scripts/generate-access-screens.mjs', '--check'], { cwd: resolvePath(__dirname, '../../../../..'), encoding: 'utf8' });
+  assert.equal(run.status, 0, `${run.stdout}${run.stderr}`);
 });

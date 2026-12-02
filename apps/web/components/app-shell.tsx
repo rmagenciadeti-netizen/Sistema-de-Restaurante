@@ -1,20 +1,25 @@
 'use client';
 
 import Link from './nav-link';
-import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
-import { api, clearSessionCookie, isAdminApp, tokenStorageKey, userStorageKey } from '../lib/api';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { Suspense, useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { api, clearSessionCookie, isAdminApp, tokenStorageKey, unitStorageKey, userStorageKey } from '../lib/api';
 import { alwaysVisibleHrefs, flows, hrefAllowed, hrefVisible, menuGroups, moduleIcon, moduleLabel, pathOf, topTabs, type MenuGroup } from '../lib/menu-catalog';
 import { RmLogo } from './rm-logo';
 import { NotificationBell } from './notification-bell';
 import { GuideHelp } from './guide-help';
+import { AccessDenied, AccessUnavailable } from './access/access-denied';
+import { UnitSwitcher } from './access/unit-switcher';
+import { PanelSkeleton } from './ui';
 import { isStoreOpen } from '../lib/settings';
+import { canOpen, holds, roams, screenPermissionOfHref } from '../lib/access';
+import { MASTER_ACCESS } from '../lib/use-access';
 import { patchShellHours, resetShellProfile, useShellProfile } from '../lib/shell-profile';
+import type { AccessSummary } from '../lib/types-access';
 
 export { flows, moduleIcon, moduleLabel };
 
-type Me = { name?: string; role?: string; enabledModules?: string[] | null; tenant?: { name?: string; slug?: string; license?: { status: string; validUntil: string | null } | null } | null };
-const MANAGER_ROLES = ['ADMIN', 'MANAGER'];
+type Me = { name?: string; role?: string; unitId?: string | null; enabledModules?: string[] | null; tenant?: { name?: string; slug?: string; license?: { status: string; validUntil: string | null } | null } | null };
 // Paths that appear in the menu both with and without a query string (e.g. /reports, /history) highlight only the matching entry.
 const groupsWithQuery = new Set(menuGroups.flatMap(group => group.items).filter(item => item.href.includes('?')).map(item => pathOf(item.href)));
 
@@ -32,6 +37,20 @@ function licenseNote(license?: { status: string; validUntil: string | null } | n
   return { text: `Licença expira em ${date.toLocaleDateString('pt-BR')}`, tone: days <= 15 ? 'text-amber-300' : 'text-emerald-300' };
 }
 
+// The screen opens only for users whose permissions allow it. The page is not mounted otherwise (it would only fire requests that end in a 403), and while the permissions are
+// still unknown nothing is opened on a guess. Screens open to everyone (dashboard, password, appearance) never wait. The API enforces the same rules on every request.
+function ScreenGuard({ ready, access, master, children }: { ready: boolean; access: AccessSummary | null; master: boolean; children: React.ReactNode }) {
+  const pathname = usePathname();
+  const query = useSearchParams().toString();
+  const href = query ? `${pathname}?${query}` : pathname;
+  const permission = screenPermissionOfHref(href);
+  if (master || permission === null) return <>{children}</>;
+  if (!ready) return <PanelSkeleton lines={6} label="Verificando permissões…" />;
+  if (!access) return <AccessUnavailable />;
+  if (!canOpen(access, href)) return <AccessDenied permission={permission} />;
+  return <>{children}</>;
+}
+
 export function AppShell({ title, children }: { title: string; children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -39,8 +58,11 @@ export function AppShell({ title, children }: { title: string; children: React.R
   const masterMode = isAdminApp;
   // Shared, cached profile (licensed modules, permitted AI specialists, hidden menu entries, store hours): the menu is built once from the last known data and refined silently, never rebuilt from an empty state.
   const profile = useShellProfile(!masterMode && user !== null && user.role !== 'MASTER_ADMIN');
-  const menuReady = masterMode || user?.role === 'MASTER_ADMIN' || profile.ready;
+  const master = masterMode || user?.role === 'MASTER_ADMIN';
+  const menuReady = master || profile.ready;
   const aiDomains = profile.aiDomains;
+  // The Master user works outside the restaurant permission groups.
+  const access: AccessSummary | null = profile.access ?? (master ? MASTER_ACCESS : null);
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -66,8 +88,8 @@ export function AppShell({ title, children }: { title: string; children: React.R
   const hidden = useMemo(() => new Set(profile.menuHidden ?? []), [profile.menuHidden]);
   const groups = useMemo<MenuGroup[]>(() => menuGroups.map(group => ({
     ...group,
-    items: group.items.filter(item => (masterMode ? item.masterOnly || item.href === '/dashboard' : !item.masterOnly) && (masterMode || alwaysVisibleHrefs.includes(item.href) || !hidden.has(item.href)) && (masterMode || hrefVisible(item.href, { enabledModules: profile.enabledModules, role: user?.role, aiDomains }))),
-  })).filter(group => group.items.length > 0), [masterMode, hidden, profile.enabledModules, user?.role, aiDomains]);
+    items: group.items.filter(item => (masterMode ? item.masterOnly || item.href === '/dashboard' : !item.masterOnly) && (masterMode || alwaysVisibleHrefs.includes(item.href) || !hidden.has(item.href)) && (masterMode || hrefVisible(item.href, { enabledModules: profile.enabledModules, access, aiDomains }))),
+  })).filter(group => group.items.length > 0), [masterMode, hidden, profile.enabledModules, access, aiDomains]);
 
   const needle = query.trim().toLowerCase();
   const visibleGroups = useMemo(() => needle ? groups.map(group => ({ ...group, items: group.items.filter(item => item.label.toLowerCase().includes(needle)) })).filter(group => group.items.length > 0) : groups, [groups, needle]);
@@ -78,13 +100,14 @@ export function AppShell({ title, children }: { title: string; children: React.R
   function signOut() {
     localStorage.removeItem(tokenStorageKey);
     localStorage.removeItem(userStorageKey);
+    localStorage.removeItem(unitStorageKey);
     clearSessionCookie();
     resetShellProfile();
     router.replace('/login');
   }
 
   const open = profile.hours ? isStoreOpen(profile.hours) : null;
-  const canToggleStore = MANAGER_ROLES.includes(user?.role ?? '');
+  const canToggleStore = holds(access, 'settings.company:configure');
   async function toggleStore() {
     if (!profile.hours || !canToggleStore) return;
     setStatusError('');
@@ -95,7 +118,7 @@ export function AppShell({ title, children }: { title: string; children: React.R
     } catch { setStatusError('Não foi possível alterar o status da loja'); }
   }
 
-  const related = masterMode ? [] : flows.filter(flow => flow.hrefs.includes(pathname));
+  const related = masterMode ? [] : flows.filter(flow => flow.hrefs.includes(pathname)).map(flow => ({ ...flow, hrefs: flow.hrefs.filter(href => href === pathname || canOpen(access, href)) })).filter(flow => flow.hrefs.length > 1);
   const initials = user?.name?.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase() || 'RM';
   const brand = masterMode ? 'RM Painel Admin' : profile.tenant?.name ?? 'RM Restaurant';
   const license = licenseNote(profile.tenant?.license);
@@ -112,15 +135,16 @@ export function AppShell({ title, children }: { title: string; children: React.R
         </Link>
         {!masterMode && <nav aria-label="Acesso rápido" className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
           {!menuReady && [0, 1, 2].map(index => <span key={index} aria-hidden="true" className="rm-skeleton h-11 w-16 shrink-0 sm:w-20" />)}
-          {menuReady && topTabs.filter(item => hrefVisible(item.href, { enabledModules: profile.enabledModules, role: user?.role, aiDomains })).map(item => <Link key={item.href} href={item.href} aria-current={pathname === item.href ? 'page' : undefined} className={`flex shrink-0 flex-col items-center gap-0.5 rounded-lg border px-3 py-1.5 text-[11px] font-semibold leading-tight transition sm:px-4 ${pathname === item.href ? 'rm-nav-active border-brand-400 text-brand-300' : 'border-transparent text-neutral-200 hover:border-brand-500/40 hover:bg-white/10'}`}>
+          {menuReady && topTabs.filter(item => hrefVisible(item.href, { enabledModules: profile.enabledModules, access, aiDomains })).map(item => <Link key={item.href} href={item.href} aria-current={pathname === item.href ? 'page' : undefined} className={`flex shrink-0 flex-col items-center gap-0.5 rounded-lg border px-3 py-1.5 text-[11px] font-semibold leading-tight transition sm:px-4 ${pathname === item.href ? 'rm-nav-active border-brand-400 text-brand-300' : 'border-transparent text-neutral-200 hover:border-brand-500/40 hover:bg-white/10'}`}>
             <span aria-hidden="true" className="text-lg leading-none">{item.icon}</span>{item.label}
             <span className={`h-0.5 w-6 rounded-full ${pathname === item.href ? 'bg-brand-400' : 'bg-transparent'}`} />
           </Link>)}
         </nav>}
         {masterMode && <p className="min-w-0 flex-1 truncate text-xs uppercase tracking-[0.22em] text-brand-300">Central de administração</p>}
         <div className="ml-auto flex shrink-0 items-center gap-2">
+          {!masterMode && roams(access, user?.unitId) && <UnitSwitcher unitIds={access!.units.unitIds} />}
           {!masterMode && open === null && <span aria-hidden="true" className="rm-skeleton hidden h-8 w-24 rounded-full sm:block" />}
-          {!masterMode && open !== null && <button type="button" onClick={() => void toggleStore()} disabled={!canToggleStore} title={canToggleStore ? 'Alternar loja aberta/fechada' : 'Somente gerentes alteram o status'} className={`hidden items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold sm:flex ${open ? 'border-emerald-400/40 bg-emerald-500/10 text-emerald-300' : 'border-red-400/40 bg-red-500/10 text-red-300'} ${canToggleStore ? 'hover:brightness-125' : 'cursor-default'}`}>
+          {!masterMode && open !== null && <button type="button" onClick={() => void toggleStore()} disabled={!canToggleStore} title={canToggleStore ? 'Alternar loja aberta/fechada' : 'Seu perfil não pode alterar o status da loja'} className={`hidden items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold sm:flex ${open ? 'border-emerald-400/40 bg-emerald-500/10 text-emerald-300' : 'border-red-400/40 bg-red-500/10 text-red-300'} ${canToggleStore ? 'hover:brightness-125' : 'cursor-default'}`}>
             <span className={`rm-pulse h-2 w-2 rounded-full ${open ? 'bg-emerald-400 text-emerald-400' : 'bg-red-400 text-red-400'}`} />{open ? 'Aberto' : 'Fechado'}
           </button>}
           {!masterMode && <Link href="/cash" className="hidden rounded-lg border border-white/15 px-3 py-2 text-xs font-medium text-neutral-100 hover:bg-white/10 md:block">💳 Caixa</Link>}
@@ -132,7 +156,7 @@ export function AppShell({ title, children }: { title: string; children: React.R
               <span className="hidden max-w-28 truncate sm:block">{user?.name ?? 'Perfil'}</span>
             </button>
             {profileOpen && <div role="menu" className="absolute right-0 mt-2 w-60 overflow-hidden rounded-xl border rm-chrome-menu text-sm text-neutral-100 shadow-2xl">
-              <div className="border-b border-white/10 px-4 py-3"><p className="truncate font-semibold">{user?.name ?? 'Usuário'}</p><p className="mt-0.5 text-[10px] uppercase tracking-wider text-neutral-400">{user?.role ?? ''}</p></div>
+              <div className="border-b border-white/10 px-4 py-3"><p className="truncate font-semibold">{user?.name ?? 'Usuário'}</p><p className="mt-0.5 text-[10px] uppercase tracking-wider text-neutral-400">{profile.access?.group?.name ?? user?.role ?? ''}</p></div>
               <Link role="menuitem" href="/settings?tab=appearance" onClick={() => setProfileOpen(false)} className="block px-4 py-2.5 hover:bg-white/10">🎨 Aparência e personalização</Link>
               <Link role="menuitem" href="/change-password" onClick={() => setProfileOpen(false)} className="block px-4 py-2.5 hover:bg-white/10">Alterar senha</Link>
               {!masterMode && <Link role="menuitem" href="/downloads" onClick={() => setProfileOpen(false)} className="block px-4 py-2.5 hover:bg-white/10">Downloads e ajuda</Link>}
@@ -186,7 +210,7 @@ export function AppShell({ title, children }: { title: string; children: React.R
               <Link href={href} aria-current={pathname === href ? 'page' : undefined} className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${pathname === href ? 'rm-btn-gold text-neutral-950' : 'text-neutral-200 hover:bg-white/10 hover:text-brand-300'}`}><span aria-hidden="true">{moduleIcon(href)}</span>{moduleLabel(href)}</Link>
             </span>)}
           </nav>)}
-          {children}
+          <Suspense fallback={<PanelSkeleton lines={6} label="Carregando…" />}><ScreenGuard ready={profile.ready} access={access} master={master}>{children}</ScreenGuard></Suspense>
           <footer className="mt-8 print:hidden"><div className="rm-gold-line" /><p className="mt-3 flex flex-wrap items-center justify-center gap-x-3 text-center text-xs rm-muted"><RmLogo variant="mark" className="h-6 w-7" /><span>RM Agência de TI · Tecnologia que impulsiona seu negócio</span></p></footer>
         </main>
       </div>

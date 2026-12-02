@@ -2,6 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { aiDomainOfHref, hrefVisible, menuCatalog, menuGroups } from './menu-catalog.ts';
 
+const units = { scope: 'ALL_UNITS', unitIds: [], crossUnitRead: false, consolidatedReports: false };
+const grant = (...permissions) => ({ version: 1, fullAccess: false, permissions, group: null, units });
+const ADMIN = { version: 1, fullAccess: true, permissions: [], group: null, units };
+
 test('"Integração e Migração" is a master-only group that points at the migration screen', () => {
   const group = menuGroups.find(item => item.title === 'Integração e Migração');
   assert.ok(group, 'group exists');
@@ -32,7 +36,7 @@ test('RM Intelligence entries: one central + ten specialists, shown only for wha
   const elsewhere = menuGroups.filter(item => item !== group).flatMap(item => item.items.map(entry => entry.href));
   assert.equal(group.items.filter(entry => elsewhere.includes(entry.href)).length, 0, 'RM Intelligence entries are not repeated in other groups');
   assert.equal(aiDomainOfHref('/ai'), 'central'); assert.equal(aiDomainOfHref('/ai/stock'), 'stock'); assert.equal(aiDomainOfHref('/airline'), null);
-  const base = { enabledModules: null, role: 'KITCHEN' };
+  const base = { enabledModules: null, access: grant('intelligence.stock:view', 'intelligence.production:view', 'intelligence.central:view') };
   assert.equal(hrefVisible('/ai/stock', { ...base, aiDomains: ['stock', 'production'] }), true);
   assert.equal(hrefVisible('/ai/finance', { ...base, aiDomains: ['stock', 'production'] }), false, 'no link that ends in a predictable 403');
   assert.equal(hrefVisible('/ai', { ...base, aiDomains: [] }), false);
@@ -40,12 +44,28 @@ test('RM Intelligence entries: one central + ten specialists, shown only for wha
 });
 
 test('licence and permission are separate checks and nothing flashes while they load', () => {
-  const loading = { enabledModules: undefined, role: 'ADMIN', aiDomains: null };
+  const loading = { enabledModules: undefined, access: grant('profit:view'), aiDomains: null };
   assert.equal(hrefVisible('/profit', loading), false, 'a licensed-module screen is not offered before the licence is known');
   assert.equal(hrefVisible('/dashboard', loading), true, 'core screens stay');
-  assert.equal(hrefVisible('/profit', { enabledModules: ['profit'], role: 'ADMIN', aiDomains: [] }), true);
-  assert.equal(hrefVisible('/profit', { enabledModules: ['pos'], role: 'ADMIN', aiDomains: [] }), false, 'not contracted');
-  assert.equal(hrefVisible('/profit', { enabledModules: ['profit'], role: 'CASHIER', aiDomains: [] }), false, 'contracted but the role cannot use it');
-  assert.equal(hrefVisible('/intelligence?tab=stock', { enabledModules: null, role: 'KITCHEN', aiDomains: [] }), false);
-  assert.equal(hrefVisible('/intelligence?tab=stock', { enabledModules: null, role: 'FINANCE', aiDomains: [] }), true, 'no licence row = unrestricted');
+  assert.equal(hrefVisible('/profit', { enabledModules: ['profit'], access: grant('profit:view'), aiDomains: [] }), true);
+  assert.equal(hrefVisible('/profit', { enabledModules: ['pos'], access: grant('profit:view'), aiDomains: [] }), false, 'not contracted');
+  assert.equal(hrefVisible('/profit', { enabledModules: ['profit'], access: grant('pdv:view'), aiDomains: [] }), false, 'contracted but the group cannot use it');
+  assert.equal(hrefVisible('/profit', { enabledModules: ['profit'], access: ADMIN, aiDomains: [] }), true, 'the full-access group opens everything that is licensed');
+  assert.equal(hrefVisible('/intelligence?tab=stock', { enabledModules: null, access: grant('pdv:view'), aiDomains: [] }), false);
+  assert.equal(hrefVisible('/intelligence?tab=stock', { enabledModules: null, access: grant('intelligence.classic:view'), aiDomains: [] }), true, 'no licence row = unrestricted');
+});
+
+test('menus follow the permissions of the group, screen by screen, and wait for them', () => {
+  const specialists = ['finance', 'stock', 'profit', 'sales', 'purchasing', 'customers', 'delivery', 'production', 'waste', 'management'];
+  const context = (access) => ({ enabledModules: null, access, aiDomains: specialists });
+  const visible = access => menuGroups.flatMap(group => group.items).filter(item => !item.masterOnly && hrefVisible(item.href, context(access))).map(item => item.href);
+  assert.deepEqual(visible(null), ['/dashboard', '/settings?tab=appearance', '/downloads'], 'before the permissions are known only the screens open to everyone show');
+  assert.deepEqual(visible(grant('pdv:view')), ['/dashboard', '/settings?tab=appearance', '/downloads'], 'a cash-desk permission opens no menu entry besides the common ones');
+  assert.ok(visible(grant('products:view')).includes('/products'));
+  assert.ok(!visible(grant('products:view')).includes('/categories'), 'only the screens the group holds');
+  assert.ok(visible(grant('financial.payables:view')).includes('/financial?type=EXPENSE'), 'payables and receivables are separate screens');
+  assert.ok(!visible(grant('financial.payables:view')).includes('/financial?type=INCOME'));
+  assert.ok(visible(grant('financial:view')).includes('/financial?type=INCOME'), 'the consolidated financial permission also opens the filtered views');
+  const everything = visible(ADMIN);
+  assert.equal(everything.length, menuGroups.flatMap(group => group.items).filter(item => !item.masterOnly).length, 'the full-access group sees every restaurant entry');
 });

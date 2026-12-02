@@ -15,7 +15,7 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next();
   }
   if (isMasterOnlyPath(request.nextUrl.pathname)) return NextResponse.rewrite(new URL('/not-found-master-only', request.url), { status: 404 });
-  return (await guardSession(request, { cookieName: 'rm_restaurant_token', apiUrl: apiUrl() })) ?? NextResponse.next();
+  return (await guardSession(request, { cookieName: 'rm_restaurant_token', apiUrl: apiUrl(), screens: true })) ?? NextResponse.next();
 }
 
 // Pages only: static assets, Next internals and files with an extension are skipped; /api-proxy keeps the origin handling above.

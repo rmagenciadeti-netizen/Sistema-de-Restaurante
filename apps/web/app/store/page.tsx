@@ -3,8 +3,8 @@
 import Link from '../../components/nav-link';
 import { useState } from 'react';
 import QRCode from 'qrcode';
-import { api, errorMessage, storedUser } from '../../lib/api';
-import { MANAGEMENT_ROLES } from '../../lib/settings-helpers';
+import { api, errorMessage } from '../../lib/api';
+import { useCan } from '../../lib/use-access';
 import type { SettingsResponse, TenantSettings } from '../../lib/settings';
 import { isStoreOpen } from '../../lib/settings';
 import { useAutoLoad } from '../../lib/use-auto-load';
@@ -18,7 +18,7 @@ const modeText = { OPEN: 'Sempre aberta', CLOSED: 'Fechada manualmente', SCHEDUL
 
 export default function StorePage() {
   const [slug, setSlug] = useState(''); const [name, setName] = useState(''); const [origin, setOrigin] = useState('');
-  const [settings, setSettings] = useState<TenantSettings | null>(null); const [role, setRole] = useState<string | undefined>();
+  const [settings, setSettings] = useState<TenantSettings | null>(null);
   const [qr, setQr] = useState(''); const [flash, setFlash] = useState<Flash | null>(null); const [busy, setBusy] = useState(false);
 
   async function load() {
@@ -26,14 +26,14 @@ export default function StorePage() {
       const [me, current] = await Promise.all([api<Me>('/auth/me'), api<SettingsResponse>('/settings')]);
       const tenantSlug = me.user.tenant?.slug ?? '';
       const base = window.location.origin;
-      setSlug(tenantSlug); setName(me.user.tenant?.name ?? ''); setOrigin(base); setSettings(current.settings); setRole(storedUser().role);
+      setSlug(tenantSlug); setName(me.user.tenant?.name ?? ''); setOrigin(base); setSettings(current.settings);
       if (tenantSlug) setQr(await QRCode.toDataURL(`${base}/loja/${tenantSlug}`, { width: 360, margin: 2, errorCorrectionLevel: 'M' }));
     } catch (e) { setFlash({ text: errorMessage(e, 'Erro ao carregar os dados da loja'), kind: 'error' }); }
   }
   useAutoLoad(load);
 
   const url = slug ? `${origin}/loja/${slug}` : '';
-  const canEdit = MANAGEMENT_ROLES.includes(role ?? '');
+  const canEdit = useCan()('settings.company:configure');
   const open = settings ? isStoreOpen(settings.hours) : null;
 
   async function copy() {
@@ -82,7 +82,7 @@ export default function StorePage() {
             <button type="button" className={secondaryButtonClass} disabled={!canEdit || busy || hours.mode === 'CLOSED'} onClick={() => void setMode('CLOSED')}>Fechar loja</button>
             <button type="button" className={secondaryButtonClass} disabled={!canEdit || busy || hours.mode === 'SCHEDULE'} onClick={() => void setMode('SCHEDULE')}>Seguir horário de funcionamento</button>
           </div>}
-          {settings && !canEdit && <p className="mt-3 text-xs text-slate-500">Somente administradores e gerentes podem abrir ou fechar a loja.</p>}
+          {settings && !canEdit && <p className="mt-3 text-xs text-slate-500">Seu perfil não pode abrir ou fechar a loja.</p>}
         </section>
 
         {settings && <section className={panelClass} aria-label="Resumo das configurações">
