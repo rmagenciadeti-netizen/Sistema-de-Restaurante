@@ -42,3 +42,13 @@ export function walkRoutes(app: unknown): WalkedRoute[] {
   walk((app as { _router: { stack: Layer[] } })._router.stack, '', [], out);
   return out.filter(route => route.pattern.startsWith('/api/v1/')).map(route => ({ ...route, pattern: route.pattern.slice('/api/v1'.length), key: `${route.method} ${route.pattern.slice('/api/v1'.length)}` }));
 }
+
+// Routes whose old gate lived inside the handler (not in requireRoles/allowRead): the roles that effectively passed them before the access engine, written down once.
+export const INLINE_LEGACY: Readonly<Record<string, string>> = {
+  'GET /units/compare': 'AMF', 'GET /intelligence/summary': 'AMF', 'GET /intelligence/stock': 'AMF', 'POST /intelligence/ask': 'AMF', 'POST /intelligence/business': 'AMF',
+};
+// Catch-alls are deliberately narrower than the old gate: something classified later starts blocked for everybody but the administrator.
+export const CATCH_ALL = new Set(['GET /reports/x/:kind', 'PUT /settings/:section', 'GET /ai/domains/:key/panel', 'GET /ai/domains/:key/export.csv']);
+// Endpoints of the access engine itself (users/:id GET and DELETE are new too): there is no previous gate to compare with.
+export const NEW_ROUTES = /^(GET|POST|PUT|PATCH|DELETE) \/(access\/|users\/:id$)/;
+export const isRestaurantUserRoute = (route: WalkedRoute) => route.auth && !route.master && (route.tenant || /^\/(auth\/(me|change-password)|appearance)/.test(route.pattern));

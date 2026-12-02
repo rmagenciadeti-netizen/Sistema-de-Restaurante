@@ -26,7 +26,7 @@ export async function loadSnapshot(tenantId: string, version: number, db: Db = p
     const systemKey: SystemGroupKey | null = isSystemGroupKey(group.systemKey) ? group.systemKey : null;
     groupMap.set(group.id, {
       id: group.id, name: group.name, color: group.color, icon: group.icon, systemKey, baseRole: group.baseRole, fullAccess: group.fullAccess, active: group.active, unitScope: group.unitScope as UnitScope,
-      crossUnitRead: group.crossUnitRead, consolidatedReports: group.consolidatedReports, unitIds: group.units.map(unit => unit.unitId), version: group.version,
+      crossUnitRead: group.crossUnitRead, consolidatedReports: group.consolidatedReports, unitIds: group.units.map(unit => unit.unitId).sort(), version: group.version,
       grants: new Set(group.grants.map(grant => grant.permissionKey as PermissionKey)),
     });
     if (systemKey) systemByKey.set(systemKey, group.id);

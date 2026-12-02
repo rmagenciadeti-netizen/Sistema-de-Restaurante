@@ -13,6 +13,7 @@ import { loadSettings } from '../lib/settings';
 import { positiveQuantitySchema } from '../lib/money';
 import { ALL_TENANT_ROLES, CASH_ROLES, MANAGEMENT_ROLES, requireRoles, PRODUCTION_ROLES, SALES_ROLES } from '../lib/permissions';
 import { can } from '../lib/access/can';
+import { usersWithPermission } from '../lib/access/resolve';
 
 export const orderRoutes = Router();
 orderRoutes.use(requireAuth, requireTenant, requireRoles(...ALL_TENANT_ROLES));
@@ -97,7 +98,7 @@ orderRoutes.get('/', async (req, res, next) => {
 orderRoutes.get('/sellers', requireRoles(...SALES_ROLES), async (req, res, next) => {
   try {
     const unitId = req.auth!.unitId;
-    const items = await prisma.user.findMany({ where: { tenantId: req.auth!.tenantId!, status: 'ACTIVE', role: { in: SALES_ROLES }, ...(unitId ? { OR: [{ unitId }, { unitId: null }] } : {}) }, select: { id: true, name: true, role: true }, orderBy: { name: 'asc' }, take: 200 });
+    const items = await usersWithPermission(req.auth!.tenantId!, 'orders:create', unitId);
     return res.json({ items, total: items.length });
   } catch (error) { return next(error); }
 });
@@ -114,7 +115,7 @@ orderRoutes.post('/', requireRoles(...SALES_ROLES), async (req, res, next) => {
       if (existing) return res.status(200).json({ ...existing, duplicate: true });
     }
     // The seller (PDV option "Solicitar vendedor") receives the sale in reports and prints; it must be an active staff member of this tenant (and unit, when scoped).
-    if (sellerId && !await prisma.user.findFirst({ where: { id: sellerId, tenantId, status: 'ACTIVE', role: { in: SALES_ROLES }, ...(unitId ? { OR: [{ unitId }, { unitId: null }] } : {}) }, select: { id: true } })) return res.status(400).json({ message: 'SELLER_INVALID' });
+    if (sellerId && !(await usersWithPermission(tenantId, 'orders:create', unitId, 5000)).some(user => user.id === sellerId)) return res.status(400).json({ message: 'SELLER_INVALID' });
     // Staff outside management need a fresh administrator-password release (POST /releases, action DISCOUNT) to grant a manual discount.
     if (rest.adjustment?.mode === 'DISCOUNT' && !can(req, 'pdv.release:approve')) {
       const release = adjustmentReleaseId ? await prisma.passwordRelease.findFirst({ where: { id: adjustmentReleaseId, tenantId, action: 'DISCOUNT', requestedByUserId: req.auth!.userId, createdAt: { gte: new Date(Date.now() - 15 * 60 * 1000) } } }) : null;

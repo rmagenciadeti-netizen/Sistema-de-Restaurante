@@ -65,6 +65,15 @@ export function matchRule(request: RequestShape, rules: readonly Rule[] = RULES)
   return best;
 }
 
+// A narrower permission is also satisfied by the broader one it is part of: whoever may list/create every financial entry may also open the
+// payables or receivables view of the same data. (Actions that are stronger than their base - cancel, export - are never implied.)
+export const BROADER: Readonly<Record<string, readonly PermissionKey[]>> = {
+  'financial.payables:view': ['financial:view'], 'financial.receivables:view': ['financial:view'],
+  'financial.payables:query': ['financial:query'], 'financial.receivables:query': ['financial:query'],
+  'financial.payables:create': ['financial:create'], 'financial.receivables:create': ['financial:create'],
+};
+export const satisfies = (access: { has(key: string): boolean }, key: string): boolean => access.has(key) || (BROADER[key] ?? []).some(broader => access.has(broader));
+
 export type Decision =
   | { allowed: true; reason: 'universal' | 'granted' | 'full-access'; permission: PermissionKey | null }
   | { allowed: false; reason: 'denied' | 'unmapped' | 'outside'; permission?: PermissionKey };
@@ -76,7 +85,7 @@ export function decide(access: AccessLike, request: { method: string; originalUr
   const rule = matchRule({ method: request.method, path, query: request.query, body: request.body });
   if (!rule) return access.fullAccess ? { allowed: true, reason: 'full-access', permission: null } : { allowed: false, reason: 'unmapped' };
   if (rule.permission === null) return { allowed: true, reason: 'universal', permission: null };
-  return access.has(rule.permission) ? { allowed: true, reason: access.fullAccess ? 'full-access' : 'granted', permission: rule.permission } : { allowed: false, reason: 'denied', permission: rule.permission };
+  return satisfies(access, rule.permission) ? { allowed: true, reason: access.fullAccess ? 'full-access' : 'granted', permission: rule.permission } : { allowed: false, reason: 'denied', permission: rule.permission };
 }
 
 // Features whose reads the group option "relatórios consolidados" widens to every unit of the restaurant.

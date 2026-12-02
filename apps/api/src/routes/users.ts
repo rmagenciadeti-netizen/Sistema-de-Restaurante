@@ -48,8 +48,16 @@ const standardMap = (snapshot: Snapshot) => new Map([...snapshot.systemByKey].ma
 const groupMap = (snapshot: Snapshot) => new Map([...snapshot.groups].map(([id, group]) => [id, assignable(group)] as const));
 
 // Another active user keeps full access (the restaurant must never be left without an administrator).
-async function otherActiveAdmins(tenantId: string, exceptUserId: string) {
-  return prisma.user.count({ where: { tenantId, status: UserStatus.ACTIVE, id: { not: exceptUserId }, OR: [{ permissionGroup: { fullAccess: true, active: true } }, { permissionGroupId: null, role: UserRole.ADMIN }] } });
+async function otherActiveAdmins(tenantId: string, exceptUserId: string, db: Prisma.TransactionClient | typeof prisma = prisma) {
+  return db.user.count({ where: { tenantId, status: UserStatus.ACTIVE, id: { not: exceptUserId }, OR: [{ permissionGroup: { fullAccess: true, active: true } }, { permissionGroupId: null, role: UserRole.ADMIN }] } });
+}
+
+const lastAdmin = (message: string) => new AccessError(409, 'LAST_ADMIN', message);
+// Decisions that would leave a restaurant without an active administrator are taken one at a time per restaurant (transaction-scoped advisory lock), so two
+// administrators deactivating each other at the same moment cannot both succeed.
+async function guardLastAdmin(tx: Prisma.TransactionClient, tenantId: string, userId: string, message: string) {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'rm-admins:' + tenantId}))`;
+  if (await otherActiveAdmins(tenantId, userId, tx) === 0) throw lastAdmin(message);
 }
 
 userRoutes.get('/', guard(async (req, res) => {
@@ -138,9 +146,8 @@ userRoutes.patch('/:id', guard(async (req, res) => {
   if (parsed.data.employeeId && !await prisma.employee.findFirst({ where: { id: parsed.data.employeeId, tenantId, status: 'ACTIVE', ...(req.auth!.unitId ? { unitId: req.auth!.unitId } : {}) } })) return res.status(400).json({ message: 'Active employee not found in your scope' });
   // The restaurant always keeps an active administrator: the last one cannot be deactivated, blocked or moved to another group.
   const nextStatus = parsed.data.status ?? current.status;
-  if (targetAccess.fullAccess && current.status === UserStatus.ACTIVE && (!(nextGroup?.fullAccess ?? true) || nextStatus !== UserStatus.ACTIVE) && await otherActiveAdmins(tenantId, current.id) === 0) {
-    throw new AccessError(409, 'LAST_ADMIN', 'Este é o último administrador ativo do restaurante. Cadastre outro administrador antes de desativá-lo ou mudar o grupo dele.');
-  }
+  const leavesAdmin = targetAccess.fullAccess && current.status === UserStatus.ACTIVE && (!(nextGroup?.fullAccess ?? true) || nextStatus !== UserStatus.ACTIVE);
+  if (leavesAdmin && await otherActiveAdmins(tenantId, current.id) === 0) throw lastAdmin('Este é o último administrador ativo do restaurante. Cadastre outro administrador antes de desativá-lo ou mudar o grupo dele.');
   const { password, permissionGroupId: _group, role: _role, ...data } = parsed.data;
   const passwordHash = password ? await bcrypt.hash(password, 12) : undefined;
   const entries: ChangeEntry[] = [];
@@ -150,6 +157,7 @@ userRoutes.patch('/:id', guard(async (req, res) => {
   if (parsed.data.unitId !== undefined && parsed.data.unitId !== current.unitId) entries.push({ targetType: 'USER', targetId: current.id, targetName: current.name, action: 'USER_UNIT_CHANGED', field: 'unit', previousValue: current.unitId, newValue: parsed.data.unitId });
   try {
     const user = await prisma.$transaction(async tx => {
+      if (leavesAdmin) await guardLastAdmin(tx, tenantId, current.id, 'Este é o último administrador ativo do restaurante. Cadastre outro administrador antes de desativá-lo ou mudar o grupo dele.');
       const updated = await tx.user.update({ where: { id: current.id }, data: { ...data, ...(resolved ? { role: resolved.role, permissionGroupId: resolved.groupId } : {}), ...(passwordHash ? { passwordHash } : {}) }, select: publicFields });
       await tx.auditLog.create({ data: { tenantId, actorUserId: req.auth!.userId, action: 'USER_UPDATED', entityType: 'User', entityId: updated.id, metadata: { fields: Object.keys(parsed.data).filter(key => key !== 'password'), passwordReset: Boolean(password), ...(parsed.data.employeeId !== undefined ? { previousEmployeeId: current.employeeId, employeeId: updated.employeeId } : {}) } } });
       if (entries.length) {
@@ -194,10 +202,12 @@ userRoutes.delete('/:id', guard(async (req, res) => {
   if (current.id === req.auth!.userId) throw new AccessError(409, 'SELF_CHANGE', 'Você não pode excluir a própria conta.');
   const targetAccess = accessForUser(await snapshotOf(tenantId), current);
   if (!access.fullAccess && !outranks(access, targetAccess)) throw new AccessError(403, 'OUTRANKED', 'Você não tem autoridade para excluir este usuário.');
-  if (targetAccess.fullAccess && current.status === UserStatus.ACTIVE && await otherActiveAdmins(tenantId, current.id) === 0) throw new AccessError(409, 'LAST_ADMIN', 'Este é o último administrador ativo do restaurante e não pode ser excluído.');
+  const removesAdmin = targetAccess.fullAccess && current.status === UserStatus.ACTIVE;
+  if (removesAdmin && await otherActiveAdmins(tenantId, current.id) === 0) throw lastAdmin('Este é o último administrador ativo do restaurante e não pode ser excluído.');
   if (await hasRecords(tenantId, current.id)) throw new AccessError(409, 'USER_HAS_RECORDS', 'Este usuário tem registros no sistema (vendas, caixa, estoque, fiscal). Para preservar o histórico, desative a conta em vez de excluir.');
   try {
     await prisma.$transaction(async tx => {
+      if (removesAdmin) await guardLastAdmin(tx, tenantId, current.id, 'Este é o último administrador ativo do restaurante e não pode ser excluído.');
       await tx.user.delete({ where: { id: current.id } });
       await bumpAccessVersion(tx, tenantId);
       await tx.auditLog.create({ data: { tenantId, actorUserId: req.auth!.userId, action: 'USER_DELETED', entityType: 'User', entityId: current.id, metadata: { name: current.name, email: current.email, role: current.role } } });

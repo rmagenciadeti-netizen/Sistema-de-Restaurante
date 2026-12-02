@@ -11,6 +11,7 @@ export const guard = (handler: Handler) => async (req: Request, res: Response, n
   try { await handler(req, res); } catch (error) {
     if (error instanceof AccessError) return res.status(error.status).json({ message: error.message, code: error.code, ...error.extra });
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') return res.status(409).json({ message: 'Já existe um registro com estes dados.', code: 'DUPLICATE' });
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2003') return res.status(409).json({ message: 'Este item está em uso por outro registro. Atualize a tela e tente novamente.', code: 'IN_USE' });
     if (error instanceof z.ZodError) return res.status(400).json({ message: error.issues[0]?.message ?? 'Dados inválidos.', code: 'VALIDATION', errors: error.flatten() });
     return next(error);
   }

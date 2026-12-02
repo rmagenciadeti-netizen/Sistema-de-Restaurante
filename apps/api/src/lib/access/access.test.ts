@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { UserRole } from '@prisma/client';
 import { AI_DOMAIN_ACCESS, CATALOG, CATALOG_DUPLICATES, FEATURES, PERMISSIONS, PERMISSION_KEYS, REPORT_KINDS, SCREEN_PERMISSIONS, UNIVERSAL_SCREENS, catalogTree, screenPermission } from './catalog';
-import { decide, isConsolidatedPermission, matchRule, parseRoute, policyPath } from './policy';
+import { BROADER, decide, isConsolidatedPermission, matchRule, parseRoute, policyPath, satisfies } from './policy';
+import { resolveAssignment, unitScopeProblem } from './assignment';
+import type { AssignableGroup } from './assignment';
 import { SUPERVISOR_EXTRAS, SYSTEM_GROUPS, defaultPermissionsFor } from './presets';
 import { EffectiveAccess, computeAccess, explainPermission, resolveUnit } from './effective';
 import type { GroupData, OverrideData } from './effective';
@@ -202,4 +204,43 @@ test('catalog tree: the editor receives every module with its actions, in a stab
   assert.equal(count(tree), PERMISSION_KEYS.length);
   assert.ok(Object.values(UserRole).includes('SUPERVISOR' as UserRole) && Object.values(UserRole).includes('STAFF' as UserRole));
   assert.ok((SYSTEM_GROUP_KEYS as readonly SystemGroupKey[]).every(key => SYSTEM_GROUPS[key].name));
+});
+
+test('broader permissions: the overall financial view also opens the filtered payables and receivables, but stronger actions are never implied', () => {
+  for (const [narrow, broader] of Object.entries(BROADER)) { assert.ok(PERMISSIONS.has(narrow as PermissionKey), narrow); for (const key of broader) assert.ok(PERMISSIONS.has(key), key); }
+  const overview = computeAccess(group({ grants: ['financial:query', 'financial:view'] }), undefined, 1);
+  assert.equal(satisfies(overview, 'financial.payables:query'), true); assert.equal(satisfies(overview, 'financial.receivables:view'), true);
+  assert.equal(decide(overview, { method: 'GET', originalUrl: '/api/v1/financial/entries?type=EXPENSE', query: { type: 'EXPENSE' } }).allowed, true);
+  const payablesOnly = computeAccess(group({ grants: ['financial.payables:query'] }), undefined, 1);
+  assert.equal(decide(payablesOnly, { method: 'GET', originalUrl: '/api/v1/financial/entries?type=EXPENSE', query: { type: 'EXPENSE' } }).allowed, true);
+  assert.equal(decide(payablesOnly, { method: 'GET', originalUrl: '/api/v1/financial/entries?type=INCOME', query: { type: 'INCOME' } }).allowed, false, 'payables access is not receivables access');
+  assert.equal(decide(payablesOnly, { method: 'GET', originalUrl: '/api/v1/financial/entries', query: {} }).allowed, false, 'and does not list every entry either');
+  assert.equal(satisfies(overview, 'financial.settlement:finalize'), false); assert.equal(satisfies(overview, 'orders.progress:cancel'), false);
+});
+
+test('assignment: profile and group are resolved together, the Administrador profile belongs to the full-access group, a collaborator needs a group', () => {
+  const g = (id: string, patch: Partial<AssignableGroup> = {}): AssignableGroup => ({ id, fullAccess: false, active: true, baseRole: 'STAFF', ...patch });
+  const standard = new Map([['ADMIN', g('s-admin', { fullAccess: true, baseRole: 'ADMIN' })], ['MANAGER', g('s-manager', { baseRole: 'MANAGER' })], ['WAITER', g('s-waiter', { baseRole: 'WAITER' })]]);
+  const custom = g('c-stock'); const supervisorOfUnit = g('c-unit', { baseRole: 'MANAGER' }); const off = g('c-off', { active: false });
+  const groups = new Map<string, AssignableGroup>([...[...standard.values()].map(item => [item.id, item] as const), ['c-stock', custom], ['c-unit', supervisorOfUnit], ['c-off', off]]);
+  const resolve = (input: Omit<Parameters<typeof resolveAssignment>[0], 'groups' | 'standardByRole'>) => resolveAssignment({ ...input, groups, standardByRole: standard });
+  const ok = (result: ReturnType<typeof resolveAssignment>) => (result.ok ? `${result.role}/${result.groupId}` : `${result.code}`);
+  assert.equal(ok(resolve({ role: 'WAITER' })), 'WAITER/s-waiter'); assert.equal(ok(resolve({ role: 'ADMIN' })), 'ADMIN/s-admin');
+  assert.equal(ok(resolve({ groupId: 'c-stock' })), 'STAFF/c-stock', 'only a group: the profile follows the group\'s base profile');
+  assert.equal(ok(resolve({ groupId: 'c-unit' })), 'MANAGER/c-unit'); assert.equal(ok(resolve({ groupId: 's-admin' })), 'ADMIN/s-admin');
+  assert.equal(ok(resolve({ role: 'WAITER', groupId: 'c-stock' })), 'WAITER/c-stock', 'a profile and a custom group are independent');
+  assert.equal(ok(resolve({ role: 'ADMIN', groupId: 'c-stock' })), 'ADMIN_GROUP_REQUIRED'); assert.equal(ok(resolve({ role: 'WAITER', groupId: 's-admin' })), 'ADMIN/s-admin', 'the full-access group makes the profile Administrador');
+  assert.equal(ok(resolve({ role: 'STAFF' })), 'GROUP_REQUIRED'); assert.equal(ok(resolve({})), 'PROFILE_REQUIRED');
+  assert.equal(ok(resolve({ groupId: 'nope' })), 'GROUP_NOT_FOUND'); assert.equal(ok(resolve({ groupId: 'c-off' })), 'GROUP_INACTIVE');
+  const inCustom = { role: 'WAITER', group: { ...custom, systemKey: null } }; const inStandard = { role: 'WAITER', group: { ...standard.get('WAITER')!, systemKey: 'WAITER' } };
+  assert.equal(ok(resolve({ current: inCustom, role: 'MANAGER' })), 'MANAGER/c-stock', 'changing only the profile of someone in a custom group keeps the group');
+  assert.equal(ok(resolve({ current: inStandard, role: 'MANAGER' })), 'MANAGER/s-manager', 'someone in a standard group follows the new profile');
+  assert.equal(ok(resolve({ current: inCustom, role: 'ADMIN' })), 'ADMIN/s-admin', 'promoting to Administrador moves to the Administrador group');
+  assert.equal(ok(resolve({ current: inStandard, role: 'STAFF' })), 'GROUP_REQUIRED');
+  assert.equal(ok(resolve({ current: inCustom, groupId: null })), 'WAITER/s-waiter', 'removing the group falls back to the standard group of the profile');
+  assert.equal(ok(resolve({ current: { role: 'STAFF', group: { ...custom, systemKey: null } }, groupId: null })), 'GROUP_REQUIRED');
+  assert.equal(ok(resolve({ current: inCustom })), 'WAITER/c-stock', 'nothing to change');
+  assert.equal(unitScopeProblem({ unitScope: 'OWN_UNIT', unitIds: [] }, { unitId: null }) !== null, true); assert.equal(unitScopeProblem({ unitScope: 'OWN_UNIT', unitIds: [] }, { unitId: 'u1' }), null);
+  assert.equal(unitScopeProblem({ unitScope: 'SELECTED_UNITS', unitIds: ['u1'] }, { unitId: 'u2' }) !== null, true); assert.equal(unitScopeProblem({ unitScope: 'SELECTED_UNITS', unitIds: ['u1'] }, { unitId: null }), null);
+  assert.equal(unitScopeProblem({ unitScope: 'SELECTED_UNITS', unitIds: [] }, { unitId: null }) !== null, true); assert.equal(unitScopeProblem({ unitScope: 'ALL_UNITS', unitIds: [] }, { unitId: 'u9' }), null);
 });

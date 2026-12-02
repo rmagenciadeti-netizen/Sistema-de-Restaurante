@@ -27,3 +27,11 @@ export async function snapshotOf(tenantId: string, knownVersion?: number): Promi
   }
   return snapshot;
 }
+
+// Active users of a restaurant (optionally inside one unit or company-wide) whose effective permissions include `permission`.
+// Used where a list of people is defined by what they may do (sellers of the PDV) rather than by their profile label.
+export async function usersWithPermission(tenantId: string, permission: string, unitId: string | null, take = 200): Promise<{ id: string; name: string; role: UserRole }[]> {
+  const snapshot = await snapshotOf(tenantId);
+  const rows = await prisma.user.findMany({ where: { tenantId, status: 'ACTIVE', ...(unitId ? { OR: [{ unitId }, { unitId: null }] } : {}) }, select: { id: true, name: true, role: true, permissionGroupId: true }, orderBy: { name: 'asc' } });
+  return rows.filter(user => accessForUser(snapshot, user).has(permission)).slice(0, take).map(({ id, name, role }) => ({ id, name, role }));
+}

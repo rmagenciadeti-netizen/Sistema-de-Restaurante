@@ -10,6 +10,7 @@ import { actorFrom, canGrantAll, missingFrom, outranks, recordChanges } from '..
 import type { ChangeEntry } from '../lib/access/authority';
 import { computeAccess, explainPermission } from '../lib/access/effective';
 import { bumpAccessVersion } from '../lib/access/groups';
+import { ensurePermissionRegistry } from '../lib/access/registry';
 import { defaultPermissionsFor, isSystemGroupKey } from '../lib/access/presets';
 import { accessForUser, groupOfUser, snapshotOf } from '../lib/access/resolve';
 import { invalidateSnapshot } from '../lib/access/snapshot';
@@ -21,6 +22,8 @@ import type { PermissionKey } from '../lib/access/types';
 // what each caller may do to each group or user is decided here by authority: nobody gives what they do not hold, and nobody changes a peer or a superior.
 export const accessRoutes = Router();
 accessRoutes.use(requireAuth, requireTenant);
+// Grants and exceptions reference the permission register: it is synced before the first write of this process, never lazily in the middle of one.
+accessRoutes.use(async (_req, _res, next) => { try { await ensurePermissionRegistry(); next(); } catch (error) { next(error); } });
 
 const permissionKeySchema = z.string().max(160).refine(isPermissionKey, { message: 'Permissão desconhecida.' });
 const nameSchema = z.string().trim().min(2, 'O nome do grupo precisa ter ao menos 2 letras.').max(60, 'O nome do grupo pode ter até 60 caracteres.');
@@ -34,6 +37,8 @@ const tenantOf = (req: Request) => req.auth!.tenantId!;
 const boundUnit = (req: Request) => req.auth!.homeUnitId ?? null;
 
 const permissionList = (rows: { permissionKey: string }[]): PermissionKey[] => rows.map(row => row.permissionKey as PermissionKey).filter(key => PERMISSIONS.has(key));
+// Members = users assigned to the group, plus (standard groups) users that never had a group stored and follow the standard group of their profile.
+const memberWhere = (tenantId: string, group: { id: string; systemKey: string | null }): Prisma.UserWhereInput => ({ tenantId, OR: [{ permissionGroupId: group.id }, ...(group.systemKey ? [{ permissionGroupId: null, role: group.systemKey as UserRole }] : [])] });
 const summaryOf = (group: { id: string; name: string; description: string | null; color: string | null; icon: string | null; systemKey: string | null; baseRole: UserRole; fullAccess: boolean; active: boolean; unitScope: string; crossUnitRead: boolean; consolidatedReports: boolean; sortOrder: number; version: number; createdAt: Date; updatedAt: Date; units: { unitId: string }[]; _count: { users: number; grants: number } }) => ({
   id: group.id, name: group.name, description: group.description, color: group.color, icon: group.icon, systemKey: group.systemKey, baseRole: group.baseRole, fullAccess: group.fullAccess, active: group.active,
   unitScope: group.unitScope, crossUnitRead: group.crossUnitRead, consolidatedReports: group.consolidatedReports, unitIds: group.units.map(unit => unit.unitId), sortOrder: group.sortOrder, version: group.version,
@@ -75,9 +80,11 @@ accessRoutes.get('/groups', guard(async (req, res) => {
   const tenantId = tenantOf(req);
   const snapshot = await snapshotOf(tenantId);
   const groups = await prisma.permissionGroup.findMany({ where: { tenantId }, include: groupInclude, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] });
+  const unlinked = new Map((await prisma.user.groupBy({ by: ['role'], where: { tenantId, permissionGroupId: null }, _count: { _all: true } })).map(row => [row.role as string, row._count._all]));
   const items = groups.map(group => {
     const data = snapshot.groups.get(group.id);
-    return { ...summaryOf(group), editable: authorityOver(req, { fullAccess: group.fullAccess, grants: data?.grants ?? new Set() }) && !group.fullAccess };
+    const summary = summaryOf(group); summary.userCount += group.systemKey ? unlinked.get(group.systemKey) ?? 0 : 0;
+    return { ...summary, editable: authorityOver(req, { fullAccess: group.fullAccess, grants: data?.grants ?? new Set() }) && !group.fullAccess };
   });
   res.json({ items, total: items.length, accessVersion: snapshot.version });
 }));
@@ -97,7 +104,7 @@ accessRoutes.get('/groups/:id/users', guard(async (req, res) => {
   const tenantId = tenantOf(req); const id = parse(idParam, req.params.id);
   if (!await prisma.permissionGroup.findFirst({ where: { id, tenantId }, select: { id: true } })) throw new AccessError(404, 'GROUP_NOT_FOUND', 'Grupo de permissões não encontrado.');
   const unit = boundUnit(req);
-  const items = await prisma.user.findMany({ where: { tenantId, permissionGroupId: id, ...(unit ? { unitId: unit } : {}) }, select: { id: true, name: true, username: true, email: true, role: true, status: true, unitId: true, lastAccessAt: true }, orderBy: { name: 'asc' }, take: 500 });
+  const items = await prisma.user.findMany({ where: { AND: [memberWhere(tenantId, (await prisma.permissionGroup.findFirst({ where: { id, tenantId }, select: { id: true, systemKey: true } }))!), ...(unit ? [{ unitId: unit }] : [])] }, select: { id: true, name: true, username: true, email: true, role: true, status: true, unitId: true, lastAccessAt: true }, orderBy: { name: 'asc' }, take: 500 });
   res.json({ items, total: items.length });
 }));
 
@@ -175,10 +182,12 @@ const updateGroupSchema = z.object({
 }).partial();
 
 // Moves every member of `from` to `to` (profile follows the destination when it is the full-access group); returns how many moved.
-async function transferMembers(tx: Prisma.TransactionClient, tenantId: string, from: string, to: { id: string; fullAccess: boolean; name: string }, actor: ReturnType<typeof actorFrom>, fromName: string, entries: ChangeEntry[]) {
-  const members = await tx.user.findMany({ where: { tenantId, permissionGroupId: from }, select: { id: true, name: true } });
+async function transferMembers(tx: Prisma.TransactionClient, tenantId: string, from: { id: string; systemKey: string | null }, to: { id: string; fullAccess: boolean; name: string; baseRole: UserRole }, actor: ReturnType<typeof actorFrom>, fromName: string, entries: ChangeEntry[]) {
+  const where = memberWhere(tenantId, from);
+  const members = await tx.user.findMany({ where, select: { id: true, name: true } });
   if (members.length === 0) return 0;
-  await tx.user.updateMany({ where: { tenantId, permissionGroupId: from }, data: { permissionGroupId: to.id, ...(to.fullAccess ? { role: UserRole.ADMIN } : {}) } });
+  // The profile follows the destination group, exactly like choosing only a group for a user does.
+  await tx.user.updateMany({ where, data: { permissionGroupId: to.id, role: to.fullAccess ? UserRole.ADMIN : to.baseRole } });
   for (const member of members) entries.push({ targetType: 'USER', targetId: member.id, targetName: member.name, action: 'USER_GROUP_CHANGED', field: 'group', previousValue: fromName, newValue: to.name });
   void actor;
   return members.length;
@@ -202,8 +211,8 @@ accessRoutes.patch('/groups/:id', guard(async (req, res) => {
   await assertUnits(tenantId, unitIds);
   const unitProblem = unitSettingsProblem(unitScope, unitIds); if (unitProblem) throw unitProblem;
   const becomesInactive = body.active === false && current.active;
-  let transferTo: { id: string; fullAccess: boolean; name: string } | null = null;
-  const members = await prisma.user.findMany({ where: { tenantId, permissionGroupId: id }, select: { id: true, name: true, unitId: true } });
+  let transferTo: { id: string; fullAccess: boolean; name: string; baseRole: UserRole } | null = null;
+  const members = await prisma.user.findMany({ where: memberWhere(tenantId, current), select: { id: true, name: true, unitId: true } });
   if (becomesInactive && members.length > 0) {
     if (!body.transferToGroupId) throw new AccessError(409, 'GROUP_HAS_USERS', `Este grupo tem ${members.length} usuário(s). Escolha outro grupo para receber esses usuários antes de desativar.`, { users: members.length });
     transferTo = await destinationGroup(req, body.transferToGroupId, id, members);
@@ -230,7 +239,7 @@ accessRoutes.patch('/groups/:id', guard(async (req, res) => {
       await tx.permissionGroupUnit.deleteMany({ where: { groupId: id } });
       if (body.unitIds.length) await tx.permissionGroupUnit.createMany({ data: [...new Set(body.unitIds)].map(unitId => ({ groupId: id, unitId })) });
     }
-    if (transferTo) await transferMembers(tx, tenantId, id, transferTo, actor, body.name ?? current.name, entries);
+    if (transferTo) await transferMembers(tx, tenantId, current, transferTo, actor, body.name ?? current.name, entries);
     await bumpAccessVersion(tx, tenantId);
     if (entries.length) await recordChanges(tx, actor, entries, { action: 'PERMISSION_GROUP_UPDATED', entityType: 'PermissionGroup', entityId: id, metadata: { name: body.name ?? current.name, fields: entries.map(entry => entry.field).filter(Boolean) as string[] } as Prisma.InputJsonValue });
   });
@@ -249,7 +258,7 @@ async function destinationGroup(req: Request, targetId: string, fromId: string, 
   const actor = req.auth!.access!;
   if (!actor.fullAccess && !outranks(actor, { fullAccess: target.fullAccess, permissions: new Set(permissionList(target.grants)) })) throw new AccessError(403, 'ESCALATION', 'Você não pode transferir usuários para um grupo com permissões iguais ou superiores às suas.');
   for (const member of members) { const problem = unitScopeProblem({ unitScope: target.unitScope, unitIds: target.units.map(unit => unit.unitId) }, member); if (problem) throw new AccessError(409, 'GROUP_UNIT_CONFLICT', `${member.name}: ${problem}`); }
-  return { id: target.id, fullAccess: target.fullAccess, name: target.name };
+  return { id: target.id, fullAccess: target.fullAccess, name: target.name, baseRole: target.baseRole };
 }
 
 const permissionsBodySchema = z.object({ permissions: z.array(permissionKeySchema).max(PERMISSION_KEYS.length), expectedVersion: z.number().int().min(1).optional() });
@@ -322,14 +331,14 @@ accessRoutes.delete('/groups/:id', guard(async (req, res) => {
   if (group.systemKey) throw new AccessError(409, 'SYSTEM_GROUP', 'Os grupos padrão não podem ser excluídos. Você pode editar as permissões ou desativar o grupo.');
   if (!authorityOver(req, { fullAccess: false, grants: new Set(permissionList(group.grants)) })) throw denyOutranked(`o grupo "${group.name}"`);
   const members = await prisma.user.findMany({ where: { tenantId, permissionGroupId: id }, select: { id: true, name: true, unitId: true } });
-  let target: { id: string; fullAccess: boolean; name: string } | null = null;
+  let target: { id: string; fullAccess: boolean; name: string; baseRole: UserRole } | null = null;
   if (members.length > 0) {
     if (!transferToGroupId) throw new AccessError(409, 'GROUP_HAS_USERS', `Este grupo tem ${members.length} usuário(s). Escolha outro grupo para receber esses usuários antes de excluir.`, { users: members.length });
     target = await destinationGroup(req, transferToGroupId, id, members);
   }
   await prisma.$transaction(async tx => {
     const entries: ChangeEntry[] = [];
-    if (target) await transferMembers(tx, tenantId, id, target, actor, group.name, entries);
+    if (target) await transferMembers(tx, tenantId, group, target, actor, group.name, entries);
     await tx.permissionGroup.delete({ where: { id } });
     await bumpAccessVersion(tx, tenantId);
     entries.push({ targetType: 'GROUP', targetId: id, targetName: group.name, action: 'GROUP_DELETED', previousValue: `${group.grants.length} permissões`, newValue: target ? `usuários transferidos para ${target.name}` : null });
@@ -373,8 +382,8 @@ accessRoutes.put('/users/:id/overrides', guard(async (req, res) => {
   if (user.id === actor.userId) throw new AccessError(409, 'SELF_CHANGE', 'Você não pode alterar as suas próprias permissões.');
   const snapshot = await snapshotOf(tenantId);
   const targetAccess = accessForUser(snapshot, user);
-  if (targetAccess.fullAccess) throw new AccessError(409, 'ADMIN_PROTECTED', 'Usuários do grupo Administrador têm acesso completo e não aceitam exceções individuais.');
   if (!outranks(req.auth!.access!, targetAccess)) throw denyOutranked(`as permissões de ${user.name}`);
+  if (targetAccess.fullAccess) throw new AccessError(409, 'ADMIN_PROTECTED', 'Usuários do grupo Administrador têm acesso completo e não aceitam exceções individuais.');
   const escalation = denyEscalation(req, grants); if (escalation) throw escalation;
   const existing = await prisma.userPermissionOverride.findMany({ where: { tenantId, userId: user.id }, select: { permissionKey: true, effect: true } });
   const before = new Map(existing.map(row => [row.permissionKey as PermissionKey, row.effect]));
