@@ -73,6 +73,8 @@ export class WhatsappSessionManager {
   private leader = false;
   private lastTickAt = 0;
   private resumedAbandoned = false;
+  // Set while this process is shutting down: the sockets it closes itself are not failures to report or retry.
+  private closing = false;
   private readonly me: { pid: number; host: string };
   private readonly lockId: string;
   private readonly only?: string[];
@@ -89,7 +91,7 @@ export class WhatsappSessionManager {
   // Several processes (API and worker) may run a manager: only the holder of the WhatsappManager row operates the sockets, the others stand by and
   // take over when its heartbeat goes stale (crash) or is released (deploy). Two sockets for the same account would kick each other out.
   async start() {
-    this.running = true;
+    this.running = true; this.closing = false;
     const loop = async () => {
       if (!this.running) return;
       try { await this.tick(); } catch (error) { this.log(`tick error: ${error instanceof Error ? error.message : String(error)}`); }
@@ -99,7 +101,7 @@ export class WhatsappSessionManager {
   }
 
   async stop() {
-    this.running = false;
+    this.running = false; this.closing = true;
     if (this.timer) clearTimeout(this.timer);
     for (const [tenantId, entry] of this.live) { await entry.transport.stop().catch(() => undefined); this.live.delete(tenantId); }
     // Hand over immediately instead of making the next instance wait for the heartbeat to go stale.
@@ -283,7 +285,7 @@ export class WhatsappSessionManager {
   }
 
   private async handleClose(tenantId: string, entry: Live, info: { loggedOut: boolean; error?: string; code?: number | null }) {
-    if (this.live.get(tenantId) !== entry) return;
+    if (this.closing || this.live.get(tenantId) !== entry) return;
     this.live.delete(tenantId);
     await entry.transport.stop().catch(() => undefined);
     this.log(`tenant ${tenantId} connection closed (code=${info.code ?? 'n/a'} wasConnected=${entry.connected}${info.loggedOut ? ' loggedOut' : ''})`);
