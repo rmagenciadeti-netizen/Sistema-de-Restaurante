@@ -13,7 +13,8 @@ import { friendly, problemMessage } from '../../lib/storefront/messages';
 import { buildPalette, paletteVars } from '../../lib/storefront/palette';
 import { loadMetaPixel } from '../../lib/storefront/pixel';
 import { ordersKey, profileKey, readOrders, readProfile, rememberOrder } from '../../lib/storefront/profile';
-import { buildSlides, featuredProducts } from '../../lib/storefront/slides';
+import { buildSlides, featuredProducts, withBannerSlides } from '../../lib/storefront/slides';
+import { heroPictures } from '../../lib/storefront/models';
 import { tableName, tableToStore } from '../../lib/storefront/table';
 import { weeklyLines, openLabel } from '../../lib/storefront/hours';
 import { productImageUrl, storeImageUrl } from '../../lib/storefront/urls';
@@ -188,10 +189,12 @@ export function Storefront({ source }: { source: StoreSource }) {
   const showFeatured = !term && category === 'all' && !onlyOffers;
   const featured = showFeatured ? featuredProducts(products) : [];
   const listMode = data.storeMode === 'MENU';
-  const slides = buildSlides(data, { table: isTable });
-  const cover = storeImageUrl(slug, 'COVER', data.restaurant.coverVersion);
   const artProduct = products.find(product => product.imageVersion && (product.favorite || product.bestSeller || onSale(product))) ?? products.find(product => product.imageVersion);
-  const art = cover ?? (artProduct ? productImageUrl(slug, artProduct.id, artProduct.imageVersion) : null);
+  // The banners the restaurant chose (an API that predates them still sends the cover alone).
+  const bannerList = data.restaurant.banners ?? (data.restaurant.coverVersion ? [{ kind: 'COVER' as const, version: data.restaurant.coverVersion }] : []);
+  const banners = bannerList.map(banner => storeImageUrl(slug, banner.kind, banner.version)).filter((url): url is string => Boolean(url));
+  const arts = heroPictures(banners, artProduct ? productImageUrl(slug, artProduct.id, artProduct.imageVersion) : null);
+  const slides = withBannerSlides(buildSlides(data, { table: isTable }), banners.length);
   const hoursText = data.hours.mode === 'SCHEDULE' ? weeklyLines(data.hours.weekly)[0] : data.hours.mode === 'OPEN' ? 'Aberto todos os dias' : '';
   const infoLines = [...(data.restaurant.address ? [{ icon: 'pin' as const, text: data.restaurant.address }] : []), ...(hoursText ? [{ icon: 'clock' as const, text: hoursText }] : [])];
   const status = openLabel(data.open, data.hours, new Date(loadedAt));
@@ -209,7 +212,7 @@ export function Storefront({ source }: { source: StoreSource }) {
   return <div className={`sf ${uiFont.variable} ${scriptFont.variable}`} style={cssVars}>
     <Header data={data} cartCount={count} active={active} table={table?.label ?? null} onNav={goTo} onCart={() => setPanel('cart')} onAccount={() => setPanel('account')} onMenu={() => setPanel('menu')} />
     <main className="sf-wrap">
-      <Hero data={data} slides={slides} art={art} table={table?.label ?? null} status={statusPill} onOrder={() => goTo('cardapio')} onOffers={openOffers} onAccount={() => setPanel('account')} infoLines={infoLines} />
+      <Hero data={data} slides={slides} arts={arts} table={table?.label ?? null} status={statusPill} onOrder={() => goTo('cardapio')} onOffers={openOffers} onAccount={() => setPanel('account')} infoLines={infoLines} />
       <div className="sf-status-row" style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', marginTop: 14 }}>
         {statusPill}
         {!table && status.detail && <span className="sf-muted" style={{ fontSize: '1rem', fontWeight: 700 }}>{status.detail}</span>}

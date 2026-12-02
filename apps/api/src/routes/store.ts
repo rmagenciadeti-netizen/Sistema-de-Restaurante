@@ -9,6 +9,7 @@ import { loadSettings } from '../lib/settings';
 import { positiveQuantitySchema } from '../lib/money';
 import { isStoreOpen } from '../lib/scheduling';
 import { loadCatalog, loyaltyView, restaurantProfile } from '../lib/store-catalog';
+import { isStoreImageKind } from '../lib/store-images';
 import { quoteStoreOrder } from '../lib/store-quote';
 import { trackingToken, trackingView, validTrackingToken } from '../lib/order-tracking';
 import { createAttemptLimiter } from '../lib/attempt-limiter';
@@ -100,7 +101,7 @@ storeRoutes.post('/:slug/quote', async (req, res, next) => {
 storeRoutes.get('/:slug/image/:kind', async (req, res, next) => {
   try {
     const store = await resolveStore(req.params.slug); if (!store) return res.status(404).end();
-    if (req.params.kind !== 'LOGO' && req.params.kind !== 'COVER') return res.status(404).end();
+    if (!isStoreImageKind(req.params.kind)) return res.status(404).end();
     const image = await prisma.storeImage.findUnique({ where: { tenantId_kind: { tenantId: store.tenant.id, kind: req.params.kind } } }); if (!image) return res.status(404).end();
     res.setHeader('Content-Type', image.contentType); res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('Cache-Control', 'public, max-age=300');
     return res.send(Buffer.from(image.data));
