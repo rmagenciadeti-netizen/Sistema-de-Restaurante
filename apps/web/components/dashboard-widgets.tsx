@@ -2,8 +2,9 @@
 
 import Link from './nav-link';
 import { useState } from 'react';
-import { api, errorMessage, formatMoney } from '../lib/api';
-import { askGuide } from '../lib/guide';
+import { formatMoney } from '../lib/api';
+import { useAssistant } from '../lib/assistant';
+import { AssistantExtras } from './assistant-bits';
 
 // Premium dashboard widgets (reference layout). They render only the values received or answers from the real /intelligence API.
 
@@ -44,36 +45,25 @@ export function BarList({ rows }: { rows: { label: string; value: number; tone?:
 }
 
 const quickQuestions = ['Quanto vendi hoje?', 'Qual produto vende mais?', 'Quais produtos preciso comprar?', 'Qual a previsão de faturamento do mês?'];
+const helpQuestions = ['Como cadastro um produto?', 'Como faço uma venda?', 'O que você pode fazer?'];
 
-// Asks the real RM Assistente endpoint (answers come from the restaurant's own registered data).
+// Talks to the RM Assistente (the same conversation as the help pop-up and RM Inteligência). Chat and "how to" questions are always available; answers about the business
+// come from the restaurant's own registered data and depend on the profile and on the RM Inteligência module — the assistant itself explains when that is not the case.
 export function AssistantPanel({ allowed }: { allowed: boolean }) {
+  const { messages, busy, send } = useAssistant();
   const [question, setQuestion] = useState('');
-  const [answer, setAnswer] = useState<{ text: string; limitations: string[] } | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  async function ask(text: string) {
-    if (text.trim().length < 3) return;
-    setBusy(true); setError(''); setAnswer(null);
-    try {
-      // How-to questions are taught by the guide (any plan, any profile); data questions need the Intelligence module.
-      const guide = await askGuide(text, '/dashboard');
-      if (guide) { setAnswer({ text: guide.answer, limitations: [guide.notice] }); return; }
-      if (!allowed) { setError('Perguntas sobre os dados do negócio exigem o módulo RM Inteligência, que não está incluído no plano. Perguntas de "como fazer" continuam disponíveis.'); return; }
-      const result = await api<{ answer: string; limitations: string[] }>('/intelligence/ask', { method: 'POST', body: JSON.stringify({ question: text }) }); setAnswer({ text: result.answer, limitations: result.limitations });
-    }
-    catch (cause) { setError(errorMessage(cause, 'Não foi possível consultar o assistente.')); } finally { setBusy(false); }
-  }
+  const answer = [...messages].reverse().find(message => message.role === 'assistant') ?? null;
+  const ask = (text: string, topicId?: string) => { if (text.trim() && !busy) { setQuestion(''); void send(text, { page: '/dashboard', topicId }); } };
   return <div className="flex h-full flex-col">
     <div className="flex items-center gap-3"><RobotMascot className="h-16 w-16 shrink-0" />
-      <div><h3 className="text-sm font-bold text-slate-900">RM Assistente</h3><p className="text-xs text-slate-600">Pergunte sobre vendas, lucro, estoque e metas — ou como usar o sistema.</p></div></div>
+      <div><h3 className="text-sm font-bold text-slate-900">RM Assistente</h3><p className="text-xs text-slate-600">Converse comigo, aprenda a usar o sistema ou consulte vendas, lucro, estoque e metas.</p></div></div>
     <>
-      <div className="mt-3 flex flex-wrap gap-1.5">{quickQuestions.map(item => <button key={item} type="button" disabled={busy} onClick={() => { setQuestion(item); void ask(item); }} className="rounded-full border border-brand-500/40 bg-brand-50 px-2.5 py-1 text-[11px] font-medium text-brand-700 transition hover:border-brand-500 disabled:opacity-50">{item}</button>)}</div>
-      <form className="mt-3 flex gap-2" onSubmit={event => { event.preventDefault(); void ask(question); }}>
-        <input value={question} onChange={event => setQuestion(event.target.value)} maxLength={300} placeholder="Pergunte algo…" aria-label="Pergunta ao RM Assistente" className="min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-brand-500" />
-        <button type="submit" disabled={busy || question.trim().length < 3} className="rounded-xl bg-brand-500 px-3 py-2 text-sm font-semibold text-neutral-950 disabled:opacity-50">{busy ? '…' : 'Enviar'}</button>
+      <div className="mt-3 flex flex-wrap gap-1.5">{(allowed ? quickQuestions : helpQuestions).map(item => <button key={item} type="button" disabled={busy} onClick={() => ask(item)} className="rounded-full border border-brand-500/40 bg-brand-50 px-2.5 py-1 text-[11px] font-medium text-brand-700 transition hover:border-brand-500 disabled:opacity-50">{item}</button>)}</div>
+      <form className="mt-3 flex gap-2" onSubmit={event => { event.preventDefault(); ask(question); }}>
+        <input value={question} onChange={event => setQuestion(event.target.value)} maxLength={500} placeholder="Converse ou pergunte algo…" aria-label="Pergunta ao RM Assistente" className="min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-brand-500" />
+        <button type="submit" disabled={busy || !question.trim()} className="rounded-xl bg-brand-500 px-3 py-2 text-sm font-semibold text-neutral-950 disabled:opacity-50">{busy ? '…' : 'Enviar'}</button>
       </form>
-      {error && <p role="alert" className="mt-2 text-xs text-red-700">{error}</p>}
-      {answer && <div aria-live="polite" className="mt-3 rounded-xl border border-brand-500/30 bg-slate-50 p-3 text-sm text-slate-800"><p className="whitespace-pre-line">{answer.text}</p>{answer.limitations.map(item => <p key={item} className="mt-1 text-[11px] text-slate-500">ℹ️ {item}</p>)}</div>}
+      {answer && <div aria-live="polite" role={answer.failed ? 'alert' : undefined} className="mt-3 rounded-xl border border-brand-500/30 bg-slate-50 p-3 text-sm text-slate-800"><p className="whitespace-pre-line">{answer.text}</p><AssistantExtras message={answer} tone="light" busy={busy} onSend={ask} /></div>}
       <Link href="/intelligence?tab=assistant" className="mt-auto pt-3 text-xs font-semibold text-brand-700 hover:text-brand-600">Abrir conversa completa ›</Link>
     </>
   </div>;

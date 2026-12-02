@@ -1,8 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { prisma } from '../lib/prisma';
 import { requireAuth, requireTenant } from '../middleware/auth';
-import { effectiveModules, globallyBlockedModules } from '../lib/licensing';
+import { enabledModulesOf as modulesOf } from '../lib/guide/access';
 import { answerGuide, explainScreen, listTopics, topicById } from '../lib/guide/engine';
 
 // RM Assistente — teaching mode. Read-only knowledge (menus, screens, fields and step-by-step procedures) built from the real screens; it never
@@ -11,15 +10,7 @@ import { answerGuide, explainScreen, listTopics, topicById } from '../lib/guide/
 export const guideRoutes = Router();
 guideRoutes.use(requireAuth, requireTenant);
 
-async function modulesOf(tenantId: string): Promise<string[] | null> {
-  const tenant = await prisma.tenant.findUnique({ where: { id: tenantId }, select: { license: true } });
-  if (!tenant?.license) return null;
-  const grants = await prisma.tenantModule.findMany({ where: { tenantId }, select: { moduleKey: true, blocked: true, startsAt: true, endsAt: true } });
-  const blocked = await globallyBlockedModules(async () => (await prisma.saaSModule.findMany({ where: { blocked: true }, select: { key: true } })).map(item => item.key));
-  return effectiveModules(grants, blocked);
-}
-
-const pageSchema = z.string().trim().max(120).regex(/^\/[a-z0-9\-/?=&_.]*$/i).optional();
+export const pageSchema = z.string().trim().max(120).regex(/^\/[a-z0-9\-/?=&_.]*$/i).optional();
 
 guideRoutes.post('/ask', async (req, res, next) => {
   try {

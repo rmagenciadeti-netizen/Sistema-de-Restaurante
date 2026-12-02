@@ -6,7 +6,7 @@ export type SalesAnalysis = {
   today: number; yesterday: number; ordersToday: number; monthToDate: number; ordersMonth: number; avgTicketMonth: number | null;
   previousMonthSamePeriod: number; monthChangePercent: number | null; bestDay: { day: string; total: number } | null;
   byChannel: { channel: string; orders: number; total: number; share: number }[]; peakHours: { hour: number; orders: number }[];
-  byUser: { userId: string; orders: number; total: number }[]; dayTotals: Map<string, number>; daysWithSales: number;
+  byUser: { userId: string; orders: number; total: number }[]; dayTotals: Map<string, number>; dayOrders: Map<string, number>; daysWithSales: number;
 };
 
 export const addDays = (day: string, delta: number) => new Date(new Date(`${day}T12:00:00Z`).getTime() + delta * 86_400_000).toISOString().slice(0, 10);
@@ -48,7 +48,7 @@ export function analyzeSales(sales: Sale[], now: Date, timeZone: string): SalesA
     byChannel: [...channels.entries()].map(([channel, value]) => ({ channel, orders: value.orders, total: round2(value.total), share: grand > 0 ? round2((value.total / grand) * 100) : 0 })).sort((a, b) => b.total - a.total),
     peakHours: [...hours.entries()].map(([hour, orders]) => ({ hour, orders })).sort((a, b) => b.orders - a.orders).slice(0, 3),
     byUser: [...users.entries()].map(([userId, value]) => ({ userId, orders: value.orders, total: round2(value.total) })).sort((a, b) => b.total - a.total),
-    dayTotals, daysWithSales: dayTotals.size,
+    dayTotals, dayOrders: orderCounts, daysWithSales: dayTotals.size,
   };
 }
 
@@ -92,32 +92,94 @@ export function weeklyTrend(analysis: SalesAnalysis, now: Date, timeZone: string
 }
 
 const normalize = (text: string) => text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-export type Intent = 'SALES_TODAY' | 'SALES_YESTERDAY' | 'SALES_MONTH' | 'PROFIT' | 'BEST_DAY' | 'TOP_PRODUCTS' | 'BEST_MARGIN' | 'WORST_PRODUCTS' | 'EXPENSES' | 'WASTE' | 'TOP_EMPLOYEE' | 'AVG_TICKET' | 'GOAL' | 'RESTOCK' | 'PERFORMANCE' | 'FORECAST' | 'CHANNELS' | 'PEAK_HOURS' | 'UNKNOWN';
+export type Intent =
+  | 'SALES_TODAY' | 'SALES_YESTERDAY' | 'SALES_WEEK' | 'SALES_MONTH' | 'SALES_LAST_MONTH' | 'SALES_SUMMARY' | 'PROFIT' | 'BEST_DAY' | 'TOP_PRODUCTS' | 'BEST_MARGIN' | 'WORST_PRODUCTS'
+  | 'EXPENSES' | 'WASTE' | 'TOP_EMPLOYEE' | 'AVG_TICKET' | 'GOAL' | 'RESTOCK' | 'PERFORMANCE' | 'FORECAST' | 'CHANNELS' | 'PEAK_HOURS' | 'ALERTS' | 'PAYABLES' | 'RECEIVABLES'
+  | 'DELAYED_ORDERS' | 'DIAGNOSIS' | 'UNKNOWN';
+export type SalesPeriod = 'today' | 'yesterday' | 'week' | 'month' | 'lastMonth';
+export const PERIOD_INTENT: Record<SalesPeriod, Intent> = { today: 'SALES_TODAY', yesterday: 'SALES_YESTERDAY', week: 'SALES_WEEK', month: 'SALES_MONTH', lastMonth: 'SALES_LAST_MONTH' };
 
-// Rule-based intent detection: deterministic, free and auditable. Order matters (more specific phrases first).
-export function detectIntent(question: string): Intent {
-  const text = normalize(question);
-  const has = (...terms: string[]) => terms.some(term => text.includes(term));
-  if (has('meta')) return 'GOAL';
-  if (has('lucr', 'lucro')) return 'PROFIT';
-  if (has('desperdic', 'perdi', 'perda')) return 'WASTE';
-  if (has('despesa', 'gasto', 'custos aument')) return 'EXPENSES';
-  if (has('funcionario', 'vendedor', 'garcom', 'atendente') && has('vend', 'mais')) return 'TOP_EMPLOYEE';
-  if (has('margem')) return 'BEST_MARGIN';
-  if (has('vendendo menos', 'menos vend', 'pior produto', 'encalhad')) return 'WORST_PRODUCTS';
-  if (has('vende mais', 'mais vendido', 'mais vende', 'campeao', 'mais sai')) return 'TOP_PRODUCTS';
-  if (has('melhor dia')) return 'BEST_DAY';
-  if (has('ticket')) return 'AVG_TICKET';
-  if (has('comprar', 'reposic', 'repor', 'estoque')) return 'RESTOCK';
-  if (has('previs', 'projec', 'vou vender', 'estimativa')) return 'FORECAST';
-  if (has('canal', 'canais', 'delivery ou', 'origem das vendas')) return 'CHANNELS';
-  if (has('horario', 'movimento', 'pico')) return 'PEAK_HOURS';
-  if (has('desempenho', 'evolucao', 'mes anterior', 'comparad', 'comparacao', 'unidade')) return 'PERFORMANCE';
-  if (has('ontem')) return 'SALES_YESTERDAY';
-  if (has('mes', 'mensal')) return 'SALES_MONTH';
-  if (has('hoje', 'vendi', 'faturei', 'faturamento', 'vendas')) return 'SALES_TODAY';
-  return 'UNKNOWN';
+// Word-boundary patterns over accent-free text ("mesa" is not "mês", "metade" is not "meta").
+const P = {
+  goal: /\bmetas?\b/,
+  profit: /\b(?:lucr\w*|resultado (?:do|no|deste|desse) (?:mes|periodo)|resultado operacional)\b/,
+  waste: /\b(?:desperdic\w*|perdas?|perdi|perdemos|descart\w*|estrag\w*|jogad[oa]s? fora)\b/,
+  expenses: /\b(?:despesas?|gastos?|gastei|gastamos|gastando|custos? (?:aument\w*|subi\w*|alt[oa]s?)|aument\w* (?:d[oa]s? )?(?:custos?|despesas?|gastos?))\b/,
+  employee: /\b(?:funcionari[oa]s?|vendedor(?:es|as?)?|garcons?|garcom|atendentes?|colaborador(?:es|as?)?|equipe)\b/,
+  ranking: /\b(?:vend\w*|mais|melhor(?:es)?|ranking|quem|top)\b/,
+  margin: /\b(?:margem|margens|markup)\b/,
+  worst: /\b(?:vendendo menos|menos vendid\w*|vende menos|vendem menos|pior(?:es)? (?:produtos?|itens?)|encalhad\w*|nao (?:esta |estao )?(?:vend\w*|saindo)|sem (?:saida|giro)|baixa saida)\b/,
+  top: /\b(?:vende mais|vendem mais|mais vendid\w*|mais vende|campea\w*|campeao|mais sai(?:u|da)?|mais pedid\w*|mais populares?|carro chefe|best seller|top \d+|ranking de produtos)\b/,
+  bestDay: /\bmelhor dia\b/,
+  ticket: /\b(?:ticket|tiquete)\b/,
+  late: /\b(?:atrasad\w*|atrasos?|demorand\w*|demorou|demorad[oa]s?)\b/,
+  orderish: /\b(?:pedidos?|comandas?|entregas?|cozinha|producao|preparo|kds)\b/,
+  receivables: /\b(?:contas? a receber|a receber|inadimpl\w*|fiado|me devem|quem (?:me )?deve|devedor(?:es)?|calote)\b/,
+  payables: /\b(?:contas? a pagar|a pagar|boletos?|vencid[oa]s?|vencendo|vencimentos?|vencem|vence|quanto (?:eu |nos )?(?:devo|devemos))\b/,
+  perishable: /\b(?:produtos?|insumos?|ingredientes?|alimentos?|validade|estoque)\b/,
+  restock: /\b(?:comprar|compras?|reposicao|repor|reabastecer|acabando|acabou|acabar|faltando|em falta|falta|estoque|insumos?|ingredientes?|mercadorias?)\b/,
+  alerts: /\b(?:alertas?|avisos?|pendencias?|precisam? de atencao|atencao|problemas?|urgentes?|criticos?|criticas?)\b/,
+  forecast: /\b(?:previs\w*|projec\w*|estimativa|vou vender|vai vender|vamos vender|prever|previsto)\b/,
+  channels: /\b(?:canal|canais|origem das vendas|por canal|delivery ou (?:balcao|mesa|pdv|salao))\b/,
+  peak: /\b(?:horarios?|picos?|horas? (?:de )?(?:maior|mais)|mais movimentad\w*)\b/,
+  notHours: /\b(?:funcionamento|abre|abrem|fecha|fecham|aberto|aberta)\b/,
+  performance: /\b(?:desempenho|evolucao|mes anterior|compar\w*|cresc\w*|queda|caiu|subiu|melhorou|piorou|em relacao)\b/,
+  diagnosis: /\b(?:diagnostic\w*|panorama|visao geral|resumo geral|como (?:esta|vai|anda|estao|foi|foram) (?:o |a |meu |minha |nosso |nossa |os |as )?(?:negocio|restaurante|empresa|operacao|loja|casa|resultados?)|situacao|balanco|o que (?:eu )?(?:posso|devo|preciso) (?:melhorar|fazer|ajustar)|dicas?|sugest(?:ao|oes)|como (?:eu )?(?:posso |devo |consigo )?(?:aumentar|melhorar|reduzir|crescer|economizar)|onde (?:posso )?(?:economizar|cortar)|o que fazer para)\b/,
+  sales: /\b(?:vend\w*|fatur\w*|receita|apurei|arrecad\w*|movimento|entrou)\b/,
+  quantity: /\b(?:quanto|quantos|quanta|quantas|total|valor|resultado)\b/,
+};
+const PERIODS: { period: SalesPeriod; re: RegExp }[] = [
+  { period: 'lastMonth', re: /\b(?:mes (?:passado|anterior)|ultimo mes|mes atras)\b/ },
+  { period: 'today', re: /\b(?:hoje|agora|neste momento|ate agora|no momento|do dia)\b/ },
+  { period: 'yesterday', re: /\b(?:ontem|anteontem)\b/ },
+  { period: 'week', re: /\b(?:semana|semanal|semanais|7 dias|sete dias)\b/ },
+  { period: 'month', re: /\b(?:mes|mensal|mensais)\b/ },
+];
+
+// Periods named in a text, in the order they were written ("hoje e ontem" → today, yesterday).
+export function detectPeriods(question: string): SalesPeriod[] {
+  let text = normalize(question); const found: { at: number; period: SalesPeriod }[] = [];
+  for (const { period, re } of PERIODS) {
+    const match = text.match(re);
+    if (!match || match.index === undefined) continue;
+    found.push({ at: match.index, period });
+    // "mês passado" must not also count as "mês".
+    text = text.slice(0, match.index) + ' '.repeat(match[0].length) + text.slice(match.index + match[0].length);
+  }
+  return found.sort((a, b) => a.at - b.at).map(item => item.period);
 }
+
+// Rule-based intent detection: deterministic, free and auditable. Order matters (more specific phrases first). A question about sales may name several
+// periods ("hoje e ontem"); every other question has one intent.
+export function detectIntents(question: string): Intent[] {
+  const text = normalize(question);
+  const has = (re: RegExp) => re.test(text);
+  if (has(P.goal)) return ['GOAL'];
+  if (has(P.profit)) return ['PROFIT'];
+  if (has(P.waste)) return ['WASTE'];
+  if (has(P.expenses)) return ['EXPENSES'];
+  if (has(P.employee) && has(P.ranking)) return ['TOP_EMPLOYEE'];
+  if (has(P.margin)) return ['BEST_MARGIN'];
+  if (has(P.channels)) return ['CHANNELS'];
+  if (has(P.worst)) return ['WORST_PRODUCTS'];
+  if (has(P.top)) return ['TOP_PRODUCTS'];
+  if (has(P.bestDay)) return ['BEST_DAY'];
+  if (has(P.ticket)) return ['AVG_TICKET'];
+  if (has(P.late) && has(P.orderish)) return ['DELAYED_ORDERS'];
+  if (has(P.receivables)) return ['RECEIVABLES'];
+  if (has(P.payables) && !has(P.perishable)) return ['PAYABLES'];
+  if (has(P.restock)) return ['RESTOCK'];
+  if (has(P.alerts)) return ['ALERTS'];
+  if (has(P.forecast)) return ['FORECAST'];
+  if (has(P.peak) && !has(P.notHours)) return ['PEAK_HOURS'];
+  if (has(P.performance)) return ['PERFORMANCE'];
+  if (has(P.diagnosis)) return ['DIAGNOSIS'];
+  const periods = detectPeriods(question);
+  if (periods.length > 0 && (has(P.sales) || has(P.quantity))) return periods.map(period => PERIOD_INTENT[period]);
+  if (has(P.sales)) return ['SALES_SUMMARY'];
+  return ['UNKNOWN'];
+}
+export const detectIntent = (question: string): Intent => detectIntents(question)[0];
 
 // Extracts a money amount such as "50000", "50.000" or "R$ 50.000,50" from a question.
 export function extractAmount(question: string): number | null {

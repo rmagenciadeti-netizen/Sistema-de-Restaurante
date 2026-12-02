@@ -1,5 +1,5 @@
 import { Prisma, type PrismaClient } from '@prisma/client';
-import { loadInsights } from '../routes/intelligence';
+import { loadInsights } from './insights';
 import { addDays, brl, goalProgress } from './intelligence';
 import { emailProviders } from './providers';
 import { localParts } from './scheduling';

@@ -188,6 +188,11 @@ test('SUPER IA RM Intelligence: routing, specialists vs reference data, permissi
     assert.equal(mgmt.body.results.find((item: any) => item.tool === 'sales.summary').data.revenue, 176); assert.ok(mgmt.body.results.find((item: any) => item.tool === 'management.units').data.units.length === 2);
     const kitchenMgmt = await call('POST', '/ai/ask', kitchen.token, { question: 'Faça um diagnóstico geral da operação' }); assert.deepEqual(kitchenMgmt.body.results, [], 'the kitchen profile has no consolidated view');
     assert.equal((await call('POST', '/ai/ask', admin.token, { question: 'bla bla bla' })).body.needsClarification, true);
+    // A greeting or thank-you is answered kindly instead of "could not identify the specialist"; no specialist or model is touched.
+    const hello = (await call('POST', '/ai/ask', admin.token, { question: 'Olá, bom dia!' })).body;
+    assert.match(hello.answer, /Bom dia/); assert.match(hello.answer, /Para consultar os especialistas/); assert.doesNotMatch(hello.answer, /identificar/); assert.deepEqual([hello.domains, hello.results], [[], []]);
+    const thanks = (await call('POST', '/ai/ask', admin.token, { question: 'Obrigado pela ajuda.' })).body;
+    assert.doesNotMatch(thanks.answer, /identificar|Para consultar/); assert.equal(thanks.needsClarification, true);
     assert.equal(providerCalls, 0);
   });
 

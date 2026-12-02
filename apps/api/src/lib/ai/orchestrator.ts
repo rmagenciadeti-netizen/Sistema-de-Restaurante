@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto';
 import { prisma } from '../prisma';
+import { smallTalk } from '../assistant/small-talk';
+import { firstName } from '../assistant/text';
 import { aiSource, currentAiProvider } from '../ai-provider';
 import { effectiveModules, globallyBlockedModules, licenseDenial } from '../licensing';
 import { loadSettings, type TenantSettingsData } from '../settings';
@@ -21,7 +23,7 @@ export function parsePeriod(from?: string, to?: string): Period {
 }
 
 // ---- Access: license (contracted module) and user permission (role) are separate checks, both enforced here on every call ----
-async function licensed(tenantId: string, module: DomainDef['module']): Promise<boolean> {
+export async function licensed(tenantId: string, module: DomainDef['module']): Promise<boolean> {
   const tenant = await prisma.tenant.findUnique({ where: { id: tenantId }, select: { license: true, modules: true } });
   if (!tenant) return false;
   const blocked = await globallyBlockedModules(async () => (await prisma.saaSModule.findMany({ where: { blocked: true }, select: { key: true } })).map(item => item.key));
@@ -126,15 +128,29 @@ export type AskResult = {
   ai: { text: string; model: string | null; note: string } | null; aiNote: string | null; needsClarification: boolean; suggestions: { key: DomainKey; name: string }[]; reuse: Record<string, string>;
 };
 
+// Greetings and thank-yous never go to a model or to a specialist: they are answered here, kindly, with a hint of what can be asked.
+async function kindAnswer(ctx: AiContext, settings: TenantSettingsData, question: string): Promise<string | null> {
+  const when = { now: new Date(), timezone: settings.hours.timezone };
+  if (!smallTalk(question, { name: null, ...when })) return null;
+  const user = await prisma.user.findFirst({ where: { id: ctx.userId, tenantId: ctx.tenantId }, select: { name: true } }).catch(() => null);
+  const talk = smallTalk(question, { name: firstName(user?.name), ...when });
+  if (!talk) return null;
+  return talk.closing ? talk.text : `${talk.text}\n\nPara consultar os especialistas, pergunte sobre vendas, estoque, financeiro, margem, delivery, produção ou desperdício.`;
+}
+
 export async function ask(ctx: AiContext, question: string, options: { useAi: boolean; period: Period; domain?: DomainKey }): Promise<AskResult> {
   const settings = await loadSettings(prisma, ctx.tenantId);
   void purgeOld(ctx.tenantId, settings.ai.historyRetentionDays);
   // Asked from inside a specialist's own page: that specialist answers, whatever the wording.
   let routed = options.domain ? [options.domain] : routeQuestion(question).domains;
-  if (routed.length === 0 && options.useAi) { const picked = await classify(ctx, settings, question); if (picked) routed = [picked]; }
+  const kind = routed.length === 0 ? await kindAnswer(ctx, settings, question) : null;
+  if (routed.length === 0 && !kind && options.useAi) { const picked = await classify(ctx, settings, question); if (picked) routed = [picked]; }
   const suggestions = [];
   for (const domain of DOMAINS) if ((await accessFor(ctx, domain)).allowed) suggestions.push({ key: domain.key, name: domain.name });
-  if (routed.length === 0) return { answer: 'Não consegui identificar qual especialista responde a essa pergunta. Escolha um dos especialistas disponíveis para o seu perfil ou reformule com termos como vendas, estoque, financeiro, margem, delivery, produção ou desperdício.', domains: [], denied: [], results: [], alerts: [], ai: null, aiNote: null, needsClarification: true, suggestions, reuse: {} };
+  if (routed.length === 0) {
+    const answer = kind ?? 'Não consegui identificar qual especialista responde a essa pergunta. Escolha um dos especialistas disponíveis para o seu perfil ou reformule com termos como vendas, estoque, financeiro, margem, delivery, produção ou desperdício.';
+    return { answer, domains: [], denied: [], results: [], alerts: [], ai: null, aiNote: null, needsClarification: true, suggestions, reuse: {} };
+  }
 
   // Permission is checked before any tool or model is touched; a refused domain costs nothing.
   const allowed: DomainDef[] = []; const denied: AskResult['denied'] = [];
