@@ -144,8 +144,8 @@ export function Checkout({ slug, data, lines, byId, draft, patch, quote, quoting
     {step === 1 && <>
       <fieldset className="sf-fieldset"><legend><Icon name="bike" size={20} />Como você quer receber?</legend>
         <div className="sf-seg">
-          {([['DELIVERY', 'Entrega', f.allowDelivery, 'bike'], ['TAKEAWAY', 'Retirada no Local', f.allowPickup, 'bag']] as const).map(([value, label, allowed, icon]) => <label key={value}>
-            <input type="radio" name="fulfillment" value={value} disabled={!allowed} checked={fulfillment === value} onChange={() => patch({ fulfillment: value })} /><span><Icon name={icon} size={18} />{label}</span>
+          {([['DELIVERY', 'Entrega', f.allowDelivery, '🛵'], ['TAKEAWAY', 'Retirada no Local', f.allowPickup, '🛍️']] as const).map(([value, label, allowed, icon]) => <label key={value}>
+            <input type="radio" name="fulfillment" value={value} disabled={!allowed} checked={fulfillment === value} onChange={() => patch({ fulfillment: value })} /><span><span className="sf-fig" aria-hidden="true">{icon}</span>{label}</span>
           </label>)}
         </div>
         {!f.allowDelivery && !f.allowPickup && <p className="sf-alert sf-alert-error">Esta loja não está recebendo pedidos online no momento.</p>}
@@ -165,7 +165,7 @@ export function Checkout({ slug, data, lines, byId, draft, patch, quote, quoting
         {zoneCard}
         {zone.needsChoice && <label className="sf-field">Região de entrega<select value={draft.zoneId} onChange={event => patch({ zoneId: event.target.value })}><option value="">Selecione…</option>{data.deliveryZones.map(entry => <option key={entry.id} value={entry.id}>{entry.name} — {formatMoney(entry.fee)}{entry.minOrder ? ` (mín. ${formatMoney(entry.minOrder)})` : ''}</option>)}</select></label>}
         {f.minDelivery > 0 && <small className="sf-muted">Pedido mínimo para entrega: {formatMoney(f.minDelivery)}.</small>}
-      </fieldset> : fulfillment === 'TAKEAWAY' && <div className="sf-zone"><div><b>Retire no local</b><small>{data.restaurant.address || 'O endereço fica no rodapé da loja.'}{f.estimatedTime ? ` · pronto em ~${f.pickupMinutes} min` : ''}</small></div><Icon name="bag" size={22} /></div>}
+      </fieldset> : fulfillment === 'TAKEAWAY' && <div className="sf-zone"><div><b>Retire no local</b><small>{data.restaurant.address || 'O endereço fica no rodapé da loja.'}{f.estimatedTime ? ` · pronto em ~${f.pickupMinutes} min` : ''}</small></div><span className="sf-fig" aria-hidden="true">🛍️</span></div>}
 
       <fieldset className="sf-fieldset"><legend><Icon name="user" size={20} />Seus dados</legend>
         <label className="sf-field">Nome<input autoComplete="name" maxLength={160} value={draft.name} onChange={event => patch({ name: event.target.value })} /></label>

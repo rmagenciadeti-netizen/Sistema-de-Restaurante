@@ -47,8 +47,8 @@ export function TableAccount({ token }: { token: string }) {
       {account && Number(account.accountTotal) > 0 && <span className="sf-gold" style={{ fontWeight: 900 }}>Total em aberto: {formatMoney(account.accountTotal)}</span>}
     </div>
     <div className="sf-call" style={{ marginTop: 12 }}>
-      <button type="button" className="sf-btn sf-btn-ghost" disabled={busy !== null || waiting.includes('WAITER')} onClick={() => void call('WAITER')}><Icon name="bell" size={18} />{waiting.includes('WAITER') ? 'Garçom chamado' : 'Chamar garçom'}</button>
-      <button type="button" className="sf-btn sf-btn-ghost" disabled={busy !== null || waiting.includes('BILL')} onClick={() => void call('BILL')}><Icon name="receipt" size={18} />{waiting.includes('BILL') ? 'Conta solicitada' : 'Pedir a conta'}</button>
+      <button type="button" className="sf-btn sf-btn-ghost" disabled={busy !== null || waiting.includes('WAITER')} onClick={() => void call('WAITER')}><span className="sf-fig" aria-hidden="true">🔔</span>{waiting.includes('WAITER') ? 'Garçom chamado' : 'Chamar garçom'}</button>
+      <button type="button" className="sf-btn sf-btn-ghost" disabled={busy !== null || waiting.includes('BILL')} onClick={() => void call('BILL')}><span className="sf-fig" aria-hidden="true">🧾</span>{waiting.includes('BILL') ? 'Conta solicitada' : 'Pedir a conta'}</button>
     </div>
     {message && <p role="status" className="sf-alert sf-alert-ok" style={{ marginTop: 12 }}>{message}</p>}
     {account && account.orders.length > 0 && <div className="sf-history" style={{ marginTop: 14 }}>{account.orders.map(order => <article key={order.id}>

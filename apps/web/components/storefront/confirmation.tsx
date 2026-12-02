@@ -81,7 +81,7 @@ export function Confirmation({ slug, name, result, delivery, pix = false, onClos
         <div><dt>Total</dt><dd className="sf-gold">{formatMoney(result.total)}</dd></div>
         {Number(result.deliveryFee) > 0 && <div><dt>Taxa de entrega</dt><dd>{formatMoney(result.deliveryFee)}</dd></div>}
       </dl>
-      {result.whatsappUpdates && <p className="sf-alert" style={{ width: '100%', textAlign: 'left', fontSize: '.85rem' }}><Icon name="chat" size={18} />Você vai receber cada atualização do pedido no WhatsApp.</p>}
+      {result.whatsappUpdates && <p className="sf-alert" style={{ width: '100%', textAlign: 'left', fontSize: '.85rem' }}><span className="sf-fig" aria-hidden="true">💬</span>Você vai receber cada atualização do pedido no WhatsApp.</p>}
       <p className="sf-muted" style={{ fontSize: '.8rem' }}>{pix ? 'Pague pelo código Pix, direto para o restaurante.' : `O pagamento é feito na ${delivery ? 'entrega' : 'retirada'}.`} Guarde o número do pedido.</p>
       <div style={{ display: 'grid', gap: 10, width: '100%' }}>
         <button type="button" className="sf-btn sf-btn-gold sf-btn-lg sf-btn-block" onClick={onClose}><Icon name="home" size={18} />Voltar para o Início</button>
