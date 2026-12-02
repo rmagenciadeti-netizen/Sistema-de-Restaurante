@@ -29,6 +29,7 @@
 .sf-gold { color: var(--sf-accent); }
 .sf-muted { color: var(--sf-muted); }
 .sf-icon { flex: none; display: inline-block; vertical-align: middle; }
+.sf-fig { flex: none; line-height: 1; font-size: 1.15em; } /* figurinha (emoji) in the same slot an icon would use */
 .sf b, .sf strong { font-weight: 800; }
 
 /* ----- buttons ----- */

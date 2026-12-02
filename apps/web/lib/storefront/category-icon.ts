@@ -1,6 +1,6 @@
 import { placeKey } from './zones';
 
-// The line-art glyph for a category without a photo (see components/storefront/glyphs.tsx).
+// The figurinha (emoji) for a category without a photo (see components/storefront/glyphs.tsx).
 export type GlyphName = 'burger' | 'pizza' | 'fries' | 'bowl' | 'drink' | 'cake' | 'icecream' | 'meat' | 'chicken' | 'salad' | 'sandwich' | 'noodles' | 'coffee' | 'beer' | 'wine' | 'cloche';
 
 // Matched against the accent-free, lower-case name; short words need word boundaries so "Pratos da casa" is not "asa".
