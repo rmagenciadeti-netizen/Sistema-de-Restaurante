@@ -10,6 +10,7 @@ import { emptyContext, parseContext, type AssistantContext } from './context';
 import { converse, lessonQuestion, type AssistantReply, type DataAccess, type Deps } from './engine';
 import { AREAS, FIRST_STEPS, GLOSSARY, VOCABULARY, areaQuestion, matchAreas, menuEntryOf, pathOf } from './knowledge';
 import { canonical, firstName } from './text';
+import { smallTalk } from './small-talk';
 
 const NOW = new Date('2026-12-02T15:00:00Z'); // 12:00 in America/Sao_Paulo
 
@@ -456,4 +457,13 @@ test('it is never "a sales message for everything": no social, lesson or system 
   const chat = session({ insights: insightsOf() });
   for (const message of messages) { const reply = await chat.say(message); assert.doesNotMatch(reply.reply, NO_SALES_MESSAGE, message); assert.equal(reply.usedData, false, message); }
   assert.equal(chat.calls.insights, 0);
+});
+
+test('other question boxes (RM AI) answer greetings and thanks kindly and leave real requests alone', () => {
+  const env = { name: 'Maria', now: NOW, timezone: 'America/Sao_Paulo' };
+  assert.match(smallTalk('Bom dia!', env)?.text ?? '', /Bom dia, Maria/);
+  assert.equal(smallTalk('Olá', env)?.closing, false);
+  assert.equal(smallTalk('Obrigado pela ajuda.', env)?.closing, true);
+  assert.equal(smallTalk('tchau', env)?.closing, true);
+  for (const message of ['bla bla bla', 'quanto vendi hoje', 'oi, quanto vendi hoje?', 'o que você faz?', 'sim', 'qual a capital da França?']) assert.equal(smallTalk(message, env), null, message);
 });
