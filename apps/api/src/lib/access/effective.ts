@@ -10,7 +10,7 @@ import type { PermissionKey, SystemGroupKey } from './types';
 
 export type UnitScope = 'ALL_UNITS' | 'OWN_UNIT' | 'SELECTED_UNITS';
 export type GroupData = {
-  id: string; name: string; systemKey: SystemGroupKey | null; baseRole: string; fullAccess: boolean; active: boolean;
+  id: string; name: string; color: string | null; icon: string | null; systemKey: SystemGroupKey | null; baseRole: string; fullAccess: boolean; active: boolean;
   unitScope: UnitScope; crossUnitRead: boolean; consolidatedReports: boolean; unitIds: readonly string[]; grants: ReadonlySet<PermissionKey>; version: number;
 };
 export type OverrideData = { grants: ReadonlySet<PermissionKey>; denies: ReadonlySet<PermissionKey> };

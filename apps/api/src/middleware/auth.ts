@@ -3,12 +3,10 @@ import jwt from 'jsonwebtoken';
 import { UserRole, UserStatus } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { effectiveModules, globallyBlockedModules, licenseDenial } from '../lib/licensing';
-import { computeAccess, resolveUnit, type EffectiveAccess } from '../lib/access/effective';
+import { resolveUnit, type EffectiveAccess } from '../lib/access/effective';
 import { decide, isConsolidatedPermission } from '../lib/access/policy';
-import { ensureSystemGroups } from '../lib/access/groups';
 import { refusalFor } from '../lib/access/denials';
-import { getSnapshot, invalidateSnapshot } from '../lib/access/snapshot';
-import { SYSTEM_GROUP_KEYS } from '../lib/access/types';
+import { accessForUser, snapshotOf } from '../lib/access/resolve';
 
 // Claims signed into the access token; the rest of AuthContext is resolved from the database on every request.
 export type TokenClaims = { userId: string; tenantId: string | null; unitId: string | null; role: UserRole; authVersion?: number; mfaAuthenticated?: boolean; client?: 'DESKTOP' | 'DEVICE' | 'API' };
@@ -46,20 +44,9 @@ export function sessionRateKey(req: Request): string | null {
 }
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // Effective access of a user: the group the user was given, or the standard group of the user's role, plus the individual exceptions.
-// A restaurant that does not have its standard groups yet gets them here (once), so every user, old or new, always resolves to a group.
-async function accessOf(tenantId: string, version: number, userId: string, role: UserRole, groupId: string | null): Promise<EffectiveAccess> {
-  let snapshot = await getSnapshot(tenantId, version);
-  let currentVersion = version;
-  if (snapshot.systemByKey.size < SYSTEM_GROUP_KEYS.length) {
-    const ensured = await ensureSystemGroups(tenantId);
-    invalidateSnapshot(tenantId);
-    if (ensured.version !== null) currentVersion = ensured.version;
-    else currentVersion = (await prisma.tenant.findUnique({ where: { id: tenantId }, select: { accessVersion: true } }))?.accessVersion ?? version;
-    snapshot = await getSnapshot(tenantId, currentVersion);
-  }
-  const standard = (SYSTEM_GROUP_KEYS as readonly string[]).includes(role) ? snapshot.systemByKey.get(role) : undefined;
-  const group = (groupId ? snapshot.groups.get(groupId) : undefined) ?? (groupId ? undefined : standard ? snapshot.groups.get(standard) : undefined);
-  return computeAccess(group ?? null, snapshot.overrides.get(userId), snapshot.version);
+// A restaurant that does not have its standard groups yet gets them (once), so every user, old or new, always resolves to a group.
+async function accessOf(tenantId: string, version: number, user: { id: string; role: UserRole; permissionGroupId: string | null }): Promise<EffectiveAccess> {
+  return accessForUser(await snapshotOf(tenantId, version), user);
 }
 // "Último acesso" without a write on every request: at most once every few minutes per user and process, and without touching User.updatedAt.
 const touched = new Map<string, number>();
@@ -98,7 +85,7 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
     if (user.mustChangePassword && req.originalUrl.split('?')[0] !== '/api/v1/auth/change-password') return res.status(403).json({ message: 'Password change required' });
     if (user.role === UserRole.MASTER_ADMIN || !user.tenantId || !user.tenant) { req.auth = { userId: user.id, name: user.name, tenantId: user.tenantId, unitId: user.unitId, homeUnitId: user.unitId, role: user.role, client: claims.client }; return next(); }
     // Access engine: effective permissions of the user (group + individual exceptions), unit scope and the permission the route needs.
-    const access = await accessOf(user.tenantId, user.tenant.accessVersion, user.id, user.role, user.permissionGroupId);
+    const access = await accessOf(user.tenantId, user.tenant.accessVersion, user);
     res.setHeader('X-Access-Version', String(access.version));
     const decision = decide(access, { method: req.method, originalUrl: req.originalUrl, query: req.query, body: req.body });
     if (!decision.allowed) { const refusal = await refusalFor(req, { tenantId: user.tenantId, userId: user.id, role: user.role }, decision); return res.status(refusal.status).json(refusal.body); }

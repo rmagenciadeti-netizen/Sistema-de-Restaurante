@@ -9,7 +9,7 @@ import { SYSTEM_GROUP_KEYS } from './types';
 export function installStandardGroups(db: typeof prisma = prisma): () => void {
   const original = { groups: db.permissionGroup.findMany, overrides: db.userPermissionOverride.findMany, raw: db.$executeRaw };
   const rows = SYSTEM_GROUP_KEYS.map(key => ({
-    id: `standard-${key}`, name: SYSTEM_GROUPS[key].name, systemKey: key, baseRole: SYSTEM_GROUPS[key].baseRole, fullAccess: SYSTEM_GROUPS[key].fullAccess, active: true,
+    id: `standard-${key}`, name: SYSTEM_GROUPS[key].name, color: SYSTEM_GROUPS[key].color, icon: SYSTEM_GROUPS[key].icon, systemKey: key, baseRole: SYSTEM_GROUPS[key].baseRole, fullAccess: SYSTEM_GROUPS[key].fullAccess, active: true,
     unitScope: 'ALL_UNITS', crossUnitRead: false, consolidatedReports: false, version: 1, units: [], grants: defaultPermissionsFor(key).map(permissionKey => ({ permissionKey })),
   }));
   (db.permissionGroup as { findMany: unknown }).findMany = async () => rows;

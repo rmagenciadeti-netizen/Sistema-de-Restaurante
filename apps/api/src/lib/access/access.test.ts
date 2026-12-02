@@ -15,7 +15,7 @@ import { REPORTS } from '../../routes/reports-extra';
 
 type GroupPatch = Omit<Partial<GroupData>, 'grants'> & { grants?: PermissionKey[] };
 const group = (patch: GroupPatch = {}): GroupData => ({
-  id: 'g1', name: 'Grupo', systemKey: null, baseRole: 'STAFF', fullAccess: false, active: true, unitScope: 'ALL_UNITS', crossUnitRead: false, consolidatedReports: false, unitIds: [], version: 1,
+  id: 'g1', name: 'Grupo', color: null, icon: null, systemKey: null, baseRole: 'STAFF', fullAccess: false, active: true, unitScope: 'ALL_UNITS', crossUnitRead: false, consolidatedReports: false, unitIds: [], version: 1,
   ...patch, grants: new Set(patch.grants ?? []),
 });
 const overrides = (grants: PermissionKey[] = [], denies: PermissionKey[] = []): OverrideData => ({ grants: new Set(grants), denies: new Set(denies) });

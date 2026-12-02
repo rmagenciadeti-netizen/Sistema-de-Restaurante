@@ -17,7 +17,7 @@ export async function loadSnapshot(tenantId: string, version: number, db: Db = p
   const [groups, overrides] = await Promise.all([
     db.permissionGroup.findMany({
       where: { tenantId },
-      select: { id: true, name: true, systemKey: true, baseRole: true, fullAccess: true, active: true, unitScope: true, crossUnitRead: true, consolidatedReports: true, version: true, grants: { select: { permissionKey: true } }, units: { select: { unitId: true } } },
+      select: { id: true, name: true, color: true, icon: true, systemKey: true, baseRole: true, fullAccess: true, active: true, unitScope: true, crossUnitRead: true, consolidatedReports: true, version: true, grants: { select: { permissionKey: true } }, units: { select: { unitId: true } } },
     }),
     db.userPermissionOverride.findMany({ where: { tenantId }, select: { userId: true, permissionKey: true, effect: true } }),
   ]);
@@ -25,7 +25,7 @@ export async function loadSnapshot(tenantId: string, version: number, db: Db = p
   for (const group of groups) {
     const systemKey: SystemGroupKey | null = isSystemGroupKey(group.systemKey) ? group.systemKey : null;
     groupMap.set(group.id, {
-      id: group.id, name: group.name, systemKey, baseRole: group.baseRole, fullAccess: group.fullAccess, active: group.active, unitScope: group.unitScope as UnitScope,
+      id: group.id, name: group.name, color: group.color, icon: group.icon, systemKey, baseRole: group.baseRole, fullAccess: group.fullAccess, active: group.active, unitScope: group.unitScope as UnitScope,
       crossUnitRead: group.crossUnitRead, consolidatedReports: group.consolidatedReports, unitIds: group.units.map(unit => unit.unitId), version: group.version,
       grants: new Set(group.grants.map(grant => grant.permissionKey as PermissionKey)),
     });
