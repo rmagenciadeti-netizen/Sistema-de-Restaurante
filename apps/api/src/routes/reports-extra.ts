@@ -422,7 +422,7 @@ async function botConversations(ctx: Ctx): Promise<ReportBody> {
 }
 
 type ReportDefinition = { title: string; description: string; group: string; build: (ctx: Ctx) => Promise<ReportBody> };
-const REPORTS: Record<string, ReportDefinition> = {
+export const REPORTS: Record<string, ReportDefinition> = {
   sales: { title: 'Vendas', description: 'Pedidos do período por pedido ou por dia (groupBy=day).', group: 'Vendas', build: sales },
   'service-fee': { title: 'Taxa de serviço', description: 'Taxa de serviço cobrada por dia sobre a base de cálculo.', group: 'Vendas', build: serviceFee },
   couvert: { title: 'Couvert artístico', description: 'Couvert cobrado por dia e evento.', group: 'Vendas', build: couvert },

@@ -5,6 +5,7 @@ import { AddressInfo } from 'node:net';
 import { UserRole, UserStatus } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { signAccessToken } from '../middleware/auth';
+import { installStandardGroups } from '../lib/access/test-support';
 import { whatsappRoutes } from './whatsapp';
 
 test('WhatsApp outbox preserves JSON payloads and validates input', async t => {
@@ -16,12 +17,14 @@ test('WhatsApp outbox preserves JSON payloads and validates input', async t => {
   prisma.whatsappMessage.create = (async ({ data }: any) => { created = data; return data; }) as never;
   t.after(() => { prisma.user.findUnique = findUser; prisma.whatsappMessage.create = createMessage; });
   const token = signAccessToken({ userId: 'user', tenantId: 'tenant', unitId: null, role: UserRole.ADMIN });
+  t.after(installStandardGroups());
   const app = express();
-  app.use(express.json(), whatsappRoutes);
+  app.use(express.json());
+  app.use('/api/v1/whatsapp', whatsappRoutes);
   const server = app.listen(0, '127.0.0.1');
   await new Promise<void>(resolve => server.once('listening', resolve));
   t.after(() => new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve())));
-  const post = (body: unknown) => fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/outbox`, {
+  const post = (body: unknown) => fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/v1/whatsapp/outbox`, {
     method: 'POST', headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' }, body: JSON.stringify(body),
   });
   const payload = { customer: { name: 'Maria', extra: null }, items: [1, 'two', false, null] };

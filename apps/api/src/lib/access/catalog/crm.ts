@@ -2,7 +2,7 @@ import { ALL, CASHIERS, MGMT, SALES } from '../types';
 import { feat, menu, mod } from './dsl';
 
 // CLIENTES E RELACIONAMENTO — cadastro, fidelização, cupons, WhatsApp e suporte.
-export const crm = mod('crm', 'Clientes e relacionamento', '🙂', [
+export const crm = mod('relationship', 'Clientes e relacionamento', '🙂', [
   menu('crm.customers', 'Clientes e fidelização', [
     feat('customers', 'Cadastro de clientes', { screens: ['/customers'], requires: ['crm.loyalty:query'] }, {
       view: [SALES],

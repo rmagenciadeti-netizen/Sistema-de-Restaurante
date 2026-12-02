@@ -4,7 +4,7 @@ import { feat, menu, mod } from './dsl';
 // ADMINISTRAÇÃO — usuários, grupos e permissões, unidades, configurações, integrações, auditoria e capacidades transversais.
 export const admin = mod('admin', 'Administração', '⚙️', [
   menu('admin.people', 'Usuários, funcionários e acessos', [
-    feat('users', 'Usuários e funcionários (contas de acesso)', { screens: ['/users'], requires: ['access.groups:query', 'employees:query', 'units:query'] }, {
+    feat('users', 'Usuários e funcionários (contas de acesso)', { screens: ['/users'], requires: ['access.groups:query', 'employees:query'] }, {
       view: [MGMT],
       query: [MGMT, 'GET /users', 'GET /users/:id'],
       register: [MGMT, 'POST /users'],
