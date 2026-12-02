@@ -69,7 +69,7 @@ deliveryRoutes.get('/summary', async (req, res, next) => {
   } catch (error) { return next(error); }
 });
 deliveryRoutes.get('/', async (req, res, next) => {
-  try { const items = await prisma.deliveryJob.findMany({ where: { tenantId: req.auth!.tenantId!, ...(req.auth!.unitId ? { unitId: req.auth!.unitId } : {}) }, include: { order: { include: { items: { include: { product: true } }, payments: { where: { status: PaymentStatus.CONFIRMED }, select: { id: true, amount: true, method: true, methodLabel: true } } } } }, orderBy: { createdAt: 'desc' }, take: 100 }); return res.json({ items, total: items.length }); }
+  try { const items = await prisma.deliveryJob.findMany({ where: { tenantId: req.auth!.tenantId!, ...(req.auth!.unitId ? { unitId: req.auth!.unitId } : {}) }, include: { order: { include: { items: { include: { product: true } }, payments: { where: { status: PaymentStatus.CONFIRMED }, orderBy: { paidAt: 'asc' }, select: { id: true, amount: true, method: true, methodLabel: true } } } } }, orderBy: { createdAt: 'desc' }, take: 100 }); return res.json({ items, total: items.length }); }
   catch (error) { return next(error); }
 });
 deliveryRoutes.post('/', async (req, res, next) => {

@@ -160,7 +160,7 @@ test('payment methods: the digital menu and the system share one list, edited in
     const done = await track(A, paidOrder);
     assert.deepEqual([done.body.payment.status, done.body.payment.remaining, done.body.pix], ['PAID', 0, null], 'paid: the customer is told, and the code is gone');
     const shown = (await call('GET', `/orders?q=${encodeURIComponent(paidOrder.body.code)}`, A.admin)).body.items.find((item: any) => item.id === orderId);
-    assert.deepEqual(shown.payments.map((payment: any) => payment.methodLabel), ['Pix da casa', null, null, 'Pix da casa'], 'the order screens show the configured name of each payment');
+    assert.deepEqual(Object.fromEntries(shown.payments.map((payment: any) => [Number(payment.amount), payment.methodLabel])), { 8: 'Pix da casa', 2: null, 1: null, 9: 'Pix da casa' }, 'the order screens show the configured name of each payment');
     // another restaurant cannot receive money on this order
     assert.equal((await call('POST', '/cash/payments', B.admin, { orderId, method: 'PIX', amount: 1 })).status, 404);
   });
@@ -178,7 +178,7 @@ test('payment methods: the digital menu and the system share one list, edited in
   });
 
   await t.test('the payment edit of an order uses the system\'s methods too: the kind is the accounting one, the name is the configured one', async () => {
-    const first = (await call('GET', `/orders?q=${encodeURIComponent(paidOrder.body.code)}`, A.admin)).body.items.find((item: any) => item.id === orderId).payments[0];
+    const first = (await call('GET', `/orders?q=${encodeURIComponent(paidOrder.body.code)}`, A.admin)).body.items.find((item: any) => item.id === orderId).payments.find((payment: any) => Number(payment.amount) === 8);
     const edited = await call('PATCH', `/orders/${orderId}`, A.admin, { payments: [{ id: first.id, method: 'CREDIT_CARD', methodId: card.id }] });
     assert.equal(edited.status, 200, JSON.stringify(edited.body));
     const stored = await prisma.payment.findUniqueOrThrow({ where: { id: first.id } });
