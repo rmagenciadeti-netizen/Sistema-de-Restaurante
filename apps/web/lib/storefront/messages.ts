@@ -31,6 +31,14 @@ export const ERRORS: Record<string, string> = {
   INVALID_QUANTITY: 'Confira as quantidades dos itens.',
   TABLE_UNAVAILABLE: 'Esta mesa não está disponível. Chame um atendente.',
   DINE_IN_DISABLED: 'O pedido pela mesa não está disponível no momento. Chame um atendente.',
+  CODE_CHANNEL_UNAVAILABLE: 'Não conseguimos enviar o código agora. Tente de novo em alguns minutos ou fale com o restaurante.',
+  TOO_MANY_CODES: 'Você já pediu o código vezes demais. Aguarde alguns minutos.',
+  TOO_MANY_ATTEMPTS: 'Muitas tentativas com código errado. Aguarde alguns minutos e peça um novo código.',
+  INVALID_CODE: 'Código incorreto ou vencido. Confira a mensagem recebida ou peça um novo código.',
+  BELOW_MINIMUM: 'Você ainda não tem pontos suficientes para resgatar.',
+  INSUFFICIENT: 'Seu saldo de pontos mudou. Atualize e tente de novo.',
+  DISABLED: 'O programa de fidelidade está desativado.',
+  NO_VALUE: 'Os pontos ainda não têm valor de resgate neste restaurante.',
 };
 
 export function problemMessage(problem: QuoteProblem, money: (value: number) => string): string {

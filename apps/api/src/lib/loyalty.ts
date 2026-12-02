@@ -55,7 +55,7 @@ export async function expireIfIdle(tx: Tx, tenantId: string, customerId: string,
 export class LoyaltyError extends Error { constructor(readonly code: string, message: string) { super(message); } }
 
 // Redeems points as a single-use fixed-value coupon, reusing the restaurant's existing coupon engine at checkout.
-export async function redeemPoints(tx: Tx, input: { tenantId: string; customerId: string; points: number; actorUserId: string }, config: LoyaltyConfig, now = new Date()) {
+export async function redeemPoints(tx: Tx, input: { tenantId: string; customerId: string; points: number; actorUserId: string | null }, config: LoyaltyConfig, now = new Date()) {
   if (!config.enabled) throw new LoyaltyError('DISABLED', 'O programa de fidelidade está desativado');
   await expireIfIdle(tx, input.tenantId, input.customerId, config, now);
   if (input.points < config.minRedeemPoints) throw new LoyaltyError('BELOW_MINIMUM', `O resgate mínimo é de ${config.minRedeemPoints} pontos`);

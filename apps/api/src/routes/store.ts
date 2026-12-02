@@ -12,20 +12,15 @@ import { loadCatalog, loyaltyView, restaurantProfile } from '../lib/store-catalo
 import { quoteStoreOrder } from '../lib/store-quote';
 import { trackingToken, trackingView, validTrackingToken } from '../lib/order-tracking';
 import { createAttemptLimiter } from '../lib/attempt-limiter';
+import { resolveStore } from '../lib/store-resolve';
+import { storeAccountRoutes } from './store-account';
 import { samePhone } from '../lib/whatsapp-text';
 
 // Public virtual store (menu link). Mounted without authentication under /public/store; the tenant slug for the admin screen comes from GET /auth/me.
 export const storeRoutes = Router();
 
-const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-
-async function resolveStore(slug: string, requestedUnitId?: string) {
-  if (slug.length > 100 || !SLUG.test(slug)) return null;
-  const tenant = await prisma.tenant.findUnique({ where: { slug }, select: { id: true, name: true, slug: true, status: true } });
-  if (!tenant || !['ACTIVE', 'TRIAL'].includes(tenant.status)) return null;
-  const unit = await prisma.unit.findFirst({ where: { tenantId: tenant.id, status: 'ACTIVE', ...(requestedUnitId ? { id: requestedUnitId } : {}) }, orderBy: { createdAt: 'asc' }, select: { id: true, name: true } });
-  return unit ? { tenant, unit } : null;
-}
+// "Minha Conta": identification by a code sent to the customer's WhatsApp, profile, VIP class, cashback and history.
+storeRoutes.use('/:slug/account', storeAccountRoutes);
 
 storeRoutes.get('/:slug', async (req, res, next) => {
   try {

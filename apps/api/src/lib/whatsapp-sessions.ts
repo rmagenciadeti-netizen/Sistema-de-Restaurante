@@ -4,6 +4,7 @@ import { MessageStatus, Prisma, PrismaClient } from '@prisma/client';
 import { loadSettings } from './settings';
 import { NOT_FAILED, answerInbound, applyDeliveryStatus, findOrCreateConversation, markInboundProcessed, markOutboundFailed, markOutboundSent, queueOutbound, recordOutbound, storeInbound, type InboundInput, type StoredInbound } from './whatsapp-inbound';
 import { isOptedOut, renderStored, toWhatsappDigits } from './whatsapp-auto';
+import { ACCOUNT_CODE_TEMPLATE, accessCodeText, CODE_WINDOW_MS } from './account-code';
 import { autoMessageDef } from './whatsapp-messages';
 import { effectiveModules, globallyBlockedModules, licenseDenial } from './licensing';
 import { hasPairing, wipeAllAuth } from './whatsapp-auth-store';
@@ -552,7 +553,11 @@ export class WhatsappSessionManager {
       const freeText = message.template === 'free_text';
       let body: string;
       if (freeText) body = String(payload.text ?? '').trim();
-      else {
+      else if (message.template === ACCOUNT_CODE_TEMPLATE) {
+        // A login code is something the customer has just asked for: it does not depend on the automatic-message switches and is useless after a few minutes.
+        if (Date.now() - message.createdAt.getTime() > CODE_WINDOW_MS * 2) { await fail(message, 'EXPIRED'); continue; }
+        body = accessCodeText(payload);
+      } else {
         const def = autoMessageDef(message.template);
         if (!def) { await fail(message, 'UNKNOWN_TEMPLATE'); continue; }
         const [settings, override] = await Promise.all([loadSettings(this.prisma, message.tenantId), this.prisma.whatsappAutoMessage.findUnique({ where: { tenantId_key: { tenantId: message.tenantId, key: def.key } } })]);

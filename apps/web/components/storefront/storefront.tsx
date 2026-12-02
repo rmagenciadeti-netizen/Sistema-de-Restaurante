@@ -7,6 +7,8 @@ import { useAutoLoad } from '../../lib/use-auto-load';
 import { addLine, cartCount, cartItems, cartStorageKey, cartSubtotal, lineQuantity, onSale, readLines, reconcile, setQuantity, soldOut, unitsCount, type CartLine, type LineDraft } from '../../lib/storefront/cart';
 import { categoryGlyph, type GlyphName } from '../../lib/storefront/category-icon';
 import { defaultFulfillment, resolveZone } from '../../lib/storefront/delivery';
+import { maskPhone } from '../../lib/storefront/mask';
+import type { ReorderPlan } from '../../lib/storefront/account';
 import { friendly, problemMessage } from '../../lib/storefront/messages';
 import { buildPalette, paletteVars } from '../../lib/storefront/palette';
 import { loadMetaPixel } from '../../lib/storefront/pixel';
@@ -153,6 +155,15 @@ export function Storefront({ source }: { source: StoreSource }) {
     setToast(`${product.name} adicionado ao carrinho`);
   };
   const step = (line: CartLine, delta: number) => { const product = byId[line.productId]; if (product) setLines(current => setQuantity(current, product, line.id, (lineQuantity(product, line) ?? 0) + delta)); };
+  // "Pedir de novo" from Minha Conta: what can go straight to the cart does; the rest is said plainly.
+  const reorder = (plan: ReorderPlan) => {
+    plan.add.forEach(entry => setLines(current => addLine(current, entry.product, { productId: entry.product.id, quantity: entry.quantity, weight: '', notes: '', mods: {}, withPackaging: false })));
+    const notes = [plan.choose.length > 0 ? `Escolha de novo no cardápio: ${plan.choose.join(', ')}.` : '', plan.missing.length > 0 ? `Indisponível agora: ${plan.missing.join(', ')}.` : ''].filter(Boolean).join(' ');
+    setToast(`${plan.add.length > 0 ? `${plan.add.length} ${plan.add.length === 1 ? 'item adicionado' : 'itens adicionados'} ao carrinho.` : 'Nenhum item pôde ser adicionado direto.'} ${notes}`.trim());
+    if (plan.add.length > 0) setPanel('cart'); else if (plan.choose.length > 0) goTo('cardapio');
+  };
+  const useCoupon = (code: string) => { patch({ coupon: code }); setPanel('cart'); setToast(`O cupom ${code} será aplicado ao finalizar o pedido.`); };
+  const prefill = (customer: { name: string; phone: string }) => setDraft(current => ({ ...current, name: current.name || customer.name, phone: current.phone || maskPhone(customer.phone) }));
   const remove = (line: CartLine) => setLines(current => current.filter(item => item.id !== line.id));
   const openOffers = () => { setOnlyOffers(true); setCategory('all'); setSearch(''); goTo('cardapio'); };
   const clearFilters = () => { setOnlyOffers(false); setCategory('all'); setSearch(''); };
@@ -249,7 +260,7 @@ export function Storefront({ source }: { source: StoreSource }) {
     </Dialog>}
     {panel === 'checkout' && !isTable && <Checkout slug={slug} data={data} lines={validLines} byId={byId} draft={draft} patch={patch} quote={liveQuote} quoting={quoting} zone={zone} loadedAt={loadedAt} fallback={{ subtotal: subtotalLocal, total: subtotalLocal }} onClose={() => setPanel(null)} onPlaced={placed} />}
     {panel === 'checkout' && isTable && table && <TableCheckout table={table} serviceName="Taxa de serviço" lines={validLines} byId={byId} subtotal={subtotalLocal} onClose={() => setPanel(null)} onPlaced={tablePlaced} />}
-    {panel === 'account' && <Account scope={scope} slug={slug} data={data} table={table} onClose={() => setPanel(null)} />}
+    {panel === 'account' && <Account scope={scope} slug={slug} data={data} byId={byId} onClose={() => setPanel(null)} onReorder={reorder} onUseCoupon={useCoupon} onSignedIn={prefill} />}
     {confirmation && <Confirmation slug={slug} name={data.restaurant.name} result={confirmation.result} delivery={confirmation.delivery} onClose={() => { setConfirmation(null); goTo('inicio'); }} onAccount={() => { setConfirmation(null); setPanel('account'); }} />}
     {tableResult && table && <TableConfirmation table={table} result={tableResult} onClose={() => { setTableResult(null); goTo('cardapio'); }} />}
   </div>;

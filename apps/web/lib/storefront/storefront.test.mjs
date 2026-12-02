@@ -8,6 +8,7 @@ import { categoryGlyph } from './category-icon.ts';
 import { addLine, cartItems, cartSubtotal, lineProblem, lineTotal, lineUnitPrice, maxFor, needsChoices, readLines, reconcile, selectionError, setQuantity, unitsCount } from './cart.ts';
 import { friendly, problemMessage } from './messages.ts';
 import { buildSlides, featuredProducts } from './slides.ts';
+import { newSession, orderStateTone, readSession, redeemProgress, reorderPlan } from './account.ts';
 
 const slot = (day, start, end) => ({ day, start, end });
 
@@ -193,4 +194,27 @@ test('banner: slides come from the restaurant data and the table never promises 
   assert.equal(table[0].subline, 'Faça seu pedido direto da mesa');
   assert.deepEqual(buildSlides({ ...data, loyalty: null, categories: [] , fulfillment: { ...data.fulfillment, freeDeliveryMin: 0 } }, { table: false }).map(slide => slide.kind), ['main']);
   assert.deepEqual(featuredProducts([gone, pizza, starred]).map(product => product.id), ['z2', 'z1'], 'starred first, then offers; sold-out items never lead');
+});
+
+test('account: the session kept on the device, the cashback meter and "order again"', () => {
+  const now = Date.UTC(2026, 11, 2);
+  const stored = JSON.stringify(newSession('t'.repeat(40), 12, now));
+  assert.equal(readSession(stored, now + 3_600_000)?.token, 't'.repeat(40));
+  assert.equal(readSession(stored, now + 13 * 3_600_000), null, 'expired');
+  for (const bad of [null, '', '{not json', '{"token":1}', '{"token":"short","expiresAt":9999999999999}']) assert.equal(readSession(bad, now), null);
+  assert.deepEqual([50, 100, 0, 250].map(points => redeemProgress({ points, minRedeemPoints: 100 })), [50, 100, 0, 100]);
+  assert.equal(redeemProgress({ points: 3, minRedeemPoints: 0 }), 100);
+  assert.deepEqual(['COMPLETED', 'DELIVERED', 'CANCELLED', 'REFUSED', 'PREPARING', 'AWAITING_ACCEPTANCE'].map(orderStateTone), ['ok', 'ok', 'bad', 'bad', 'wait', 'wait']);
+
+  const menu = {
+    a: { id: 'a', name: 'Refrigerante', price: '7.00', stock: { soldOut: false, max: 3, left: 3 } }, b: { id: 'b', name: 'Artesanal', price: '30.00', modifierGroups: [{ id: 'g', name: 'Ponto', minSelect: 1, maxSelect: 1, options: [] }] },
+    c: { id: 'c', name: 'Acabou', price: '9.00', stock: { soldOut: true, max: 0, left: null } }, d: { id: 'd', name: 'Pastel', price: '8.00' },
+  };
+  const plan = reorderPlan([
+    { productId: 'a', name: 'Refrigerante', quantity: '5', choices: false }, { productId: 'b', name: 'Artesanal', quantity: '1', choices: true }, { productId: 'c', name: 'Acabou', quantity: '1', choices: false },
+    { productId: 'gone', name: 'Saiu do cardápio', quantity: '2', choices: false }, { productId: 'd', name: 'Pastel', quantity: '2', choices: false }, { productId: 'd', name: 'Pastel', quantity: '1', choices: false },
+  ], menu);
+  assert.deepEqual(plan.add.map(entry => [entry.product.id, entry.quantity]), [['a', 3], ['d', 3]], 'quantities respect the stock; the same product is merged');
+  assert.deepEqual(plan.choose, ['Artesanal'], 'items with options are chosen again by the customer');
+  assert.deepEqual(plan.missing, ['Acabou', 'Saiu do cardápio']);
 });

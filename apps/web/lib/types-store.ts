@@ -70,3 +70,15 @@ export type OrderTracking = {
   items: { name: string; quantity: string | number; weightKg: string | number | null; total: string | number; notes: string | null; modifiers: { name: string; quantity: number }[] }[];
   contact?: { phone: string; whatsapp: string };
 };
+
+// GET /public/store/:slug/account (Authorization: the customer's own session)
+export type AccountOrderItem = { productId: string; name: string; quantity: string | number; choices: boolean };
+export type AccountOrder = { id: string; code: string; number: number | null; channel: string; createdAt: string; total: string | number; state: string; title: string; finished: boolean; trackingToken: string; items: AccountOrderItem[] };
+export type AccountSegmentKey = 'VIP' | 'RECURRING' | 'NEW' | 'AT_RISK' | 'INACTIVE';
+export type AccountView = {
+  customer: { name: string; phone: string; document: string | null; hasDocument: boolean; address: string };
+  segment: { key: AccountSegmentKey; label: string; rule: string; orders: number; spent: number; lastOrderAt: string | null };
+  loyalty: { enabled: boolean; points: number; cashback: number; minRedeemPoints: number; canRedeem: boolean; missingPoints: number; valuePerPoint: number; couponValidDays: number };
+  coupons: { code: string; value: string | number; validUntil: string | null }[];
+  orders: AccountOrder[];
+};
