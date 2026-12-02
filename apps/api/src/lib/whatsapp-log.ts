@@ -30,14 +30,25 @@ const originOf = (value: unknown): string => {
   return match ? `at=${match[1] ? `${match[1]}(` : ''}${match[2]}:${match[3]}${match[1] ? ')' : ''}` : '';
 };
 
+// A protocol node of the library (`<stream:error code="401"><conflict type="device_removed"/></stream:error>`) in one short form: it is where WhatsApp says why it ended a
+// session. Only the tag names and the code/type/reason attributes are kept, never addresses or content.
+const describeNode = (value: unknown, depth = 0): string => {
+  const node = value && typeof value === 'object' ? value as { tag?: unknown; attrs?: unknown; content?: unknown } : null;
+  if (!node || typeof node.tag !== 'string') return '';
+  const attrs = node.attrs && typeof node.attrs === 'object' ? Object.entries(node.attrs as Record<string, unknown>).flatMap(([key, item]) => (['code', 'type', 'reason'].includes(key) && (typeof item === 'string' || typeof item === 'number') ? [`${key}=${String(item)}`] : [])) : [];
+  const children = depth < 2 && Array.isArray(node.content) ? node.content.map(child => describeNode(child, depth + 1)).filter(Boolean) : [];
+  return [node.tag, ...attrs, ...(children.length ? [`> ${children.join(', ')}`] : [])].join(' ');
+};
+
 // What a log call is about, in one short line: the message and the first error found in the context object.
 export function describeLog(first: unknown, second?: unknown): string {
   const context = first && typeof first === 'object' && !(first instanceof Error) ? first as Record<string, unknown> : null;
   const message = typeof second === 'string' ? second : typeof first === 'string' ? first : '';
   const reason = asText(context?.err) || asText(context?.error) || (first instanceof Error ? first.message : '') || asText(context?.reason);
   const origin = originOf(context?.err ?? context?.error ?? (first instanceof Error ? first : null));
+  const node = describeNode(context?.node);
   const extra = ['statusCode', 'code', 'attempt', 'type'].flatMap(key => (context && (typeof context[key] === 'string' || typeof context[key] === 'number') ? [`${key}=${String(context[key])}`] : []));
-  return redact([message, reason && `reason="${reason}"`, origin, ...extra].filter(Boolean).join(' ')).slice(0, 300);
+  return redact([message, reason && `reason="${reason}"`, node && `node="${node}"`, origin, ...extra].filter(Boolean).join(' ')).slice(0, 300);
 }
 
 export type LogSink = (level: 'info' | 'warn' | 'error', line: string) => void;

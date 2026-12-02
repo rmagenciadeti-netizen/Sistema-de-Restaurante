@@ -7,6 +7,7 @@ import { isOptedOut, renderStored, toWhatsappDigits } from './whatsapp-auto';
 import { autoMessageDef } from './whatsapp-messages';
 import { effectiveModules, globallyBlockedModules, licenseDenial } from './licensing';
 import { hasPairing, wipeAllAuth } from './whatsapp-auth-store';
+import { redact } from './whatsapp-log';
 import { defaultTransportFactory, emptyStats, type DeliveryUpdate, type InboundMessage, type TransportFactory, type TransportStats, type WaTransport } from './whatsapp-transport';
 
 export const MANAGER_STALE_MS = 20_000;
@@ -57,6 +58,10 @@ const CLOSE_NOTES: Record<number, string> = {
 };
 const QR_EXPIRED_NOTE = 'O QR Code expirou sem ser lido.';
 const closeNote = (code: number | null | undefined, error: string | undefined) => (code != null ? CLOSE_NOTES[code] : undefined) ?? error;
+
+// WhatsApp can accept a message from the socket and refuse it afterwards. The conversation says so (and why, when the code is known) instead of showing the reply as sent.
+const REFUSAL_REASONS: Record<string, string> = { '463': 'o WhatsApp restringiu temporariamente o envio para este contato' };
+const refusalNote = (code?: string) => `O WhatsApp recusou a mensagem${code ? ` (erro ${code}${REFUSAL_REASONS[code] ? `: ${REFUSAL_REASONS[code]}` : ''})` : ''}.`;
 
 // Owns every WhatsApp socket of this deployment. Coordinates with the API only through the WhatsappSession rows:
 // the API writes `desired`; the manager writes status/qr/phone. Run exactly one manager (worker or API process).
@@ -246,7 +251,7 @@ export class WhatsappSessionManager {
         onClose: info => { entry.progressAt = Date.now(); void this.handleClose(tenantId, entry, info); },
         onMessage: message => this.receive(tenantId, entry, message),
         onOwnMessage: message => { void this.ownMessage(tenantId, message).catch(error => this.log(`could not record a message typed on the phone: ${error instanceof Error ? error.message : String(error)}`)); },
-        onDelivery: update => { void this.delivery(tenantId, update).catch(() => undefined); },
+        onDelivery: update => { void this.delivery(tenantId, entry, update).catch(() => undefined); },
       });
     } catch (error) {
       this.live.delete(tenantId);
@@ -293,11 +298,11 @@ export class WhatsappSessionManager {
     if (this.closing || this.live.get(tenantId) !== entry) return;
     this.live.delete(tenantId);
     await entry.transport.stop().catch(() => undefined);
-    this.log(`tenant ${tenantId} connection closed (code=${info.code ?? 'n/a'} wasConnected=${entry.connected}${info.loggedOut ? ' loggedOut' : ''})`);
+    this.log(`tenant ${tenantId} connection closed (code=${info.code ?? 'n/a'} wasConnected=${entry.connected}${info.loggedOut ? ' loggedOut' : ''}${info.error ? ` reason="${redact(info.error).slice(0, 120)}"` : ''})`);
     if (info.loggedOut) {
       await wipeAllAuth(this.prisma, tenantId); this.failures.delete(tenantId); this.retryAt.delete(tenantId);
-      this.log(`tenant ${tenantId} logged out from the phone`);
-      await this.setSession(tenantId, { desired: 'DISCONNECTED', status: 'LOGGED_OUT', qr: null, phone: null, pushName: null, connectedAt: null, lastError: 'A sessão foi encerrada pelo celular. Conecte novamente.' });
+      this.log(`tenant ${tenantId} was logged out by WhatsApp (the linked device was removed): the saved pairing is discarded and a new QR Code is needed`);
+      await this.setSession(tenantId, { desired: 'DISCONNECTED', status: 'LOGGED_OUT', qr: null, phone: null, pushName: null, connectedAt: null, lastError: 'O WhatsApp encerrou esta sessão (o aparelho foi desconectado em "Aparelhos conectados" no celular ou removido pelo próprio WhatsApp). Clique em Conectar e leia o QR Code de novo.' });
       return;
     }
     const note = closeNote(info.code, info.error)?.slice(0, 300) ?? null;
@@ -448,8 +453,11 @@ export class WhatsappSessionManager {
         where: { tenantId, direction: 'OUT', source: 'BOT', status: 'QUEUED', attempts: { lt: MAX_SEND_ATTEMPTS } },
         orderBy: { createdAt: 'asc' }, take: 50, select: { id: true, createdAt: true, conversation: { select: { id: true, jid: true } } },
       });
+      if (rows.length === 0) continue;
+      // A reply the staff sent again ("Tentar de novo") belongs to the outbox, which has its own schedule: sending it here as well could deliver it twice.
+      const owned = await this.outboxOwned(tenantId);
       const byConversation = new Map<string, typeof rows>();
-      for (const row of rows) byConversation.set(row.conversation.id, [...(byConversation.get(row.conversation.id) ?? []), row]);
+      for (const row of rows) if (!owned.has(row.id)) byConversation.set(row.conversation.id, [...(byConversation.get(row.conversation.id) ?? []), row]);
       for (const group of byConversation.values()) {
         const { jid } = group[0].conversation;
         if (entry.chains.has(jid)) continue;
@@ -460,6 +468,17 @@ export class WhatsappSessionManager {
         if (fresh.length) void this.enqueue(entry, jid, () => this.deliver(tenantId, entry, jid, fresh));
       }
     }
+  }
+
+  // The conversation messages an outbox item is still going to send (a reply the staff sent again): the outbox decides when they go out, never the sweep above.
+  private async outboxOwned(tenantId: string): Promise<Set<string>> {
+    const pending = await this.prisma.whatsappMessage.findMany({ where: { tenantId, status: MessageStatus.QUEUED, template: 'free_text' }, select: { payload: true } });
+    const ids = new Set<string>();
+    for (const item of pending) {
+      const id = item.payload && typeof item.payload === 'object' && !Array.isArray(item.payload) ? (item.payload as Record<string, unknown>).chatMessageId : null;
+      if (typeof id === 'string') ids.add(id);
+    }
+    return ids;
   }
 
   // Something the restaurant typed on its own phone (or another linked device) to a customer of the system: it belongs to the conversation, and a person is now talking, so the
@@ -476,9 +495,14 @@ export class WhatsappSessionManager {
     this.log(`tenant ${tenantId} a message typed on the phone was added to the conversation`);
   }
 
-  // What the customer's phone says about a message we sent: delivered, read.
-  private async delivery(tenantId: string, update: DeliveryUpdate) {
-    if (update.status === 'DELIVERED' || update.status === 'READ') await applyDeliveryStatus(this.prisma, tenantId, update.id, update.status);
+  // What the customer's phone says about a message we sent: delivered, read. Or WhatsApp itself refusing it, which is a failure the staff must see (and a counted one).
+  private async delivery(tenantId: string, entry: Live, update: DeliveryUpdate) {
+    if (update.status === 'FAILED') {
+      const refused = await this.prisma.whatsappChatMessage.updateMany({ where: { tenantId, direction: 'OUT', externalId: update.id, OR: [{ status: { in: ['QUEUED', 'SENT'] } }, { status: null }] }, data: { status: 'FAILED', error: refusalNote(update.error) } });
+      if (refused.count > 0) { entry.counters.failures += 1; this.log(`tenant ${tenantId} WhatsApp refused a message of the conversation${update.error ? ` (error ${update.error})` : ''}: it is marked as failed`); }
+      return;
+    }
+    await applyDeliveryStatus(this.prisma, tenantId, update.id, update.status);
   }
 
   // What each live session has really done since it started (for the health view): sockets opened, messages seen and why some were not kept, messages stored and answered.
