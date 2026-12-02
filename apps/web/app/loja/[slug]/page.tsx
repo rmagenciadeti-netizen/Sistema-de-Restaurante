@@ -215,6 +215,7 @@ export default function StorePage() {
         <div className="flex justify-between"><dt className="text-neutral-400">Total</dt><dd className="font-bold" style={{ color: accent }}>{formatMoney(confirmation.total)}</dd></div>
       </dl>
       <p className="mt-4 text-xs text-neutral-400">{confirmation.autoAccept ? 'Seu pedido foi enviado e será aceito automaticamente.' : 'O restaurante vai confirmar seu pedido em instantes.'} O pagamento é feito na {channel === 'DELIVERY' ? 'entrega' : 'retirada'}. Guarde o código para acompanhar o pedido.</p>
+      {confirmation.whatsappUpdates && <p className="mt-3 rounded-xl border border-neutral-800 bg-neutral-950 px-3 py-2 text-xs text-neutral-300">💬 Você vai receber cada atualização do pedido no WhatsApp <strong>{phone.trim()}</strong>. Não precisa nos chamar.</p>}
       <button type="button" className="mt-5 w-full rounded-xl px-4 py-3 font-semibold text-neutral-950" style={{ background: accent }} onClick={() => { setConfirmation(null); setAdultConfirmed(false); void load(); }}>Fazer novo pedido</button>
     </div>
   </main>;

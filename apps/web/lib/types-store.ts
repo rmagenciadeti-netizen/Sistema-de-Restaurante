@@ -29,4 +29,4 @@ export type StoreData = {
 };
 
 // POST /public/store/:slug/orders
-export type StoreOrderResult = { code: string; number: number | null; total: string | number; deliveryFee: string | number; scheduledFor: string | null; autoAccept: boolean };
+export type StoreOrderResult = { code: string; number: number | null; total: string | number; deliveryFee: string | number; scheduledFor: string | null; autoAccept: boolean; whatsappUpdates?: boolean };
