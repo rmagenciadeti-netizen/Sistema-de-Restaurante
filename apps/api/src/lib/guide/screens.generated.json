@@ -774,8 +774,18 @@
    "module": null,
    "title": "Empresas e unidades",
    "subtitle": null,
-   "tabs": [],
+   "tabs": [
+    "Dados da empresa",
+    "Endereço",
+    "Responsável legal",
+    "Responsável financeiro",
+    "Condições comerciais",
+    "Contratos e documentos"
+   ],
    "fields": [
+    {
+     "label": "CNPJ (opcional — preenche o cadastro pela Receita Federal)"
+    },
     {
      "label": "Nome da empresa"
     },
@@ -798,20 +808,118 @@
      "label": "Unidade inicial"
     },
     {
-     "label": "Editar empresa"
+     "label": "Carregando o cadastro…"
     },
     {
-     "label": "Plano"
+     "label": "Código"
+    },
+    {
+     "label": "Descrição"
+    },
+    {
+     "label": "Plano (cadastro)"
+    },
+    {
+     "label": "Seções do cadastro"
+    },
+    {
+     "label": "Fechar"
+    },
+    {
+     "label": "Formato"
+    },
+    {
+     "label": "Carregando o PDF…"
+    },
+    {
+     "label": "E-mail do signatário"
+    },
+    {
+     "label": "Validade do link (dias)"
+    },
+    {
+     "label": "Prorrogar a validade por (dias, opcional)"
+    },
+    {
+     "label": "Carregando condições comerciais…"
+    },
+    {
+     "label": "Desconto da implantação (R$)"
+    },
+    {
+     "label": "Data de pagamento da implantação"
+    },
+    {
+     "label": "Forma de pagamento"
+    },
+    {
+     "label": "Dia de vencimento (1 a 31)"
+    },
+    {
+     "label": "Início da cobrança"
+    },
+    {
+     "label": "Valor da primeira mensalidade (R$, se diferente)"
+    },
+    {
+     "label": "Vencimento da primeira mensalidade"
+    },
+    {
+     "label": "Início da vigência"
+    },
+    {
+     "label": "Prazo indeterminado"
+    },
+    {
+     "label": "Duração (meses)"
+    },
+    {
+     "label": "Renovação automática"
+    },
+    {
+     "label": "Possui fidelidade"
+    },
+    {
+     "label": "Período (meses)"
+    },
+    {
+     "label": "Início da fidelidade"
+    },
+    {
+     "label": "Término (calculado)"
+    },
+    {
+     "label": "Percentual da multa (%)"
+    },
+    {
+     "label": "Simular cancelamento com efeito em"
+    },
+    {
+     "label": "Carregando documentos…"
     }
    ],
    "buttons": [
-    "Cancelar",
     "Fechar",
+    "Cancelar",
+    "Concluir",
     "Editar",
+    "Contratos",
+    "Adicionar CNAE",
+    "Calcular multa",
+    "Descartar",
+    "Visualizar",
+    "Imprimir",
+    "Baixar",
+    "Assinatura",
     "Provisionando...",
     "Criar empresa",
     "Salvando…",
-    "Salvar alterações"
+    "Salvar cadastro",
+    "Enviando…",
+    "send",
+    "Enviar para assinatura",
+    "Reenviar",
+    "Salvar condições comerciais"
    ]
   },
   {
@@ -877,6 +985,156 @@
     "Baixar XML",
     "Registrando...",
     "Iniciar contingência"
+   ]
+  },
+  {
+   "href": "/contracts",
+   "menu": [],
+   "module": null,
+   "title": "Gestão de contratos",
+   "subtitle": "Contratos de licenciamento SaaS, aditivos, assinatura eletrônica e histórico documental de cada cliente.",
+   "tabs": [],
+   "fields": [
+    {
+     "label": "Empresa"
+    },
+    {
+     "label": "Conferindo o cadastro…"
+    },
+    {
+     "label": "Áreas de contratos"
+    },
+    {
+     "label": "Cliente, CNPJ ou nº do contrato"
+    },
+    {
+     "label": "Criado a partir de"
+    },
+    {
+     "label": "Criado até"
+    },
+    {
+     "label": "Paginação"
+    },
+    {
+     "label": "Fechar"
+    },
+    {
+     "label": "Formato"
+    },
+    {
+     "label": "Carregando o PDF…"
+    },
+    {
+     "label": "E-mail do signatário"
+    },
+    {
+     "label": "Validade do link (dias)"
+    },
+    {
+     "label": "Prorrogar a validade por (dias, opcional)"
+    },
+    {
+     "label": "Título da cláusula"
+    },
+    {
+     "label": "Texto (um parágrafo por bloco, separados por uma linha em branco)"
+    },
+    {
+     "label": "Itens (um por linha)"
+    },
+    {
+     "label": "Texto quando o cliente NÃO possui fidelidade"
+    },
+    {
+     "label": "Carregando o modelo…"
+    },
+    {
+     "label": "Nome fantasia"
+    },
+    {
+     "label": "Razão social"
+    },
+    {
+     "label": "CNPJ"
+    },
+    {
+     "label": "Endereço completo (sede)"
+    },
+    {
+     "label": "Cidade"
+    },
+    {
+     "label": "UF"
+    },
+    {
+     "label": "Representante legal"
+    },
+    {
+     "label": "Cargo do representante"
+    },
+    {
+     "label": "E-mail de contato"
+    },
+    {
+     "label": "Telefone"
+    },
+    {
+     "label": "Foro (comarca)"
+    },
+    {
+     "label": "Avisos internos (assinaturas e recusas) para"
+    },
+    {
+     "label": "Validade do link de assinatura (dias)"
+    },
+    {
+     "label": "Validade do código por e-mail (min)"
+    },
+    {
+     "label": "Aviso prévio de cancelamento (dias)"
+    },
+    {
+     "label": "Dados disponíveis após o encerramento (dias)"
+    },
+    {
+     "label": "Multa por atraso (%)"
+    },
+    {
+     "label": "Juros de mora (% ao mês)"
+    },
+    {
+     "label": "Serviços incluídos na implantação (um por linha)"
+    },
+    {
+     "label": "Serviços adicionais, não incluídos (um por linha)"
+    },
+    {
+     "label": "Ativação do módulo liberado"
+    },
+    {
+     "label": "Enviar o aditivo para assinatura automaticamente (exige modelo aprovado)"
+    },
+    {
+     "label": "Confirmo que a revisão jurídica deste modelo foi concluída"
+    }
+   ],
+   "buttons": [
+    "Cancelar",
+    "Fechar",
+    "Concluir",
+    "Remover cláusula",
+    "Limpar filtros",
+    "Visualizar",
+    "Próxima ›",
+    "Descartar alterações",
+    "Aprovar revisão jurídica",
+    "Enviando…",
+    "send",
+    "Enviar para assinatura",
+    "Reenviar",
+    "Aprovando…",
+    "Aprovar modelo"
    ]
   },
   {
@@ -3273,7 +3531,9 @@
     "Foto",
     "Balança",
     "Fiscal",
-    "Custos e margens"
+    "Custos e margens",
+    "Modelo",
+    "Ficha técnica"
    ],
    "fields": [
     {
@@ -3299,6 +3559,9 @@
     },
     {
      "label": "Código de barras"
+    },
+    {
+     "label": "Preço base — a partir do menor tamanho (R$)"
     },
     {
      "label": "Preço por kg (R$)"
@@ -3441,6 +3704,21 @@
     },
     {
      "label": "Simular outro preço de venda (R$)"
+    },
+    {
+     "label": "Tipo de pastel"
+    },
+    {
+     "label": "Tipo personalizado"
+    },
+    {
+     "label": "Rendimento da ficha (porções)"
+    },
+    {
+     "label": "Custo de produção (R$)"
+    },
+    {
+     "label": "Margem de lucro desejada (%)"
     }
    ],
    "buttons": [
@@ -3452,6 +3730,7 @@
     "Próxima",
     "Atualizar lista",
     "Salvar custos e margens",
+    "Adicionar ingrediente",
     "Salvar alterações",
     "Adicionar produto",
     "Salvando...",
@@ -4874,6 +5153,109 @@
     "Excluir",
     "Salvar escala",
     "Criar escala"
+   ]
+  },
+  {
+   "href": "/signatures",
+   "menu": [],
+   "module": null,
+   "title": "Gestão de assinaturas",
+   "subtitle": "Acompanhe o envio, a leitura e a assinatura eletrônica de contratos e aditivos, reenvie convites e consulte as evidências de cada assinatura.",
+   "tabs": [
+    "Enviados",
+    "Aguardando assinatura",
+    "Assinados",
+    "Recusados",
+    "Expirados",
+    "Pendentes de reenvio"
+   ],
+   "fields": [
+    {
+     "label": "Indicadores"
+    },
+    {
+     "label": "Filtros"
+    },
+    {
+     "label": "Cliente"
+    },
+    {
+     "label": "CNPJ"
+    },
+    {
+     "label": "Situação"
+    },
+    {
+     "label": "Período: de"
+    },
+    {
+     "label": "Período: até"
+    },
+    {
+     "label": "Carregando assinaturas…"
+    },
+    {
+     "label": "Visualizar"
+    },
+    {
+     "label": "Imprimir"
+    },
+    {
+     "label": "Baixar PDF"
+    },
+    {
+     "label": "Reenviar"
+    },
+    {
+     "label": "Copiar link"
+    },
+    {
+     "label": "Consultar histórico"
+    },
+    {
+     "label": "Consultar evidências"
+    },
+    {
+     "label": "Cancelar solicitação"
+    },
+    {
+     "label": "Paginação"
+    },
+    {
+     "label": "Fechar"
+    },
+    {
+     "label": "Formato"
+    },
+    {
+     "label": "Carregando o PDF…"
+    },
+    {
+     "label": "E-mail do signatário"
+    },
+    {
+     "label": "Validade do link (dias)"
+    },
+    {
+     "label": "Prorrogar a validade por (dias, opcional)"
+    }
+   ],
+   "buttons": [
+    "Filtrar",
+    "Limpar filtros",
+    "Tentar novamente",
+    "Voltar",
+    "Fechar",
+    "Cancelar",
+    "Concluir",
+    "Próxima ›",
+    "Atualizando…",
+    "↻ Atualizar",
+    "Aguarde...",
+    "Enviando…",
+    "send",
+    "Enviar para assinatura",
+    "Reenviar"
    ]
   },
   {
