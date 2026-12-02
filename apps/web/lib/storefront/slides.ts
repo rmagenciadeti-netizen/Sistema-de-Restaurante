@@ -35,3 +35,10 @@ export function buildSlides(data: StoreData, opts: { table: boolean }): Slide[] 
   if (!opts.table && fulfillment.allowDelivery && fulfillment.freeDeliveryMin > 0) slides.push({ kind: 'delivery', title: 'Entrega grátis', subline: `Em pedidos a partir de ${money(fulfillment.freeDeliveryMin)}${fulfillment.estimatedTime ? ` · entrega em cerca de ${fulfillment.deliveryMinutes} min` : ''}` });
   return slides;
 }
+
+// One slide for each banner at least: when the restaurant chose more pictures than there are messages, the main message repeats over the extra pictures.
+export function withBannerSlides(slides: Slide[], banners: number): Slide[] {
+  const main = slides[0];
+  if (!main || banners <= slides.length) return slides;
+  return slides.concat(Array.from({ length: banners - slides.length }, () => main));
+}

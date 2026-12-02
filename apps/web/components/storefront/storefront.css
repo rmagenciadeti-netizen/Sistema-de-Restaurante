@@ -88,6 +88,8 @@
 .sf-slide-art img { width: 100%; height: 100%; object-fit: cover; object-position: 68% 50%; }
 .sf-slide[data-kind='loyalty'] .sf-slide-art img { object-position: 12% 45%; transform: scale(1.12); }
 .sf-slide[data-kind='delivery'] .sf-slide-art img { object-position: 96% 55%; transform: scaleX(-1); }
+/* Each slide has its own picture (or the picture is the neutral default): no per-slide reframing. */
+.sf-hero[data-fixed='true'] .sf-slide .sf-slide-art img { object-position: 68% 50%; transform: none; }
 .sf-slide-art::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgb(6 5 4 / 97%) 0%, rgb(6 5 4 / 80%) 34%, rgb(6 5 4 / 18%) 68%, rgb(6 5 4 / 0%) 100%), linear-gradient(0deg, rgb(6 5 4 / 72%), transparent 38%); }
 .sf-swirl { position: absolute; inset: auto 0 0 0; width: 100%; height: 56%; z-index: -1; pointer-events: none; opacity: .85; mix-blend-mode: screen; }
 .sf-slide-body { display: flex; flex-direction: column; justify-content: center; gap: 12px; padding: 44px 30px 60px; max-width: 800px; min-height: inherit; }
@@ -372,6 +374,7 @@
   .sf-slide-art img { object-position: 72% 50%; }
   .sf-slide[data-kind='loyalty'] .sf-slide-art img { object-position: 8% 45%; }
   .sf-slide[data-kind='delivery'] .sf-slide-art img { object-position: 92% 55%; }
+  .sf-hero[data-fixed='true'] .sf-slide .sf-slide-art img { object-position: 72% 50%; }
   .sf-section-title { font-size: 1.35rem; gap: 8px; }
   .sf-section-title::before { height: 22px; }
   .sf-slide-art::after { background: linear-gradient(0deg, #080604 0%, rgb(8 6 4 / 55%) 40%, transparent 100%); }

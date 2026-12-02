@@ -82,6 +82,7 @@ import { auditRoutes } from './routes/audit';
 import { accessRoutes } from './routes/access';
 import { registerProviders } from './providers.config';
 import { embeddedWorkerEnabled, startEmbeddedWorker } from './lib/worker-runtime';
+import { STORE_IMAGE_KINDS } from './lib/store-images';
 
 export const app = express();
 app.set('trust proxy', 1);
@@ -102,7 +103,7 @@ const allowedOrigins = [...new Set([...parseAllowedOrigins(process.env.CORS_ORIG
 // Development only: Codespaces/proxied hosts send arbitrary public Origins, so any origin is reflected outside production.
 const allowAnyOrigin = () => process.env.NODE_ENV !== 'production';
 app.use(cors({ origin: (origin, callback) => { if (!origin || allowAnyOrigin() || allowedOrigins.includes(origin)) return callback(null, true); return callback(new OriginNotAllowedError()); } }));
-const productImagePath = /^\/store\/[^/]+\/(?:products\/[^/]+\/image|image\/(?:LOGO|COVER))$/;
+const productImagePath = new RegExp(`^/store/[^/]+/(?:products/[^/]+/image|image/(?:${STORE_IMAGE_KINDS.join('|')}))$`);
 const limiterMessage = { message: 'Too many requests. Try again later.' };
 const printAgentPaths = '/print-agent';
 const machinePaths = ['/print-agent', '/public', '/inbound', '/payments/webhook'];
