@@ -36,7 +36,8 @@ function periodFor(question: string, now: Date, timeZone: string) {
   return { from: localMidnight(since, timeZone), to: now };
 }
 
-// The engine's view of the signed session: who asks, what that profile and license allow, and how to read the data. Everything is lazy — a greeting costs no query.
+// The engine's view of the signed session: who asks, what that profile and license allow, and how to read the data. Only the restaurant's settings (its time zone) are read up
+// front; everything else is lazy — a greeting reads no business data at all.
 export async function assistantDeps(req: Request): Promise<Deps> {
   const { tenantId, userId, role, unitId } = req.auth!;
   const scope = tenantScope(req);
