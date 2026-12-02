@@ -92,6 +92,11 @@ test('virtual store: one menu for store and tables, real prices and stock, exact
     assert.ok(byName('Artesanal').imageVersion);
     const names = store.body.categories.map((category: any) => category.name);
     assert.deepEqual(names, ['Bebidas', 'Hambúrgueres', 'Outros'], 'alphabetical, uncategorised products last');
+    const shelves = (order: string[]) => saveSettingsSection(prisma, A.tenant.id, 'store', { headline: 'Sabor Incomparável!', subtitle: 'Peça agora', about: 'Somos uma casa de família.', brandColor: '#d4a017', categoryOrder: order });
+    await shelves([hamburgers.id, B.tenant.id]);
+    const ordered = await call('GET', `/public/store/${slug}`);
+    assert.deepEqual(ordered.body.categories.map((category: any) => category.name), ['Hambúrgueres', 'Bebidas', 'Outros'], 'the restaurant chooses its shelves; ids that are not categories of the menu are ignored and "Outros" still closes it');
+    await shelves([]);
     assert.equal(lastOnes.stockQuantity.toString(), '2');
     const hamburgerGroup = store.body.categories.find((category: any) => category.name === 'Hambúrgueres');
     assert.deepEqual([hamburgerGroup.imageProductId, hamburgerGroup.imageVersion !== null], [burger.id, true], 'the category picture is the photo of its own product');

@@ -36,7 +36,7 @@ publicRoutes.get('/tables/:qrToken/menu', async (req, res, next) => {
     return res.json({
       restaurant: profile.name, unit: table.unit.name, table: table.label, serviceFeePercent: table.unit.serviceFeePercent,
       profile, brandColor: settings.store.brandColor, storeMode: settings.store.mode, subtitle: settings.store.subtitle.trim(), loyalty: loyaltyView(settings.loyalty),
-      awaitingConfirmation: settings.fulfillment.qrConfirmation, categories,
+      awaitingConfirmation: settings.fulfillment.qrConfirmation, hours: { timezone: settings.hours.timezone, mode: settings.hours.mode, weekly: settings.hours.weekly }, categories,
     });
   } catch (error) { return next(error); }
 });
@@ -61,7 +61,7 @@ publicRoutes.post('/tables/:qrToken/orders', async (req, res, next) => {
       tenantId: table.tenantId, unitId: table.unitId, channel: OrderChannel.TABLE, tableId: table.id, items, notifyCustomer: false, holdForConfirmation: settings.fulfillment.qrConfirmation,
       customer: customerName ? { name: customerName, phone: customerPhone, marketingConsent, untrusted: true } : undefined,
     }));
-    return res.status(201).json({ id: order.id, code: order.code, status: order.status, total: order.total, serviceFee: order.serviceFee, awaitingConfirmation: settings.fulfillment.qrConfirmation });
+    return res.status(201).json({ id: order.id, code: order.code, number: order.number, status: order.status, total: order.total, serviceFee: order.serviceFee, awaitingConfirmation: settings.fulfillment.qrConfirmation });
   } catch (error) {
     if (error instanceof OrderEngineError) return res.status(error.httpStatus).json({ message: error.reason === 'FRACTIONAL_QUANTITY_NOT_ALLOWED' ? 'Este produto não permite quantidade fracionada.' : error.reason === 'PACKAGING_NOT_ALLOWED' ? 'Este produto não permite embalagem.' : error.reason });
     if (error instanceof OrderInventoryError) return res.status(409).json({ message: error.reason });

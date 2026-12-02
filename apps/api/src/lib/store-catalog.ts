@@ -1,7 +1,7 @@
 import { OrderStatus, Prisma, PrismaClient } from '@prisma/client';
 import { hiddenCategoryIds } from './menu-visibility';
 import { bestPromotion, type ActivePromotion } from './promotions';
-import type { TenantSettingsData } from './settings';
+import { loadSettings, type TenantSettingsData } from './settings';
 
 type Db = PrismaClient | Prisma.TransactionClient;
 
@@ -80,7 +80,7 @@ export type CatalogCategory = { id: string | null; name: string; imageProductId:
 export async function loadCatalog(db: Db, scope: { tenantId: string; unitId: string; channel: CatalogChannel }, now = new Date()): Promise<CatalogCategory[]> {
   const { tenantId, unitId, channel } = scope;
   const unitScope = { OR: [{ unitId }, { unitId: null }] };
-  const [hidden, rows, promotionRows, unitPrices, sellers] = await Promise.all([
+  const [hidden, rows, promotionRows, unitPrices, sellers, settings] = await Promise.all([
     hiddenCategoryIds(db, tenantId, now),
     db.product.findMany({
       // Venue-only products and components are not on the online menu; the table menu keeps them, and cannot sell by weight (it needs a scale reading).
@@ -90,6 +90,7 @@ export async function loadCatalog(db: Db, scope: { tenantId: string; unitId: str
     db.promotion.findMany({ where: { tenantId, active: true, startsAt: { lte: now }, OR: [{ endsAt: null }, { endsAt: { gte: now } }] }, include: { products: { select: { productId: true } } } }),
     db.productUnitPrice.findMany({ where: { tenantId, unitId }, select: { productId: true, price: true } }),
     bestSellerIds(db, tenantId, unitId, now),
+    loadSettings(db, tenantId),
   ]);
   const promotions: ActivePromotion[] = promotionRows.map(row => ({ name: row.name, type: row.type, value: row.value, startsAt: row.startsAt, endsAt: row.endsAt, active: row.active, productIds: row.products.map(link => link.productId) }));
   // A unit may sell a product at its own price; the order engine charges that price, so the menu must show it too.
@@ -118,8 +119,9 @@ export async function loadCatalog(db: Db, scope: { tenantId: string; unitId: str
     const image = categoryImageProduct(category.products);
     category.imageProductId = image?.id ?? null; category.imageVersion = image?.version ?? null;
   }
-  // "Outros" (products without a category) always closes the menu.
-  return categories.sort((a, b) => Number(a.id === null) - Number(b.id === null) || a.name.localeCompare(b.name));
+  // The restaurant's own order first (Configurações › Loja), then alphabetical; "Outros" (products without a category) always closes the menu.
+  const rank = (id: string | null) => { const position = id === null ? -1 : settings.store.categoryOrder.indexOf(id); return position < 0 ? Number.MAX_SAFE_INTEGER : position; };
+  return categories.sort((a, b) => Number(a.id === null) - Number(b.id === null) || (rank(a.id) === rank(b.id) ? 0 : rank(a.id) < rank(b.id) ? -1 : 1) || a.name.localeCompare(b.name));
 }
 
 type Company = TenantSettingsData['company'];
