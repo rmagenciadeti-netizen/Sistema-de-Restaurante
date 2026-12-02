@@ -1,5 +1,6 @@
 import { ApiError } from './api';
 import type { Slot } from './settings';
+import { isValidCnpj, isValidCpf } from './storefront/mask';
 
 export const MANAGEMENT_ROLES = ['ADMIN', 'MANAGER'];
 
@@ -44,6 +45,31 @@ export function scaleBarcodeExample(config: ScaleExampleConfig, scaleCode: numbe
 export function marginSimulation(cost: number, marginPercent: number) {
   const price = Math.round(cost * (1 + marginPercent / 100) * 100) / 100;
   return { price, profit: Math.round((price - cost) * 100) / 100 };
+}
+
+// Same rule as the API (lib/pix.ts): CPF, CNPJ, e-mail, phone typed with +55 and the area code, or a random key. Empty is valid: no Pix code is made.
+export function isValidPixKey(value: string): boolean {
+  const text = value.trim();
+  if (text === '') return true;
+  if (text.length > 77) return false;
+  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text)) return true;
+  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(text)) return true;
+  const digits = text.replace(/\D/g, '');
+  if (text.startsWith('+')) return /^55\d{10,11}$/.test(digits);
+  return (digits.length === 11 && isValidCpf(digits)) || (digits.length === 14 && isValidCnpj(digits));
+}
+
+// Shelves of the virtual store: the order the restaurant chose first, then the ones it never placed, alphabetically (the same rule the public menu applies).
+export function shelfOrder<T extends { id: string; name: string }>(categories: T[], order: string[]): T[] {
+  const rank = (id: string) => { const position = order.indexOf(id); return position < 0 ? Number.MAX_SAFE_INTEGER : position; };
+  return categories.slice().sort((a, b) => rank(a.id) - rank(b.id) || a.name.localeCompare(b.name));
+}
+// One step up (-1) or down (+1); returns the full list of ids to save (the API keeps at most 200).
+export function moveShelf(ordered: { id: string }[], id: string, step: -1 | 1): string[] {
+  const ids = ordered.map(item => item.id);
+  const from = ids.indexOf(id); const to = from + step;
+  if (from >= 0 && to >= 0 && to < ids.length) [ids[from], ids[to]] = [ids[to], ids[from]];
+  return ids.slice(0, 200);
 }
 
 export const slotsOfDay = (slots: Slot[], day: number) => slots.filter(slot => slot.day === day);

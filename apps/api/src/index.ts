@@ -119,7 +119,20 @@ app.use('/api/v1/payments/webhook', rateLimit({ windowMs: 15 * 60 * 1000, limit:
 const signingPaths = /^\/contracts\//;
 app.use('/api/v1/public/contracts', rateLimit({ windowMs: 15 * 60 * 1000, limit: 1000, standardHeaders: 'draft-7', legacyHeaders: false, message: limiterMessage }));
 app.use('/api/v1/public/contracts', rateLimit({ windowMs: 15 * 60 * 1000, limit: 90, standardHeaders: 'draft-7', legacyHeaders: false, message: limiterMessage, keyGenerator: req => `contract-link:${req.path.split('/')[1] ?? ''}` }));
-app.use('/api/v1/public', rateLimit({ windowMs: 15 * 60 * 1000, limit: 100, standardHeaders: 'draft-7', legacyHeaders: false, message: limiterMessage, skip: req => productImagePath.test(req.path) || signingPaths.test(req.path) }));
+// What a customer does on the virtual store or at a table. Each kind has a budget of its own, per restaurant (or table) and address: a page that follows its order or builds a cart must not use up
+// the strict budget of everything else under /public, and customers of different restaurants that share a network address (the Next proxy, a restaurant's Wi-Fi) must not share one budget.
+export function customerBudget(method: string, path: string): 'read' | 'quote' | 'track' | 'write' | 'account' | null {
+  if (method === 'GET' && /^\/(?:store\/[^/]+|tables\/[^/]+\/menu)$/.test(path)) return 'read';
+  if (method === 'POST' && /^\/store\/[^/]+\/quote$/.test(path)) return 'quote';
+  if (method === 'GET' && /^\/(?:store\/[^/]+\/orders\/[^/]+|tables\/[^/]+\/orders)$/.test(path)) return 'track';
+  if (method === 'POST' && /^\/(?:store|tables)\/[^/]+\/orders$/.test(path)) return 'write';
+  if (/^\/store\/[^/]+\/account(?:\/.*)?$/.test(path)) return 'account';
+  return null;
+}
+const customerLimiter = (limit: number) => rateLimit({ windowMs: 15 * 60 * 1000, limit, standardHeaders: 'draft-7', legacyHeaders: false, message: limiterMessage, keyGenerator: req => `${req.ip}:${req.path.split('/')[2] ?? ''}` });
+const customerLimiters = { read: customerLimiter(1200), quote: customerLimiter(1200), track: customerLimiter(1500), write: customerLimiter(60), account: customerLimiter(120) };
+app.use('/api/v1/public', (req, res, next) => { const kind = customerBudget(req.method, req.path); return kind ? customerLimiters[kind](req, res, next) : next(); });
+app.use('/api/v1/public', rateLimit({ windowMs: 15 * 60 * 1000, limit: 100, standardHeaders: 'draft-7', legacyHeaders: false, message: limiterMessage, skip: req => productImagePath.test(req.path) || signingPaths.test(req.path) || customerBudget(req.method, req.path) !== null }));
 app.use('/api/v1/public', rateLimit({ windowMs: 15 * 60 * 1000, limit: 1000, standardHeaders: 'draft-7', legacyHeaders: false, message: limiterMessage, skip: req => !productImagePath.test(req.path) }));
 // Webhook signatures are verified over the exact bytes received, so this path must bypass JSON parsing.
 app.use('/api/v1/payments/webhook', express.raw({ type: () => true, limit: '256kb' }), paymentWebhookRoutes);

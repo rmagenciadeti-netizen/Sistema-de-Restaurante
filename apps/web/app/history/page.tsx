@@ -7,7 +7,8 @@ import { AppShell, buttonClass, Field, inputClass, Notice, panelClass, secondary
 import { OpsNav } from '../../components/ops-nav';
 import { OrderReceipt } from '../../components/order-receipt';
 import { Badge, DataTable, EmptyState } from '../../components/ui';
-import { channelLabels, lineWeight, methodLabels, opsError, orderTitle, paidTotal, statusLabels, type OpsOrder } from '../../lib/types-ops';
+import { channelLabels, lineWeight, opsError, orderTitle, paidTotal, statusLabels, type OpsOrder } from '../../lib/types-ops';
+import { chosenPayment, paymentName } from '../../lib/payment-display';
 
 const PAGE_SIZE = 25;
 const statusTone = { OPEN: 'blue', PREPARING: 'amber', READY: 'green', COMPLETED: 'neutral', CANCELLED: 'red' } as const;
@@ -103,7 +104,8 @@ export default function HistoryPage() {
                     {Number(order.couvertFee ?? 0) > 0 && <div className="flex justify-between"><dt className="text-slate-500">Couvert</dt><dd>{formatMoney(order.couvertFee)}</dd></div>}
                     {Number(order.deliveryFee ?? 0) > 0 && <div className="flex justify-between"><dt className="text-slate-500">Entrega</dt><dd>{formatMoney(order.deliveryFee)}</dd></div>}
                     <div className="flex justify-between border-t border-slate-200 pt-1 font-bold"><dt>Total</dt><dd>{formatMoney(order.total)}</dd></div>
-                    {(order.payments ?? []).map(payment => <div key={payment.id} className="flex justify-between text-emerald-700"><dt>{methodLabels[payment.method] ?? payment.method}</dt><dd>{formatMoney(payment.amount)}</dd></div>)}
+                    {(order.payments ?? []).map(payment => <div key={payment.id} className="flex justify-between text-emerald-700"><dt>{paymentName(payment)}</dt><dd>{formatMoney(payment.amount)}</dd></div>)}
+                    {(order.payments ?? []).length === 0 && chosenPayment(order, formatMoney) && <div className="flex justify-between text-amber-700"><dt>A receber</dt><dd>{chosenPayment(order, formatMoney)}</dd></div>}
                     {order.scheduledFor && <p className="pt-1 text-xs text-amber-700">Agendado para {formatDateTime(order.scheduledFor)}</p>}
                   </dl>
                 </div>

@@ -35,6 +35,7 @@ const WHATSAPP_PIPELINE = '20261122040000_whatsapp_pipeline_status';
 const WHATSAPP_QUEUE_INDEX = '20261122050000_whatsapp_chat_queue_index';
 const PRODUCT_MODELS = '20261122060000_product_models';
 const COMPANY_CONTRACTS = '20261122070000_company_registry_contracts';
+const PAYMENT_DIGITAL_MENU = '20261122080000_payment_methods_digital_menu';
 const NEW_FOUR = ['20261119120000_smart_migration', '20261119180000_migration_finance_scope', '20261119230000_pricing_costs', '20261120120000_migration_backup'];
 const id = randomBytes(4).toString('hex');
 const q = (identifier: string) => `"${identifier.replace(/"/g, '""')}"`;
@@ -125,7 +126,7 @@ test('schema migrations: ordering, clean database, upgrade with legacy data, fin
     assert.deepEqual([...allMigrations], [...allMigrations].sort(), 'chronological order');
     assert.equal(new Set(allMigrations.map(name => name.slice(0, 14))).size, allMigrations.length, 'no duplicate timestamps');
     for (const name of NEW_FOUR) assert.ok(allMigrations.includes(name), name);
-    assert.deepEqual(allMigrations.slice(allMigrations.indexOf(NEW_FOUR[0])), [...NEW_FOUR.slice(0, 3), '20261120120000_migration_backup', TEF_CORE, SUPER_AI, PRINT_DEDUP, MIGRATION_UNIT, CRM_LOYALTY, STOCK_INTELLIGENCE, SERVICE_FLOW, AUTOMATIONS, COMMISSION_RULES, UNIT_PRICES, RECON_CLOSINGS, KDS_STAGES, MODULE_NETWORK, WHATSAPP_DB_AUTH, WORKER_HEARTBEAT, WHATSAPP_AGENT, WHATSAPP_PIPELINE, WHATSAPP_QUEUE_INDEX, PRODUCT_MODELS, COMPANY_CONTRACTS], 'audited migrations, then the TEF core, the AI tables, the print dedup, the migration unit, the loyalty ledger, the stock intelligence and the service flow, in this order');
+    assert.deepEqual(allMigrations.slice(allMigrations.indexOf(NEW_FOUR[0])), [...NEW_FOUR.slice(0, 3), '20261120120000_migration_backup', TEF_CORE, SUPER_AI, PRINT_DEDUP, MIGRATION_UNIT, CRM_LOYALTY, STOCK_INTELLIGENCE, SERVICE_FLOW, AUTOMATIONS, COMMISSION_RULES, UNIT_PRICES, RECON_CLOSINGS, KDS_STAGES, MODULE_NETWORK, WHATSAPP_DB_AUTH, WORKER_HEARTBEAT, WHATSAPP_AGENT, WHATSAPP_PIPELINE, WHATSAPP_QUEUE_INDEX, PRODUCT_MODELS, COMPANY_CONTRACTS, PAYMENT_DIGITAL_MENU], 'audited migrations, then the TEF core, the AI tables, the print dedup, the migration unit, the loyalty ledger, the stock intelligence and the service flow, in this order');
     const sqlOf = (name: string) => spawnSync('cat', [join(dbPackage, 'prisma/migrations', name, 'migration.sql')], { encoding: 'utf8' }).stdout;
     const destructive: string[] = [];
     for (const name of allMigrations) for (const line of sqlOf(name).split('\n')) if (/\b(DROP\s+(TABLE|COLUMN|SCHEMA|TYPE)|TRUNCATE|DELETE\s+FROM|RENAME\b|CREATE\s+EXTENSION)/i.test(line) || /^\s*DROP\s+INDEX/i.test(line) || /ALTER\s+COLUMN/i.test(line)) destructive.push(`${name}: ${line.trim()}`);
@@ -313,7 +314,7 @@ test('schema migrations: ordering, clean database, upgrade with legacy data, fin
     const tenantRows = Number((await db.client.$queryRawUnsafe<{ n: number }[]>(`SELECT count(*)::int AS n FROM "Tenant"`))[0].n);
     const realSql = spawnSync('cat', [join(dbPackage, 'prisma/migrations', SMART, 'migration.sql')], { encoding: 'utf8' }).stdout;
     // Same migration with a fault injected after most of its statements ran (simulates a crash in the middle of the file).
-    const faulty = staged(allMigrations.filter(name => (!NEW_FOUR.includes(name) && name !== TEF_CORE && name !== SUPER_AI && name !== PRINT_DEDUP && name !== MIGRATION_UNIT && name !== CRM_LOYALTY && name !== STOCK_INTELLIGENCE && name !== SERVICE_FLOW && name !== AUTOMATIONS && name !== COMMISSION_RULES && name !== UNIT_PRICES && name !== RECON_CLOSINGS && name !== KDS_STAGES && name !== MODULE_NETWORK && name !== WHATSAPP_DB_AUTH && name !== WORKER_HEARTBEAT && name !== WHATSAPP_AGENT && name !== WHATSAPP_PIPELINE && name !== WHATSAPP_QUEUE_INDEX && name !== PRODUCT_MODELS && name !== COMPANY_CONTRACTS) || name === SMART), { [SMART]: `${realSql}\nINSERT INTO "TabelaQueNaoExiste" VALUES (1);\n` });
+    const faulty = staged(allMigrations.filter(name => (!NEW_FOUR.includes(name) && name !== TEF_CORE && name !== SUPER_AI && name !== PRINT_DEDUP && name !== MIGRATION_UNIT && name !== CRM_LOYALTY && name !== STOCK_INTELLIGENCE && name !== SERVICE_FLOW && name !== AUTOMATIONS && name !== COMMISSION_RULES && name !== UNIT_PRICES && name !== RECON_CLOSINGS && name !== KDS_STAGES && name !== MODULE_NETWORK && name !== WHATSAPP_DB_AUTH && name !== WORKER_HEARTBEAT && name !== WHATSAPP_AGENT && name !== WHATSAPP_PIPELINE && name !== WHATSAPP_QUEUE_INDEX && name !== PRODUCT_MODELS && name !== COMPANY_CONTRACTS && name !== PAYMENT_DIGITAL_MENU) || name === SMART), { [SMART]: `${realSql}\nINSERT INTO "TabelaQueNaoExiste" VALUES (1);\n` });
     const failed = deploy(db.url, faulty.schema);
     assert.notEqual(failed.status, 0, 'deploy must fail');
     assert.match(failed.out, new RegExp(SMART));

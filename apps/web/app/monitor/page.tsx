@@ -9,8 +9,10 @@ import { OpsNav } from '../../components/ops-nav';
 import { OrderEditDialog } from '../../components/order-edit-dialog';
 import { OrderReceipt, PickupTicket, pickupTicketItems } from '../../components/order-receipt';
 import { PasswordReleaseDialog } from '../../components/password-release';
+import { TableRequestsPanel } from '../../components/tables/requests';
 import { Badge, EmptyState } from '../../components/ui';
 import { channelLabels, elapsedLabel, isHeld, lineText, opsError, orderTitle, paidTotal, type OpsOrder } from '../../lib/types-ops';
+import { collectionNote } from '../../lib/payment-display';
 import type { Courier } from '../../lib/types-registry';
 import type { SettingsResponse, TenantSettings } from '../../lib/settings';
 
@@ -166,6 +168,7 @@ export default function MonitorPage() {
   return <AppShell title="Pedidos">
     <div className="print:hidden">
     <OpsNav />
+    <TableRequestsPanel />
     {message && <Notice message={message} />}
     {settingsError && <Notice message={settingsError} />}
     {success && <Notice message={success} kind="success" />}
@@ -201,6 +204,7 @@ export default function MonitorPage() {
                 </div>
               </div>
               <p className="mt-1 text-sm font-medium text-slate-700">{order.tableLabel ? `Mesa/comanda ${order.tableLabel}` : order.customerName || order.customer?.name || 'Sem cliente informado'}{order.tableLabel && order.customerName ? ` · ${order.customerName}` : ''}</p>
+              {collectionNote(order, formatMoney) && <p className="mt-0.5 text-xs font-semibold text-emerald-800">💳 {collectionNote(order, formatMoney)}</p>}
               <ul className="mt-2 space-y-0.5 text-sm text-slate-700">
                 {order.items.filter(item => !item.parentItemId).slice(0, 6).map(item => <li key={item.id}>{lineText(item)}{item.notes ? <span className="block text-xs text-amber-700">Obs.: {item.notes}</span> : null}</li>)}
                 {order.items.filter(item => !item.parentItemId).length > 6 && <li className="text-xs text-slate-500">+ {order.items.filter(item => !item.parentItemId).length - 6} itens</li>}

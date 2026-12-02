@@ -403,6 +403,12 @@ model Order {
   priority          Boolean           @default(false)
   // Idempotency key sent by the offline PDV queue: the same key never creates a second order.
   clientRequestId   String?
+  // How the customer chose to pay when ordering online (virtual store, WhatsApp): a snapshot of the system's payment method, so the cashier, the courier and the order screens
+  // know what to collect (and the change to bring). The payment itself is only registered by the cash flow, when the money arrives.
+  paymentMethodId   String?
+  paymentLabel      String?
+  paymentEquivalent PaymentMethod?
+  paymentChangeFor  Decimal?          @db.Decimal(12, 2)
 
   @@unique([tenantId, code])
   @@unique([tenantId, clientRequestId])
@@ -687,6 +693,8 @@ model Payment {
   orderId           String?
   cashSessionId     String?
   method            PaymentMethod
+  // Name of the system's payment method used to receive it ("Pix", "Ticket Alimentação"…), so receipts and histories show what the restaurant configured. `method` stays the accounting kind.
+  methodLabel       String?
   amount            Decimal         @db.Decimal(12, 2)
   reference         String?
   status            PaymentStatus   @default(CONFIRMED)
@@ -1751,6 +1759,11 @@ model PaymentMethodConfig {
   allowChange     Boolean       @default(false)
   requireDocument Boolean       @default(false)
   sortOrder       Int           @default(0)
+  // Digital menu (virtual store): where the method is offered, the message the customer reads under its name and, for Pix, the restaurant's key (the order then shows a "copia e cola" code).
+  storeDelivery   Boolean       @default(true)
+  storePickup     Boolean       @default(true)
+  storeNote       String?
+  pixKey          String?
   createdAt       DateTime      @default(now())
   tenant          Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 

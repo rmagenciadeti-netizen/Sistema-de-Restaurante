@@ -402,7 +402,7 @@ export default function PdvPage() {
         if (!result.paid) { setTefPending({ transaction: result.transaction, orderLabel: orderTitle(order) }); setPayOpen(false); resetCart(); return; }
         tefPayment = { payment: { id: result.transaction.paymentId!, amount: result.transaction.amount, method: method.equivalent } };
       }
-      const paid = tefPayment ?? await api<{ payment: { id: string; amount: string | number; method: string } }>('/cash/payments', { method: 'POST', body: JSON.stringify({ orderId: order.id, method: method.equivalent, amount: Number(order.total).toFixed(2), cashSessionId: openSession.id, reference: DEFAULT_PAYMENT_METHODS.some(item => item.id === method.id) ? undefined : method.name }) });
+      const paid = tefPayment ?? await api<{ payment: { id: string; amount: string | number; method: string } }>('/cash/payments', { method: 'POST', body: JSON.stringify({ orderId: order.id, method: method.equivalent, methodId: method.id, amount: Number(order.total).toFixed(2), cashSessionId: openSession.id, reference: DEFAULT_PAYMENT_METHODS.some(item => item.id === method.id) ? undefined : method.name }) });
       const settled = { ...order, payments: [{ id: paid.payment.id, amount: paid.payment.amount, method: paid.payment.method }] };
       setLastOrder(settled);
       const change = method.allowChange && receivedValue > Number(order.total) ? ` Troco: ${formatMoney(receivedValue - Number(order.total))}.` : '';

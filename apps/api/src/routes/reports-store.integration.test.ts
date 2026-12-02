@@ -134,7 +134,7 @@ test('tabular reports and virtual store', { skip: process.env.RUN_DB_TESTS !== '
     assert.equal(store.body.scheduling.enabled, true);
     const products = store.body.categories.flatMap((category: any) => category.products);
     assert.equal(products.length, 3);
-    assert.equal(products.find((item: any) => item.id === p2.id).promoPrice, '27');
+    assert.equal(products.find((item: any) => item.id === p2.id).promoPrice, '27.00');
     assert.equal(products.some((item: any) => item.id === bProduct.id), false);
     assert.equal((await call('GET', `/public/store/${C.tenant.slug}`)).status, 404);
     assert.equal((await call('GET', '/public/store/nao-existe')).status, 404);

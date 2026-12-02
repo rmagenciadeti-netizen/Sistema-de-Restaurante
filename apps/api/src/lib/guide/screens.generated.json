@@ -489,7 +489,7 @@
      "label": "Operação de balcão"
     },
     {
-     "label": "Solicitações das mesas"
+     "label": "Solicitações e pedidos aguardando aceite"
     }
    ],
    "buttons": [
@@ -1570,12 +1570,18 @@
     },
     {
      "label": "Bairros atendidos (separados por vírgula)"
+    },
+    {
+     "label": "Solicitações e pedidos aguardando aceite"
     }
    ],
    "buttons": [
     "Adicionar zona",
     "Salvar taxa",
-    "Desativar"
+    "Desativar",
+    "Aceitar e enviar à cozinha",
+    "Recusar",
+    "Atendido"
    ]
   },
   {
@@ -2600,6 +2606,9 @@
     },
     {
      "label": "Preço livre (R$)"
+    },
+    {
+     "label": "Solicitações e pedidos aguardando aceite"
     }
    ],
    "buttons": [
@@ -2611,6 +2620,9 @@
     "Gerar NFC-e",
     "Ticket de retirada",
     "Remover",
+    "Aceitar e enviar à cozinha",
+    "Recusar",
+    "Atendido",
     "Salvando…",
     "Salvar alterações",
     "Validando…",
@@ -2791,6 +2803,9 @@
     {
      "label": "Entrega grátis acima de (R$)",
      "hint": "0 desativa."
+    },
+    {
+     "label": "Ordem das categorias na loja"
     },
     {
      "label": "Tipo de loja"
@@ -2998,6 +3013,9 @@
     },
     {
      "label": "Promissória gerada"
+    },
+    {
+     "label": "Solicitações e pedidos aguardando aceite"
     }
    ],
    "buttons": [
@@ -3006,6 +3024,9 @@
     "Reimprimir produção",
     "Cancelar",
     "Fechar",
+    "Aceitar e enviar à cozinha",
+    "Recusar",
+    "Atendido",
     "Enviando...",
     "Criar pedido",
     "Registrando…"
@@ -3022,9 +3043,12 @@
    ],
    "module": "financial",
    "title": "Formas de pagamento",
-   "subtitle": "Defina os nomes exibidos no caixa, na loja e no app. A forma equivalente indica como o pagamento é registrado.",
+   "subtitle": "Defina os nomes exibidos no caixa, no PDV, na loja virtual e no app. A forma equivalente indica como o pagamento é registrado; em Cardápio digital você escolhe o que o cliente vê e a chave Pix.",
    "tabs": [],
    "fields": [
+    {
+     "label": "Prévia no cardápio digital"
+    },
     {
      "label": "Nome"
     },
@@ -3039,11 +3063,7 @@
     },
     {
      "label": "Mostrar no atendimento local",
-     "hint": "Caixa, mesas e comandas."
-    },
-    {
-     "label": "Mostrar na loja",
-     "hint": "Cardápio online / loja virtual."
+     "hint": "Caixa, PDV, mesas e comandas."
     },
     {
      "label": "Mostrar no app"
@@ -3053,6 +3073,22 @@
     },
     {
      "label": "Obrigar CPF/CNPJ"
+    },
+    {
+     "label": "Mostrar na loja",
+     "hint": "Cardápio online / loja virtual."
+    },
+    {
+     "label": "Oferecer na entrega"
+    },
+    {
+     "label": "Oferecer na retirada"
+    },
+    {
+     "label": "Chave Pix da loja"
+    },
+    {
+     "label": "Mensagem ao cliente (opcional)"
     }
    ],
    "buttons": [
@@ -4433,6 +4469,9 @@
      "hint": "0 desativa."
     },
     {
+     "label": "Ordem das categorias na loja"
+    },
+    {
      "label": "Tipo de loja"
     },
     {
@@ -4745,6 +4784,9 @@
     {
      "label": "Entrega grátis acima de (R$)",
      "hint": "0 desativa."
+    },
+    {
+     "label": "Ordem das categorias na loja"
     },
     {
      "label": "Tipo de loja"
@@ -5387,13 +5429,21 @@
      "label": "Mesa ativa"
     },
     {
-     "label": "Solicitações das mesas"
+     "label": "Fundo branco (gasta menos tinta)"
+    },
+    {
+     "label": "Cartões das mesas"
+    },
+    {
+     "label": "Solicitações e pedidos aguardando aceite"
     }
    ],
    "buttons": [
     "Cancelar",
-    "Imprimir QR",
+    "Imprimir cartão",
     "Fechar",
+    "Imprimir novamente",
+    "Imprimir QR de todas as mesas",
     "Ver QR Code",
     "Editar",
     "Girar QR",
