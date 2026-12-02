@@ -10,6 +10,10 @@ export type WhatsappSession = {
   pushName: string | null;
   lastError: string | null;
   connectedAt: string | null;
+  // What the number has really done: the last sign of life from WhatsApp, the last customer message received, the last message sent.
+  lastEventAt?: string | null;
+  lastInboundAt?: string | null;
+  lastOutboundAt?: string | null;
   managerOnline: boolean;
   cloudConfigured: boolean;
   aiConfigured: boolean;
@@ -19,7 +23,9 @@ export type WhatsappStats = { conversations: number; inboundToday: number; botRe
 
 export type WhatsappConversation = { id: string; phone: string | null; name: string | null; lastMessageAt: string; lastMessage: string | null; unread: number; handoff: boolean; optOut: boolean };
 export type ConversationFilter = 'all' | 'handoff' | 'unread';
-export type ChatMessage = { id: string; direction: 'IN' | 'OUT'; source: 'CUSTOMER' | 'BOT' | 'STAFF' | 'AUTO'; body: string; createdAt: string };
+export type MessageDelivery = 'QUEUED' | 'SENT' | 'DELIVERED' | 'READ' | 'FAILED';
+// `status` only exists for messages the restaurant sent: "sending", sent, delivered, read, or failed (with the reason in `error`).
+export type ChatMessage = { id: string; direction: 'IN' | 'OUT'; source: 'CUSTOMER' | 'BOT' | 'STAFF' | 'AUTO'; body: string; createdAt: string; status?: MessageDelivery | null; error?: string | null };
 
 export type AutoMessage = { key: string; title: string; description: string; enabled: boolean; body: string; defaultBody: string; variables: string[] };
 

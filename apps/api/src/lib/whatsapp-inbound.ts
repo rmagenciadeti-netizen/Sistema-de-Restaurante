@@ -22,9 +22,27 @@ const AGENT_BURST_LIMIT = 40;
 const BURST_WINDOW_MS = 90_000;
 
 export async function recordOutbound(db: Prisma.TransactionClient | PrismaClient, tenantId: string, conversationId: string, body: string, source: 'BOT' | 'STAFF' | 'AUTO', externalId?: string | null) {
-  await db.whatsappChatMessage.create({ data: { tenantId, conversationId, direction: 'OUT', source, body: body.slice(0, 4000), externalId: externalId ?? null } });
+  await db.whatsappChatMessage.create({ data: { tenantId, conversationId, direction: 'OUT', source, body: body.slice(0, 4000), externalId: externalId ?? null, status: 'SENT' } });
   await db.whatsappConversation.update({ where: { id: conversationId }, data: { lastMessageAt: new Date() } });
 }
+
+// A reply is written BEFORE it is sent (status QUEUED, already carrying the WhatsApp id it will be sent with): whatever happens next — a crash, a lost connection — the reply exists
+// and is delivered later instead of vanishing, the panel shows it as "sending", and sending it again after an uncertain failure reuses the id, so it can never be shown twice.
+export async function queueOutbound(db: Prisma.TransactionClient | PrismaClient, tenantId: string, conversationId: string, body: string, source: 'BOT' | 'STAFF' | 'AUTO', externalId: string | null): Promise<string> {
+  const row = await db.whatsappChatMessage.create({ data: { tenantId, conversationId, direction: 'OUT', source, body: body.slice(0, 4000), externalId, status: 'QUEUED' } });
+  await db.whatsappConversation.update({ where: { id: conversationId }, data: { lastMessageAt: row.createdAt } });
+  return row.id;
+}
+export const markOutboundSent = (db: Prisma.TransactionClient | PrismaClient, id: string, externalId?: string | null) =>
+  db.whatsappChatMessage.updateMany({ where: { id, status: 'QUEUED' }, data: { status: 'SENT', error: null, ...(externalId ? { externalId } : {}) } });
+export const markOutboundFailed = (db: Prisma.TransactionClient | PrismaClient, id: string, error: string) =>
+  db.whatsappChatMessage.updateMany({ where: { id, status: 'QUEUED' }, data: { status: 'FAILED', error: error.slice(0, 300) } });
+// What the customer's phone reports about a message this system sent: it only ever moves forward (sent → delivered → read).
+const BEFORE: Record<'DELIVERED' | 'READ', string[]> = { DELIVERED: ['QUEUED', 'SENT'], READ: ['QUEUED', 'SENT', 'DELIVERED'] };
+export const applyDeliveryStatus = (db: PrismaClient, tenantId: string, externalId: string, status: 'DELIVERED' | 'READ') =>
+  db.whatsappChatMessage.updateMany({ where: { tenantId, direction: 'OUT', externalId, OR: [{ status: { in: BEFORE[status] } }, { status: null }] }, data: { status, error: null } });
+// The customer message has been dealt with: answered, or nothing was due. Until then a restart or an error will bring it back.
+export const markInboundProcessed = (db: PrismaClient, rowId: string) => db.whatsappChatMessage.updateMany({ where: { id: rowId, processedAt: null }, data: { processedAt: new Date() } });
 
 export async function findOrCreateConversation(db: PrismaClient | Prisma.TransactionClient, tenantId: string, jid: string, phone: string | null, name: string | null) {
   return db.whatsappConversation.upsert({ where: { tenantId_jid: { tenantId, jid } }, create: { tenantId, jid, phone, name }, update: { ...(name ? { name } : {}), ...(phone ? { phone } : {}) } });
@@ -48,9 +66,12 @@ export async function storeInbound(db: PrismaClient, input: InboundInput): Promi
   return { conversationId: conversation.id, rowId: row.id, createdAt, text: text.slice(0, 4000) };
 }
 
+// Outgoing messages that never reached the customer (FAILED) are not part of the conversation as the customer lived it. Messages saved before the status existed have none: they count as sent.
+export const NOT_FAILED = { OR: [{ status: null }, { status: { not: 'FAILED' } }] } satisfies Prisma.WhatsappChatMessageWhereInput;
+
 // What the customer said in the last burst of messages that nobody has answered yet.
 async function unansweredText(db: PrismaClient, conversationId: string, stored: StoredInbound): Promise<string> {
-  const lastReply = await db.whatsappChatMessage.findFirst({ where: { conversationId, direction: 'OUT', source: { in: ['BOT', 'STAFF'] } }, orderBy: { createdAt: 'desc' }, select: { createdAt: true } });
+  const lastReply = await db.whatsappChatMessage.findFirst({ where: { conversationId, direction: 'OUT', source: { in: ['BOT', 'STAFF'] }, ...NOT_FAILED }, orderBy: { createdAt: 'desc' }, select: { createdAt: true } });
   const since = Math.max(lastReply?.createdAt.getTime() ?? 0, stored.createdAt.getTime() - BURST_WINDOW_MS);
   const rows = await db.whatsappChatMessage.findMany({ where: { conversationId, direction: 'IN', createdAt: { gt: new Date(since), lte: stored.createdAt } }, orderBy: { createdAt: 'asc' }, take: 8, select: { body: true } });
   return (rows.length ? rows.map(row => row.body).join('\n') : stored.text).slice(0, 1000);
@@ -138,5 +159,7 @@ export async function processInbound(db: PrismaClient, input: InboundInput, now 
   if (!input.text.trim()) return { conversationId: null, replies: [], intent: 'empty' };
   const stored = await storeInbound(db, input);
   if (!stored) return { conversationId: null, replies: [], intent: 'duplicate', duplicate: true };
-  return answerInbound(db, input, stored, now);
+  const outcome = await answerInbound(db, input, stored, now);
+  await markInboundProcessed(db, stored.rowId);
+  return outcome;
 }

@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
+import { AddressInfo } from 'node:net';
+import { UserRole } from '@prisma/client';
 import { prisma } from '../lib/prisma';
+import { signAccessToken } from '../middleware/auth';
 import { saveSettingsSection } from '../lib/settings';
 import { setAiProvider } from '../lib/ai-provider';
 import { WhatsappSessionManager } from '../lib/whatsapp-sessions';
@@ -14,11 +17,15 @@ const enabled = process.env.RUN_DB_TESTS === '1';
 const suffix = () => randomBytes(4).toString('hex');
 
 class FakeTransport implements WaTransport {
-  handlers!: TransportHandlers; sent: { jid: string; text: string }[] = []; counters: TransportStats = emptyStats();
+  handlers!: TransportHandlers; sent: { jid: string; text: string; messageId?: string }[] = []; counters: TransportStats = emptyStats(); failures: Error[] = []; stopped = false; private ids = 0;
   async start(handlers: TransportHandlers) { this.handlers = handlers; }
-  async sendText(jid: string, text: string) { this.sent.push({ jid, text }); return `out-${this.sent.length}`; }
+  async sendText(jid: string, text: string, options?: { messageId?: string }) {
+    const failure = this.failures.shift(); if (failure) throw failure;
+    this.sent.push({ jid, text, messageId: options?.messageId }); return options?.messageId ?? `out-${this.sent.length}`;
+  }
+  newMessageId() { this.ids += 1; return `FAKE${this.ids}`; }
   async resolveJid(digits: string) { return `${digits}@s.whatsapp.net`; }
-  async stop() { return undefined; }
+  async stop() { this.stopped = true; }
   stats() { return this.counters; }
 }
 async function waitFor<T>(check: () => Promise<T | null | false | undefined>, ms = 5000): Promise<T> {
@@ -35,20 +42,26 @@ test('inbound resilience: queued messages, private numbers, media, duplicates an
   const id = suffix();
   const A = await prisma.tenant.create({ data: { name: `Fila A ${id}`, slug: `fila-a-${id}`, status: 'ACTIVE' } });
   const B = await prisma.tenant.create({ data: { name: `Fila B ${id}`, slug: `fila-b-${id}`, status: 'ACTIVE' } });
+  // A restaurant whose number nobody asks to connect, but whose stored status still says "connected" (a leftover from before a restart).
+  const C = await prisma.tenant.create({ data: { name: `Fila C ${id}`, slug: `fila-c-${id}`, status: 'ACTIVE' } });
   for (const tenant of [A, B]) await saveSettingsSection(prisma, tenant.id, 'whatsapp', { botEnabled: true, replyDelaySeconds: 0, humanizeTyping: false });
   const transports = new Map<string, FakeTransport>();
   const lockId = `lock-resilience-${id}`;
-  const manager = new WhatsappSessionManager(prisma, { lockId, tenantIds: [A.id, B.id], identity: { pid: 4001, host: 'test' }, factory: tenantId => { const fake = new FakeTransport(); transports.set(tenantId, fake); return fake; }, sleep: async () => undefined, log: () => undefined });
+  const logs: string[] = [];
+  const manager = new WhatsappSessionManager(prisma, { lockId, tenantIds: [A.id, B.id, C.id], identity: { pid: 4001, host: 'test' }, factory: tenantId => { const fake = new FakeTransport(); transports.set(tenantId, fake); return fake; }, sleep: async () => undefined, log: line => logs.push(line) });
   t.after(async () => {
     await manager.stop();
     await prisma.whatsappManager.deleteMany({ where: { id: lockId } });
-    await prisma.tenant.deleteMany({ where: { id: { in: [A.id, B.id] } } });
+    await prisma.tenant.deleteMany({ where: { id: { in: [A.id, B.id, C.id] } } });
     await prisma.$disconnect();
   });
   for (const tenant of [A, B]) await prisma.whatsappSession.upsert({ where: { tenantId: tenant.id }, create: { tenantId: tenant.id, desired: 'CONNECTED' }, update: { desired: 'CONNECTED' } });
+  await prisma.whatsappSession.upsert({ where: { tenantId: C.id }, create: { tenantId: C.id, desired: 'DISCONNECTED', status: 'CONNECTED' }, update: { desired: 'DISCONNECTED', status: 'CONNECTED' } });
   await manager.tick();
   const fakeA = transports.get(A.id)!; const fakeB = transports.get(B.id)!;
-  assert.ok(fakeA && fakeB, 'one socket per restaurant');
+  assert.ok(fakeA && fakeB, 'one socket per restaurant'); assert.equal(transports.has(C.id), false, 'and none for a restaurant nobody asks to connect');
+  assert.equal((await prisma.whatsappSession.findUniqueOrThrow({ where: { tenantId: C.id } })).status, 'DISCONNECTED', 'a leftover "connected" status is corrected instead of shown as the truth');
+  assert.ok(logs.some(line => line.startsWith('sessions=3 [') && line.includes(`${C.id.slice(0, 8)}:DISCONNECTED/CONNECTED`) && line.includes(`${A.id.slice(0, 8)}:CONNECTED/`)), 'the log says what the manager sees');
   fakeA.handlers.onOpen({ phone: '5566900001111', name: 'A' }); fakeB.handlers.onOpen({ phone: '5566900002222', name: 'B' });
   const message = (extra: Partial<InboundMessage>): InboundMessage => ({ jid: '5566111110001@s.whatsapp.net', phone: '5566111110001', name: 'Cliente', text: 'oi', id: `wa-${suffix()}`, timestamp: seconds(1), ...extra });
   const rows = (tenantId: string, jid: string, direction?: string) => prisma.whatsappChatMessage.findMany({ where: { tenantId, conversation: { jid }, ...(direction ? { direction } : {}) }, orderBy: { createdAt: 'asc' } });
@@ -129,5 +142,178 @@ test('inbound resilience: queued messages, private numbers, media, duplicates an
     const summary = summarizeSessions(diagnostics);
     assert.equal(summary.live, 2); assert.equal(summary.connected, 2); assert.equal(summary.failures, 0); assert.equal(summary.stale, 1);
     assert.equal(manager.loopAlive(), false, 'the loop is only alive while start() runs; tests tick by hand');
+  });
+});
+
+test('durable pipeline: replies are written before they are sent, nothing is lost to a failure or a restart, and the panel shows what really happened', { skip: !enabled }, async t => {
+  process.env.JWT_SECRET = 'd'.repeat(32);
+  process.env.MFA_ENCRYPTION_KEY = Buffer.alloc(32, 4).toString('base64');
+  process.env.WHATSAPP_BATCH_WAIT_MS = '0';
+  setAiProvider(undefined);
+  const { app } = await import('../index');
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>(resolve => server.once('listening', resolve));
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/v1`;
+  const call = async (method: string, route: string, token: string, body?: unknown) => {
+    const response = await fetch(base + route, { method, headers: { authorization: `Bearer ${token}`, ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    return { status: response.status, body: (response.status === 204 ? null : await response.json().catch(() => null)) as any };
+  };
+  const id = suffix();
+  const tenant = await prisma.tenant.create({ data: { name: `Durável ${id}`, slug: `duravel-${id}`, status: 'ACTIVE' } });
+  const other = await prisma.tenant.create({ data: { name: `Outro ${id}`, slug: `outro-${id}`, status: 'ACTIVE' } });
+  await saveSettingsSection(prisma, tenant.id, 'whatsapp', { botEnabled: true, replyDelaySeconds: 0, humanizeTyping: false, handoffMinutes: 30 });
+  const token = async (tenantId: string, role: UserRole) => signAccessToken({ userId: (await prisma.user.create({ data: { tenantId, name: role, email: `${role}-${suffix()}@test.local`, passwordHash: 'x', role } })).id, tenantId, unitId: null, role });
+  const admin = await token(tenant.id, UserRole.ADMIN); const otherAdmin = await token(other.id, UserRole.ADMIN);
+  const lockId = `lock-durable-${id}`;
+  let fake!: FakeTransport; let opened = 0;
+  const manager = new WhatsappSessionManager(prisma, { lockId, tenantIds: [tenant.id], identity: { pid: 5001, host: 'test' }, factory: () => { fake = new FakeTransport(); opened += 1; return fake; }, sleep: async () => undefined, log: () => undefined });
+  t.after(async () => {
+    await manager.stop();
+    await prisma.whatsappManager.deleteMany({ where: { id: lockId } });
+    await new Promise<void>(resolve => server.close(() => resolve()));
+    await prisma.tenant.deleteMany({ where: { id: { in: [tenant.id, other.id] } } });
+    await prisma.$disconnect();
+  });
+  await prisma.whatsappSession.upsert({ where: { tenantId: tenant.id }, create: { tenantId: tenant.id, desired: 'CONNECTED' }, update: { desired: 'CONNECTED' } });
+  await manager.tick();
+  fake.handlers.onOpen({ phone: '5566900003333', name: 'Durável' });
+  await waitFor(async () => (await prisma.whatsappSession.findUnique({ where: { tenantId: tenant.id } }))?.status === 'CONNECTED' && true);
+  const message = (jid: string, extra: Partial<InboundMessage> = {}): InboundMessage => ({ jid, phone: jid.split('@')[0], name: 'Cliente', text: 'oi', id: `wa-${suffix()}`, timestamp: seconds(1), ...extra });
+  const chat = (jid: string, direction?: string) => prisma.whatsappChatMessage.findMany({ where: { tenantId: tenant.id, conversation: { jid }, ...(direction ? { direction } : {}) }, orderBy: { createdAt: 'asc' } });
+
+  await t.test('a reply is written before it is sent, keeps the same WhatsApp id when the first send fails, and is delivered once the connection works', async () => {
+    const jid = '5566222220001@s.whatsapp.net';
+    fake.failures.push(new Error('Connection Closed'));
+    fake.handlers.onMessage(message(jid, { text: 'olá, bom dia' }));
+    const queued = await waitFor(async () => (await chat(jid, 'OUT'))[0]);
+    assert.equal(queued.status, 'QUEUED'); assert.equal(queued.externalId, 'FAKE1', 'the id is chosen and stored before the first attempt');
+    await waitFor(async () => (await chat(jid, 'OUT'))[0].attempts === 1);
+    assert.ok((await chat(jid, 'IN'))[0].processedAt, 'the customer message counts as handled once the reply is safe');
+    assert.equal(fake.sent.length, 0);
+    await manager.maintain(true);
+    const sent = await waitFor(async () => { const [row] = await chat(jid, 'OUT'); return row.status === 'SENT' ? row : null; });
+    assert.equal(sent.externalId, 'FAKE1'); assert.equal(fake.sent[0].messageId, 'FAKE1', 'sent again with the same id: it can never appear twice');
+    assert.equal((await chat(jid, 'OUT')).length, 1, 'one reply, not two');
+  });
+
+  await t.test('the customer\'s phone reports delivery and reading; a late "delivered" never undoes "read"', async () => {
+    const jid = '5566222220001@s.whatsapp.net';
+    fake.handlers.onDelivery!({ id: 'FAKE1', status: 'DELIVERED' });
+    await waitFor(async () => (await chat(jid, 'OUT'))[0].status === 'DELIVERED');
+    fake.handlers.onDelivery!({ id: 'FAKE1', status: 'READ' });
+    await waitFor(async () => (await chat(jid, 'OUT'))[0].status === 'READ');
+    fake.handlers.onDelivery!({ id: 'FAKE1', status: 'DELIVERED' }); await new Promise(resolve => setTimeout(resolve, 100));
+    assert.equal((await chat(jid, 'OUT'))[0].status, 'READ');
+    const shown = await call('GET', `/whatsapp/conversations/${(await prisma.whatsappConversation.findFirstOrThrow({ where: { tenantId: tenant.id, jid } })).id}/messages`, admin);
+    assert.deepEqual(shown.body.items.map((item: any) => [item.direction, item.status]), [['IN', null], ['OUT', 'READ']]);
+  });
+
+  await t.test('a reply that keeps failing is marked as failed with the reason, and "send again" brings it back to the queue and delivers it', async () => {
+    const jid = '5566222220002@s.whatsapp.net';
+    for (let index = 0; index < 4; index += 1) fake.failures.push(new Error('Timed Out'));
+    fake.handlers.onMessage(message(jid, { text: 'qual o cardápio?' }));
+    await waitFor(async () => (await chat(jid, 'OUT'))[0]?.attempts === 1);
+    for (let index = 0; index < 3; index += 1) { await manager.maintain(true); await new Promise(resolve => setTimeout(resolve, 80)); }
+    const failed = await waitFor(async () => { const [row] = await chat(jid, 'OUT'); return row.status === 'FAILED' ? row : null; });
+    assert.equal(failed.error, 'Timed Out');
+    const conversation = await prisma.whatsappConversation.findFirstOrThrow({ where: { tenantId: tenant.id, jid } });
+    const view = (await call('GET', `/whatsapp/conversations/${conversation.id}/messages`, admin)).body.items.find((item: any) => item.id === failed.id);
+    assert.deepEqual([view.status, view.error], ['FAILED', 'Timed Out']);
+    assert.equal((await call('POST', `/whatsapp/conversations/${conversation.id}/messages/${failed.id}/retry`, otherAdmin)).status, 409, 'another restaurant cannot touch it');
+    assert.equal((await call('POST', `/whatsapp/conversations/${conversation.id}/messages/${failed.id}/retry`, admin)).status, 202);
+    assert.equal((await prisma.whatsappChatMessage.findUniqueOrThrow({ where: { id: failed.id } })).status, 'QUEUED');
+    await manager.processOutbox();
+    const delivered = await waitFor(async () => { const row = await prisma.whatsappChatMessage.findUniqueOrThrow({ where: { id: failed.id } }); return row.status === 'SENT' ? row : null; });
+    assert.equal(delivered.error, null); assert.ok(fake.sent.some(entry => entry.jid === jid && entry.text === failed.body));
+  });
+
+  await t.test('after a crash, a customer message nobody handled is answered; one already answered, or too old, is not', async () => {
+    const jid = '5566222220003@s.whatsapp.net';
+    const conversation = await prisma.whatsappConversation.create({ data: { tenantId: tenant.id, jid, phone: '5566222220003', name: 'Cliente' } });
+    const ago = (ms: number) => new Date(Date.now() - ms);
+    await prisma.whatsappChatMessage.create({ data: { tenantId: tenant.id, conversationId: conversation.id, direction: 'IN', source: 'CUSTOMER', body: 'olá, qual o horário?', externalId: 'CRASH-1', createdAt: ago(90_000) } });
+    const answeredJid = '5566222220004@s.whatsapp.net';
+    const answeredConversation = await prisma.whatsappConversation.create({ data: { tenantId: tenant.id, jid: answeredJid, phone: '5566222220004' } });
+    await prisma.whatsappChatMessage.create({ data: { tenantId: tenant.id, conversationId: answeredConversation.id, direction: 'IN', source: 'CUSTOMER', body: 'oi', externalId: 'CRASH-2', createdAt: ago(80_000) } });
+    await prisma.whatsappChatMessage.create({ data: { tenantId: tenant.id, conversationId: answeredConversation.id, direction: 'OUT', source: 'BOT', body: 'Olá!', createdAt: ago(70_000) } });
+    const oldJid = '5566222220005@s.whatsapp.net';
+    const oldConversation = await prisma.whatsappConversation.create({ data: { tenantId: tenant.id, jid: oldJid, phone: '5566222220005' } });
+    await prisma.whatsappChatMessage.create({ data: { tenantId: tenant.id, conversationId: oldConversation.id, direction: 'IN', source: 'CUSTOMER', body: 'oi, alguém?', externalId: 'CRASH-3', createdAt: ago(3 * 3_600_000) } });
+    const before = fake.sent.length;
+    await manager.maintain(true);
+    await waitFor(async () => (await chat(jid, 'OUT')).some(row => row.status === 'SENT'));
+    assert.ok(fake.sent.slice(before).some(entry => entry.jid === jid), 'the forgotten customer gets an answer');
+    assert.ok((await chat(jid, 'IN'))[0].processedAt);
+    await new Promise(resolve => setTimeout(resolve, 150));
+    assert.equal(fake.sent.filter(entry => entry.jid === answeredJid || entry.jid === oldJid).length, 0, 'no second answer to an answered message, no answer hours later');
+    assert.ok((await chat(answeredJid, 'IN'))[0].processedAt, 'an answered message is closed, not retried');
+    await manager.maintain(true); await new Promise(resolve => setTimeout(resolve, 100));
+    assert.equal((await chat(jid, 'OUT')).length, 1, 'and recovery itself never answers twice');
+  });
+
+  await t.test('something typed on the restaurant\'s own phone joins the conversation and pauses the robot; the echo of the robot\'s own message and chats the system never saw are ignored', async () => {
+    const jid = '5566222220001@s.whatsapp.net';
+    const before = (await chat(jid)).length;
+    fake.handlers.onOwnMessage!({ jid, phone: '5566222220001', name: null, text: 'Aqui é o João, já te ajudo!', id: 'PHONE-1', timestamp: seconds(1) });
+    await waitFor(async () => (await chat(jid)).length === before + 1);
+    const typed = (await chat(jid, 'OUT')).find(row => row.externalId === 'PHONE-1')!;
+    assert.equal(typed.source, 'STAFF'); assert.equal(typed.status, 'SENT');
+    const conversation = await prisma.whatsappConversation.findFirstOrThrow({ where: { tenantId: tenant.id, jid } });
+    assert.equal(conversation.handoff, true); assert.ok(conversation.handoffUntil && conversation.handoffUntil.getTime() > Date.now());
+    fake.handlers.onOwnMessage!({ jid, phone: null, name: null, text: 'eco do robô', id: 'FAKE1', timestamp: seconds(1) });
+    fake.handlers.onOwnMessage!({ jid: '5566000000000@s.whatsapp.net', phone: null, name: null, text: 'conversa pessoal', id: 'PRIVATE-1', timestamp: seconds(1) });
+    await new Promise(resolve => setTimeout(resolve, 150));
+    assert.equal((await chat(jid)).length, before + 1); assert.equal(await prisma.whatsappConversation.count({ where: { tenantId: tenant.id, jid: '5566000000000@s.whatsapp.net' } }), 0);
+    const sentBefore = fake.sent.length;
+    fake.handlers.onMessage(message(jid, { text: 'valeu João!' }));
+    await waitFor(async () => (await chat(jid, 'IN')).length === 2);
+    await new Promise(resolve => setTimeout(resolve, 150));
+    assert.equal(fake.sent.length, sentBefore, 'a person is talking: the robot stays quiet');
+  });
+
+  await t.test('a message typed in the panel is "sending" at once, retried with a pause after a hiccup, sent with its own id and answered at the private-number address too', async () => {
+    const jid = '184467440737099@lid';
+    const conversation = await prisma.whatsappConversation.create({ data: { tenantId: tenant.id, jid, phone: null, name: 'Cliente Privado' } });
+    const posted = await call('POST', `/whatsapp/conversations/${conversation.id}/messages`, admin, { text: 'Seu pedido já saiu!' });
+    assert.equal(posted.status, 202, 'a contact without a phone number can be answered');
+    assert.equal(posted.body.message.status, 'QUEUED');
+    fake.failures.push(new Error('Connection Closed'));
+    await manager.processOutbox();
+    const outbox = await prisma.whatsappMessage.findFirstOrThrow({ where: { tenantId: tenant.id, toPhone: '184467440737099' } });
+    assert.equal(outbox.status, 'QUEUED'); assert.equal(outbox.attempts, 1); assert.ok(outbox.nextAttemptAt && outbox.nextAttemptAt.getTime() > Date.now(), 'waits before trying again');
+    assert.equal((await prisma.whatsappChatMessage.findUniqueOrThrow({ where: { id: posted.body.message.id } })).status, 'QUEUED');
+    await manager.processOutbox(); assert.equal(fake.sent.filter(entry => entry.jid === jid).length, 0, 'not before the pause is over');
+    await prisma.whatsappMessage.update({ where: { id: outbox.id }, data: { nextAttemptAt: new Date(Date.now() - 1000) } });
+    await manager.processOutbox();
+    const row = await prisma.whatsappChatMessage.findUniqueOrThrow({ where: { id: posted.body.message.id } });
+    assert.equal(row.status, 'SENT'); assert.equal(fake.sent.at(-1)!.jid, jid); assert.equal(fake.sent.at(-1)!.messageId, row.externalId);
+    assert.equal((await prisma.whatsappMessage.findUniqueOrThrow({ where: { id: outbox.id } })).status, 'SENT');
+    assert.equal(await prisma.whatsappChatMessage.count({ where: { conversationId: conversation.id } }), 1, 'the panel message is one bubble, not a copy per step');
+    // A message that cannot be sent at all fails at once and the bubble says so.
+    const second = await call('POST', `/whatsapp/conversations/${conversation.id}/messages`, admin, { text: 'sem número' });
+    await prisma.whatsappMessage.updateMany({ where: { tenantId: tenant.id, status: 'QUEUED' }, data: { createdAt: new Date(Date.now() - 2 * 3_600_000) } });
+    await manager.processOutbox();
+    const expired = await prisma.whatsappChatMessage.findUniqueOrThrow({ where: { id: second.body.message.id } });
+    assert.deepEqual([expired.status, expired.error], ['FAILED', 'EXPIRED']);
+  });
+
+  await t.test('the number proves it is alive: heartbeat, last customer message and last reply are saved by the manager', async () => {
+    await prisma.whatsappSession.update({ where: { tenantId: tenant.id }, data: { heartbeatAt: null } });
+    await manager.maintain(true);
+    const row = await prisma.whatsappSession.findUniqueOrThrow({ where: { tenantId: tenant.id } });
+    assert.ok(row.heartbeatAt && row.lastInboundAt && row.lastOutboundAt && row.status === 'CONNECTED');
+    const view = (await call('GET', '/whatsapp/session', admin)).body;
+    assert.ok(view.lastInboundAt && view.lastOutboundAt, 'and the panel can show them');
+  });
+
+  await t.test('a socket that never opens is dropped and opened again', async () => {
+    const live = (manager as any).live.get(tenant.id);
+    live.connected = false; live.progressAt = Date.now() - 5 * 60_000;
+    const first = fake; const before = opened;
+    await manager.maintain(true);
+    assert.equal(first.stopped, true);
+    (manager as any).retryAt.clear();
+    await manager.tick();
+    assert.equal(opened, before + 1, 'a fresh socket is opened');
   });
 });

@@ -6,11 +6,10 @@ import type { ChatMessage, ConversationAgentInfo, ConversationFilter, WhatsappCo
 import { useAutoLoad } from '../../lib/use-auto-load';
 import { Notice, inputClass, panelClass, secondaryButtonClass, buttonClass } from '../app-shell';
 import { Badge, EmptyState } from '../ui';
-import { Flash, displayPhone, friendlyError, shortTime, sourceLabel } from './common';
+import { Flash, contactLabel, contactLine, deliveryMark, friendlyError, shortTime, sourceLabel } from './common';
 
 const filters: { key: ConversationFilter; label: string }[] = [{ key: 'all', label: 'Todas' }, { key: 'handoff', label: 'Aguardando atendente' }, { key: 'unread', label: 'Não lidas' }];
-type Pending = { id: string; body: string; at: number };
-const conversationName = (conversation: WhatsappConversation) => conversation.name || displayPhone(conversation.phone);
+const conversationName = contactLabel;
 
 export function ConversationsTab({ onChanged }: { onChanged: () => void }) {
   const [items, setItems] = useState<WhatsappConversation[]>([]);
@@ -19,7 +18,6 @@ export function ConversationsTab({ onChanged }: { onChanged: () => void }) {
   const [filter, setFilter] = useState<ConversationFilter>('all');
   const [selected, setSelected] = useState<WhatsappConversation | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [pending, setPending] = useState<Pending[]>([]);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -63,13 +61,14 @@ export function ConversationsTab({ onChanged }: { onChanged: () => void }) {
       if (seq !== messagesSeq.current || selectedId.current !== id) return;
       const list = Array.isArray(result?.items) ? result.items : [];
       setMessages(list);
-      setPending(current => current.filter(item => Date.now() - item.at < 30000 && !list.some(message => message.direction === 'OUT' && message.body === item.body)));
     } catch (e) { if (selectedId.current === id) setFlash({ text: friendlyError(e, 'Erro ao carregar mensagens'), kind: 'error' }); } finally { if (seq === messagesSeq.current) messagesInFlight.current = false; }
   }
 
-  useAutoLoad(async () => { await loadList(); if (selectedId.current) { await loadMessages(selectedId.current); if (showAgentRef.current) await loadAgentInfo(selectedId.current); } }, 5000);
+  // While a message is still being sent the screen looks more often, so "enviando…" turns into the real result within a couple of seconds.
+  const waiting = messages.some(message => message.status === 'QUEUED');
+  useAutoLoad(async () => { await loadList(); if (selectedId.current) { await loadMessages(selectedId.current); if (showAgentRef.current) await loadAgentInfo(selectedId.current); } }, waiting ? 2000 : 5000);
 
-  const bubbleCount = messages.length + pending.length;
+  const bubbleCount = messages.length;
   useEffect(() => { if (scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight; }, [bubbleCount, selected?.id]);
 
   function changeSearch(value: string) {
@@ -80,7 +79,7 @@ export function ConversationsTab({ onChanged }: { onChanged: () => void }) {
   function changeFilter(value: ConversationFilter) { setFilter(value); query.current.filter = value; listInFlight.current = false; void loadList(); }
   function select(conversation: WhatsappConversation) {
     selectedId.current = conversation.id; messagesSeq.current += 1; messagesInFlight.current = false;
-    setSelected(conversation); setMessages([]); setPending([]); setText(''); setFlash(null); setShowChat(true); setAgentInfo(null); if (showAgentRef.current) void loadAgentInfo(conversation.id);
+    setSelected(conversation); setMessages([]); setText(''); setFlash(null); setShowChat(true); setAgentInfo(null); if (showAgentRef.current) void loadAgentInfo(conversation.id);
     void loadMessages(conversation.id, true).then(() => { void loadList(); onChanged(); });
   }
 
@@ -91,12 +90,25 @@ export function ConversationsTab({ onChanged }: { onChanged: () => void }) {
     const id = selected.id;
     setSending(true); setFlash(null);
     try {
-      await api(`/whatsapp/conversations/${id}/messages`, { method: 'POST', body: JSON.stringify({ text: body }) });
+      // The server answers with the message as it now exists ("enviando…"); the bubble appears at once and follows the real result.
+      const result = await api<{ message?: ChatMessage }>(`/whatsapp/conversations/${id}/messages`, { method: 'POST', body: JSON.stringify({ text: body }) });
       setText('');
-      setPending(current => [...current, { id: `pending-${Date.now()}`, body, at: Date.now() }]);
+      const created = result?.message;
+      if (created && selectedId.current === id) setMessages(current => (current.some(message => message.id === created.id) ? current : [...current, created]));
       setSelected(current => (current && current.id === id ? { ...current, handoff: true } : current));
       void loadMessages(id, true); void loadList(); onChanged();
     } catch (e) { setFlash({ text: friendlyError(e, 'Não foi possível enviar a mensagem'), kind: 'error' }); } finally { setSending(false); }
+  }
+
+  async function retry(messageId: string) {
+    if (!selected) return;
+    const id = selected.id;
+    setFlash(null);
+    try {
+      await api(`/whatsapp/conversations/${id}/messages/${messageId}/retry`, { method: 'POST' });
+      setMessages(current => current.map(message => (message.id === messageId ? { ...message, status: 'QUEUED', error: null } : message)));
+      void loadMessages(id, true); onChanged();
+    } catch (e) { setFlash({ text: friendlyError(e, 'Não foi possível enviar de novo'), kind: 'error' }); }
   }
 
   async function patch(change: { handoff?: boolean; optOut?: boolean }) {
@@ -110,7 +122,7 @@ export function ConversationsTab({ onChanged }: { onChanged: () => void }) {
     } catch (e) { setFlash({ text: friendlyError(e, 'Não foi possível atualizar a conversa'), kind: 'error' }); } finally { setBusy(false); }
   }
 
-  const bubbles = [...messages, ...pending.map(item => ({ id: item.id, direction: 'OUT' as const, source: 'STAFF' as const, body: item.body, createdAt: '' }))];
+  const bubbles = messages;
 
   return <div>
     {flash && <Notice message={flash.text} kind={flash.kind} />}
@@ -139,7 +151,7 @@ export function ConversationsTab({ onChanged }: { onChanged: () => void }) {
           <header className="flex flex-wrap items-center justify-between gap-2 rounded-t-2xl bg-neutral-950 px-4 py-3 text-white">
             <div className="flex min-w-0 items-center gap-2">
               <button type="button" onClick={() => setShowChat(false)} className="rounded-lg px-2 py-1 text-brand-300 outline-none focus-visible:ring-2 focus-visible:ring-brand-500 md:hidden" aria-label="Voltar para a lista">‹ Voltar</button>
-              <div className="min-w-0"><h3 className="truncate font-semibold">{conversationName(selected)}</h3><p className="text-xs text-neutral-400">{displayPhone(selected.phone)}{selected.handoff ? ' · atendimento humano' : ' · robô responde'}{selected.optOut ? ' · mensagens automáticas bloqueadas' : ''}</p></div>
+              <div className="min-w-0"><h3 className="truncate font-semibold">{conversationName(selected)}</h3><p className="text-xs text-neutral-400">{contactLine(selected)}{selected.handoff ? ' · atendimento humano' : ' · robô responde'}{selected.optOut ? ' · mensagens automáticas bloqueadas' : ''}</p></div>
             </div>
             <div className="flex flex-wrap gap-2">
               <button type="button" disabled={busy} onClick={() => void patch({ handoff: !selected.handoff })} className={`${selected.handoff ? secondaryButtonClass : buttonClass} min-h-10`}>{selected.handoff ? 'Devolver ao robô' : 'Assumir atendimento'}</button>
@@ -168,7 +180,15 @@ export function ConversationsTab({ onChanged }: { onChanged: () => void }) {
                 <div className={`max-w-[85%] rounded-2xl px-3 py-2 text-sm shadow-sm sm:max-w-[70%] ${mine ? (message.source === 'STAFF' ? 'rounded-br-sm bg-brand-500 text-neutral-950' : 'rounded-br-sm bg-neutral-900 text-white') : 'rounded-bl-sm border border-slate-200 bg-white text-slate-900'}`}>
                   {mine && <p className={`mb-0.5 text-[10px] font-semibold uppercase tracking-wider ${message.source === 'STAFF' ? 'text-neutral-800' : 'text-brand-300'}`}>{sourceLabel[message.source] ?? message.source}</p>}
                   <p className="whitespace-pre-wrap break-words">{message.body}</p>
-                  <p className={`mt-1 text-right text-[10px] ${mine ? 'opacity-70' : 'text-slate-400'}`}>{message.createdAt ? shortTime(message.createdAt) : 'enviando…'}</p>
+                  <p className={`mt-1 flex items-center justify-end gap-1.5 text-[10px] ${mine ? 'opacity-70' : 'text-slate-400'}`}>
+                    <span>{message.createdAt ? shortTime(message.createdAt) : ''}</span>
+                    {mine && message.status && <span title={deliveryMark[message.status]?.label} aria-label={deliveryMark[message.status]?.label} className={`font-semibold ${deliveryMark[message.status]?.tone ?? ''}`}>{deliveryMark[message.status]?.symbol}</span>}
+                  </p>
+                  {mine && message.status === 'QUEUED' && <p className="text-right text-[10px] opacity-70">Enviando…</p>}
+                  {mine && message.status === 'FAILED' && <div className="mt-1 rounded-lg bg-red-50 px-2 py-1.5 text-xs text-red-800">
+                    <p><strong>Não foi enviada.</strong> {message.error === 'EXPIRED' ? 'Ficou tempo demais na fila.' : message.error === 'NOT_ON_WHATSAPP' ? 'Este número não tem WhatsApp.' : message.error ? `Motivo: ${message.error}` : ''}</p>
+                    <button type="button" onClick={() => void retry(message.id)} className="mt-1 font-semibold underline outline-none focus-visible:ring-2 focus-visible:ring-brand-500">Tentar de novo</button>
+                  </div>}
                 </div>
               </div>;
             })}

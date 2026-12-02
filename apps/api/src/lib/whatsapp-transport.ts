@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import type { PrismaClient } from '@prisma/client';
 import { authStoreFor, type AuthStore } from './whatsapp-auth-store';
 import { createBaileysLogger, redact, type LogSink } from './whatsapp-log';
@@ -29,7 +30,9 @@ export const emptyStats = (): TransportStats => ({ openedAt: null, lastEventAt: 
 // One live connection to WhatsApp Web for one tenant. The manager only depends on this interface, so tests use a fake.
 export interface WaTransport {
   start(handlers: TransportHandlers): Promise<void>;
-  sendText(jid: string, text: string, options?: { typingMs?: number }): Promise<string | null>;
+  // `messageId`: the WhatsApp id to send with (chosen by the caller, stored first). Sending again with the same id after an uncertain failure can never show the message twice.
+  sendText(jid: string, text: string, options?: { typingMs?: number; messageId?: string }): Promise<string | null>;
+  newMessageId?(): string;
   resolveJid(digits: string): Promise<string | null>;
   stop(options?: { logout?: boolean }): Promise<void>;
   stats?(): TransportStats;
@@ -194,7 +197,7 @@ export class BaileysTransport implements WaTransport {
     try { return (await this.options.lookupSent?.(id)) ?? null; } catch { return null; }
   }
 
-  async sendText(jid: string, text: string, options: { typingMs?: number } = {}): Promise<string | null> {
+  async sendText(jid: string, text: string, options: { typingMs?: number; messageId?: string } = {}): Promise<string | null> {
     const sock = this.sock;
     if (!sock) throw new Error('NOT_CONNECTED');
     if (options.typingMs && options.typingMs > 0) {
@@ -203,14 +206,18 @@ export class BaileysTransport implements WaTransport {
       await new Promise(resolve => setTimeout(resolve, options.typingMs));
       await withTimeout(Promise.resolve(sock.sendPresenceUpdate('paused', jid)), 5_000, 'PRESENCE_TIMEOUT').catch(() => undefined);
     }
-    // The id is chosen here, before sending, so the echo of this message (which the library reports as "sent by this account") is never mistaken for staff typing on the phone.
-    const baileys = this.baileys ?? {};
-    const id: string | undefined = typeof baileys.generateMessageIDV2 === 'function' ? baileys.generateMessageIDV2(sock.user?.id) : typeof baileys.generateMessageID === 'function' ? baileys.generateMessageID() : undefined;
+    // The id is chosen before sending, so the echo of this message (which the library reports as "sent by this account") is never mistaken for staff typing on the phone.
+    const id = options.messageId ?? this.newMessageId();
     this.rememberSent(id, text);
     const sent = await withTimeout(Promise.resolve(sock.sendMessage(jid, { text }, id ? { messageId: id } : undefined)), SEND_TIMEOUT_MS, 'SEND_TIMEOUT');
     const finalId: string | null = sent?.key?.id ?? id ?? null;
     this.rememberSent(finalId, text);
     return finalId;
+  }
+
+  newMessageId(): string {
+    const baileys = this.baileys ?? {};
+    return typeof baileys.generateMessageIDV2 === 'function' ? baileys.generateMessageIDV2(this.sock?.user?.id) : typeof baileys.generateMessageID === 'function' ? baileys.generateMessageID() : `3EB0${randomBytes(18).toString('hex').toUpperCase()}`;
   }
 
   async resolveJid(digits: string): Promise<string | null> {

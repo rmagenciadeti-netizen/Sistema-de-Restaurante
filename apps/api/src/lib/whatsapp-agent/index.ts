@@ -47,7 +47,7 @@ export function buildHistory(rows: HistoryRow[], timeZone: string): ChatMessage[
 }
 
 async function loadHistory(db: PrismaClient, conversationId: string, timeZone: string) {
-  const rows = await db.whatsappChatMessage.findMany({ where: { conversationId }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: HISTORY_MESSAGES, select: { direction: true, source: true, body: true, createdAt: true } });
+  const rows = await db.whatsappChatMessage.findMany({ where: { conversationId, OR: [{ status: null }, { status: { not: 'FAILED' } }] }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: HISTORY_MESSAGES, select: { direction: true, source: true, body: true, createdAt: true } });
   return buildHistory(rows.reverse(), timeZone);
 }
 
