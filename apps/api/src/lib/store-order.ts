@@ -6,6 +6,7 @@ import { ORDER_INCLUDE } from './order-engine-shared';
 import { loadSettings } from './settings';
 import { isStoreOpen } from './scheduling';
 import { enqueueOrderNotice } from './whatsapp-order-notice';
+import { offeredInStore, paymentOptions } from './payment-methods';
 import { validCnpj, validCpf } from './migration/normalize';
 
 // A rule of the virtual store refused the order. `code` is the public message the store has always returned.
@@ -62,7 +63,8 @@ export async function placeStoreOrder(db: PrismaClient, input: StoreOrderInput) 
     if (deliveryFeeMode === 'SINGLE' || deliveryFeeMode === 'UNMAPPED') deliveryFeeOverride = new Prisma.Decimal(singleFee);
     else if (await db.deliveryZone.count({ where: { tenantId, active: true, OR: [{ unitId }, { unitId: null }] } }) > 0) throw new StoreOrderError(400, 'DELIVERY_ZONE_REQUIRED');
   }
-  const method = input.paymentMethodId ? await db.paymentMethodConfig.findFirst({ where: { id: input.paymentMethodId, tenantId, active: true, showStore: true }, select: { name: true, equivalent: true, requireDocument: true, allowChange: true } }) : null;
+  // The method is one of the system's payment methods, as offered by the digital menu for this way of receiving (same list the customer saw).
+  const method = input.paymentMethodId ? offeredInStore(await paymentOptions(db, tenantId), input.fulfillment).find(option => option.id === input.paymentMethodId) ?? null : null;
   if (input.paymentMethodId && !method) throw new StoreOrderError(400, 'PAYMENT_METHOD_UNAVAILABLE');
   if (method?.requireDocument && !document) throw new StoreOrderError(400, 'DOCUMENT_REQUIRED');
 
@@ -94,6 +96,8 @@ export async function placeStoreOrder(db: PrismaClient, input: StoreOrderInput) 
       }
       // The change the customer asked for must cover the amount to be paid in cash.
       if (method?.allowChange && method.equivalent === 'CASH' && input.changeFor !== undefined && new Prisma.Decimal(input.changeFor).lt(total)) throw new StoreOrderError(400, 'CHANGE_BELOW_TOTAL');
+      // How the customer will pay stays with the order, so the cashier, the courier and the order screens know what to collect (the payment itself is registered when the money arrives).
+      if (method) await tx.order.update({ where: { id: created.id }, data: { paymentMethodId: method.id, paymentLabel: method.name, paymentEquivalent: method.equivalent, paymentChangeFor: method.allowChange && method.equivalent === 'CASH' && input.changeFor !== undefined ? new Prisma.Decimal(input.changeFor) : null } });
       await tx.auditLog.create({
         data: {
           tenantId, action: 'STORE_ORDER_DETAILS', entityType: 'Order', entityId: created.id,

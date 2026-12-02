@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { MAX_MONEY, moneySchema, positiveMoneySchema } from '../lib/money';
 import { syncPromissory } from '../lib/payment-ledger';
+import { methodLabelFor } from '../lib/payment-methods';
 import { serializable } from '../lib/serializable';
 import { requireAuth, requireTenant } from '../middleware/auth';
 import { CASH_ROLES, FINANCE_ROLES, requireRoles } from '../lib/permissions';
@@ -70,7 +71,7 @@ cashRoutes.post('/sessions/:id/close', async (req, res, next) => {
 
 cashRoutes.post('/payments', async (req, res, next) => {
   try {
-    const input = z.object({ orderId: z.string().uuid(), method: z.nativeEnum(PaymentMethod), amount: positiveMoneySchema, cashSessionId: z.string().uuid().optional(), reference: z.string().max(200).optional() }).safeParse(req.body);
+    const input = z.object({ orderId: z.string().uuid(), method: z.nativeEnum(PaymentMethod), methodId: z.string().trim().min(1).max(60).optional(), amount: positiveMoneySchema, cashSessionId: z.string().uuid().optional(), reference: z.string().max(200).optional() }).safeParse(req.body);
     if (!input.success) return res.status(400).json({ message: 'Validation failed', errors: input.error.flatten() });
     const { tenantId, unitId, userId } = req.auth!;
     const result = await serializable(prisma, async tx => {
@@ -81,7 +82,8 @@ cashRoutes.post('/payments', async (req, res, next) => {
       const paid = await tx.payment.aggregate({ where: { tenantId: tenantId!, orderId: order.id, status: PaymentStatus.CONFIRMED }, _sum: { amount: true } });
       const amountPaid = (paid._sum.amount ?? new Prisma.Decimal(0)).add(input.data.amount);
       if (amountPaid.gt(order.total)) return { error: 'Payment exceeds the remaining order balance', status: 409 } as const;
-      const payment = await tx.payment.create({ data: { tenantId: tenantId!, unitId: order.unitId, orderId: order.id, cashSessionId: input.data.cashSessionId, method: input.data.method, amount: input.data.amount, reference: input.data.reference } });
+      const methodLabel = await methodLabelFor(tx, tenantId!, input.data.method, input.data.methodId);
+      const payment = await tx.payment.create({ data: { tenantId: tenantId!, unitId: order.unitId, orderId: order.id, cashSessionId: input.data.cashSessionId, method: input.data.method, methodLabel, amount: input.data.amount, reference: input.data.reference } });
       await syncPromissory(tx, tenantId!, order.id, 'payment');
       await tx.auditLog.create({ data: { tenantId: tenantId!, actorUserId: userId, action: 'PAYMENT_RECORDED', entityType: 'Payment', entityId: payment.id } });
       return { payment, amountPaid, orderTotal: order.total } as const;

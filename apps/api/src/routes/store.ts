@@ -13,7 +13,8 @@ import { quoteStoreOrder } from '../lib/store-quote';
 import { trackingToken, trackingView, validTrackingToken } from '../lib/order-tracking';
 import { createAttemptLimiter } from '../lib/attempt-limiter';
 import { resolveStore } from '../lib/store-resolve';
-import { orderPix } from '../lib/store-pix';
+import { orderPayment } from '../lib/store-payment';
+import { offeredInStore, paymentOptions, storeView } from '../lib/payment-methods';
 import { storeAccountRoutes } from './store-account';
 import { samePhone } from '../lib/whatsapp-text';
 
@@ -34,7 +35,7 @@ storeRoutes.get('/:slug', async (req, res, next) => {
       loadSettings(prisma, tenant.id),
       loadCatalog(prisma, { tenantId: tenant.id, unitId: unit.id, channel: 'STORE' }, now),
       prisma.deliveryZone.findMany({ where: { tenantId: tenant.id, active: true, ...unitScope }, select: { id: true, name: true, fee: true, minOrder: true, estimatedMinutes: true, neighborhoods: true }, orderBy: { name: 'asc' } }),
-      prisma.paymentMethodConfig.findMany({ where: { tenantId: tenant.id, active: true, showStore: true }, select: { id: true, name: true, equivalent: true, allowChange: true, requireDocument: true }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] }),
+      paymentOptions(prisma, tenant.id),
       prisma.storeImage.findMany({ where: { tenantId: tenant.id }, select: { kind: true, updatedAt: true } }),
     ]);
     const { fulfillment, scheduling, store: storeSettings, hours } = settings;
@@ -49,11 +50,9 @@ storeRoutes.get('/:slug', async (req, res, next) => {
       },
       scheduling: { enabled: scheduling.enabled, maxDaysAhead: scheduling.maxDaysAhead, leadTime: scheduling.leadTime, blockedFrom: scheduling.blockedFrom, blockedTo: scheduling.blockedTo, slots: scheduling.slots },
       allowBuyWhenClosed: storeSettings.allowBuyWhenClosed, autoAccept: storeSettings.autoAccept, brandColor: storeSettings.brandColor, metaPixelId: storeSettings.metaPixelId || null,
-      // Whether an order paid by Pix gets a "copia e cola" code (the restaurant set its Pix key); without it, Pix is only a way of paying on delivery or pickup.
-      pixEnabled: storeSettings.pixKey !== '',
       storeMode: storeSettings.mode, minorControl: storeSettings.minorControl, subtitle: storeSettings.subtitle.trim(),
       loyalty: loyaltyView(settings.loyalty),
-      categories, deliveryZones: zones, paymentMethods: methods,
+      categories, deliveryZones: zones, paymentMethods: offeredInStore(methods).map(storeView),
     });
   } catch (error) { return next(error); }
 });
@@ -67,7 +66,8 @@ const cartSchema = {
   deliveryZoneId: z.string().uuid().optional(),
   couponCode: z.string().trim().min(1).max(40).optional(),
   scheduledFor: z.string().datetime({ offset: true }).optional(),
-  paymentMethodId: z.string().uuid().optional(),
+  // One of the system's payment methods: its id, or "default-<kind>" while the restaurant has not registered its own.
+  paymentMethodId: z.string().trim().min(1).max(60).optional(),
   unitId: z.string().uuid().optional(),
   items: z.array(itemSchema).min(1).max(30),
 };
@@ -160,6 +160,7 @@ storeRoutes.get('/:slug/orders/:code', async (req, res, next) => {
       where: { tenantId: store.tenant.id, code, channel: { in: ['DELIVERY', 'TAKEAWAY'] } },
       include: {
         customer: { select: { phone: true } }, deliveryZone: { select: { estimatedMinutes: true } }, deliveryJob: { select: { status: true, address: true, courierName: true } },
+        payments: { where: { status: 'CONFIRMED' }, select: { amount: true } },
         items: { where: { parentItemId: null }, orderBy: { createdAt: 'asc' }, include: { product: { select: { name: true } }, modifiers: { select: { name: true, quantity: true } } } },
       },
     }) : null;
@@ -168,7 +169,7 @@ storeRoutes.get('/:slug/orders/:code', async (req, res, next) => {
     const settings = await loadSettings(prisma, store.tenant.id);
     res.setHeader('Cache-Control', 'no-store');
     const view = trackingView(order, settings);
-    const pix = await orderPix(prisma, order, view.state, settings, store.tenant.name);
-    return res.json({ ...view, pix, contact: { phone: settings.company.phone.trim(), whatsapp: settings.company.whatsapp.trim() } });
+    const { payment, pix } = await orderPayment(prisma, order, view.state, { name: settings.company.tradeName || store.tenant.name, city: settings.company.city });
+    return res.json({ ...view, payment, pix, contact: { phone: settings.company.phone.trim(), whatsapp: settings.company.whatsapp.trim() } });
   } catch (error) { return next(error); }
 });

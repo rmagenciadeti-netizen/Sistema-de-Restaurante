@@ -2,6 +2,7 @@ import { OrderChannel, Prisma, PrismaClient } from '@prisma/client';
 import { computeDiscount, couponProblem, OrderEngineError, priceOrderLines, type NewOrderInput } from './order-engine';
 import { decideSchedule, isStoreOpen } from './scheduling';
 import { loadSettings } from './settings';
+import { offeredInStore, paymentOptions } from './payment-methods';
 
 export type StoreQuoteInput = {
   tenantId: string; unitId: string;
@@ -76,7 +77,7 @@ export async function quoteStoreOrder(db: PrismaClient, input: StoreQuoteInput):
 
   let method: { requireDocument: boolean } | null = null;
   if (input.paymentMethodId) {
-    method = await db.paymentMethodConfig.findFirst({ where: { id: input.paymentMethodId, tenantId, active: true, showStore: true }, select: { requireDocument: true } });
+    method = offeredInStore(await paymentOptions(db, tenantId), input.fulfillment).find(option => option.id === input.paymentMethodId) ?? null;
     if (!method) problems.push({ code: 'PAYMENT_METHOD_UNAVAILABLE' });
   }
 

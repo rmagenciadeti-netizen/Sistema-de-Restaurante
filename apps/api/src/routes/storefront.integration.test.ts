@@ -317,11 +317,15 @@ test('virtual store: one menu for store and tables, real prices and stock, exact
     const without = await order({ paymentMethodId: pix.id });
     assert.equal(without.status, 201, JSON.stringify(without.body));
     assert.equal((await track(without)).body.pix, null, 'without a key there is no code');
-    assert.equal((await call('GET', `/public/store/${slug}`)).body.pixEnabled, false, 'the store knows Pix is only informed');
-    // an invalid key is refused when it is saved, a valid one is kept in the way the bank wants it
-    await assert.rejects(saveSettingsSection(prisma, A.tenant.id, 'store', { ...storeTexts, pixKey: '11999998888' }), /Chave Pix inválida/);
-    await saveSettingsSection(prisma, A.tenant.id, 'store', { ...storeTexts, autoAccept: true, pixKey: ' 529.982.247-25 ' });
-    assert.equal((await call('GET', `/public/store/${slug}`)).body.pixEnabled, true);
+    const methodOf = async (id: string) => (await call('GET', `/public/store/${slug}`)).body.paymentMethods.find((method: any) => method.id === id);
+    assert.equal((await methodOf(pix.id)).payOnline, false, 'the store knows Pix is only informed');
+    // an invalid key is refused when the payment method is saved, a valid one is kept in the way the bank wants it
+    assert.equal((await call('PATCH', `/payment-methods/${pix.id}`, A.admin, { pixKey: '11999998888' })).status, 400);
+    assert.equal((await call('PATCH', `/payment-methods/${cash.id}`, A.admin, { pixKey: '529.982.247-25' })).status, 400, 'a Pix key only belongs to a method equivalent to PIX');
+    assert.equal((await call('PATCH', `/payment-methods/${pix.id}`, A.admin, { pixKey: ' 529.982.247-25 ' })).status, 200);
+    assert.equal((await prisma.paymentMethodConfig.findUniqueOrThrow({ where: { id: pix.id } })).pixKey, '52998224725');
+    assert.equal((await methodOf(pix.id)).payOnline, true);
+    assert.equal(JSON.stringify((await call('GET', `/public/store/${slug}`)).body).includes('52998224725'), false, 'the key is never in the public menu');
     const paid = await order({ paymentMethodId: pix.id });
     assert.equal(paid.status, 201, JSON.stringify(paid.body));
     const view = await track(paid);
@@ -339,7 +343,7 @@ test('virtual store: one menu for store and tables, real prices and stock, exact
     const cashOrder = await order({ paymentMethodId: cash.id });
     assert.equal((await track(cashOrder)).body.pix, null, 'only orders paid by Pix get a Pix code');
     // waiting for acceptance: no code until the restaurant accepts
-    await saveSettingsSection(prisma, A.tenant.id, 'store', { ...storeTexts, autoAccept: false, pixKey: '529.982.247-25' });
+    await saveSettingsSection(prisma, A.tenant.id, 'store', { ...storeTexts, autoAccept: false });
     const held = await order({ paymentMethodId: pix.id });
     assert.equal(held.body.awaitingAcceptance, true);
     assert.deepEqual((await track(held)).body.pix, { ready: false }, 'not before the restaurant accepts: the customer is only told the code is coming');

@@ -46,7 +46,7 @@ const editSchema = z.object({
   discount: z.number().min(0).max(9_999_999).optional(),
   serviceFee: z.number().min(0).max(9_999_999).optional(),
   items: createSchema.shape.items.optional(),
-  payments: z.array(z.object({ id: z.string().uuid(), method: z.nativeEnum(PaymentMethod) })).max(20).optional(),
+  payments: z.array(z.object({ id: z.string().uuid(), method: z.nativeEnum(PaymentMethod), methodId: z.string().trim().min(1).max(60).optional() })).max(20).optional(),
 }).refine(value => Object.keys(value).length > 0, { message: 'Nothing to update' });
 const listQuery = z.object({
   page: z.coerce.number().int().min(1).default(1), pageSize: z.coerce.number().int().min(1).max(100).default(25),
@@ -56,7 +56,7 @@ const listQuery = z.object({
   type: z.enum(['delivery', 'pickup']).optional(),
   table: z.enum(['1']).optional(),
 });
-const orderListInclude = { items: { include: { product: true, modifiers: true } }, customer: { select: { id: true, name: true, phone: true } }, financialEntry: { select: { id: true, debtorName: true, amount: true, paidAmount: true, dueAt: true, status: true } }, payments: { where: { status: PaymentStatus.CONFIRMED }, select: { id: true, amount: true, method: true } }, deliveryJob: { select: { id: true, status: true, courierId: true, courierName: true, courierPhone: true, address: true, dispatchedAt: true } }, deliveryZone: { select: { id: true, name: true } }, fiscalDocuments: { where: { kind: FiscalKind.NFCE, status: { in: [FiscalStatus.PENDING, FiscalStatus.AUTHORIZED] } }, select: { id: true, status: true, series: true, number: true, documentUrl: true } } } satisfies Prisma.OrderInclude;
+const orderListInclude = { items: { include: { product: true, modifiers: true } }, customer: { select: { id: true, name: true, phone: true } }, financialEntry: { select: { id: true, debtorName: true, amount: true, paidAmount: true, dueAt: true, status: true } }, payments: { where: { status: PaymentStatus.CONFIRMED }, select: { id: true, amount: true, method: true, methodLabel: true } }, deliveryJob: { select: { id: true, status: true, courierId: true, courierName: true, courierPhone: true, address: true, dispatchedAt: true } }, deliveryZone: { select: { id: true, name: true } }, fiscalDocuments: { where: { kind: FiscalKind.NFCE, status: { in: [FiscalStatus.PENDING, FiscalStatus.AUTHORIZED] } }, select: { id: true, status: true, series: true, number: true, documentUrl: true } } } satisfies Prisma.OrderInclude;
 const ACTIVE_STATUSES: OrderStatus[] = [OrderStatus.OPEN, OrderStatus.PREPARING, OrderStatus.READY];
 orderRoutes.get('/', async (req, res, next) => {
   try {
