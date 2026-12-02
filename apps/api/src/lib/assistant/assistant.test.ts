@@ -487,6 +487,24 @@ test('"você lembra do que eu perguntei?" is answered from the conversation cont
   assert.match((await session().say('repete')).reply, /ainda não respondi nada/);
 });
 
+test('typed words never reach object internals, a sale is not "taught" for cancelling one, greetings do not turn a profit question into a daily one, and the plan limits "explain this screen"', async () => {
+  const chat = session();
+  for (const message of ['constructor', 'qual o constructor da classe?', '__proto__', 'toString', 'hasOwnProperty valueOf']) assert.equal((await chat.say(message)).intent, 'UNKNOWN', message);
+  const lesson = session();
+  await lesson.say('Como cadastro um produto?');
+  assert.equal((await lesson.say('e o passo constructor?')).intent, 'UNKNOWN');
+  assert.equal(smallTalk('constructor', { name: null, now: NOW, timezone: 'America/Sao_Paulo' }), null);
+  const cancel = session();
+  assert.equal((await cancel.say('como cancelar uma venda')).context.last, undefined, 'no PDV lesson is taught for cancelling a sale');
+  assert.notEqual((await session().say('como faço o estorno de uma venda')).topic, 'LESSON');
+  assert.equal((await session().say('como faço uma venda?')).topic, 'LESSON');
+  const profit = await session({ insights: insightsOf({ month: { revenue: 5000, revenueWithCost: 3000, cogs: 1200, grossProfit: 1800, coverage: 60, expensesPaid: 800, operatingResult: 4200 } }) }).say('Bom dia! Quanto lucrei neste mês?');
+  assert.doesNotMatch(profit.reply, /não dia a dia/); assert.match(profit.reply, /R\$ 5\.000,00/);
+  const limited = await session({ page: '/fiscal', modules: ['pos'] }).say('Explique esta tela');
+  assert.match(limited.reply, /não está habilitada no plano/); assert.equal(limited.links.length, 0);
+  assert.deepEqual((await session({ page: '/fiscal', modules: null }).say('Explique esta tela')).links.map(link => link.href), ['/fiscal']);
+});
+
 test('every lesson of the guide is still reached by its own question', async () => {
   for (const procedure of PROCEDURES) {
     const chat = session();

@@ -48,13 +48,15 @@ const REPEAT = /^(?:repete|repita|repetir|pode repetir|de novo|outra vez|mais um
 // "Você lembra do que eu perguntei?", "sobre o que estamos falando?": questions about the conversation itself.
 const RECALL = /^(?:voce )?(?:lembra|sabe|recorda)(?: se| do que| o que| qual| de)?(?: foi)? (?:eu )?(?:te )?(?:perguntei|falei|disse|pedi|escrevi)\b|^(?:e )?(?:o que|qual)(?: foi)? (?:eu )?(?:te )?(?:perguntei|falei|disse|pedi|escrevi)(?: antes| agora| ha pouco| anteriormente| por ultimo)?$|^(?:qual|e)(?: foi)?(?: a)?(?: minha)? (?:ultima|anterior) (?:pergunta|mensagem|duvida)$|^(?:sobre )?(?:o que|do que|que assunto)(?: a gente| nos)?(?: estavamos| estamos| estava)? (?:falando|conversando)$/;
 const ORDINAL: Record<string, number> = { primeiro: 1, primeira: 1, segundo: 2, segunda: 2, terceiro: 3, terceira: 3, quarto: 4, quinto: 5, sexto: 6, setimo: 7, oitavo: 8, nono: 9, decimo: 10, um: 1, dois: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10 };
+// Own properties only: "passo constructor" is not a step.
+const ordinal = (word: string): number | undefined => (Object.prototype.hasOwnProperty.call(ORDINAL, word) ? ORDINAL[word] : undefined);
 function stepOf(c: string): number | 'next' | 'last' | null {
   if (/^(?:e )?(?:o )?(?:proximo|seguinte)(?: passo)?$|^e depois$|^e agora$|^depois disso$|^e em seguida$/.test(c)) return 'next';
   if (/^(?:e )?(?:o )?(?:qual (?:e )?o )?ultimo passo$|^(?:e )?(?:o )?ultimo$/.test(c)) return 'last';
   const byNumber = c.match(/^(?:e |qual |me explica |explica |detalha |detalhe )*(?:o )?(?:passo|etapa) (\d{1,2}|[a-z]+)(?: de novo)?$/);
-  if (byNumber) { const value = /^\d+$/.test(byNumber[1]) ? Number(byNumber[1]) : ORDINAL[byNumber[1]]; return value ?? null; }
+  if (byNumber) { const value = /^\d+$/.test(byNumber[1]) ? Number(byNumber[1]) : ordinal(byNumber[1]); return value ?? null; }
   const byOrdinal = c.match(/^(?:e |qual (?:e )?)*(?:o )?(primeiro|segundo|terceiro|quarto|quinto|sexto|setimo|oitavo|nono|decimo) passo$/);
-  return byOrdinal ? ORDINAL[byOrdinal[1]] : null;
+  return byOrdinal ? ordinal(byOrdinal[1]) ?? null : null;
 }
 const SECTION: { section: 'fields' | 'verify' | 'mistakes'; re: RegExp }[] = [
   { section: 'fields', re: /\b(?:campos?|o que (?:eu )?(?:preencho|coloco|digito)|explicar os campos|explica os campos)\b/ },

@@ -281,8 +281,9 @@ async function execute(decision: Decision, env: Env): Promise<Draft> {
     case 'training': return decision.guide.kind === 'fallback' ? fallbackDraft(decision.guide) : lessonDraft(await withPlan(decision.guide), 'training', context);
     case 'topic': return lessonDraft(await withPlan(decision.guide), 'topic', context);
     case 'screen': {
-      const guide = decision.guide;
-      return { intent: 'SYSTEM_HELP', topic: 'SCREEN', text: `Claro! Aqui está o que encontrei sobre a tela em que você está:\n\n${guide.answer}`, links: guide.topic && guide.kind === 'screen' ? linksOf([guide.topic.href]) : [], notes: [guide.notice], last: 'keep' };
+      // The plan and the profile matter here too: the classifier's probe knows neither, so the description is built again with the company's modules.
+      const guide = decision.guide.kind === 'screen' && env.page ? explainScreen(env.page, d.role, await d.modules()) : decision.guide;
+      return { intent: 'SYSTEM_HELP', topic: 'SCREEN', text: `Claro! Aqui está o que encontrei sobre a tela em que você está:\n\n${guide.answer}`, hrefs: guide.topic && guide.kind === 'screen' ? [guide.topic.href] : [], notes: [guide.notice], last: 'keep' };
     }
     case 'field': {
       const guide = decision.guide;

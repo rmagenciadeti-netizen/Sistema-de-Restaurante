@@ -48,7 +48,8 @@ function correct(token: string, vocabulary: Vocabulary): string {
 export function canonical(text: string, vocabulary?: Vocabulary): string {
   const base = strip(text).replace(/[^a-z0-9\s-]/g, ' ').replace(/(?<![a-z0-9])-|-(?![a-z0-9])/g, ' ').replace(/([a-z])\1{2,}/g, '$1').replace(/\s+/g, ' ').trim();
   if (!base) return '';
-  return base.split(' ').map(token => { const word = ABBREVIATIONS[token] ?? token; return vocabulary ? word.split(' ').map(part => correct(part, vocabulary)).join(' ') : word; }).join(' ');
+  // Own properties only: a typed word like "constructor" must not find a method of Object.
+  return base.split(' ').map(token => { const word = Object.prototype.hasOwnProperty.call(ABBREVIATIONS, token) ? ABBREVIATIONS[token] : token; return vocabulary ? word.split(' ').map(part => correct(part, vocabulary)).join(' ') : word; }).join(' ');
 }
 
 export const wordsOf = (canon: string) => canon.split(' ').filter(Boolean);

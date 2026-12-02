@@ -118,7 +118,8 @@ export function answerData(intent: Intent, insights: Insights, question: string)
         if (noSales) return withoutSales('calcular o lucro');
         return answer(`Neste mês ainda não há faturamento registrado, então não há lucro para calcular.${month.expensesPaid > 0 ? ` As despesas pagas no mês somam ${brl(month.expensesPaid)}.` : ''}`, { notes, suggestions: ['Resumo das vendas'] });
       }
-      const byDay = /\b(hoje|ontem|dia)\b/.test(question.toLowerCase()) ? 'Eu calculo o lucro pelo mês até hoje, não dia a dia. ' : '';
+      const asked = question.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+      const byDay = /\b(?:hoje|ontem|por dia|dia a dia|do dia|diari[oa])\b/.test(asked) ? 'Eu calculo o lucro pelo mês até hoje, não dia a dia. ' : '';
       const missingCost = month.coverage === 0 ? ' Nenhum produto vendido tem custo cadastrado, por isso o lucro bruto aparece zerado — cadastre o custo nos produtos para eu calcular.' : '';
       return answer(`${byDay}Faturamento do mês: ${brl(month.revenue)}. Lucro bruto estimado (apenas produtos com custo): ${brl(month.grossProfit)}. Despesas pagas no mês: ${brl(month.expensesPaid)}. Resultado operacional (faturamento − despesas pagas): ${brl(month.operatingResult)}.${missingCost}`, { notes, suggestions: ['Qual produto oferece maior margem?', 'Quais despesas aumentaram?', 'O que é CMV?'], offer: month.coverage === 0 ? { kind: 'procedure', ref: 'produto-cadastrar' } : undefined, hrefs: ['/profit'] });
     }
