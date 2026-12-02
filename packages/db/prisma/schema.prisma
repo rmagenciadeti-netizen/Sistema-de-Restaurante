@@ -332,6 +332,9 @@ model Product {
   pickupTicket            Boolean                @default(false)
   // Fiscal item kind (SPED Bloco K table): MERCHANDISE, RAW_MATERIAL, PACKAGING, IN_PROCESS, FINISHED, BY_PRODUCT, CONSUMABLE, SERVICE, OTHER.
   productType             String                 @default("FINISHED")
+  // Product model the item was created from (pastel, acai, ...) and the model-specific data that has no column of its own (type, sizes, flavors...).
+  modelKey                String?
+  modelConfig             Json?
   promotionItems          PromotionProduct[]
   image                   ProductImage?
   stockMovements          ProductStockMovement[]
