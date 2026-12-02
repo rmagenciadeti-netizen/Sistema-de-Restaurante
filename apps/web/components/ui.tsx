@@ -49,8 +49,8 @@ export function HeroBanner({ title, highlight, text, tiles }: { title: string; h
   </section>;
 }
 
-export function Tabs<T extends string>({ tabs, value, onChange, label = 'Seções' }: { tabs: { key: T; label: string }[]; value: T; onChange: (key: T) => void; label?: string }) {
-  return <div role="tablist" aria-label={label} className="mb-4 flex gap-1 overflow-x-auto rounded-xl border border-brand-500/40 bg-neutral-950 p-1 shadow-[0_0_20px_rgb(var(--b-500)/0.12)] print:hidden">
+export function Tabs<T extends string>({ tabs, value, onChange, label = 'Seções', wrap = false }: { tabs: { key: T; label: string }[]; value: T; onChange: (key: T) => void; label?: string; wrap?: boolean }) {
+  return <div role="tablist" aria-label={label} className={`mb-4 flex gap-1 ${wrap ? 'flex-wrap' : 'overflow-x-auto'} rounded-xl border border-brand-500/40 bg-neutral-950 p-1 shadow-[0_0_20px_rgb(var(--b-500)/0.12)] print:hidden`}>
     {tabs.map(tab => <button key={tab.key} type="button" role="tab" aria-selected={value === tab.key} onClick={() => onChange(tab.key)} className={`whitespace-nowrap rounded-lg px-4 py-2 text-sm font-semibold transition ${value === tab.key ? 'bg-gradient-to-b from-brand-300 to-brand-500 text-neutral-950 shadow' : 'text-neutral-300 hover:bg-white/10 hover:text-white'}`}>{tab.label}</button>)}
   </div>;
 }

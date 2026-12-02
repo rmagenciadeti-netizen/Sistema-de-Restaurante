@@ -68,6 +68,14 @@ export async function downloadFile(path: string, fallbackName: string): Promise<
   const link = document.createElement('a'); link.href = URL.createObjectURL(await response.blob()); link.download = name; link.click(); URL.revokeObjectURL(link.href);
   return response.headers;
 }
+// Authenticated binary fetch that hands the file to the caller (preview in a frame, print, save as...) instead of downloading it right away.
+export async function fetchBlob(path: string): Promise<{ blob: Blob; filename: string | null }> {
+  const token = localStorage.getItem(tokenStorageKey);
+  const response = await fetch(`${API_BASE}${path}`, { headers: token ? { Authorization: `Bearer ${token}` } : {}, cache: 'no-store' });
+  if (response.status === 401) endSession();
+  if (!response.ok) { const payload = await response.json().catch(() => ({})); throw new ApiError(payload.message ?? 'Falha ao baixar o arquivo', response.status, payload); }
+  return { blob: await response.blob(), filename: /filename="([^"]+)"/.exec(response.headers.get('content-disposition') ?? '')?.[1] ?? null };
+}
 // Authenticated raw upload (the file is the request body); used by the migration engine.
 export async function uploadFile<T>(path: string, file: File): Promise<T> {
   const token = localStorage.getItem(tokenStorageKey);
