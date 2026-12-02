@@ -42,6 +42,8 @@ self.addEventListener('fetch', event => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith('/api-proxy/') || url.pathname.startsWith('/api/') || url.searchParams.has('_rsc')) return;
+  // The e-signature page carries a personal link: it is never stored in the browser's cache.
+  if (url.pathname.startsWith('/assinar/')) return;
   if (request.mode === 'navigate') { event.respondWith(networkFirstPage(request)); return; }
   if (isStaticAsset(url)) event.respondWith(cacheFirst(request));
 });
