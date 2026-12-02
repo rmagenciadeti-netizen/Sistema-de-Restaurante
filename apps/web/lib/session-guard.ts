@@ -1,24 +1,19 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { canOpen } from './access';
+import { isMasterOnlyPath, isPublicPath } from './route-kinds';
 import type { AccessSummary } from './types-access';
+
+export { isMasterOnlyPath, isPublicPath };
 
 // Server-side guard for page navigations. The session token lives in localStorage for the app code and is mirrored into a cookie
 // (see setSessionCookie in lib/api.ts) so the server can see it: a missing, expired or API-rejected session is answered with a redirect
 // to /login (and the cookie is cleared) instead of rendering the page or leaking a bare HTTP 401. The API still enforces authentication.
 // With `screens` on (restaurant app) a signed-in user who opens the address of a screen their group does not allow is sent to /acesso-negado; the API enforces the same permissions on every request.
-// /assinar is the public electronic-signature page: the individual link in the path is the credential, there is no login.
-const PUBLIC_PREFIXES = ['/login', '/forgot-password', '/reset-password', '/loja', '/m', '/demo', '/assinar'];
 const CHECK_TTL_MS = 15_000;
 // A denial is double-checked against fresh permissions (an administrator may have just granted the access), at most this often per session.
 const RECHECK_MS = 2_000;
 type Verified = { at: number; access: AccessSummary | null };
 const verified = new Map<string, Verified>();
-
-// Screens that belong to the RM Painel Admin only: the restaurant app answers 404 for them (the API enforces MASTER_ADMIN regardless).
-const MASTER_ONLY_PREFIXES = ['/migrations', '/contracts', '/signatures'];
-export const isMasterOnlyPath = (pathname: string) => MASTER_ONLY_PREFIXES.some(prefix => pathname === prefix || pathname.startsWith(`${prefix}/`));
-
-export const isPublicPath = (pathname: string) => PUBLIC_PREFIXES.some(prefix => pathname === prefix || pathname.startsWith(`${prefix}/`));
 
 export function tokenExpired(token: string, now = Date.now()): boolean {
   const payload = token.split('.')[1];

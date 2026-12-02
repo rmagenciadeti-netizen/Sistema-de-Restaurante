@@ -7,10 +7,10 @@ import { api, selectedUnit, selectUnit, type ListResponse, type Unit } from '../
 // accepts only units the group allows; changing it reloads the screen so everything is read again for the new unit.
 export function UnitSwitcher({ unitIds }: { unitIds: string[] }) {
   const [units, setUnits] = useState<Unit[]>([]);
-  const [current, setCurrent] = useState('');
+  // Rendered only after the shell knows the user (client side), so reading the stored choice here cannot differ from the server's HTML.
+  const [current] = useState(() => selectedUnit() ?? unitIds[0] ?? '');
   useEffect(() => {
     let active = true;
-    setCurrent(selectedUnit() ?? unitIds[0] ?? '');
     api<ListResponse<Unit>>('/units').then(result => { if (active) setUnits(result.items.filter(unit => unitIds.includes(unit.id))); }).catch(() => undefined);
     return () => { active = false; };
   }, [unitIds]);

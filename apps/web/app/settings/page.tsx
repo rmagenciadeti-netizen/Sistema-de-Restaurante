@@ -41,9 +41,10 @@ function SettingsContent() {
   const can = useCan();
   // Only the tabs the user's group may open are listed; each one is saved with its own permission.
   const visibleTabs = tabs.filter(item => canOpen(access, `/settings?tab=${item.key}`));
-  const [chosen, setChosen] = useState<TabKey>((visibleTabs.find(item => item.key === initialTab) ?? visibleTabs[0] ?? tabs[0]).key);
-  // A permission taken away while the screen is open also takes the tab away.
-  const tab = visibleTabs.some(item => item.key === chosen) ? chosen : (visibleTabs[0] ?? tabs[0]).key;
+  // The tab is derived, never frozen: what the person picked, else what the address asks for, else the first one they may open (a permission taken away also takes the tab away).
+  const [picked, setPicked] = useState<TabKey | null>(null);
+  const wanted = picked ?? tabs.find(item => item.key === initialTab)?.key ?? 'company';
+  const tab = visibleTabs.some(item => item.key === wanted) ? wanted : (visibleTabs[0] ?? tabs[0]).key;
   const [passwordBusy, setPasswordBusy] = useState(false);
   const current = tabs.find(item => item.key === tab)!;
   const isFiscal = tab === 'fiscal' || tab === 'appearance';
@@ -109,7 +110,7 @@ function SettingsContent() {
     {notice && tab !== 'appearance' && <Notice message={notice.text} kind={notice.kind} />}
     {draft && tab !== 'appearance' && !(tab === 'fiscal' ? can('fiscal.settings:configure') : editable) && <Notice message="Seu perfil pode apenas consultar esta aba; para alterá-la é preciso a permissão de configurar este item." />}
     <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
-      <SideTabs tabs={visibleTabs.map(item => ({ key: item.key, label: dirty(item.key) ? `${item.label} •` : item.label, icon: item.icon }))} value={tab} onChange={setChosen} />
+      <SideTabs tabs={visibleTabs.map(item => ({ key: item.key, label: dirty(item.key) ? `${item.label} •` : item.label, icon: item.icon }))} value={tab} onChange={setPicked} />
       <section className={`${panelClass} min-w-0 flex-1`} aria-labelledby="settings-title">
         <h3 id="settings-title" className="mb-4 border-b border-slate-200 pb-3 text-base font-bold text-slate-900">{current.title}{dirty(tab) && <span className="ml-2 text-xs font-semibold text-amber-700">alterações não salvas</span>}</h3>
         {renderSection()}

@@ -1,18 +1,16 @@
 'use client';
 
 import Link from './nav-link';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { Suspense, useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { api, clearSessionCookie, isAdminApp, tokenStorageKey, unitStorageKey, userStorageKey } from '../lib/api';
 import { alwaysVisibleHrefs, flows, hrefAllowed, hrefVisible, menuGroups, moduleIcon, moduleLabel, pathOf, topTabs, type MenuGroup } from '../lib/menu-catalog';
 import { RmLogo } from './rm-logo';
 import { NotificationBell } from './notification-bell';
 import { GuideHelp } from './guide-help';
-import { AccessDenied, AccessUnavailable } from './access/access-denied';
 import { UnitSwitcher } from './access/unit-switcher';
-import { PanelSkeleton } from './ui';
 import { isStoreOpen } from '../lib/settings';
-import { canOpen, holds, roams, screenPermissionOfHref } from '../lib/access';
+import { canOpen, holds, roams } from '../lib/access';
 import { MASTER_ACCESS } from '../lib/use-access';
 import { patchShellHours, resetShellProfile, useShellProfile } from '../lib/shell-profile';
 import type { AccessSummary } from '../lib/types-access';
@@ -35,20 +33,6 @@ function licenseNote(license?: { status: string; validUntil: string | null } | n
   const date = new Date(license.validUntil);
   const days = Math.ceil((date.getTime() - Date.now()) / 86_400_000);
   return { text: `Licença expira em ${date.toLocaleDateString('pt-BR')}`, tone: days <= 15 ? 'text-amber-300' : 'text-emerald-300' };
-}
-
-// The screen opens only for users whose permissions allow it. The page is not mounted otherwise (it would only fire requests that end in a 403), and while the permissions are
-// still unknown nothing is opened on a guess. Screens open to everyone (dashboard, password, appearance) never wait. The API enforces the same rules on every request.
-function ScreenGuard({ ready, access, master, children }: { ready: boolean; access: AccessSummary | null; master: boolean; children: React.ReactNode }) {
-  const pathname = usePathname();
-  const query = useSearchParams().toString();
-  const href = query ? `${pathname}?${query}` : pathname;
-  const permission = screenPermissionOfHref(href);
-  if (master || permission === null) return <>{children}</>;
-  if (!ready) return <PanelSkeleton lines={6} label="Verificando permissões…" />;
-  if (!access) return <AccessUnavailable />;
-  if (!canOpen(access, href)) return <AccessDenied permission={permission} />;
-  return <>{children}</>;
 }
 
 export function AppShell({ title, children }: { title: string; children: React.ReactNode }) {
@@ -210,7 +194,7 @@ export function AppShell({ title, children }: { title: string; children: React.R
               <Link href={href} aria-current={pathname === href ? 'page' : undefined} className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${pathname === href ? 'rm-btn-gold text-neutral-950' : 'text-neutral-200 hover:bg-white/10 hover:text-brand-300'}`}><span aria-hidden="true">{moduleIcon(href)}</span>{moduleLabel(href)}</Link>
             </span>)}
           </nav>)}
-          <Suspense fallback={<PanelSkeleton lines={6} label="Carregando…" />}><ScreenGuard ready={profile.ready} access={access} master={master}>{children}</ScreenGuard></Suspense>
+          {children}
           <footer className="mt-8 print:hidden"><div className="rm-gold-line" /><p className="mt-3 flex flex-wrap items-center justify-center gap-x-3 text-center text-xs rm-muted"><RmLogo variant="mark" className="h-6 w-7" /><span>RM Agência de TI · Tecnologia que impulsiona seu negócio</span></p></footer>
         </main>
       </div>

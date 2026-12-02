@@ -3,6 +3,7 @@ import './palettes.css';
 import './globals.css';
 import { ThemeProvider } from '../components/theme-provider';
 import { PwaRegister } from '../components/pwa-register';
+import { RouteGuard } from '../components/route-guard';
 import { themeBootScript } from '../lib/theme';
 
 export const metadata = {
@@ -18,7 +19,7 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
   return (
     <html lang="pt-BR" data-theme="dark" data-primary="gold" data-sidebar="black" suppressHydrationWarning>
       <head><script dangerouslySetInnerHTML={{ __html: themeBootScript }} /></head>
-      <body><ThemeProvider /><PwaRegister />{children}</body>
+      <body><ThemeProvider /><PwaRegister /><RouteGuard>{children}</RouteGuard></body>
     </html>
   );
 }
