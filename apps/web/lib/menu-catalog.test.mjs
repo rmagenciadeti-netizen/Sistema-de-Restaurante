@@ -10,6 +10,14 @@ test('"Integração e Migração" is a master-only group that points at the migr
   assert.equal(menuGroups.filter(item => item.items.some(entry => entry.href === '/migrations')).length, 1, 'listed exactly once');
 });
 
+test('"Gestão de contratos" is master-only and lists every contract area plus the signatures panel', () => {
+  const group = menuGroups.find(item => item.title === 'Gestão de contratos');
+  assert.ok(group, 'group exists');
+  assert.deepEqual(group.items.map(item => item.href), ['/contracts', ...['DRAFT', 'AWAITING_SIGNATURE', 'SIGNED', 'REFUSED', 'EXPIRED', 'CANCELLED', 'ADDENDA', 'history', 'template'].map(tab => `/contracts?tab=${tab}`), '/signatures']);
+  assert.ok(group.items.every(item => item.masterOnly), 'never offered to restaurant users');
+  assert.equal(menuCatalog.some(item => item.href.startsWith('/contracts') || item.href.startsWith('/signatures')), false);
+});
+
 test('restaurant menus never offer the migration screen', () => {
   assert.equal(menuCatalog.some(item => item.href.startsWith('/migrations') || item.href.startsWith('/platform-services')), false);
   const restaurantVisible = menuGroups.flatMap(group => group.items.filter(item => !item.masterOnly));
