@@ -165,6 +165,18 @@ test('payment methods: the digital menu and the system share one list, edited in
     assert.equal((await call('POST', '/cash/payments', B.admin, { orderId, method: 'PIX', amount: 1 })).status, 404);
   });
 
+  await t.test('the delivery board tells the courier how the customer will pay and what is already paid', async () => {
+    const delivery = await place(A, { fulfillment: 'DELIVERY', address: 'Rua das Flores, 10', paymentMethodId: pix.id });
+    const row = await rowOf(A, delivery);
+    const job = async () => (await call('GET', '/delivery', A.admin)).body.items.find((item: any) => item.orderId === row.id);
+    const before = await job();
+    assert.deepEqual([before.order.paymentLabel, before.order.paymentEquivalent, before.order.payments], ['Pix da casa', 'PIX', []]);
+    assert.equal((await call('POST', '/cash/payments', A.admin, { orderId: row.id, method: 'PIX', methodId: pix.id, amount: 5 })).status, 201);
+    const after = await job();
+    assert.deepEqual(after.order.payments.map((payment: any) => [Number(payment.amount), payment.methodLabel]), [[5, 'Pix da casa']]);
+    assert.equal((await call('GET', '/delivery', B.admin)).body.items.some((item: any) => item.orderId === row.id), false, 'another restaurant never sees it');
+  });
+
   await t.test('the payment edit of an order uses the system\'s methods too: the kind is the accounting one, the name is the configured one', async () => {
     const first = (await call('GET', `/orders?q=${encodeURIComponent(paidOrder.body.code)}`, A.admin)).body.items.find((item: any) => item.id === orderId).payments[0];
     const edited = await call('PATCH', `/orders/${orderId}`, A.admin, { payments: [{ id: first.id, method: 'CREDIT_CARD', methodId: card.id }] });
