@@ -53,7 +53,9 @@ const CLOSE_NOTES: Record<number, string> = {
   440: 'Este número foi aberto em outro lugar ao mesmo tempo; reconectando.',
   500: 'A sessão do WhatsApp ficou inválida. Se continuar, leia o QR Code de novo.',
   515: 'O WhatsApp pediu para reiniciar a conexão; reconectando.',
+  516: 'O WhatsApp encerrou a vinculação logo depois de aceitá-la (erro 516, instabilidade conhecida do WhatsApp em algumas contas, principalmente WhatsApp Business). Tente de novo mais tarde.',
 };
+const QR_EXPIRED_NOTE = 'O QR Code expirou sem ser lido.';
 const closeNote = (code: number | null | undefined, error: string | undefined) => (code != null ? CLOSE_NOTES[code] : undefined) ?? error;
 
 // Owns every WhatsApp socket of this deployment. Coordinates with the API only through the WhatsappSession rows:
@@ -70,6 +72,7 @@ export class WhatsappSessionManager {
 
   private leader = false;
   private lastTickAt = 0;
+  private resumedAbandoned = false;
   private readonly me: { pid: number; host: string };
   private readonly lockId: string;
   private readonly only?: string[];
@@ -128,6 +131,17 @@ export class WhatsappSessionManager {
     if (!this.leader) this.log('this process is now the WhatsApp session manager');
     this.leader = true;
     const rows = await this.prisma.whatsappSession.findMany(this.only ? { where: { tenantId: { in: this.only } } } : undefined);
+    // Numbers that an earlier version gave up on after a few failed reconnections (it stopped even for paired numbers, writing "o QR Code expirou") are resumed once, here:
+    // they were paired and nobody asked to disconnect them. If the pairing is really gone, WhatsApp asks for a QR Code and the session says so (see qrReady).
+    if (!this.resumedAbandoned) {
+      this.resumedAbandoned = true;
+      for (const row of rows) {
+        if (row.desired !== 'DISCONNECTED' || !row.phone || !row.lastError?.startsWith(QR_EXPIRED_NOTE)) continue;
+        this.log(`tenant ${row.tenantId} was given up by an earlier version although it had been paired: connecting it again`);
+        await this.setSession(row.tenantId, { desired: 'CONNECTED', status: 'CONNECTING', lastError: null });
+        row.desired = 'CONNECTED'; row.status = 'CONNECTING'; row.lastError = null;
+      }
+    }
     const denied = await this.unlicensed(rows.filter(row => row.desired === 'CONNECTED' || row.desired === 'RENEW').map(row => row.tenantId));
     for (const row of rows) {
       const entry = this.live.get(row.tenantId);
@@ -167,8 +181,8 @@ export class WhatsappSessionManager {
   private lastSummary = '';
   // One line saying what the manager sees (which numbers are asked to be connected, which really are, why one is not): written when it changes, so the service log
   // answers "why is this number not connected?" without anyone having to look in the database.
-  private logSessions(rows: { tenantId: string; desired: string; status: string; lastError: string | null }[], denied: Set<string>) {
-    const parts = rows.map(row => `${row.tenantId.slice(0, 8)}:${row.desired}/${row.status}${this.live.get(row.tenantId)?.connected ? '/open' : this.live.has(row.tenantId) ? '/opening' : ''}${denied.has(row.tenantId) ? '/not-licensed' : ''}${row.lastError ? `/error="${row.lastError.slice(0, 70)}"` : ''}`);
+  private logSessions(rows: { tenantId: string; desired: string; status: string; phone: string | null; lastError: string | null }[], denied: Set<string>) {
+    const parts = rows.map(row => `${row.tenantId.slice(0, 8)}:${row.desired}/${row.status}${row.phone ? '/paired' : '/never-paired'}${this.live.get(row.tenantId)?.connected ? '/open' : this.live.has(row.tenantId) ? '/opening' : ''}${denied.has(row.tenantId) ? '/not-licensed' : ''}${row.lastError ? `/error="${row.lastError.slice(0, 70)}"` : ''}`);
     const line = `sessions=${rows.length} [${parts.join(' ')}]`;
     if (line !== this.lastSummary) { this.lastSummary = line; this.log(line); }
   }
@@ -220,7 +234,7 @@ export class WhatsappSessionManager {
     await this.setSession(tenantId, { status: 'CONNECTING', qr: null });
     try {
       await transport.start({
-        onQr: qr => { entry.progressAt = Date.now(); void this.setSession(tenantId, { status: 'QR_READY', qr, lastError: null }); },
+        onQr: qr => { entry.progressAt = Date.now(); void this.qrReady(tenantId, entry, qr); },
         onOpen: info => {
           entry.connected = true; entry.unconfirmedCloses = 0; entry.progressAt = entry.heartbeatAt = Date.now(); this.failures.delete(tenantId);
           this.log(`tenant ${tenantId} connected as ${info.phone}`);
@@ -241,17 +255,31 @@ export class WhatsappSessionManager {
     const attempts = entry.unconfirmedCloses + 1;
     this.failures.set(tenantId, attempts);
     this.log(`tenant ${tenantId} could not connect (attempt ${attempts}): ${reason.slice(0, 200)}`);
-    // After several QR cycles nobody scanned: stop instead of generating codes forever — unless someone is still looking at the screen, in which case the
-    // code keeps being renewed. The pairing screen opening again reconnects by itself.
-    const viewed = await this.prisma.whatsappSession.findUnique({ where: { tenantId }, select: { viewedAt: true } }).catch(() => null);
-    const viewing = Boolean(viewed?.viewedAt && Date.now() - viewed.viewedAt.getTime() < VIEWER_ACTIVE_MS);
-    if (!entry.connected && attempts >= MAX_UNCONFIRMED_CLOSES && !viewing) {
+    const row = await this.prisma.whatsappSession.findUnique({ where: { tenantId }, select: { viewedAt: true, phone: true } }).catch(() => null);
+    // A number that was paired before is never given up: its pairing is still valid, WhatsApp or the network is just not answering for a while, and giving up would leave the
+    // restaurant without its robot until someone noticed. Only a number that never finished pairing stops generating QR codes nobody reads — unless someone is still looking at
+    // the screen, in which case the code keeps being renewed. The pairing screen opening again reconnects by itself.
+    const paired = Boolean(row?.phone);
+    const viewing = Boolean(row?.viewedAt && Date.now() - row.viewedAt.getTime() < VIEWER_ACTIVE_MS);
+    if (!paired && !entry.connected && attempts >= MAX_UNCONFIRMED_CLOSES && !viewing) {
       this.failures.delete(tenantId); this.retryAt.delete(tenantId);
-      await this.setSession(tenantId, { desired: 'DISCONNECTED', status: 'DISCONNECTED', qr: null, lastError: 'O QR Code expirou sem ser lido. Clique em Conectar para gerar outro.' });
+      await this.setSession(tenantId, { desired: 'DISCONNECTED', status: 'DISCONNECTED', qr: null, lastError: `${QR_EXPIRED_NOTE} Clique em Conectar para gerar outro.` });
       return;
     }
-    this.retryAt.set(tenantId, Date.now() + Math.min(60_000, 2_000 * 2 ** Math.min(attempts, 5)));
+    this.retryAt.set(tenantId, Date.now() + Math.min(paired ? 120_000 : 60_000, 2_000 * 2 ** Math.min(attempts, 6)));
     await this.setSession(tenantId, { status: 'CONNECTING', lastError: reason.slice(0, 300) });
+  }
+
+  // WhatsApp asks for a QR Code. For a number that was never paired that is the normal way in. For a number that WAS paired it means the saved pairing no longer works
+  // (WhatsApp forgot it, or it cannot be read): reconnecting would only produce codes nobody expects, so the session is stopped and says so, ready for a new pairing.
+  private async qrReady(tenantId: string, entry: Live, qr: string) {
+    const row = await this.prisma.whatsappSession.findUnique({ where: { tenantId }, select: { phone: true } }).catch(() => null);
+    if (!row?.phone) { await this.setSession(tenantId, { status: 'QR_READY', qr, lastError: null }); return; }
+    if (this.live.get(tenantId) !== entry) return;
+    this.live.delete(tenantId); await entry.transport.stop().catch(() => undefined);
+    this.failures.delete(tenantId); this.retryAt.delete(tenantId);
+    this.log(`tenant ${tenantId} WhatsApp asked for a new QR Code: the saved pairing no longer works`);
+    await this.setSession(tenantId, { desired: 'DISCONNECTED', status: 'LOGGED_OUT', qr: null, phone: null, pushName: null, connectedAt: null, lastError: 'O pareamento deste número se perdeu (o WhatsApp pediu um novo QR Code). Clique em Conectar e leia o QR Code de novo.' });
   }
 
   private async handleClose(tenantId: string, entry: Live, info: { loggedOut: boolean; error?: string; code?: number | null }) {
