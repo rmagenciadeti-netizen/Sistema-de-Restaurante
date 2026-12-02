@@ -10,8 +10,8 @@ const request = (path, token) => new NextRequest(`http://localhost:3000${path}`,
 const opts = (fetchImpl) => ({ cookieName: 'rm_restaurant_token', apiUrl: 'http://api/api/v1', fetchImpl, now });
 
 test('public paths pass; protected pages without a session get a 307 to /login and the cookie is cleared', async () => {
-  for (const path of ['/login', '/forgot-password', '/reset-password/abc', '/loja/meu-restaurante', '/m/token']) assert.equal(await guardSession(request(path), opts(async () => { throw new Error('no call'); })), null);
-  assert.ok(!isPublicPath('/downloads') && !isPublicPath('/login-evil'));
+  for (const path of ['/login', '/forgot-password', '/reset-password/abc', '/loja/meu-restaurante', '/m/token', '/assinar/aB3_-token']) assert.equal(await guardSession(request(path), opts(async () => { throw new Error('no call'); })), null);
+  assert.ok(!isPublicPath('/downloads') && !isPublicPath('/login-evil') && !isPublicPath('/assinar-evil') && !isPublicPath('/contracts') && !isPublicPath('/signatures'));
   const response = await guardSession(request('/downloads'), opts(async () => { throw new Error('no call'); }));
   assert.equal(response.status, 307);
   assert.equal(response.headers.get('location'), 'http://localhost:3000/login');
@@ -44,4 +44,6 @@ test('master-only screens are recognised so the restaurant app can answer 404', 
   assert.equal(isMasterOnlyPath('/migrations/anything'), true);
   assert.equal(isMasterOnlyPath('/migrations-other'), false);
   assert.equal(isMasterOnlyPath('/financial'), false);
+  for (const path of ['/contracts', '/contracts/6f1c', '/signatures']) assert.equal(isMasterOnlyPath(path), true, path);
+  for (const path of ['/contracts-other', '/signatures-old', '/assinar/token']) assert.equal(isMasterOnlyPath(path), false, path);
 });
