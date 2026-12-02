@@ -2202,7 +2202,8 @@
     }
    ],
    "buttons": [
-    "Perguntar",
+    "Nova conversa",
+    "Enviar",
     "Salvar preferências",
     "Salvar automações",
     "Verificar agora"

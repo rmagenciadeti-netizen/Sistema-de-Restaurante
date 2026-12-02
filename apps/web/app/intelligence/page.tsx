@@ -7,7 +7,8 @@ import { AppShell, buttonClass, Field, Notice, panelClass } from '../../componen
 import { Badge, DataTable, EmptyState, PageHeader, StatCard, Tabs, Toggle } from '../../components/ui';
 import { BusinessPanel, SalesOpportunities, StockPanel } from '../../components/intelligence-panels';
 import { AutomationsPanel } from '../../components/automations-panel';
-import { askGuide } from '../../lib/guide';
+import { AssistantExtras } from '../../components/assistant-bits';
+import { useAssistant } from '../../lib/assistant';
 import { Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 
@@ -24,8 +25,7 @@ type Summary = {
   topMargins: { name: string; price: number; cost: number; marginPercent: number; marginValue: number }[];
   expenses: { current: number; previous: number }; wasteCost: number; alerts: Alert[]; alertConfig: Config;
 };
-type Message = { role: 'user' | 'assistant'; text: string; notes?: string[] };
-const suggestions = ['Quanto vendi hoje?', 'Quanto lucrei neste mês?', 'Qual foi meu melhor dia de vendas?', 'Qual produto vende mais?', 'Qual produto oferece maior margem?', 'Quais produtos estão vendendo menos?', 'Quais despesas aumentaram?', 'Qual funcionário realizou mais vendas?', 'Qual foi o ticket médio?', 'Quais produtos preciso comprar?', 'Qual a previsão de faturamento do mês?', 'Qual a evolução em relação ao mês anterior?'];
+const suggestions = ['O que você pode fazer?', 'Como faço uma venda?', 'Quanto vendi hoje?', 'Quanto lucrei neste mês?', 'Qual foi meu melhor dia de vendas?', 'Qual produto vende mais?', 'Qual produto oferece maior margem?', 'Quais produtos estão vendendo menos?', 'Quais despesas aumentaram?', 'Qual funcionário realizou mais vendas?', 'Qual foi o ticket médio?', 'Quais produtos preciso comprar?', 'Qual a previsão de faturamento do mês?', 'Qual a evolução em relação ao mês anterior?'];
 const alertLabels: Record<string, string> = { salesDrop: 'Queda nas vendas', lowStock: 'Estoque crítico', payables: 'Contas a pagar próximas do vencimento', receivables: 'Contas a receber vencidas', lowMargin: 'Margem de lucro reduzida', delayedOrders: 'Pedidos atrasados', cashDivergence: 'Divergência de caixa', waste: 'Desperdício registrado', expiring: 'Insumos próximos do vencimento' };
 const channelLabels: Record<string, string> = { POS: 'PDV', TABLE: 'Mesa / QR Code', DELIVERY: 'Delivery', TAKEAWAY: 'Retirada', WHATSAPP: 'WhatsApp' };
 const tone = { critical: 'red', warning: 'gold', info: 'blue' } as const;
@@ -40,9 +40,8 @@ function IntelligenceContent({ initial }: { initial: Tab }) {
   const setTab = (next: Tab) => { setTabState(next); router.replace(`/intelligence?tab=${next}`, { scroll: false }); };
   const [data, setData] = useState<Summary | null>(null);
   const [config, setConfig] = useState<Config | null>(null);
-  const [messages, setMessages] = useState<Message[]>([{ role: 'assistant', text: 'Olá! Respondo com os dados reais do seu restaurante. Se algo não estiver registrado, eu aviso. Escolha uma pergunta ou escreva a sua.' }]);
+  const { messages, busy: asking, send, reset } = useAssistant();
   const [question, setQuestion] = useState('');
-  const [asking, setAsking] = useState(false);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState('');
   const endRef = useRef<HTMLDivElement>(null);
@@ -51,19 +50,14 @@ function IntelligenceContent({ initial }: { initial: Tab }) {
     try { const summary = await api<Summary>('/intelligence/summary'); setData(summary); setConfig(summary.alertConfig); } catch (cause) { setError(errorMessage(cause, 'Falha ao carregar o RM Inteligência')); }
   }, []);
   useEffect(() => { void load(); }, [load]);
-  useEffect(() => { endRef.current?.scrollIntoView({ block: 'nearest' }); }, [messages]);
+  useEffect(() => { endRef.current?.scrollIntoView({ block: 'nearest' }); }, [messages, asking]);
 
-  async function ask(text: string) {
+  // The assistant decides what the message is (chat, how-to lesson or a question about the data) and what this profile may see; the screen only relays it.
+  function ask(text: string, topicId?: string) {
     const content = text.trim();
-    if (content.length < 3 || asking) return;
-    setMessages(current => [...current, { role: 'user', text: content }]); setQuestion(''); setAsking(true);
-    try {
-      // Questions about how to use the system are taught by the guide; everything else goes to the data assistant.
-      const guide = await askGuide(content, '/intelligence');
-      if (guide) { setMessages(current => [...current, { role: 'assistant', text: guide.answer, notes: [guide.notice] }]); return; }
-      const result = await api<{ answer: string; limitations: string[] }>('/intelligence/ask', { method: 'POST', body: JSON.stringify({ question: content }) });
-      setMessages(current => [...current, { role: 'assistant', text: result.answer, notes: result.limitations }]);
-    } catch (cause) { setMessages(current => [...current, { role: 'assistant', text: errorMessage(cause, 'Não foi possível responder agora.') }]); } finally { setAsking(false); }
+    if (!content || asking) return;
+    setQuestion('');
+    void send(content, { page: '/intelligence', topicId });
   }
   async function saveConfig(event: React.FormEvent) {
     event.preventDefault(); if (!config) return; setSaved('');
@@ -71,6 +65,7 @@ function IntelligenceContent({ initial }: { initial: Tab }) {
   }
 
   const peak = Math.max(1, ...(data?.forecast?.nextDays ?? []).map(day => day.expected));
+  const lastAssistant = [...messages].reverse().find(message => message.role === 'assistant');
   return <AppShell title="RM Inteligência">
     <Tabs tabs={tabs.map(item => ({ key: item.key, label: item.label }))} value={tab} onChange={setTab} label="RM Inteligência" />
     <PageHeader title="RM Inteligência" subtitle="Indicadores, previsões e alertas calculados com os dados reais do seu restaurante. Nada é inventado: quando faltar informação, o sistema informa a limitação." />
@@ -89,18 +84,20 @@ function IntelligenceContent({ initial }: { initial: Tab }) {
       </section>
         <div className="mb-6 max-w-4xl">
         <section className={`${panelClass} flex flex-col`} aria-label="Assistente">
-          <h2 className="text-base font-bold">🧠 Assistente do proprietário</h2>
+          <div className="flex items-center justify-between gap-2"><h2 className="text-base font-bold">🧠 Assistente do proprietário</h2>{messages.length > 0 && <button type="button" onClick={reset} className="text-xs font-semibold text-slate-500 hover:text-slate-800">Nova conversa</button>}</div>
           <div className="my-3 h-72 space-y-3 overflow-y-auto rounded-xl bg-slate-50 p-3" role="log" aria-live="polite">
-            {messages.map((message, index) => <div key={index} className={`max-w-[90%] whitespace-pre-line rounded-2xl px-3 py-2 text-sm ${message.role === 'user' ? 'ml-auto bg-neutral-950 text-white' : 'border border-slate-200 bg-white text-slate-800'}`}>
-              {message.text}{message.notes?.map((note, noteIndex) => <p key={noteIndex} className="mt-1 text-xs text-slate-500">ℹ {note}</p>)}
+            <div className="max-w-[90%] whitespace-pre-line rounded-2xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800">Olá! Eu sou o RM Assistente 😊 Posso conversar com você, ensinar a usar o RM Restaurant passo a passo e consultar os dados reais do seu restaurante. Se algo não estiver registrado, eu aviso. Escolha uma pergunta ou escreva a sua.</div>
+            {messages.map(message => <div key={message.id} className={`max-w-[90%] whitespace-pre-line rounded-2xl px-3 py-2 text-sm ${message.role === 'user' ? 'ml-auto bg-neutral-950 text-white' : 'border border-slate-200 bg-white text-slate-800'}`}>
+              {message.text}
+              {message.role === 'assistant' && <AssistantExtras message={message} tone="light" busy={asking} onSend={ask} showSuggestions={message === lastAssistant} />}
             </div>)}
-            {asking && <p className="text-xs text-slate-500">Consultando os dados…</p>}
+            {asking && <p className="text-xs text-slate-500">Escrevendo…</p>}
             <div ref={endRef} />
           </div>
-          <div className="mb-3 flex flex-wrap gap-1.5">{suggestions.map(item => <button key={item} type="button" onClick={() => void ask(item)} className="rounded-full border border-slate-300 bg-white px-3 py-1 text-xs text-slate-700 hover:border-brand-400 hover:bg-brand-50">{item}</button>)}</div>
-          <form className="flex gap-2" onSubmit={event => { event.preventDefault(); void ask(question); }}>
-            <input aria-label="Pergunta" value={question} maxLength={300} onChange={event => setQuestion(event.target.value)} placeholder="Pergunte sobre vendas, lucro, estoque, metas…" className="min-w-0 flex-1 rounded-xl border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-brand-500" />
-            <button className={buttonClass} disabled={asking || question.trim().length < 3}>Perguntar</button>
+          <div className="mb-3 flex flex-wrap gap-1.5">{suggestions.map(item => <button key={item} type="button" disabled={asking} onClick={() => ask(item)} className="rounded-full border border-slate-300 bg-white px-3 py-1 text-xs text-slate-700 hover:border-brand-400 hover:bg-brand-50 disabled:opacity-50">{item}</button>)}</div>
+          <form className="flex gap-2" onSubmit={event => { event.preventDefault(); ask(question); }}>
+            <input aria-label="Pergunta" value={question} maxLength={500} onChange={event => setQuestion(event.target.value)} placeholder="Converse ou pergunte sobre vendas, lucro, estoque, metas, como usar o sistema…" className="min-w-0 flex-1 rounded-xl border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-brand-500" />
+            <button className={buttonClass} disabled={asking || !question.trim()}>Enviar</button>
           </form>
         </section>
         </div>
