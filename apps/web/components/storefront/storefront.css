@@ -283,6 +283,15 @@
 .sf-seal { display: grid; place-items: center; width: 92px; height: 92px; border-radius: 999px; border: 3px solid var(--sf-accent); color: var(--sf-accent-hi); box-shadow: 0 0 0 9px rgb(var(--sf-accent-rgb) / 12%), 0 0 50px -6px rgb(var(--sf-accent-rgb) / 70%); animation: sf-pop .55s cubic-bezier(.2, 1.4, .4, 1); }
 @keyframes sf-pop { from { transform: scale(.5); opacity: 0; } to { transform: none; opacity: 1; } }
 .sf-confirm h2 { font-size: 2.3rem; font-weight: 800; line-height: 1.05; }
+.sf-pix { width: 100%; display: grid; gap: 10px; justify-items: center; padding: 16px; border-radius: 20px; border: 1px solid var(--sf-gold-line); background: linear-gradient(180deg, #17120b, #0a0806); text-align: center; }
+.sf-pix-head { display: flex; align-items: center; gap: 12px; text-align: left; align-self: stretch; }
+.sf-pix-head svg { color: var(--sf-accent); filter: drop-shadow(0 0 10px rgb(var(--sf-accent-rgb) / 55%)); flex: none; }
+.sf-pix-head b { display: block; font-size: 1.25rem; }
+.sf-pix-head small { color: var(--sf-muted); font-size: .95rem; font-weight: 700; }
+.sf-pix-qr { width: 180px; height: 180px; border-radius: 16px; background: #fff; padding: 8px; border: 3px solid var(--sf-accent); }
+.sf-pix-wait { background: linear-gradient(110deg, #fff 30%, #e9e3d3 50%, #fff 70%); background-size: 200% 100%; animation: sf-shimmer 1.4s linear infinite; }
+@keyframes sf-shimmer { to { background-position: -200% 0; } }
+.sf-pix-code { width: 100%; resize: none; padding: 10px 12px; border-radius: 12px; border: 1px dashed var(--sf-gold-line); background: #0a0806; color: var(--sf-text); font: 600 .78rem/1.35 ui-monospace, SFMono-Regular, Menlo, monospace; word-break: break-all; }
 .sf-number { width: 100%; padding: 16px; border-radius: 18px; border: 1px solid var(--sf-gold-line); background: linear-gradient(180deg, rgb(var(--sf-accent-rgb) / 9%), #0a0806); }
 .sf-number small { display: block; color: var(--sf-accent-hi); font-weight: 800; letter-spacing: .1em; text-transform: uppercase; font-size: .9rem; }
 .sf-number b { display: block; font-size: 3rem; font-weight: 800; letter-spacing: .02em; line-height: 1.1; }

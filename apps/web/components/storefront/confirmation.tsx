@@ -5,6 +5,7 @@ import { ApiError, formatMoney, publicApi } from '../../lib/api';
 import type { OrderTracking, StoreOrderResult } from '../../lib/types-store';
 import { Icon } from './icons';
 import { Dialog } from './parts';
+import { PixBox } from './pix-box';
 
 const POLL_MS = 10_000;
 const MAX_POLL_MS = 60_000;
@@ -50,10 +51,11 @@ export function OrderTracker({ slug, code, token, phone, onFinished }: { slug: s
     {!tracking.cancelled && <ol className="sf-timeline" style={{ listStyle: 'none', margin: 0 }}>{tracking.steps.map(step => <li key={step.key} className="sf-tl" data-state={step.state}><i>{step.state === 'done' ? <Icon name="check" size={14} /> : null}</i>{step.label}</li>)}</ol>}
     {tracking.cancelled && <p className="sf-alert sf-alert-error">Este pedido não seguirá adiante. Se precisar de ajuda, fale com o restaurante{tracking.contact?.phone ? ` pelo ${tracking.contact.phone}` : ''}.</p>}
     {problem && <p className="sf-muted" style={{ fontSize: '.8rem', textAlign: 'center' }}>{problem}</p>}
+    {tracking.pix && !tracking.finished && <PixBox pix={tracking.pix} />}
   </div>;
 }
 
-export function Confirmation({ slug, name, result, delivery, onClose, onAccount }: { slug: string; name: string; result: StoreOrderResult; delivery: boolean; onClose: () => void; onAccount: () => void }) {
+export function Confirmation({ slug, name, result, delivery, pix = false, onClose, onAccount }: { slug: string; name: string; result: StoreOrderResult; delivery: boolean; pix?: boolean; onClose: () => void; onAccount: () => void }) {
   const [copied, setCopied] = useState(false);
   const scheduled = Boolean(result.scheduledFor); const waiting = Boolean(result.awaitingAcceptance);
   const label = result.number !== null ? `#${result.number}` : result.code;
@@ -71,7 +73,7 @@ export function Confirmation({ slug, name, result, delivery, onClose, onAccount 
         {Number(result.deliveryFee) > 0 && <div><dt>Taxa de entrega</dt><dd>{formatMoney(result.deliveryFee)}</dd></div>}
       </dl>
       {result.whatsappUpdates && <p className="sf-alert" style={{ width: '100%', textAlign: 'left', fontSize: '.85rem' }}><Icon name="chat" size={18} />Você vai receber cada atualização do pedido no WhatsApp.</p>}
-      <p className="sf-muted" style={{ fontSize: '.8rem' }}>O pagamento é feito na {delivery ? 'entrega' : 'retirada'}. Guarde o número do pedido.</p>
+      <p className="sf-muted" style={{ fontSize: '.8rem' }}>{pix ? 'Pague pelo código Pix, direto para o restaurante.' : `O pagamento é feito na ${delivery ? 'entrega' : 'retirada'}.`} Guarde o número do pedido.</p>
       <div style={{ display: 'grid', gap: 10, width: '100%' }}>
         <button type="button" className="sf-btn sf-btn-gold sf-btn-lg sf-btn-block" onClick={onClose}><Icon name="home" size={18} />Voltar para o Início</button>
         <button type="button" className="sf-btn sf-btn-ghost sf-btn-block" onClick={onAccount}><Icon name="user" size={18} />Meus pedidos</button>

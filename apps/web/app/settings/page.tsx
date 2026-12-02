@@ -9,7 +9,7 @@ import { FiscalSettingsPanel } from '../../components/fiscal-settings-panel';
 import { PageHeader, SideTabs } from '../../components/ui';
 import { api } from '../../lib/api';
 import type { SettingsSectionName } from '../../lib/settings';
-import { invalidSlots, saveErrorMessage } from '../../lib/settings-helpers';
+import { invalidSlots, isValidPixKey, saveErrorMessage } from '../../lib/settings-helpers';
 import { useSettings } from '../../lib/use-settings';
 
 type TabKey = Exclude<SettingsSectionName, 'appearance'> | 'appearance' | 'fiscal';
@@ -46,6 +46,7 @@ function SettingsContent() {
     if (tab === 'hours' && invalidSlots(draft.hours.weekly).length > 0) return 'Corrija as faixas de horário: o início deve ser anterior ao fim.';
     if (tab === 'store' && !/^#[0-9a-fA-F]{6}$/.test(draft.store.brandColor)) return 'Informe a cor da loja no formato #RRGGBB.';
     if (tab === 'store' && !/^(\d{8,20})?$/.test(draft.store.metaPixelId)) return 'O ID do Pixel deve ter de 8 a 20 dígitos.';
+    if (tab === 'store' && !isValidPixKey(draft.store.pixKey)) return 'Chave Pix inválida. Use CPF, CNPJ, e-mail, telefone com +55 e DDD ou chave aleatória.';
     if (tab === 'orderStatuses' && draft.orderStatuses.items.some(item => !item.title.trim())) return 'Todos os status precisam de um título.';
     if (tab === 'scale') {
       if (!/^\d{1,2}$/.test(draft.scale.prefix)) return 'O prefixo da balança deve ter 1 ou 2 dígitos.';

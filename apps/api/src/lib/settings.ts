@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { kdsStagesSection } from './kds-stages';
+import { normalizePixKey } from './pix';
 import { z } from 'zod';
 
 const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use HH:mm');
@@ -61,6 +62,8 @@ export const SETTINGS_SECTIONS = {
     headline: z.string().trim().max(60).default(''), subtitle: z.string().trim().max(140).default(''), about: z.string().trim().max(1200).default(''),
     // Order of the categories on the menu (category ids, first to last); categories not listed follow in alphabetical order.
     categoryOrder: z.array(z.string().uuid()).max(200).default([]),
+    // The restaurant's Pix key: orders paid by Pix show a "copia e cola" code with the value of the order. Empty = no Pix code (the payment is only informed).
+    pixKey: z.string().trim().max(77).refine(value => value === '' || normalizePixKey(value) !== null, 'Chave Pix inválida. Use CPF, CNPJ, e-mail, telefone com +55 e DDD ou chave aleatória.').default(''),
   }),
   pdv: z.object({
     layout: z.enum(['FOOD', 'RETAIL']).default('FOOD'), side: z.enum(['LEFT', 'RIGHT']).default('RIGHT'),

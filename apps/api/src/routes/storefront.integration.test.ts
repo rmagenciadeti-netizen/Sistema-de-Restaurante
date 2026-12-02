@@ -7,12 +7,19 @@ import { prisma } from '../lib/prisma';
 import { signAccessToken } from '../middleware/auth';
 import { saveSettingsSection } from '../lib/settings';
 import { clearBestSellerCache } from '../lib/store-catalog';
+import { crc16 } from '../lib/pix';
 
 // Needs a migrated PostgreSQL database (RUN_DB_TESTS=1). Its own file: its own process, its own rate limiter.
 const enabled = process.env.RUN_DB_TESTS === '1';
 const suffix = () => randomBytes(4).toString('hex');
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(32, 7)]);
 const CPF = '52998224725';
+// A BR Code read back: the [id, value] pairs of its first level.
+function brFields(code: string): Record<string, string> {
+  const result: Record<string, string> = {};
+  for (let at = 0; at < code.length;) { const length = Number(code.slice(at + 2, at + 4)); result[code.slice(at, at + 2)] = code.slice(at + 4, at + 4 + length); at += 4 + length; }
+  return result;
+}
 
 test('virtual store: one menu for store and tables, real prices and stock, exact quote, manual acceptance and order tracking', { skip: !enabled }, async t => {
   process.env.JWT_SECRET = 'v'.repeat(32);
@@ -301,6 +308,51 @@ test('virtual store: one menu for store and tables, real prices and stock, exact
     await saveSettingsSection(prisma, A.tenant.id, 'store', { headline: 'Sabor Incomparável!', subtitle: 'Peça agora', about: 'Somos uma casa de família.', brandColor: '#d4a017' });
   });
 
+  await t.test('an order paid by Pix gets the Pix code of the restaurant, with its own total, only after the restaurant accepted it', async () => {
+    const storeTexts = { headline: 'Sabor Incomparável!', subtitle: 'Peça agora', about: 'Somos uma casa de família.', brandColor: '#d4a017' };
+    const track = (placed: { body: any }) => call('GET', `/public/store/${slug}/orders/${placed.body.code}?token=${placed.body.trackingToken}`);
+    const order = (extra: object) => call('POST', `/public/store/${slug}/orders`, undefined, { fulfillment: 'TAKEAWAY', customer: { ...customer, phone: '11955550001', document: CPF }, items: cart(soda.id, 3), ...extra });
+    // no key yet: Pix is only informed
+    await saveSettingsSection(prisma, A.tenant.id, 'store', { ...storeTexts, autoAccept: true });
+    const without = await order({ paymentMethodId: pix.id });
+    assert.equal(without.status, 201, JSON.stringify(without.body));
+    assert.equal((await track(without)).body.pix, null, 'without a key there is no code');
+    assert.equal((await call('GET', `/public/store/${slug}`)).body.pixEnabled, false, 'the store knows Pix is only informed');
+    // an invalid key is refused when it is saved, a valid one is kept in the way the bank wants it
+    await assert.rejects(saveSettingsSection(prisma, A.tenant.id, 'store', { ...storeTexts, pixKey: '11999998888' }), /Chave Pix inválida/);
+    await saveSettingsSection(prisma, A.tenant.id, 'store', { ...storeTexts, autoAccept: true, pixKey: ' 529.982.247-25 ' });
+    assert.equal((await call('GET', `/public/store/${slug}`)).body.pixEnabled, true);
+    const paid = await order({ paymentMethodId: pix.id });
+    assert.equal(paid.status, 201, JSON.stringify(paid.body));
+    const view = await track(paid);
+    assert.equal(view.status, 200);
+    const code: string = view.body.pix.code;
+    const total = Number(paid.body.total);
+    assert.equal(total, 21, 'three soft drinks at R$ 7,00');
+    assert.deepEqual([view.body.pix.ready, view.body.pix.amount], [true, total], 'the value shown is the order total');
+    assert.equal(code.slice(-4), crc16(code.slice(0, -4)), 'the code is sealed by its CRC');
+    const top = brFields(code);
+    assert.deepEqual([top['54'], top['53'], top['58']], ['21.00', '986', 'BR'], 'the value inside the code is the order total, in reais');
+    assert.deepEqual(brFields(top['26']), { '00': 'br.gov.bcb.pix', '01': '52998224725' }, 'the key was saved the way the bank wants it');
+    assert.deepEqual([top['59'], brFields(top['62'])['05']], ['VITRINE GOURMET', paid.body.code.replace(/[^A-Za-z0-9]/g, '')], 'the restaurant and the order code are on the payer receipt');
+    // another way to pay, no code
+    const cashOrder = await order({ paymentMethodId: cash.id });
+    assert.equal((await track(cashOrder)).body.pix, null, 'only orders paid by Pix get a Pix code');
+    // waiting for acceptance: no code until the restaurant accepts
+    await saveSettingsSection(prisma, A.tenant.id, 'store', { ...storeTexts, autoAccept: false, pixKey: '529.982.247-25' });
+    const held = await order({ paymentMethodId: pix.id });
+    assert.equal(held.body.awaitingAcceptance, true);
+    assert.deepEqual((await track(held)).body.pix, { ready: false }, 'not before the restaurant accepts: the customer is only told the code is coming');
+    const heldId = (await prisma.order.findFirstOrThrow({ where: { tenantId: A.tenant.id, code: held.body.code } })).id;
+    assert.equal((await call('POST', `/orders/${heldId}/release`, A.admin)).status, 200);
+    assert.match((await track(held)).body.pix.code, /^00020101021126/, 'after accepting, the customer can pay');
+    // an order that ended no longer offers a code
+    assert.equal((await call('PATCH', `/orders/${heldId}/status`, A.admin, { status: 'CANCELLED' })).status, 200);
+    assert.equal((await track(held)).body.pix, null);
+    await saveSettingsSection(prisma, A.tenant.id, 'store', { ...storeTexts, autoAccept: true });
+  });
+
+  // Last of the ones that follow orders: it uses up the failed-tries budget of this address on purpose.
   await t.test('guessing order codes is slowed down after ten wrong tries, even for someone who then has the right proof', async () => {
     const placed = await call('POST', `/public/store/${slug}/orders`, undefined, { fulfillment: 'TAKEAWAY', customer: { ...customer, phone: '11955550001' }, items: cart(soda.id) });
     assert.equal((await call('GET', `/public/store/${slug}/orders/${placed.body.code}?token=${placed.body.trackingToken}`)).status, 200);

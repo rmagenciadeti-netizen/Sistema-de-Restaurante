@@ -13,6 +13,7 @@ import { quoteStoreOrder } from '../lib/store-quote';
 import { trackingToken, trackingView, validTrackingToken } from '../lib/order-tracking';
 import { createAttemptLimiter } from '../lib/attempt-limiter';
 import { resolveStore } from '../lib/store-resolve';
+import { orderPix } from '../lib/store-pix';
 import { storeAccountRoutes } from './store-account';
 import { samePhone } from '../lib/whatsapp-text';
 
@@ -48,6 +49,8 @@ storeRoutes.get('/:slug', async (req, res, next) => {
       },
       scheduling: { enabled: scheduling.enabled, maxDaysAhead: scheduling.maxDaysAhead, leadTime: scheduling.leadTime, blockedFrom: scheduling.blockedFrom, blockedTo: scheduling.blockedTo, slots: scheduling.slots },
       allowBuyWhenClosed: storeSettings.allowBuyWhenClosed, autoAccept: storeSettings.autoAccept, brandColor: storeSettings.brandColor, metaPixelId: storeSettings.metaPixelId || null,
+      // Whether an order paid by Pix gets a "copia e cola" code (the restaurant set its Pix key); without it, Pix is only a way of paying on delivery or pickup.
+      pixEnabled: storeSettings.pixKey !== '',
       storeMode: storeSettings.mode, minorControl: storeSettings.minorControl, subtitle: storeSettings.subtitle.trim(),
       loyalty: loyaltyView(settings.loyalty),
       categories, deliveryZones: zones, paymentMethods: methods,
@@ -144,6 +147,7 @@ storeRoutes.post('/:slug/orders', async (req, res, next) => {
 
 // Following an order: with the link kept by the confirmation (token) or with the phone that placed it. Wrong guesses are slowed down per caller.
 const trackingFailures = createAttemptLimiter(10, 15 * 60_000);
+
 storeRoutes.get('/:slug/orders/:code', async (req, res, next) => {
   try {
     const store = await resolveStore(req.params.slug); if (!store) return res.status(404).json({ message: 'Order not found' });
@@ -163,6 +167,8 @@ storeRoutes.get('/:slug/orders/:code', async (req, res, next) => {
     if (!order || !allowed) { trackingFailures.fail(key); return res.status(404).json({ message: 'Order not found' }); }
     const settings = await loadSettings(prisma, store.tenant.id);
     res.setHeader('Cache-Control', 'no-store');
-    return res.json({ ...trackingView(order, settings), contact: { phone: settings.company.phone.trim(), whatsapp: settings.company.whatsapp.trim() } });
+    const view = trackingView(order, settings);
+    const pix = await orderPix(prisma, order, view.state, settings, store.tenant.name);
+    return res.json({ ...view, pix, contact: { phone: settings.company.phone.trim(), whatsapp: settings.company.whatsapp.trim() } });
   } catch (error) { return next(error); }
 });

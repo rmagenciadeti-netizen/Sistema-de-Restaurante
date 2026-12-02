@@ -30,6 +30,7 @@ export type StoreData = {
   minorControl: boolean;
   brandColor: string;
   metaPixelId: string | null;
+  pixEnabled?: boolean;
   subtitle?: string;
   loyalty?: StoreLoyalty;
   categories: StoreCategory[];
@@ -62,12 +63,15 @@ export type StoreOrderResult = {
 };
 
 export type TrackingStep = { key: string; label: string; state: 'done' | 'current' | 'todo' };
+// The Pix code of an order paid by Pix: `ready: false` while the restaurant has not accepted the order yet.
+export type OrderPix = { ready: false } | { ready: true; code: string; amount: number };
 // GET /public/store/:slug/orders/:code
 export type OrderTracking = {
   code: string; number: number | null; channel: string; state: string; title: string; finished: boolean; cancelled: boolean; steps: TrackingStep[];
   createdAt: string; scheduledFor: string | null; estimatedAt: string | null; table: string | null; address: string | null; courierName: string | null;
   subtotal: string | number; discount: string | number; deliveryFee: string | number; serviceFee: string | number; total: string | number;
   items: { name: string; quantity: string | number; weightKg: string | number | null; total: string | number; notes: string | null; modifiers: { name: string; quantity: number }[] }[];
+  pix?: OrderPix | null;
   contact?: { phone: string; whatsapp: string };
 };
 

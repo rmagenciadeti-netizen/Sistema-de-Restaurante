@@ -46,7 +46,7 @@ export function Storefront({ source }: { source: StoreSource }) {
   const [search, setSearch] = useState(''); const [category, setCategory] = useState('all'); const [onlyOffers, setOnlyOffers] = useState(false);
   const [sheet, setSheet] = useState<StoreProduct | null>(null);
   const [panel, setPanel] = useState<'cart' | 'checkout' | 'menu' | 'account' | null>(null);
-  const [confirmation, setConfirmation] = useState<{ result: StoreOrderResult; delivery: boolean } | null>(null);
+  const [confirmation, setConfirmation] = useState<{ result: StoreOrderResult; delivery: boolean; pix: boolean } | null>(null);
   const [tableResult, setTableResult] = useState<TableOrderResult | null>(null);
   const [tableSent, setTableSent] = useState(0);
   const [quote, setQuote] = useState<StoreQuote | null>(null); const [quoting, setQuoting] = useState(false);
@@ -175,7 +175,8 @@ export function Storefront({ source }: { source: StoreSource }) {
       else localStorage.removeItem(profileKey(scope));
       if (result.trackingToken) localStorage.setItem(ordersKey(scope), JSON.stringify(rememberOrder(readOrders(localStorage.getItem(ordersKey(scope))), { code: result.code, token: result.trackingToken, number: result.number, total: Number(result.total), at: new Date().toISOString() })));
     }, undefined);
-    setConfirmation({ result, delivery: delivery }); setLines([]); setPanel(null); setQuote(null); patch({ coupon: '', notes: '', changeFor: '', paymentId: '', schedule: false, scheduledAt: '', adult: false });
+    const paidByPix = Boolean(data!.pixEnabled) && data!.paymentMethods.find(item => item.id === draft.paymentId)?.equivalent === 'PIX';
+    setConfirmation({ result, delivery: delivery, pix: paidByPix }); setLines([]); setPanel(null); setQuote(null); patch({ coupon: '', notes: '', changeFor: '', paymentId: '', schedule: false, scheduledAt: '', adult: false });
     void load();
   }
   function tablePlaced(result: TableOrderResult) { setTableResult(result); setLines([]); setPanel(null); setTableSent(value => value + 1); void load(); }
@@ -261,7 +262,7 @@ export function Storefront({ source }: { source: StoreSource }) {
     {panel === 'checkout' && !isTable && <Checkout slug={slug} data={data} lines={validLines} byId={byId} draft={draft} patch={patch} quote={liveQuote} quoting={quoting} zone={zone} loadedAt={loadedAt} fallback={{ subtotal: subtotalLocal, total: subtotalLocal }} onClose={() => setPanel(null)} onPlaced={placed} />}
     {panel === 'checkout' && isTable && table && <TableCheckout table={table} serviceName="Taxa de serviço" lines={validLines} byId={byId} subtotal={subtotalLocal} onClose={() => setPanel(null)} onPlaced={tablePlaced} />}
     {panel === 'account' && <Account scope={scope} slug={slug} data={data} byId={byId} onClose={() => setPanel(null)} onReorder={reorder} onUseCoupon={useCoupon} onSignedIn={prefill} />}
-    {confirmation && <Confirmation slug={slug} name={data.restaurant.name} result={confirmation.result} delivery={confirmation.delivery} onClose={() => { setConfirmation(null); goTo('inicio'); }} onAccount={() => { setConfirmation(null); setPanel('account'); }} />}
+    {confirmation && <Confirmation slug={slug} name={data.restaurant.name} result={confirmation.result} delivery={confirmation.delivery} pix={confirmation.pix} onClose={() => { setConfirmation(null); goTo('inicio'); }} onAccount={() => { setConfirmation(null); setPanel('account'); }} />}
     {tableResult && table && <TableConfirmation table={table} result={tableResult} onClose={() => { setTableResult(null); goTo('cardapio'); }} />}
   </div>;
 }

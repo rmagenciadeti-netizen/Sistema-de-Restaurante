@@ -184,7 +184,7 @@ export function Checkout({ slug, data, lines, byId, draft, patch, quote, quoting
       <fieldset className="sf-fieldset"><legend><Icon name="card" size={20} />Forma de Pagamento</legend>
         {data.paymentMethods.length > 0
           ? <div className="sf-options" role="radiogroup" aria-label="Forma de pagamento">{data.paymentMethods.map(item => <button key={item.id} type="button" role="radio" aria-checked={draft.paymentId === item.id} className="sf-option" onClick={() => patch({ paymentId: item.id })}>
-            <span className="sf-ico"><Icon name={paymentIcon(item.equivalent)} size={18} /></span><span>{item.name}<small>{item.equivalent === 'PIX' ? 'Pague com Pix' : `Pagamento ${delivery ? 'na entrega' : 'na retirada'}`}{item.requireDocument ? ' · pede CPF' : ''}</small></span><span className="sf-tick"><Icon name="check" size={14} /></span>
+            <span className="sf-ico"><Icon name={paymentIcon(item.equivalent)} size={18} /></span><span>{item.name}<small>{item.equivalent === 'PIX' ? (data.pixEnabled ? 'Pague com Pix: o código aparece ao confirmar o pedido' : `Pix ${delivery ? 'na entrega' : 'na retirada'}`) : `Pagamento ${delivery ? 'na entrega' : 'na retirada'}`}{item.requireDocument ? ' · pede CPF' : ''}</small></span><span className="sf-tick"><Icon name="check" size={14} /></span>
           </button>)}</div>
           : <p className="sf-muted">O pagamento é combinado com o restaurante na {delivery ? 'entrega' : 'retirada'}.</p>}
         {method?.allowChange && method.equivalent === 'CASH' && <label className="sf-field">Troco para (opcional)<input inputMode="decimal" placeholder="Ex.: 100,00" value={draft.changeFor} onChange={event => patch({ changeFor: event.target.value })} /></label>}
@@ -202,6 +202,6 @@ export function Checkout({ slug, data, lines, byId, draft, patch, quote, quoting
 
     <Totals quote={quote} fallback={fallback} quoting={quoting} />
     {quote && quote.freeDeliveryRemaining !== null && delivery && quote.freeDeliveryMin > 0 && <p className="sf-muted" style={{ fontSize: '.84rem' }}>Faltam {formatMoney(quote.freeDeliveryRemaining)} para a entrega grátis.</p>}
-    <p className="sf-muted" style={{ fontSize: '.8rem', textAlign: 'center' }}>O pagamento é feito na {delivery ? 'entrega' : 'retirada'}; o valor final confirma o desconto do cupom.</p>
+    <p className="sf-muted" style={{ fontSize: '.8rem', textAlign: 'center' }}>{data.pixEnabled && method?.equivalent === 'PIX' ? 'Você paga pelo código Pix logo depois de confirmar o pedido' : `O pagamento é feito na ${delivery ? 'entrega' : 'retirada'}`}; o valor final confirma o desconto do cupom.</p>
   </Dialog>;
 }
