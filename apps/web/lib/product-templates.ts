@@ -1,10 +1,17 @@
+import type { ModelKey } from './product-models';
 import { api, ListResponse } from './api';
 
 export type TemplateGroup = { name: string; minSelect: number; maxSelect: number; options: string[] };
-export type ProductTemplate = { key: string; label: string; icon: string; hint: string; groups: TemplateGroup[] };
+export type TemplateImage = { src: string; alt: string };
+// `model` marks the templates that have their own complete form and endpoint (pastel, açaí); the others only start a plain product with groups.
+export type ProductTemplate = { key: string; label: string; icon: string; image?: TemplateImage; hint: string; groups: TemplateGroup[]; model?: ModelKey };
 
-// Starting points for a new product. Option prices start at R$ 0,00 and are adjusted afterwards in Adicionais e combos.
+export const BASIC_TEMPLATE_KEY = 'basic';
+
+// Starting points for a new product, in the order they are offered. Option prices start at R$ 0,00 and are adjusted afterwards in Adicionais e combos.
+// Açaí and pastel are shown with their own illustration (served from /public/product-templates, never from a temporary URL).
 export const productTemplates: ProductTemplate[] = [
+  { key: BASIC_TEMPLATE_KEY, label: 'Cadastro básico (sem modelo)', icon: '📋', hint: 'Formulário padrão de produto, sem grupos de adicionais.', groups: [] },
   { key: 'pizza', label: 'Modelo de pizza', icon: '🍕', hint: 'Tamanho obrigatório, borda e adicionais opcionais.', groups: [
     { name: 'Tamanho da pizza', minSelect: 1, maxSelect: 1, options: ['Broto', 'Média', 'Grande', 'Gigante'] },
     { name: 'Borda da pizza', minSelect: 0, maxSelect: 1, options: ['Catupiry', 'Cheddar', 'Chocolate'] },
@@ -15,11 +22,7 @@ export const productTemplates: ProductTemplate[] = [
     { name: 'Adicionais do hambúrguer', minSelect: 0, maxSelect: 5, options: ['Bacon', 'Queijo extra', 'Ovo', 'Cebola caramelizada'] },
     { name: 'Retirar ingredientes', minSelect: 0, maxSelect: 4, options: ['Sem cebola', 'Sem tomate', 'Sem picles', 'Sem molho'] },
   ] },
-  { key: 'acai', label: 'Modelo de açaí', icon: '🫐', hint: 'Tamanho, acompanhamentos e coberturas.', groups: [
-    { name: 'Tamanho do açaí', minSelect: 1, maxSelect: 1, options: ['300 ml', '500 ml', '700 ml'] },
-    { name: 'Acompanhamentos do açaí', minSelect: 0, maxSelect: 4, options: ['Granola', 'Leite em pó', 'Banana', 'Paçoca'] },
-    { name: 'Coberturas do açaí', minSelect: 0, maxSelect: 2, options: ['Leite condensado', 'Chocolate', 'Morango'] },
-  ] },
+  { key: 'acai', label: 'Modelo de açaí', icon: '', image: { src: '/product-templates/acai.webp', alt: 'Tigela de açaí com frutas e acompanhamentos' }, model: 'acai', hint: 'Tamanhos em ml, base, complementos, frutas, coberturas, cremes e adicionais, com ficha técnica e estoque.', groups: [] },
   { key: 'sushi', label: 'Modelo de sushi', icon: '🍣', hint: 'Molhos e acompanhamentos.', groups: [
     { name: 'Molhos do sushi', minSelect: 0, maxSelect: 3, options: ['Shoyu', 'Tarê', 'Agridoce'] },
     { name: 'Acompanhamentos do sushi', minSelect: 0, maxSelect: 3, options: ['Gengibre', 'Wasabi', 'Hashi extra'] },
@@ -28,7 +31,8 @@ export const productTemplates: ProductTemplate[] = [
     { name: 'Tamanho da marmita', minSelect: 1, maxSelect: 1, options: ['Pequena', 'Média', 'Grande'] },
     { name: 'Acompanhamentos da marmita', minSelect: 0, maxSelect: 3, options: ['Arroz', 'Feijão', 'Farofa', 'Salada', 'Purê'] },
   ] },
-  { key: 'combo', label: 'Modelo de combo', icon: '🧺', hint: 'Cadastra o produto; defina os itens do combo em Adicionais e combos.', groups: [] },
+  { key: 'pastel', label: 'Modelo de pastel', icon: '', image: { src: '/product-templates/pastel.webp', alt: 'Pastel brasileiro dourado e crocante' }, model: 'pastel', hint: 'Tipo, sabores, recheios, tamanhos e adicionais com preço próprio, ficha técnica e estoque.', groups: [] },
+  { key: 'combo', label: 'Modelo de combo', icon: '🍔🥤', hint: 'Cadastra o produto; defina os itens do combo em Adicionais e combos.', groups: [] },
 ];
 
 export const findTemplate = (key: string) => productTemplates.find(template => template.key === key) ?? null;

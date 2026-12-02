@@ -9,7 +9,10 @@ import { AppShell, buttonClass, Check, Field, Notice, panelClass, Select, second
 import { Badge, Tabs, textareaClass, Toggle } from '../../components/ui';
 import { fileToDataUrl } from '../../lib/image-resize';
 import { ProductPricingTab } from '../../components/pricing/product-pricing';
-import { attachTemplateGroups, findTemplate, productTemplates } from '../../lib/product-templates';
+import { ModelBanner, TemplatePicker } from '../../components/product-models/template-picker';
+import { ModelRecipe, ModelSections } from '../../components/product-models/model-sections';
+import { BASIC_TEMPLATE_KEY, attachTemplateGroups, findTemplate } from '../../lib/product-templates';
+import { buildModelPayload, emptyModelForm, followBasePrice, isModelKey, modelBadge, modelBasePrice, modelFormFromState, validateModelForm, type IngredientOption, type ModelForm, type ModelKey, type ModelState } from '../../lib/product-models';
 
 const emptyForm = {
   name: '', code: '', price: '', cost: '', sectorId: '', categoryId: '', barcode: '', favorite: false, soldByWeight: false, active: true,
@@ -17,8 +20,10 @@ const emptyForm = {
   description: '', prepTimeMinutes: '', margin: '', gtin: '', measureUnit: 'UN', localOnly: false, isComponent: false, allowNotes: true, allowFreePrice: false, alwaysShowDescription: false, allowFractionalQuantity: false, pickupTicket: false, packagingEnabled: false, packagingPrice: '', stockControlled: false, stockMin: '', initialStock: '', productType: 'FINISHED',
 };
 const measureUnits = [['UN', 'Unidade'], ['KG', 'Quilo'], ['G', 'Grama'], ['L', 'Litro'], ['ML', 'Mililitro'], ['CX', 'Caixa'], ['PCT', 'Pacote'], ['PORC', 'Porção']] as const;
-type FormTab = 'data' | 'groups' | 'photo' | 'scale' | 'tax' | 'pricing';
+type FormTab = 'data' | 'model' | 'recipe' | 'groups' | 'photo' | 'scale' | 'tax' | 'pricing';
 const formTabs: { key: FormTab; label: string }[] = [{ key: 'data', label: 'Dados' }, { key: 'groups', label: 'Adicionais' }, { key: 'photo', label: 'Foto' }, { key: 'scale', label: 'Balança' }, { key: 'tax', label: 'Fiscal' }, { key: 'pricing', label: 'Custos e margens' }];
+// Products made from a model (pastel, açaí) swap the generic add-on and scale tabs for the model's own sections.
+const modelTabs: { key: FormTab; label: string }[] = [{ key: 'data', label: 'Dados' }, { key: 'model', label: 'Modelo' }, { key: 'recipe', label: 'Ficha técnica' }, { key: 'photo', label: 'Foto' }, { key: 'tax', label: 'Fiscal' }, { key: 'pricing', label: 'Custos e margens' }];
 const productTypes = [['FINISHED', 'Produto acabado'], ['MERCHANDISE', 'Mercadoria para revenda'], ['RAW_MATERIAL', 'Matéria-prima'], ['PACKAGING', 'Embalagem'], ['IN_PROCESS', 'Produto em processo'], ['BY_PRODUCT', 'Subproduto'], ['CONSUMABLE', 'Uso e consumo'], ['SERVICE', 'Serviço'], ['OTHER', 'Outros']] as const;
 type ModifierGroupRow = { id: string; name: string; minSelect: number; maxSelect: number; active: boolean; options: { id: string }[]; products: { productId: string }[] };
 const optionalInt = (value: string) => (value.trim() === '' ? null : Number(value));
@@ -31,12 +36,24 @@ export default function ProductsPage() {
   const [page, setPage] = useState(1); const [total, setTotal] = useState(0);
   const [prices, setPrices] = useState<Record<string, string>>({}); const [savingPrices, setSavingPrices] = useState(false);
   const [percentage, setPercentage] = useState(''); const [priceDirection, setPriceDirection] = useState<'increase' | 'decrease'>('increase');
-  const [templateKey, setTemplateKey] = useState('');
+  const [templateKey, setTemplateKey] = useState(BASIC_TEMPLATE_KEY);
+  const [modelForms, setModelForms] = useState<Record<string, ModelForm>>({}); const [loadingModelId, setLoadingModelId] = useState<string | null>(null);
+  const [ingredients, setIngredients] = useState<IngredientOption[]>([]);
   const [defaultMarginPercent, setDefaultMarginPercent] = useState(0);
   const [groups, setGroups] = useState<ModifierGroupRow[]>([]); const [pickedGroups, setPickedGroups] = useState<string[]>([]); const [groupsBusy, setGroupsBusy] = useState(false);
   const [photo, setPhoto] = useState<string | null>(null); const [photoPending, setPhotoPending] = useState<string | null>(null); const [photoBusy, setPhotoBusy] = useState(false);
-  const [editingId, setEditingId] = useState<string | null>(null); const [formTab, setFormTab] = useState<FormTab>('data'); const [taxRules, setTaxRules] = useState<TaxRuleOption[]>([]);
+  const [editingId, setEditingId] = useState<string | null>(null); const [requestedTab, setFormTab] = useState<FormTab>('data'); const [taxRules, setTaxRules] = useState<TaxRuleOption[]>([]);
   const [stockMovement, setStockMovement] = useState({ type: 'PURCHASE', action: 'ADD', quantity: '', note: '' }); const [stockBusy, setStockBusy] = useState(false);
+  // The model (pastel, açaí) of the product being created (template chosen) or edited (remembered when the edit starts, so changing the page of the list does not lose it); null for every other product.
+  const [editingModel, setEditingModel] = useState<ModelKey | null>(null);
+  const selectedTemplate = findTemplate(templateKey);
+  const activeModel: ModelKey | null = editingId ? editingModel : selectedTemplate?.model ?? null;
+  const modelSlot = activeModel ? (editingId ?? `new:${activeModel}`) : null;
+  const modelForm = modelSlot ? modelForms[modelSlot] : undefined;
+  const modelReady = !activeModel || modelForm !== undefined;
+  const visibleTabs = (activeModel ? modelTabs : formTabs).filter(tab => editingId || tab.key !== 'pricing');
+  const formTab: FormTab = visibleTabs.some(tab => tab.key === requestedTab) ? requestedTab : 'data';
+  const setModel = (next: ModelForm) => { if (modelSlot) setModelForms(current => ({ ...current, [modelSlot]: next })); };
   async function load(nextPage = page) {
     try {
       const [products, production, categoryList] = await Promise.all([
@@ -53,13 +70,6 @@ export default function ProductsPage() {
     } catch (e) { setMessage(e instanceof Error ? e.message : 'Erro ao carregar catálogo'); return false; }
   }
   useEffect(() => { void load(); }, []);
-  // Deep link from the profitability panel: /products?edit=<id> opens the product on its costs tab.
-  useEffect(() => {
-    const wanted = new URLSearchParams(window.location.search).get('edit');
-    const target = wanted ? items.find(item => item.id === wanted) : undefined;
-    if (target && editingId !== target.id) { startEdit(target); setFormTab('pricing'); }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [items]);
   function startEdit(item: Product) {
     setForm({
       name: item.name, code: item.code ?? '', price: String(item.price), cost: item.cost == null ? '' : String(item.cost), sectorId: item.sector?.id ?? '', categoryId: item.category?.id ?? '',
@@ -69,11 +79,36 @@ export default function ProductsPage() {
       description: item.description ?? '', prepTimeMinutes: item.prepTimeMinutes == null ? '' : String(item.prepTimeMinutes), margin: '',
       gtin: item.gtin ?? '', measureUnit: item.measureUnit ?? 'UN', localOnly: Boolean(item.localOnly), isComponent: Boolean(item.isComponent), allowNotes: item.allowNotes !== false, allowFreePrice: Boolean(item.allowFreePrice), alwaysShowDescription: Boolean(item.alwaysShowDescription), allowFractionalQuantity: Boolean(item.allowFractionalQuantity), pickupTicket: Boolean(item.pickupTicket), packagingEnabled: Boolean(item.packagingEnabled), packagingPrice: String(item.packagingPrice ?? ''), stockControlled: Boolean(item.stockControlled), stockMin: item.stockMin == null ? '' : String(item.stockMin), initialStock: '', productType: item.productType ?? 'FINISHED',
     });
-    setEditingId(item.id); setFormTab('data'); setMessage(''); setPhoto(null); setPhotoPending(null); void loadGroups(item.id);
+    setEditingId(item.id); setEditingModel(isModelKey(item.modelKey) ? item.modelKey : null); setFormTab('data'); setMessage(''); setPhoto(null); setPhotoPending(null); void loadGroups(item.id);
+    if (isModelKey(item.modelKey)) void openModel(item.id, item.modelKey);
     if (item.image) api<{ dataUrl: string }>(`/products/${item.id}/image`).then(result => setPhoto(result.dataUrl)).catch(() => undefined);
     document.getElementById('product-form')?.scrollIntoView?.({ behavior: 'smooth' });
   }
-  function cancelEdit() { setForm({ ...emptyForm, margin: String(defaultMarginPercent) }); setTemplateKey(''); setPhoto(null); setPhotoPending(null); setEditingId(null); setFormTab('data'); }
+  function cancelEdit() { setForm({ ...emptyForm, margin: String(defaultMarginPercent) }); setTemplateKey(BASIC_TEMPLATE_KEY); setModelForms({}); setLoadingModelId(null); setPhoto(null); setPhotoPending(null); setEditingId(null); setEditingModel(null); setFormTab('data'); }
+  async function loadIngredients() {
+    try { setIngredients((await api<ListResponse<IngredientOption>>('/inventory/ingredients')).items.filter(item => item.active !== false)); } catch { setIngredients([]); }
+  }
+  // The form of a model is created once, when the model is chosen (so its rows keep their keys while the user types) and kept if the user switches models and comes back.
+  function chooseTemplate(key: string) {
+    const model = findTemplate(key)?.model; setTemplateKey(key); setFormTab('data');
+    if (model) { setModelForms(current => (current[`new:${model}`] ? current : { ...current, [`new:${model}`]: emptyModelForm(model) })); void loadIngredients(); }
+  }
+  // Reopens a saved model fully populated from the database (sizes with their final prices, groups, recipe, margin).
+  async function openModel(productId: string, model: ModelKey) {
+    setLoadingModelId(productId); void loadIngredients();
+    try {
+      const state = await api<ModelState>(`/products/${productId}/model`);
+      setModelForms(current => ({ ...current, [productId]: modelFormFromState(model, state) }));
+    } catch (e) { setMessage(`Não foi possível carregar o modelo do produto: ${e instanceof Error ? e.message : 'erro desconhecido'}`); }
+    finally { setLoadingModelId(current => (current === productId ? null : current)); }
+  }
+  // Deep link from the profitability panel: /products?edit=<id> opens the product on its costs tab.
+  useEffect(() => {
+    const wanted = new URLSearchParams(window.location.search).get('edit');
+    const target = wanted ? items.find(item => item.id === wanted) : undefined;
+    if (target && editingId !== target.id) { startEdit(target); setFormTab('pricing'); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items]);
   async function submit(event: React.FormEvent) {
     event.preventDefault(); setMessage('');
     const ncm = form.ncm.replace(/\D/g, ''); const cest = form.cest.replace(/\D/g, '');
@@ -93,15 +128,23 @@ export default function ProductsPage() {
       gtin: gtin || null, measureUnit: form.measureUnit, localOnly: form.localOnly, isComponent: form.isComponent,       allowNotes: form.allowNotes, allowFreePrice: form.allowFreePrice, alwaysShowDescription: form.alwaysShowDescription, allowFractionalQuantity: form.allowFractionalQuantity && !form.soldByWeight, pickupTicket: form.pickupTicket, packagingEnabled: form.packagingEnabled, packagingPrice: form.packagingEnabled && form.packagingPrice !== '' ? Number(form.packagingPrice) : 0, stockControlled: form.stockControlled, stockMin: form.stockMin === '' ? null : Number(form.stockMin), ...(!editing ? { initialStock: form.stockControlled && form.initialStock !== '' ? Number(form.initialStock) : 0 } : {}), productType: form.productType,
     };
     const template = editing ? null : findTemplate(templateKey); const pendingPhoto = editing ? null : photoPending;
+    const model = activeModel; const draft = model ? modelForm : undefined;
+    if (model) {
+      if (!draft) { setMessage('Aguarde o carregamento do modelo antes de salvar.'); return; }
+      const issue = validateModelForm(model, draft); if (issue) { setFormTab(issue.tab); setMessage(issue.message); return; }
+    }
     try {
-      const saved = await api<{ id: string }>(editing ? `/products/${editingId}` : '/products', { method: editing ? 'PATCH' : 'POST', body: JSON.stringify(body) });
+      // A model saves the product, its groups and options, recipe and margin in one operation; the base price comes from its sizes.
+      const saved = model && draft
+        ? (await api<{ product: { id: string } }>(editing ? `/products/${editingId}/model` : `/products/models/${model}`, { method: editing ? 'PUT' : 'POST', body: JSON.stringify(buildModelPayload(model, draft, { ...body, soldByWeight: false, allowFractionalQuantity: false, allowFreePrice: false })) })).product
+        : await api<{ id: string }>(editing ? `/products/${editingId}` : '/products', { method: editing ? 'PATCH' : 'POST', body: JSON.stringify(body) });
       cancelEdit(); await load();
       let photoFailed = false;
       if (pendingPhoto) { try { await api(`/products/${saved.id}/image`, { method: 'PUT', body: JSON.stringify({ dataUrl: pendingPhoto }) }); await load(); } catch { photoFailed = true; } }
       if (template && template.groups.length > 0) {
         try { await attachTemplateGroups(saved.id, template.groups); setMessage(`Produto cadastrado com os grupos do ${template.label.toLowerCase()}. Ajuste preços e opções em Adicionais e combos.`); }
         catch (e) { setMessage(`Produto cadastrado, mas os grupos do modelo não foram vinculados: ${e instanceof Error ? e.message : 'erro desconhecido'}`); }
-      } else setMessage(photoFailed ? 'Produto cadastrado, mas a foto não foi salva. Edite o produto e envie novamente.' : editing ? 'Produto atualizado.' : 'Produto cadastrado.');
+      } else setMessage(photoFailed ? 'Produto cadastrado, mas a foto não foi salva. Edite o produto e envie novamente.' : editing ? 'Produto atualizado.' : model && template ? `Produto cadastrado com o ${template.label.toLowerCase()}. Confira a ficha técnica e o cardápio.` : 'Produto cadastrado.');
     } catch (e) { setMessage(e instanceof Error ? e.message : editing ? 'Erro ao atualizar produto' : 'Erro ao cadastrar produto'); }
   }
   async function loadGroups(productId: string) {
@@ -204,11 +247,12 @@ export default function ProductsPage() {
     {message && <Notice message={message} kind={message.startsWith('Produto cadastrado com') || message.startsWith('Foto ') || message.startsWith('Grupos de adicionais atualizados') || message.includes('cadastrado') || message === 'Produto atualizado.' || message === 'Preços atualizados.' || message === 'Categoria atualizada.' ? 'success' : 'error'} />}
     <section id="product-form" className={`${panelClass} mb-6`}>
       <h2 className="mb-4 text-lg font-semibold">{editingId ? 'Editar produto' : 'Novo produto'}</h2>
-      {!editingId && <div className="mb-4 max-w-md">
-        <Select label="Começar de um modelo" value={templateKey} onChange={e => setTemplateKey(e.target.value)}><option value="">Cadastro básico (sem modelo)</option>{productTemplates.map(template => <option key={template.key} value={template.key}>{template.icon} {template.label}</option>)}</Select>
-        {findTemplate(templateKey) && <p className="mt-2 text-xs text-slate-600">{findTemplate(templateKey)!.hint}{findTemplate(templateKey)!.groups.length > 0 && <> Ao salvar, vincula os grupos: <strong>{findTemplate(templateKey)!.groups.map(group => group.name).join(', ')}</strong> (grupos que já existem são reaproveitados).</>}</p>}
+      {!editingId && <div className="mb-4">
+        <TemplatePicker label="Começar de um modelo" value={templateKey} onChange={chooseTemplate} />
+        {selectedTemplate && !selectedTemplate.model && <p className="mt-2 text-xs text-slate-600">{selectedTemplate.hint}{selectedTemplate.groups.length > 0 && <> Ao salvar, vincula os grupos: <strong>{selectedTemplate.groups.map(group => group.name).join(', ')}</strong> (grupos que já existem são reaproveitados).</>}</p>}
       </div>}
-      <Tabs tabs={editingId ? formTabs : formTabs.filter(tab => tab.key !== 'pricing')} value={formTab} onChange={setFormTab} label="Seções do produto" />
+      {activeModel && <ModelBanner template={findTemplate(activeModel)!} editing={Boolean(editingId)} />}
+      <Tabs tabs={visibleTabs} value={formTab} onChange={setFormTab} label="Seções do produto" />
       <form onSubmit={submit} className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {formTab === 'data' && <>
           <Field label="Nome" required value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} />
@@ -217,12 +261,16 @@ export default function ProductsPage() {
           <Select label="Tipo do produto" value={form.productType} onChange={e => setForm({ ...form, productType: e.target.value })}>{productTypes.map(([key, label]) => <option key={key} value={key}>{label}</option>)}</Select>
           <Select label="Unidade de medida" value={form.measureUnit} onChange={e => setForm({ ...form, measureUnit: e.target.value })}>{measureUnits.map(([key, label]) => <option key={key} value={key}>{label} ({key})</option>)}</Select>
           <Field label="Código de barras" inputMode="numeric" maxLength={40} value={form.barcode} onChange={e => setForm({ ...form, barcode: e.target.value })} />
+          {activeModel ? <div>
+            <Field label="Preço base — a partir do menor tamanho (R$)" readOnly value={modelForm && modelBasePrice(modelForm) !== null ? modelBasePrice(modelForm)!.toFixed(2) : ''} placeholder="Definido pelos tamanhos" />
+            <p className="mt-1 text-xs text-slate-600">O preço de venda vem dos tamanhos, na aba Modelo. Custo e margem ficam na aba Ficha técnica.</p>
+          </div> : <>
           <Field label={form.soldByWeight ? 'Preço por kg (R$)' : 'Preço de venda (R$)'} type="number" min="0" step="0.01" required value={form.price} onChange={e => setForm({ ...form, price: e.target.value })} />
-          <Field label="Custo (R$)" type="number" min="0" step="0.01" value={form.cost} onChange={e => setForm({ ...form, cost: e.target.value })} />
-          <div>
+          <Field label="Custo (R$)" type="number" min="0" step="0.01" value={form.cost} onChange={e => setForm({ ...form, cost: e.target.value })} /></>}
+          {!activeModel && <div>
             <Field label="Margem que quero ganhar (%)" type="number" min="0" max="1000" step="0.1" value={form.margin} onChange={e => setForm({ ...form, margin: e.target.value })} />
             {suggestedPrice !== null && <p className="mt-1 text-xs text-slate-600">Preço sugerido: <strong>{formatMoney(suggestedPrice)}</strong> <button type="button" className="font-semibold text-brand-700 underline" onClick={() => setForm({ ...form, price: suggestedPrice.toFixed(2) })}>usar</button></p>}
-          </div>
+          </div>}
           <Field label="Tempo de preparo (min)" type="number" min="0" max="1440" value={form.prepTimeMinutes} onChange={e => setForm({ ...form, prepTimeMinutes: e.target.value })} />
           <label className="block text-sm font-medium text-slate-700 md:col-span-2 xl:col-span-3">Descrição<textarea className={textareaClass} rows={2} maxLength={2000} placeholder="Aparece no cardápio e na loja virtual" value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} /></label>
           <Select label="Setor de produção" value={form.sectorId} onChange={e => setForm({ ...form, sectorId: e.target.value })}><option value="">Sem setor</option>{sectors.map(sector => <option key={sector.id} value={sector.id}>{sector.name}</option>)}</Select>
@@ -233,11 +281,11 @@ export default function ProductsPage() {
             <Check label="Sempre mostrar descrição no PDV" checked={form.alwaysShowDescription} onChange={e => setForm({ ...form, alwaysShowDescription: e.target.checked })} />
             <Check label="Somente atendimento local (fora da loja virtual e do robô)" checked={form.localOnly} onChange={e => setForm({ ...form, localOnly: e.target.checked })} />
             <Check label="Componente (não é vendido sozinho online)" checked={form.isComponent} onChange={e => setForm({ ...form, isComponent: e.target.checked })} />
-            <Check label="Vendido por peso (preço por kg)" checked={form.soldByWeight} onChange={e => setForm({ ...form, soldByWeight: e.target.checked })} />
-            {!form.soldByWeight && <Check label="Fracionado (permite quantidades decimais)" checked={form.allowFractionalQuantity} onChange={e => setForm({ ...form, allowFractionalQuantity: e.target.checked })} />}
+            {!activeModel && <Check label="Vendido por peso (preço por kg)" checked={form.soldByWeight} onChange={e => setForm({ ...form, soldByWeight: e.target.checked })} />}
+            {!activeModel && !form.soldByWeight && <Check label="Fracionado (permite quantidades decimais)" checked={form.allowFractionalQuantity} onChange={e => setForm({ ...form, allowFractionalQuantity: e.target.checked })} />}
             <Check label="Ticket de retirada para este produto" checked={form.pickupTicket} onChange={e => setForm({ ...form, pickupTicket: e.target.checked })} />
             <Check label="Habilitar embalagem" checked={form.packagingEnabled} onChange={e => setForm({ ...form, packagingEnabled: e.target.checked })} />
-            <Check label="Preço livre (UN) — permite informar o preço no PDV" checked={form.allowFreePrice} onChange={e => setForm({ ...form, allowFreePrice: e.target.checked })} />
+            {!activeModel && <Check label="Preço livre (UN) — permite informar o preço no PDV" checked={form.allowFreePrice} onChange={e => setForm({ ...form, allowFreePrice: e.target.checked })} />}
             <Check label="Controlar saldo" checked={form.stockControlled} onChange={e => setForm({ ...form, stockControlled: e.target.checked })} />
             {editingId && <Check label="Produto ativo" checked={form.active} onChange={e => setForm({ ...form, active: e.target.checked })} />}
           </div>
@@ -248,6 +296,8 @@ export default function ProductsPage() {
             <p className="text-xs text-slate-600 sm:col-span-2">O saldo é reservado quando o pedido é criado, devolvido se ele for cancelado e atualizado por movimentações registradas.</p>
           </div>}
         </>}
+        {formTab === 'model' && activeModel && (modelForm ? <ModelSections modelKey={activeModel} form={modelForm} onChange={setModel} sectors={sectors} ingredients={ingredients} /> : <p className="text-sm text-slate-600 md:col-span-2 xl:col-span-3">{loadingModelId === editingId ? 'Carregando o modelo do produto…' : 'Não foi possível carregar o modelo deste produto. Feche a edição e tente novamente.'}</p>)}
+        {formTab === 'recipe' && activeModel && (modelForm ? <ModelRecipe form={modelForm} onChange={setModel} ingredients={ingredients} cost={form.cost} onCostChange={cost => setForm(current => ({ ...current, cost }))} defaultMarginPercent={defaultMarginPercent} /> : <p className="text-sm text-slate-600 md:col-span-2 xl:col-span-3">{loadingModelId === editingId ? 'Carregando o modelo do produto…' : 'Não foi possível carregar o modelo deste produto. Feche a edição e tente novamente.'}</p>)}
         {formTab === 'groups' && <div className="md:col-span-2 xl:col-span-3">
           {!editingId ? <p className="text-sm text-slate-600">Salve o produto primeiro e depois edite-o para vincular grupos de adicionais (ou comece de um modelo acima, que já vincula os grupos).</p> : groups.length === 0 ? <p className="text-sm text-slate-600">Nenhum grupo de adicionais cadastrado. Crie em <Link href="/catalog" className="font-semibold text-brand-700 underline">Adicionais e combos</Link>.</p> : <>
             <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{groups.map(group => <Check key={group.id} label={`${group.name} (${group.minSelect > 0 ? `mín. ${group.minSelect}, ` : ''}até ${group.maxSelect} · ${group.options.length} opção(ões))${group.active ? '' : ' — inativo'}`} checked={pickedGroups.includes(group.id)} onChange={e => setPickedGroups(current => e.target.checked ? [...current, group.id] : current.filter(id => id !== group.id))} />)}</div>
@@ -275,14 +325,14 @@ export default function ProductsPage() {
           <label className="block text-sm font-medium text-slate-700 md:col-span-2 xl:col-span-3">Observações da balança<textarea className={textareaClass} rows={2} maxLength={500} value={form.scaleNotes} onChange={e => setForm({ ...form, scaleNotes: e.target.value })} /></label>
           <p className="text-xs text-slate-500 md:col-span-2 xl:col-span-3">Produtos de balança normalmente são vendidos por peso. O código da balança é único em todo o restaurante. <Link href="/scale-file" className="font-semibold text-brand-700 underline">Gerar arquivo para a balança</Link></p>
         </>}
-        {formTab === 'pricing' && editingId && <ProductPricingTab productId={editingId} onSynced={product => { setForm(current => ({ ...current, price: String(product.price), cost: product.cost === null ? '' : String(product.cost) })); void load(); }} />}
+        {formTab === 'pricing' && editingId && <ProductPricingTab productId={editingId} onSynced={product => { setForm(current => ({ ...current, price: String(product.price), cost: product.cost === null ? '' : String(product.cost) })); setModelForms(current => (current[editingId] ? { ...current, [editingId]: followBasePrice(current[editingId], Number(product.price)) } : current)); void load(); }} />}
         {formTab === 'tax' && <>
           <Field label="NCM" inputMode="numeric" placeholder="8 dígitos" maxLength={10} value={form.ncm} onChange={e => setForm({ ...form, ncm: e.target.value })} />
           <Field label="CEST" inputMode="numeric" placeholder="7 dígitos" maxLength={9} value={form.cest} onChange={e => setForm({ ...form, cest: e.target.value })} />
           <Select label="Regra tributária" value={form.taxRuleId} onChange={e => setForm({ ...form, taxRuleId: e.target.value })}><option value="">Sem regra tributária</option>{taxRules.map(rule => <option key={rule.id} value={rule.id}>{rule.name}</option>)}</Select>
           {taxRules.length === 0 && <p className="text-xs text-slate-500 md:col-span-2 xl:col-span-3">Nenhuma regra tributária disponível. Os dados fiscais ficam apenas cadastrados; a emissão depende do provedor fiscal configurado.</p>}
         </>}
-        <div className="flex items-end gap-2 md:col-span-2 xl:col-span-3"><button className={buttonClass}>{editingId ? 'Salvar alterações' : 'Adicionar produto'}</button>{editingId && <button type="button" className={secondaryButtonClass} onClick={cancelEdit}>Cancelar edição</button>}<Link href="/categories" className={secondaryButtonClass}>Categorias</Link></div>
+        <div className="flex items-end gap-2 md:col-span-2 xl:col-span-3"><button className={buttonClass} disabled={!modelReady}>{editingId ? 'Salvar alterações' : 'Adicionar produto'}</button>{editingId && <button type="button" className={secondaryButtonClass} onClick={cancelEdit}>Cancelar edição</button>}<Link href="/categories" className={secondaryButtonClass}>Categorias</Link></div>
       </form>
     </section>
     {editingId && form.stockControlled && <section className={`${panelClass} mb-6`}>
@@ -309,9 +359,9 @@ export default function ProductsPage() {
         <thead className="border-b border-slate-200 bg-slate-50 text-slate-600"><tr><th className="p-3">Ajustar</th><th className="p-3">Produto</th><th className="p-3">Código</th><th className="p-3">Categoria</th><th className="p-3">Setor</th><th className="p-3">Preço</th><th className="p-3">Situação</th><th className="p-3">Estoque</th><th className="p-3">Ações</th></tr></thead>
         <tbody>{visibleItems.map(item => <tr key={item.id} className="border-b border-slate-200">
           <td className="p-3"><input type="checkbox" aria-label={`Selecionar ${item.name} para ajuste de preço`} checked={Object.hasOwn(prices, item.id)} disabled={savingPrices} onChange={event => selectPrice(item, event.target.checked)} /></td>
-          <td className="p-3 font-semibold">{item.favorite && <span aria-label="Favorito" title="Favorito" className="mr-1 text-brand-600">★</span>}{item.name}{item.localOnly && <> <Badge tone="amber">Só local</Badge></>}{item.isComponent && <> <Badge tone="neutral">Componente</Badge></>}{item.soldByWeight && <> <Badge tone="blue">Por kg</Badge></>}{item.allowFractionalQuantity && <> <Badge tone="blue">Fracionado</Badge></>}{item.sendToScale && <> <Badge tone="gold">Balança {item.scaleCode}</Badge></>}</td><td className="p-3">{item.code || '—'}</td>
+          <td className="p-3 font-semibold">{item.favorite && <span aria-label="Favorito" title="Favorito" className="mr-1 text-brand-600">★</span>}{item.name}{item.localOnly && <> <Badge tone="amber">Só local</Badge></>}{item.isComponent && <> <Badge tone="neutral">Componente</Badge></>}{item.soldByWeight && <> <Badge tone="blue">Por kg</Badge></>}{item.allowFractionalQuantity && <> <Badge tone="blue">Fracionado</Badge></>}{item.sendToScale && <> <Badge tone="gold">Balança {item.scaleCode}</Badge></>}{isModelKey(item.modelKey) && <> <Badge tone="gold">{modelBadge(item.modelKey)}</Badge></>}</td><td className="p-3">{item.code || '—'}</td>
           <td className="p-3"><select aria-label={`Categoria de ${item.name}`} className="rounded-lg border border-slate-300 bg-white px-2 py-1.5" value={item.category?.id ?? ''} disabled={savingPrices || selectedItems.length > 0} onChange={event => void changeCategory(item, event.target.value)}><option value="">Sem categoria</option>{categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}</select></td>
-          <td className="p-3">{item.sector?.name || '—'}</td><td className="p-3 font-semibold">{formatMoney(item.price)}{item.soldByWeight ? '/kg' : ''}</td><td className="p-3"><span className={`rounded-full px-2.5 py-1 text-xs font-medium ${item.active ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-700'}`}>{item.active ? 'Ativo' : 'Inativo'}</span></td><td className="p-3"><div className="flex flex-col items-start gap-1">{item.stockControlled ? <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${item.stockMin != null && Number(item.stockQuantity ?? 0) <= Number(item.stockMin) ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}`}>Saldo {Number(item.stockQuantity ?? 0).toFixed(3)}</span> : <span className="text-slate-400">Não controlado</span>}{item.active && <Link href={`/inventory?productId=${encodeURIComponent(item.id)}#ficha-tecnica`} className={`${secondaryButtonClass} inline-block whitespace-nowrap`}>Ficha técnica</Link>}</div></td><td className="p-3"><button type="button" className={secondaryButtonClass} disabled={savingPrices} onClick={() => startEdit(item)}>Editar</button></td>
+          <td className="p-3">{item.sector?.name || '—'}</td><td className="whitespace-nowrap p-3 font-semibold">{isModelKey(item.modelKey) && <span className="block text-xs font-normal text-slate-500">a partir de</span>}{formatMoney(item.price)}{item.soldByWeight ? '/kg' : ''}</td><td className="p-3"><span className={`rounded-full px-2.5 py-1 text-xs font-medium ${item.active ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-700'}`}>{item.active ? 'Ativo' : 'Inativo'}</span></td><td className="p-3"><div className="flex flex-col items-start gap-1">{item.stockControlled ? <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${item.stockMin != null && Number(item.stockQuantity ?? 0) <= Number(item.stockMin) ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}`}>Saldo {Number(item.stockQuantity ?? 0).toFixed(3)}</span> : <span className="text-slate-400">Não controlado</span>}{item.active && <Link href={`/inventory?productId=${encodeURIComponent(item.id)}#ficha-tecnica`} className={`${secondaryButtonClass} inline-block whitespace-nowrap`}>Ficha técnica</Link>}</div></td><td className="p-3"><button type="button" className={secondaryButtonClass} disabled={savingPrices} onClick={() => startEdit(item)}>Editar</button></td>
         </tr>)}</tbody>
       </table></div>
       {visibleItems.length === 0 && <p className="p-4 text-sm text-slate-500">{items.length ? 'Nenhum produto encontrado.' : 'Nenhum produto cadastrado.'}</p>}
