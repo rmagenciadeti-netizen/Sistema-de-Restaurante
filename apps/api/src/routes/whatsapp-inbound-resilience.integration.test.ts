@@ -228,6 +228,41 @@ test('durable pipeline: replies are written before they are sent, nothing is los
     assert.equal(delivered.error, null); assert.ok(fake.sent.some(entry => entry.jid === jid && entry.text === failed.body));
   });
 
+  await t.test('a reply WhatsApp refuses after accepting it is shown as failed with the reason; one the phone already confirmed stays confirmed', async () => {
+    const refusedJid = '5566222220006@s.whatsapp.net'; const confirmedJid = '5566222220007@s.whatsapp.net';
+    fake.handlers.onMessage(message(refusedJid, { text: 'qual o cardápio?' }));
+    fake.handlers.onMessage(message(confirmedJid, { text: 'qual o cardápio?' }));
+    const sent = await waitFor(async () => { const [row] = await chat(refusedJid, 'OUT'); return row?.status === 'SENT' ? row : null; });
+    const confirmed = await waitFor(async () => { const [row] = await chat(confirmedJid, 'OUT'); return row?.status === 'SENT' ? row : null; });
+    const failuresBefore = manager.diagnostics()[0].inbound.failures;
+    fake.handlers.onDelivery!({ id: confirmed.externalId!, status: 'DELIVERED' });
+    await waitFor(async () => (await chat(confirmedJid, 'OUT'))[0].status === 'DELIVERED');
+    fake.handlers.onDelivery!({ id: confirmed.externalId!, status: 'FAILED', error: '463' });
+    fake.handlers.onDelivery!({ id: sent.externalId!, status: 'FAILED', error: '463' });
+    const refused = await waitFor(async () => { const [row] = await chat(refusedJid, 'OUT'); return row.status === 'FAILED' ? row : null; });
+    assert.match(refused.error ?? '', /O WhatsApp recusou a mensagem \(erro 463: .+\)/);
+    assert.equal((await chat(confirmedJid, 'OUT'))[0].status, 'DELIVERED', 'a message the phone confirmed is never turned into a failure');
+    assert.equal(manager.diagnostics()[0].inbound.failures, failuresBefore + 1, 'the refusal is counted once, as a failure');
+    const conversation = await prisma.whatsappConversation.findFirstOrThrow({ where: { tenantId: tenant.id, jid: refusedJid } });
+    const view = (await call('GET', `/whatsapp/conversations/${conversation.id}/messages`, admin)).body.items.find((item: any) => item.id === refused.id);
+    assert.deepEqual([view.status, view.error], ['FAILED', refused.error]);
+  });
+
+  await t.test('a reply the staff sent again belongs to the outbox: the sweep that re-sends queued replies leaves it alone, so it can never go out twice', async () => {
+    const jid = '5566222220008@s.whatsapp.net';
+    const conversation = await prisma.whatsappConversation.create({ data: { tenantId: tenant.id, jid, phone: '5566222220008', name: 'Cliente' } });
+    const row = await prisma.whatsappChatMessage.create({ data: { tenantId: tenant.id, conversationId: conversation.id, direction: 'OUT', source: 'BOT', body: 'Atendemos das 18h às 23h.', externalId: 'RETRY-1', status: 'QUEUED', attempts: 0 } });
+    await prisma.whatsappMessage.create({ data: { tenantId: tenant.id, toPhone: '5566222220008', template: 'free_text', payload: { text: row.body, chatMessageId: row.id, jid }, status: 'QUEUED', nextAttemptAt: new Date(Date.now() + 60_000) } });
+    const before = fake.sent.length;
+    await manager.maintain(true); await new Promise(resolve => setTimeout(resolve, 150));
+    assert.equal(fake.sent.length, before, 'the outbox item waits for its next attempt and owns the message');
+    assert.equal((await prisma.whatsappChatMessage.findUniqueOrThrow({ where: { id: row.id } })).status, 'QUEUED');
+    await prisma.whatsappMessage.deleteMany({ where: { tenantId: tenant.id, toPhone: '5566222220008' } });
+    await manager.maintain(true);
+    await waitFor(async () => (await prisma.whatsappChatMessage.findUniqueOrThrow({ where: { id: row.id } })).status === 'SENT' && true);
+    assert.equal(fake.sent.length, before + 1, 'without an outbox item, the sweep delivers it');
+  });
+
   await t.test('after a crash, a customer message nobody handled is answered; one already answered, or too old, is not', async () => {
     const jid = '5566222220003@s.whatsapp.net';
     const conversation = await prisma.whatsappConversation.create({ data: { tenantId: tenant.id, jid, phone: '5566222220003', name: 'Cliente' } });

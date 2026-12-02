@@ -5,7 +5,8 @@ import { createBaileysLogger, redact, type LogSink } from './whatsapp-log';
 import { digitsOfJid, interpretMessage, readContent, type DropReason, type InboundMessage, type WaMessage } from './whatsapp-message-parser';
 
 export type { InboundMessage, MediaKind } from './whatsapp-message-parser';
-export type DeliveryUpdate = { id: string; status: 'DELIVERED' | 'READ' | 'FAILED' };
+// `error`: the code WhatsApp gave when it refused the message (FAILED only).
+export type DeliveryUpdate = { id: string; status: 'DELIVERED' | 'READ' | 'FAILED'; error?: string };
 export type TransportHandlers = {
   onQr(qr: string): void;
   onOpen(info: { phone: string | null; name: string | null }): void;
@@ -132,7 +133,7 @@ export class BaileysTransport implements WaTransport {
       this.touch();
       this.chain = this.chain.then(() => this.upsert(sock, handlers, messages ?? [], type)).catch(error => { this.log('error', `a WhatsApp event could not be processed: ${error instanceof Error ? error.message : String(error)}`); });
     });
-    sock.ev.on('messages.update', (updates: { key?: { id?: string | null; fromMe?: boolean | null }; update?: { status?: number | null } }[]) => {
+    sock.ev.on('messages.update', (updates: { key?: { id?: string | null; fromMe?: boolean | null }; update?: { status?: number | null; messageStubParameters?: unknown[] | null } }[]) => {
       this.touch();
       for (const item of updates ?? []) {
         const id = item.key?.id; const status = item.update?.status;
@@ -140,7 +141,13 @@ export class BaileysTransport implements WaTransport {
         // proto.WebMessageInfo.Status: 0 error, 2 server ack, 3 delivered, 4 read, 5 played.
         if (status === 3) { this.counters.deliveries += 1; handlers.onDelivery?.({ id, status: 'DELIVERED' }); }
         else if (status >= 4) { this.counters.deliveries += 1; handlers.onDelivery?.({ id, status: 'READ' }); }
-        else if (status === 0) handlers.onDelivery?.({ id, status: 'FAILED' });
+        else if (status === 0) {
+          // WhatsApp accepted the message from the socket and then refused it (for instance 463: this account may not start or continue that chat right now).
+          const raw = item.update?.messageStubParameters?.[0];
+          const error = typeof raw === 'string' || typeof raw === 'number' ? String(raw).slice(0, 20) : undefined;
+          this.log('warn', `WhatsApp refused a message it had accepted for sending${error ? ` (error ${redact(error)})` : ''}`);
+          handlers.onDelivery?.({ id, status: 'FAILED', ...(error ? { error } : {}) });
+        }
       }
     });
   }

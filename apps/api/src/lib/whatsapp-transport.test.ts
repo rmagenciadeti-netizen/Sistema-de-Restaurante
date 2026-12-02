@@ -108,12 +108,19 @@ test('log lines never carry phone numbers, LIDs or long tokens, and a repeated l
   const lines: string[] = []; let clock = 1_000;
   const logger = createBaileysLogger((level, line) => lines.push(`${level}:${line}`), 'warn', () => clock);
   logger.debug({ msg: 'ignored' }, 'debug is dropped'); logger.info('info is dropped');
-  logger.warn({ err: new Error('Bad MAC'), type: 'pkmsg' }, 'failed to decrypt message from 5566999991111@s.whatsapp.net');
-  logger.warn({ err: new Error('Bad MAC'), type: 'pkmsg' }, 'failed to decrypt message from 5566999991111@s.whatsapp.net');
+  const decryptError = new Error('Bad MAC'); decryptError.stack = 'Error: Bad MAC\n    at SessionCipher.decryptWithSessions (/app/node_modules/libsignal/src/session_cipher.js:215:19)';
+  logger.warn({ err: decryptError, type: 'pkmsg' }, 'failed to decrypt message from 5566999991111@s.whatsapp.net');
+  logger.warn({ err: decryptError, type: 'pkmsg' }, 'failed to decrypt message from 5566999991111@s.whatsapp.net');
   clock += 61_000;
   logger.error({ error: { message: 'boom', output: { statusCode: 428 } } }, 'stream errored');
   logger.child({ class: 'x' }).warn('child works');
-  assert.deepEqual(lines, ['warn:failed to decrypt message from …1111@s.whatsapp.net reason="Bad MAC" type=pkmsg', 'error:stream errored reason="boom (428)"', 'warn:child works']);
+  const broken = new TypeError("Cannot read properties of null (reading 'toString')");
+  broken.stack = "TypeError: Cannot read properties of null (reading 'toString')\n    at handleMessage (/opt/render/project/src/node_modules/@whiskeysockets/baileys/lib/Socket/messages-recv.js:710:55)\n    at async processNode (/x/y.js:1:1)";
+  clock += 61_000;
+  logger.error({ error: broken }, 'error in handling message');
+  clock += 61_000;
+  logger.error({ node: { tag: 'stream:error', attrs: { code: '401', from: '5566999991111@s.whatsapp.net' }, content: [{ tag: 'conflict', attrs: { type: 'device_removed' } }] } }, 'stream errored out');
+  assert.deepEqual(lines, ['warn:failed to decrypt message from …1111@s.whatsapp.net reason="Bad MAC" at=SessionCipher.decryptWithSessions(session_cipher.js:215) type=pkmsg', 'error:stream errored reason="boom (428)"', 'warn:child works', "error:error in handling message reason=\"Cannot read properties of null (reading 'toString')\" at=handleMessage(messages-recv.js:710)", 'error:stream errored out node="stream:error code=401 > conflict type=device_removed"']);
 });
 
 // ---- The transport itself, against a stand-in for the library: the same events, in the shape the real library emits them. ----
@@ -198,8 +205,8 @@ test('groups, status updates and channels are skipped by the library itself; the
 
 test('delivery receipts become message statuses; closes carry the reason code and a logout is recognised', async () => {
   const { fake, transport, events } = await startTransport();
-  await fake.emit('messages.update', [{ key: { id: 'ID1', fromMe: true }, update: { status: 2 } }, { key: { id: 'ID1', fromMe: true }, update: { status: 3 } }, { key: { id: 'ID2', fromMe: true }, update: { status: 4 } }, { key: { id: 'ID3', fromMe: true }, update: { status: 0 } }, { key: { id: 'CUSTOMER', fromMe: false }, update: { status: 3 } }]);
-  assert.deepEqual(events.deliveries, [{ id: 'ID1', status: 'DELIVERED' }, { id: 'ID2', status: 'READ' }, { id: 'ID3', status: 'FAILED' }]);
+  await fake.emit('messages.update', [{ key: { id: 'ID1', fromMe: true }, update: { status: 2 } }, { key: { id: 'ID1', fromMe: true }, update: { status: 3 } }, { key: { id: 'ID2', fromMe: true }, update: { status: 4 } }, { key: { id: 'ID3', fromMe: true }, update: { status: 0 } }, { key: { id: 'ID4', fromMe: true }, update: { status: 0, messageStubParameters: ['463'] } }, { key: { id: 'CUSTOMER', fromMe: false }, update: { status: 3 } }]);
+  assert.deepEqual(events.deliveries, [{ id: 'ID1', status: 'DELIVERED' }, { id: 'ID2', status: 'READ' }, { id: 'ID3', status: 'FAILED' }, { id: 'ID4', status: 'FAILED', error: '463' }], 'a refusal by WhatsApp carries its code');
   await fake.emit('connection.update', { connection: 'open' });
   assert.deepEqual(events.opens[0], { phone: '5566900001111', name: 'Cantina' });
   await fake.emit('connection.update', { connection: 'close', lastDisconnect: { error: { message: 'Connection Failure', output: { statusCode: 440 } } } });

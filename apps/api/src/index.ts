@@ -105,7 +105,8 @@ const machinePaths = ['/print-agent', '/public', '/inbound', '/payments/webhook'
 // the order monitor polls), while callers without a valid session keep the strict per-IP budget.
 app.use('/api/v1', (req, res, next) => { res.locals.sessionKey = sessionRateKey(req); next(); });
 app.use('/api/v1', rateLimit({ windowMs: 15 * 60 * 1000, limit: 3000, standardHeaders: 'draft-7', legacyHeaders: false, message: limiterMessage, keyGenerator: (_req, res) => res.locals.sessionKey, skip: (req, res) => !res.locals.sessionKey || machinePaths.some(prefix => req.path.startsWith(prefix)) }));
-app.use('/api/v1', rateLimit({ windowMs: 15 * 60 * 1000, limit: 300, standardHeaders: 'draft-7', legacyHeaders: false, message: limiterMessage, skip: (req, res) => Boolean(res.locals.sessionKey) || machinePaths.some(prefix => req.path.startsWith(prefix)) }));
+// The host's health check hits /health every few seconds: it is never rate limited, a 429 there would make the host think the service is down and restart it.
+app.use('/api/v1', rateLimit({ windowMs: 15 * 60 * 1000, limit: 300, standardHeaders: 'draft-7', legacyHeaders: false, message: limiterMessage, skip: (req, res) => Boolean(res.locals.sessionKey) || req.path === '/health' || machinePaths.some(prefix => req.path.startsWith(prefix)) }));
 app.use(`/api/v1${printAgentPaths}`, rateLimit({ windowMs: 15 * 60 * 1000, limit: 1500, standardHeaders: 'draft-7', legacyHeaders: false, message: limiterMessage }));
 app.use('/api/v1/inbound', rateLimit({ windowMs: 15 * 60 * 1000, limit: 1000, standardHeaders: 'draft-7', legacyHeaders: false, message: limiterMessage }));
 app.use('/api/v1/payments/webhook', rateLimit({ windowMs: 15 * 60 * 1000, limit: 1000, standardHeaders: 'draft-7', legacyHeaders: false, message: limiterMessage }));
