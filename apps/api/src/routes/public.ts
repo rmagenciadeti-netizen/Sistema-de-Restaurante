@@ -5,8 +5,8 @@ import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { serializable } from '../lib/serializable';
 import { createOrder, OrderEngineError } from '../lib/order-engine';
-import { hiddenCategoryIds } from '../lib/menu-visibility';
-import { effectiveUnitPrice } from '../lib/promotions';
+import { OrderInventoryError } from '../lib/order-inventory';
+import { loadCatalog, loyaltyView, restaurantProfile } from '../lib/store-catalog';
 import { loadSettings } from '../lib/settings';
 import { positiveQuantitySchema } from '../lib/money';
 
@@ -20,28 +20,24 @@ async function resolveTable(qrToken: string) {
   return table;
 }
 
+// The same menu as the virtual store (lib/store-catalog.ts), seen from a table: no weighed products (they need a scale), service fee of the unit, no delivery.
 publicRoutes.get('/tables/:qrToken/menu', async (req, res, next) => {
   try {
     const table = await resolveTable(req.params.qrToken); if (!table) return res.status(404).json({ message: 'Table not found' });
     const settings = await loadSettings(prisma, table.tenantId);
     if (!settings.fulfillment.allowDineIn) return res.status(409).json({ message: 'DINE_IN_DISABLED' });
-    const now = new Date();
-    const [hidden, promotionRows] = await Promise.all([
-      hiddenCategoryIds(prisma, table.tenantId, now),
-      prisma.promotion.findMany({ where: { tenantId: table.tenantId, active: true, startsAt: { lte: now }, OR: [{ endsAt: null }, { endsAt: { gte: now } }] }, include: { products: { select: { productId: true } } } }),
+    const [categories, images, tenant] = await Promise.all([
+      loadCatalog(prisma, { tenantId: table.tenantId, unitId: table.unitId, channel: 'TABLE' }),
+      prisma.storeImage.findMany({ where: { tenantId: table.tenantId }, select: { kind: true, updatedAt: true } }),
+      prisma.tenant.findUniqueOrThrow({ where: { id: table.tenantId }, select: { name: true, slug: true } }),
     ]);
-    const promotions = promotionRows.map(row => ({ type: row.type, value: row.value, startsAt: row.startsAt, endsAt: row.endsAt, active: row.active, productIds: row.products.map(link => link.productId) }));
-    // Weighed products need a scale reading, which the self-service QR order cannot provide.
-    const products = await prisma.product.findMany({ where: { tenantId: table.tenantId, active: true, soldByWeight: false, ...(hidden.size ? { OR: [{ categoryId: null }, { categoryId: { notIn: [...hidden] } }] } : {}), AND: [{ OR: [{ unitId: table.unitId }, { unitId: null }] }] }, select: { id: true, name: true, description: true, price: true, isCombo: true, allowFractionalQuantity: true, packagingEnabled: true, packagingPrice: true, category: { select: { id: true, name: true } }, comboComponents: { select: { quantity: true, product: { select: { name: true } } } }, modifierGroups: { select: { group: { select: { id: true, name: true, minSelect: true, maxSelect: true, active: true, options: { where: { active: true }, select: { id: true, name: true, price: true }, orderBy: { name: 'asc' } } } } } } }, orderBy: { name: 'asc' }, take: 500 });
-    const categories = new Map<string, { id: string | null; name: string; products: unknown[] }>();
-    for (const { category, modifierGroups, ...rest } of products) {
-      const promoPrice = effectiveUnitPrice(rest.id, rest.price, promotions, now);
-      const product = { ...rest, ...(promoPrice.lt(rest.price) ? { promoPrice: promoPrice.toFixed(2) } : {}), modifierGroups: modifierGroups.map(link => link.group).filter(group => group.active && group.options.length > 0).map(({ active: _active, ...group }) => group) };
-      const key = category?.id ?? 'none';
-      if (!categories.has(key)) categories.set(key, { id: category?.id ?? null, name: category?.name ?? 'Outros', products: [] });
-      categories.get(key)!.products.push(product);
-    }
-    return res.json({ restaurant: table.tenant.name, unit: table.unit.name, table: table.label, serviceFeePercent: table.unit.serviceFeePercent, categories: [...categories.values()] });
+    const profile = restaurantProfile(tenant, settings, images);
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({
+      restaurant: profile.name, unit: table.unit.name, table: table.label, serviceFeePercent: table.unit.serviceFeePercent,
+      profile, brandColor: settings.store.brandColor, storeMode: settings.store.mode, subtitle: settings.store.subtitle.trim(), loyalty: loyaltyView(settings.loyalty),
+      awaitingConfirmation: settings.fulfillment.qrConfirmation, categories,
+    });
   } catch (error) { return next(error); }
 });
 
@@ -68,6 +64,7 @@ publicRoutes.post('/tables/:qrToken/orders', async (req, res, next) => {
     return res.status(201).json({ id: order.id, code: order.code, status: order.status, total: order.total, serviceFee: order.serviceFee, awaitingConfirmation: settings.fulfillment.qrConfirmation });
   } catch (error) {
     if (error instanceof OrderEngineError) return res.status(error.httpStatus).json({ message: error.reason === 'FRACTIONAL_QUANTITY_NOT_ALLOWED' ? 'Este produto não permite quantidade fracionada.' : error.reason === 'PACKAGING_NOT_ALLOWED' ? 'Este produto não permite embalagem.' : error.reason });
+    if (error instanceof OrderInventoryError) return res.status(409).json({ message: error.reason });
     return next(error);
   }
 });
