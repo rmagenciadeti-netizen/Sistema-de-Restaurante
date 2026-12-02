@@ -1,4 +1,4 @@
-import { OrderChannel, OrderItemStatus, OrderStatus, PaymentMethod, PaymentStatus, Prisma, PrintJobKind, PrintJobStatus, UserRole } from '@prisma/client';
+import { OrderChannel, OrderItemStatus, OrderStatus, PaymentMethod, PaymentStatus, Prisma, PrintJobKind, PrintJobStatus } from '@prisma/client';
 import { insertOrderLines, normalizePhone, OrderEngineError, priceOrderLines, type NewOrderInput } from './order-engine';
 import { consumeOrderInventory, consumeOrderProductStock, reverseOrderInventory, reverseOrderProductStock } from './order-inventory';
 import { enqueueProductionPrints } from './print-queue';
@@ -24,8 +24,8 @@ const ITEM_STATUS_AFTER_EDIT: Partial<Record<OrderStatus, OrderItemStatus>> = { 
 // Full manual control over an order that is still in progress: customer, address, delivery fee, items, discounts and the
 // payment method of registered payments. Totals are recomputed here so the order, the KDS, the stock and the cash book stay consistent.
 // `actorUserId` null = a system actor (the WhatsApp attendant); it never changes discounts, which need a manager.
-export async function editOrder(tx: Prisma.TransactionClient, scope: { orderId: string; tenantId: string; unitId: string | null; actorUserId: string | null; role?: UserRole }, input: OrderEditInput) {
-  const { orderId, tenantId, unitId, actorUserId, role } = scope;
+export async function editOrder(tx: Prisma.TransactionClient, scope: { orderId: string; tenantId: string; unitId: string | null; actorUserId: string | null; canDiscount?: boolean }, input: OrderEditInput) {
+  const { orderId, tenantId, unitId, actorUserId, canDiscount = false } = scope;
   const order = await tx.order.findFirst({
     where: { id: orderId, tenantId, ...(unitId ? { unitId } : {}) },
     include: {
@@ -60,7 +60,7 @@ export async function editOrder(tx: Prisma.TransactionClient, scope: { orderId: 
 
   let discount = order.discount;
   if (input.discount !== undefined) {
-    if (!new Prisma.Decimal(input.discount).equals(order.discount) && role !== UserRole.ADMIN && role !== UserRole.MANAGER) throw new OrderEngineError('DISCOUNT_RELEASE_REQUIRED', 403);
+    if (!new Prisma.Decimal(input.discount).equals(order.discount) && !canDiscount) throw new OrderEngineError('DISCOUNT_RELEASE_REQUIRED', 403);
     discount = new Prisma.Decimal(input.discount); changed.push('discount');
   }
   if (discount.gt(subtotal)) throw new OrderEngineError('DISCOUNT_EXCEEDS_TOTAL');

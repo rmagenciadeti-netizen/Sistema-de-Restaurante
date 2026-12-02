@@ -62,7 +62,6 @@ taxRuleRoutes.get('/', async (req, res, next) => {
 
 taxRuleRoutes.post('/', async (req, res, next) => {
   try {
-    if (!MANAGEMENT_ROLES.includes(req.auth!.role)) return res.status(403).json({ message: 'Insufficient permissions' });
     const parsed = schema.safeParse(req.body); if (!parsed.success) return res.status(400).json(validationError(parsed.error));
     const tenantId = req.auth!.tenantId!;
     if (await prisma.taxRule.findFirst({ where: { tenantId, name: { equals: parsed.data.name, mode: 'insensitive' } } })) return res.status(409).json(conflict);
@@ -83,7 +82,6 @@ taxRuleRoutes.get('/:id/products', async (req, res, next) => {
 // Bulk link: only products of this tenant (and the caller's unit, when scoped) are accepted.
 taxRuleRoutes.post('/:id/assign', async (req, res, next) => {
   try {
-    if (!MANAGEMENT_ROLES.includes(req.auth!.role)) return res.status(403).json({ message: 'Insufficient permissions' });
     const parsed = idsSchema.safeParse(req.body); if (!parsed.success) return res.status(400).json(validationError(parsed.error));
     const tenantId = req.auth!.tenantId!; const productIds = [...new Set(parsed.data.productIds)];
     const rule = await prisma.taxRule.findFirst({ where: ruleScope(req, req.params.id) }); if (!rule) return res.status(404).json({ message: 'Regra não encontrada.' });
@@ -102,7 +100,6 @@ taxRuleRoutes.post('/:id/assign', async (req, res, next) => {
 
 taxRuleRoutes.post('/:id/unassign', async (req, res, next) => {
   try {
-    if (!MANAGEMENT_ROLES.includes(req.auth!.role)) return res.status(403).json({ message: 'Insufficient permissions' });
     const parsed = idsSchema.safeParse(req.body); if (!parsed.success) return res.status(400).json(validationError(parsed.error));
     const tenantId = req.auth!.tenantId!;
     const rule = await prisma.taxRule.findFirst({ where: ruleScope(req, req.params.id), select: { id: true } }); if (!rule) return res.status(404).json({ message: 'Regra não encontrada.' });
@@ -114,7 +111,6 @@ taxRuleRoutes.post('/:id/unassign', async (req, res, next) => {
 
 taxRuleRoutes.patch('/:id', async (req, res, next) => {
   try {
-    if (!MANAGEMENT_ROLES.includes(req.auth!.role)) return res.status(403).json({ message: 'Insufficient permissions' });
     const parsed = baseSchema.partial().refine(validPeriod, periodIssue).safeParse(req.body); if (!parsed.success) return res.status(400).json(validationError(parsed.error));
     const tenantId = req.auth!.tenantId!;
     const current = await prisma.taxRule.findFirst({ where: ruleScope(req, req.params.id) }); if (!current) return res.status(404).json({ message: 'Regra não encontrada.' });
@@ -128,7 +124,6 @@ taxRuleRoutes.patch('/:id', async (req, res, next) => {
 // Rules linked to products are deactivated instead of deleted.
 taxRuleRoutes.delete('/:id', async (req, res, next) => {
   try {
-    if (!MANAGEMENT_ROLES.includes(req.auth!.role)) return res.status(403).json({ message: 'Insufficient permissions' });
     const current = await prisma.taxRule.findFirst({ where: ruleScope(req, req.params.id) }); if (!current) return res.status(404).json({ message: 'Regra não encontrada.' });
     if (await prisma.product.count({ where: { tenantId: req.auth!.tenantId!, taxRuleId: current.id } }) > 0) {
       const updated = await prisma.taxRule.update({ where: { id: current.id }, data: { active: false } });

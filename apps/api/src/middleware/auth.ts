@@ -6,6 +6,7 @@ import { effectiveModules, globallyBlockedModules, licenseDenial } from '../lib/
 import { computeAccess, resolveUnit, type EffectiveAccess } from '../lib/access/effective';
 import { decide, isConsolidatedPermission } from '../lib/access/policy';
 import { ensureSystemGroups } from '../lib/access/groups';
+import { refusalFor } from '../lib/access/denials';
 import { getSnapshot, invalidateSnapshot } from '../lib/access/snapshot';
 import { SYSTEM_GROUP_KEYS } from '../lib/access/types';
 
@@ -100,7 +101,7 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
     const access = await accessOf(user.tenantId, user.tenant.accessVersion, user.id, user.role, user.permissionGroupId);
     res.setHeader('X-Access-Version', String(access.version));
     const decision = decide(access, { method: req.method, originalUrl: req.originalUrl, query: req.query, body: req.body });
-    if (!decision.allowed) return res.status(403).json({ message: 'Insufficient permissions', code: decision.reason === 'denied' ? 'PERMISSION_DENIED' : 'ROUTE_NOT_AUTHORIZED', ...(decision.permission ? { permission: decision.permission } : {}) });
+    if (!decision.allowed) { const refusal = await refusalFor(req, { tenantId: user.tenantId, userId: user.id, role: user.role }, decision); return res.status(refusal.status).json(refusal.body); }
     let unitId = user.unitId;
     if (decision.reason !== 'universal') {
       const requested = req.header('x-unit-id');

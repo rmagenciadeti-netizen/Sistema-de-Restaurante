@@ -2,7 +2,8 @@ import { Router, type NextFunction, type Request, type Response } from 'express'
 import { OrderStatus } from '@prisma/client';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma';
-import { FINANCE_ROLES } from '../lib/permissions';
+import { can } from '../lib/access/can';
+import { FINANCE_DENIED } from '../lib/access/denials';
 import { loadSettings, type TenantSettingsData } from '../lib/settings';
 import { requireAuth, requireTenant } from '../middleware/auth';
 import { tenantScope } from '../lib/report-helpers';
@@ -20,9 +21,8 @@ export const intelligenceRoutes = Router();
 
 // RM Inteligência answers about revenue, profit, expenses and cash, so it inherits exactly the Financial module's permission. The check runs
 // in the API before any data is loaded or sent to a model; the user's role is re-read from the database on every request (middleware/auth).
-const FINANCE_DENIED = 'Você não possui permissão para consultar informações do módulo Financeiro. Solicite autorização ao administrador responsável.';
 async function requireIntelligenceAccess(req: Request, res: Response, next: NextFunction) {
-  if (req.auth && FINANCE_ROLES.includes(req.auth.role)) return next();
+  if (can(req, 'intelligence.classic:query')) return next();
   try {
     // Only the attempted route and role are stored, never the question text.
     await prisma.auditLog.create({ data: { tenantId: req.auth?.tenantId ?? null, actorUserId: req.auth?.userId ?? null, action: 'INTELLIGENCE_ACCESS_DENIED', entityType: 'Intelligence', metadata: { method: req.method, path: req.path, role: req.auth?.role ?? null } } });

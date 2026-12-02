@@ -8,7 +8,7 @@ export const operation = mod('operation', 'Operação', '🧾', [
       screens: ['/pdv'], description: 'Tela do PDV. Para vender, o grupo também precisa lançar pedidos e consultar produtos, categorias e formas de pagamento.',
       requires: ['orders:create', 'orders:query', 'products:query', 'products.categories:query', 'catalog.modifiers:query', 'payment-methods:query', 'tables:query', 'cash:query'],
     }, { view: [SALES] }),
-    feat('pdv.discount', 'Descontos e ajustes no PDV', { description: 'Aplicar desconto ou ajuste no pedido sem a liberação por senha de um gerente.' }, { approve: { legacy: MGMT, label: 'Aplicar desconto sem liberação por senha' } }),
+    feat('pdv.release', 'Liberações no PDV sem senha do administrador', { description: 'Conceder desconto e lançar pedido de mesa sem pedir a senha de liberação do administrador.' }, { approve: { legacy: MGMT, label: 'Liberar descontos e pedidos de mesa sem senha' } }),
     feat('orders', 'Pedidos e vendas (operações)', { description: 'Dados e operações de pedidos usados pelo PDV, mesas, comandas, monitor e histórico.' }, {
       query: [ALL, 'GET /orders'],
       create: { legacy: SALES, routes: ['POST /orders', 'GET /orders/sellers'], label: 'Lançar pedido ou venda' },

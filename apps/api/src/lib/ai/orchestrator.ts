@@ -5,9 +5,8 @@ import { firstName } from '../assistant/text';
 import { aiSource, currentAiProvider } from '../ai-provider';
 import { effectiveModules, globallyBlockedModules, licenseDenial } from '../licensing';
 import { loadSettings, type TenantSettingsData } from '../settings';
-import { MANAGEMENT_ROLES } from '../permissions';
 import { cached, cacheKey } from './cache';
-import { COMMON, DOMAIN_BY_KEY, DOMAINS, MANAGEMENT_PLAN } from './domains';
+import { COMMON, DOMAIN_BY_KEY, DOMAINS, MANAGEMENT_PLAN, domainPermission } from './domains';
 import { dataVersion } from './scope';
 import { purgeOld, recordUsage } from './usage';
 import { breakerFailed, breakerOk, breakerState, modelGate as sharedGate, resetBreaker, type ModelCtx } from './gateway';
@@ -31,7 +30,7 @@ export async function licensed(tenantId: string, module: DomainDef['module']): P
 }
 export type Access = { allowed: true } | { allowed: false; reason: 'ROLE' | 'LICENSE'; message: string };
 export async function accessFor(ctx: AiContext, domain: DomainDef): Promise<Access> {
-  if (!domain.roles.includes(ctx.role)) return { allowed: false, reason: 'ROLE', message: `Seu perfil não tem permissão para consultar ${domain.name}. Solicite autorização ao administrador responsável.` };
+  if (!ctx.access.has(domainPermission(domain.key))) return { allowed: false, reason: 'ROLE', message: `Seu perfil não tem permissão para consultar ${domain.name}. Solicite autorização ao administrador responsável.` };
   if (!await licensed(ctx.tenantId, domain.module)) return { allowed: false, reason: 'LICENSE', message: `${domain.name} não está contratado/habilitado para este estabelecimento.` };
   return { allowed: true };
 }
@@ -160,7 +159,7 @@ export async function ask(ctx: AiContext, question: string, options: { useAi: bo
     else { denied.push({ key, name: domain.name, reason: access.message }); await deny(ctx, domain, access, 'ask').catch(() => undefined); }
   }
   let plan = allowed;
-  if (allowed.length && allowed.every(domain => domain.key === 'management')) plan = MANAGEMENT_PLAN.map(key => DOMAIN_BY_KEY.get(key)!).filter(domain => allowed.concat(DOMAINS.filter(item => item.roles.includes(ctx.role))).includes(domain));
+  if (allowed.length && allowed.every(domain => domain.key === 'management')) plan = MANAGEMENT_PLAN.map(key => DOMAIN_BY_KEY.get(key)!).filter(domain => allowed.concat(DOMAINS.filter(item => ctx.access.has(domainPermission(item.key)))).includes(domain));
   const accessible: DomainDef[] = []; for (const domain of plan) if ((await accessFor(ctx, domain)).allowed) accessible.push(domain);
   const limited = allowed.some(domain => domain.key === 'management') ? accessible : accessible.slice(0, settings.ai.limits.maxSpecialistsPerQuestion);
   if (limited.length === 0) return { answer: denied.map(item => item.reason).join(' ') || 'Sem permissão para esta consulta.', domains: [], denied, results: [], alerts: [], ai: null, aiNote: null, needsClarification: false, suggestions, reuse: {} };
@@ -171,7 +170,7 @@ export async function ask(ctx: AiContext, question: string, options: { useAi: bo
     try { const out = await runTool(ctx, domain.key, toolName, options.period, settings); results.push(out.result); reuse[`${domain.key}.${toolName}`] = out.reuse; used.push({ key: domain.key, name: domain.name, tool: toolName }); }
     catch (error) { if (error instanceof AiAccessError) denied.push({ key: domain.key, name: domain.name, reason: error.message }); else denied.push({ key: domain.key, name: domain.name, reason: 'Este especialista está indisponível no momento.' }); }
   }
-  if (allowed.some(domain => domain.key === 'management') && !ctx.boundUnitId && MANAGEMENT_ROLES.includes(ctx.role)) {
+  if (allowed.some(domain => domain.key === 'management') && !ctx.boundUnitId && ctx.access.has('network:query')) {
     try { const out = await runTool(ctx, 'management', 'units', options.period, settings); results.push(out.result); reuse['management.units'] = out.reuse; used.push({ key: 'management', name: DOMAIN_BY_KEY.get('management')!.name, tool: 'units' }); } catch { /* optional table */ }
   }
   const alerts = results.flatMap(item => item.alerts.map(alert => ({ ...alert, domain: item.tool }))).sort((a, b) => ['critical', 'warning', 'info'].indexOf(a.severity) - ['critical', 'warning', 'info'].indexOf(b.severity));

@@ -1,4 +1,3 @@
-import { FINANCE_ROLES } from '../permissions';
 import { prisma } from '../prisma';
 import type { AiContext, Period, ToolResult } from './types';
 
@@ -6,7 +5,7 @@ export const n = (value: unknown) => Number(value ?? 0);
 export const r2 = (value: number) => Math.round(value * 100) / 100;
 export const brl = (value: number) => `R$ ${r2(value).toFixed(2).replace('.', ',')}`;
 export const pct = (value: number | null) => (value === null ? '—' : `${r2(value).toFixed(2).replace('.', ',')}%`);
-export const canSeeMoney = (ctx: AiContext) => FINANCE_ROLES.includes(ctx.role);
+export const canSeeMoney = (ctx: AiContext) => ctx.access.has('finance.costs:query');
 // The unit comes from the user's own binding; only an unbound user may narrow to a unit, and only to a unit of the same company (validated by resolveUnit).
 export const unitWhere = (ctx: AiContext) => (ctx.unitId ? { unitId: ctx.unitId } : {});
 export const tenantWhere = (ctx: AiContext) => ({ tenantId: ctx.tenantId, ...unitWhere(ctx) });

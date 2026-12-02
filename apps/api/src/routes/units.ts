@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { requireAuth, requireTenant } from '../middleware/auth';
-import { ALL_TENANT_ROLES, FINANCE_ROLES, MANAGEMENT_ROLES, allowRead } from '../lib/permissions';
+import { ALL_TENANT_ROLES, MANAGEMENT_ROLES, allowRead } from '../lib/permissions';
 
 export const unitRoutes = Router();
 unitRoutes.use(requireAuth, requireTenant, allowRead(ALL_TENANT_ROLES, MANAGEMENT_ROLES));
@@ -14,7 +14,6 @@ unitRoutes.get('/', async (req, res, next) => {
 // Side-by-side performance of the tenant's units over real completed sales and settled expenses; unit-bound users only see their own unit.
 unitRoutes.get('/compare', async (req, res, next) => {
   try {
-    if (!FINANCE_ROLES.includes(req.auth!.role)) return res.status(403).json({ message: 'Insufficient permissions' });
     const query = z.object({ from: z.string().datetime().optional(), to: z.string().datetime().optional() }).safeParse(req.query);
     if (!query.success) return res.status(400).json({ message: 'Invalid period' });
     const now = new Date();

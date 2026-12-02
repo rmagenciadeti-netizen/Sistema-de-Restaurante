@@ -13,7 +13,8 @@ import { DOMAINS } from '../ai/domains';
 import { SETTINGS_SECTIONS } from '../settings';
 import { REPORTS } from '../../routes/reports-extra';
 
-const group = (patch: Partial<GroupData> & { grants?: PermissionKey[] } = {}): GroupData => ({
+type GroupPatch = Omit<Partial<GroupData>, 'grants'> & { grants?: PermissionKey[] };
+const group = (patch: GroupPatch = {}): GroupData => ({
   id: 'g1', name: 'Grupo', systemKey: null, baseRole: 'STAFF', fullAccess: false, active: true, unitScope: 'ALL_UNITS', crossUnitRead: false, consolidatedReports: false, unitIds: [], version: 1,
   ...patch, grants: new Set(patch.grants ?? []),
 });
@@ -130,7 +131,7 @@ test('presets: the standard groups start from the previous role matrix and keep 
     else assert.ok(!waiter.has(denied), `waiter must not hold ${denied}`);
   }
   const supervisor = new Set(defaultPermissionsFor('SUPERVISOR'));
-  assert.ok(supervisor.has('pdv.discount:approve') && supervisor.has('orders.progress:cancel'));
+  assert.ok(supervisor.has('pdv.release:approve') && supervisor.has('orders.progress:cancel'));
   assert.ok(!supervisor.has('financial:query') && !supervisor.has('finance.costs:query') && !supervisor.has('reports.overview:query'));
   const cashier = new Set(defaultPermissionsFor('CASHIER'));
   assert.ok(cashier.has('cash:create') && cashier.has('cash:finalize') && !cashier.has('cash.payments:cancel'));
@@ -159,7 +160,8 @@ test('effective access: full access, group inheritance, individual grants and ex
 });
 
 test('unit scope: own unit, selected units, other-unit reads and consolidated reports', () => {
-  const units = (patch: Partial<GroupData>) => computeAccess(group(patch), undefined, 1).units;
+  const units = (patch: GroupPatch) => computeAccess(group(patch), undefined, 1).units;
+  const unitIdOf = (decision: ReturnType<typeof resolveUnit>) => (decision.ok ? decision.unitId : 'REFUSED');
   assert.deepEqual(resolveUnit(units({}), 'u1', null, 'POST', false), { ok: true, unitId: 'u1', widened: false });
   assert.deepEqual(resolveUnit(units({}), null, null, 'GET', false), { ok: true, unitId: null, widened: false }, 'company-wide stays company-wide');
   assert.equal(resolveUnit(units({ unitScope: 'OWN_UNIT' }), null, null, 'GET', false).ok, false, 'a group tied to the user\'s unit needs the user to have one');
@@ -175,8 +177,8 @@ test('unit scope: own unit, selected units, other-unit reads and consolidated re
   assert.deepEqual(resolveUnit(crossRead, 'u1', null, 'GET', false), { ok: true, unitId: null, widened: true }, 'reads reach every unit');
   assert.deepEqual(resolveUnit(crossRead, 'u1', null, 'POST', false), { ok: true, unitId: 'u1', widened: false }, 'writes never leave the unit');
   const consolidated = units({ unitScope: 'OWN_UNIT', consolidatedReports: true });
-  assert.equal(resolveUnit(consolidated, 'u1', null, 'GET', true).unitId, null);
-  assert.equal(resolveUnit(consolidated, 'u1', null, 'GET', false).unitId, 'u1', 'consolidated reports do not widen other screens');
+  assert.equal(unitIdOf(resolveUnit(consolidated, 'u1', null, 'GET', true)), null);
+  assert.equal(unitIdOf(resolveUnit(consolidated, 'u1', null, 'GET', false)), 'u1', 'consolidated reports do not widen other screens');
   assert.equal(isConsolidatedPermission('reports.sales:query'), true); assert.equal(isConsolidatedPermission('network:query'), true); assert.equal(isConsolidatedPermission('orders:query'), false);
 });
 

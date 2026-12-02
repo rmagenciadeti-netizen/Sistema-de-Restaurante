@@ -1,6 +1,5 @@
-import type { UserRole } from '@prisma/client';
 import type { DomainKey } from '../ai/types';
-import { answerGuide, scoreProcedures, type GuideResponse } from '../guide/engine';
+import { answerGuide, scoreProcedures, type GuideResponse, type Viewer } from '../guide/engine';
 import { PROCEDURES } from '../guide/procedures';
 import { detectIntents, detectPeriods, type Intent, type SalesPeriod } from '../intelligence';
 import type { AssistantContext } from './context';
@@ -178,7 +177,7 @@ function areaChoice(areas: { area: Area; score: number }[]): Decision {
   return { type: 'area', area: areas[0].area };
 }
 
-export type ClassifyInput = { canon: string; raw: string; context: AssistantContext; page?: string; role: UserRole };
+export type ClassifyInput = { canon: string; raw: string; context: AssistantContext; page?: string; role: Viewer };
 
 export function classify({ canon: c, context, page, role }: ClassifyInput): Decision {
   if (!c) return { type: 'unknown' };

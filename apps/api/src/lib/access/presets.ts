@@ -22,7 +22,7 @@ export const SYSTEM_GROUPS: Record<SystemGroupKey, SystemGroupDefinition> = {
 // Everything it gets must also be held by the Gerente, so a manager always outranks a supervisor.
 const OPERATIONAL_LETTERS = 'CWKD';
 export const SUPERVISOR_EXTRAS: readonly PermissionKey[] = [
-  'pdv.discount:approve',
+  'pdv.release:approve',
   'reports.cancellations:view', 'reports.cancellations:query', 'reports.cancellations:print',
   'reports.scheduled-sales:view', 'reports.scheduled-sales:query', 'reports.scheduled-sales:print',
   'reports.availability:view', 'reports.availability:query', 'reports.availability:print',

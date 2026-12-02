@@ -1,8 +1,9 @@
-import { Router } from 'express';
+import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { requireAuth, requireTenant } from '../middleware/auth';
-import { FINANCE_ROLES, MANAGEMENT_ROLES, requireRoles } from '../lib/permissions';
+import { MANAGEMENT_ROLES, requireRoles } from '../lib/permissions';
+import { can } from '../lib/access/can';
 import { AUTOMATION_RULES, FINANCIAL_RULE_KEYS, runAutomations } from '../lib/automations';
 
 // In-app notifications created by the automations center (lib/automations.ts). Financial notifications are only readable by roles that
@@ -10,8 +11,8 @@ import { AUTOMATION_RULES, FINANCIAL_RULE_KEYS, runAutomations } from '../lib/au
 export const notificationRoutes = Router();
 notificationRoutes.use(requireAuth, requireTenant);
 
-function visibleWhere(req: { auth?: { tenantId: string | null; role: string } }) {
-  const finance = FINANCE_ROLES.some(role => role === req.auth!.role);
+function visibleWhere(req: Pick<Request, 'auth'>) {
+  const finance = can(req, 'notifications.financial:query');
   return { tenantId: req.auth!.tenantId!, ...(finance ? {} : { ruleKey: { notIn: FINANCIAL_RULE_KEYS } }) };
 }
 

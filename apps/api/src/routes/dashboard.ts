@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { FinancialEntryStatus, FinancialEntryType, OrderStatus, Prisma } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { requireAuth, requireMaster, requireTenant } from '../middleware/auth';
-import { FINANCE_ROLES } from '../lib/permissions';
+import { can } from '../lib/access/can';
 
 export const dashboardRoutes = Router();
 dashboardRoutes.get('/master', requireAuth, requireMaster, async (_req, res, next) => {
@@ -26,7 +26,7 @@ dashboardRoutes.get('/restaurant', requireAuth, requireTenant, async (req, res, 
     const completed = { status: OrderStatus.COMPLETED };
     const notCancelled = { status: { not: OrderStatus.CANCELLED } };
     const open = { status: { in: [OrderStatus.OPEN, OrderStatus.PREPARING, OrderStatus.READY] } };
-    const canViewFinancials = FINANCE_ROLES.includes(req.auth!.role);
+    const canViewFinancials = can(req, 'dashboard.financial:query');
     const [products, employees, orders, openOrders, dailyOrderCount, dailySales, monthlyOrderCount, monthlySales, activeTables, occupiedTables, salesTrend, openReceivables, openPayables, monthlyExpenses] = await Promise.all([
       prisma.product.count({ where: { ...scope, active: true } }),
       prisma.employee.count({ where: { ...scope, status: 'ACTIVE' } }),

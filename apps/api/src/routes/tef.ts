@@ -3,6 +3,7 @@ import { Prisma, TefIntegrationStatus, TefStatus, UserRole } from '@prisma/clien
 import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { CASH_ROLES, FINANCE_ROLES, MANAGEMENT_ROLES, requireRoles } from '../lib/permissions';
+import { can } from '../lib/access/can';
 import { requireAuth, requireTenant } from '../middleware/auth';
 import { openSecret, sealSecret } from '../lib/fiscal-config';
 import { tefAdapters, type TefAdapter } from '../lib/tef/adapter';
@@ -147,7 +148,7 @@ tefRoutes.get('/transactions', requireRoles(...CASH_ROLES), async (req, res, nex
   try {
     const status = typeof req.query.status === 'string' && (req.query.status in TefStatus) ? req.query.status as TefStatus : undefined;
     const orderId = typeof req.query.orderId === 'string' ? req.query.orderId : undefined;
-    const own = FINANCE_ROLES.includes(req.auth!.role) ? {} : { operatorUserId: req.auth!.userId };
+    const own = can(req, 'tef:manage') ? {} : { operatorUserId: req.auth!.userId };
     const items = await prisma.tefTransaction.findMany({ where: { tenantId: req.auth!.tenantId!, ...own, ...(unitOf(req) ? { unitId: unitOf(req)! } : {}), ...(status ? { status } : {}), ...(orderId ? { orderId } : {}) }, orderBy: { createdAt: 'desc' }, take: 200 });
     const orders = new Map((await prisma.order.findMany({ where: { id: { in: [...new Set(items.map(item => item.orderId))] }, tenantId: req.auth!.tenantId! }, select: { id: true, code: true } })).map(order => [order.id, order.code]));
     return res.json({ items: items.map(item => ({ ...view(item), orderCode: orders.get(item.orderId) ?? null })), total: items.length });
@@ -156,7 +157,7 @@ tefRoutes.get('/transactions', requireRoles(...CASH_ROLES), async (req, res, nex
 
 tefRoutes.get('/transactions/:id', requireRoles(...CASH_ROLES), async (req, res, next) => {
   try {
-    const transaction = await loadTransaction(req.auth!.tenantId!, req.params.id, unitOf(req), FINANCE_ROLES.includes(req.auth!.role) ? null : req.auth!.userId);
+    const transaction = await loadTransaction(req.auth!.tenantId!, req.params.id, unitOf(req), can(req, 'tef:manage') ? null : req.auth!.userId);
     if (!transaction) return res.status(404).json({ message: 'Transação não encontrada.' });
     const events = await prisma.tefEvent.findMany({ where: { transactionId: transaction.id, tenantId: transaction.tenantId }, orderBy: { createdAt: 'asc' }, take: 200 });
     return res.json({ transaction: view(transaction), events });
@@ -166,7 +167,7 @@ tefRoutes.get('/transactions/:id', requireRoles(...CASH_ROLES), async (req, res,
 // Asks the provider for the real state; it never resends the charge.
 tefRoutes.post('/transactions/:id/sync', requireRoles(...CASH_ROLES), async (req, res, next) => {
   try {
-    const transaction = await loadTransaction(req.auth!.tenantId!, req.params.id, unitOf(req), FINANCE_ROLES.includes(req.auth!.role) ? null : req.auth!.userId);
+    const transaction = await loadTransaction(req.auth!.tenantId!, req.params.id, unitOf(req), can(req, 'tef:manage') ? null : req.auth!.userId);
     if (!transaction) return res.status(404).json({ message: 'Transação não encontrada.' });
     const updated = await syncTransaction(transaction, req.auth!.userId);
     await autoPrintTefReceipt(updated, req.auth!.userId);
@@ -179,7 +180,7 @@ tefRoutes.post('/transactions/:id/cancel', requireRoles(...FINANCE_ROLES), async
   try {
     const parsed = z.object({ reason: z.string().trim().min(5).max(300), confirm: z.literal(true) }).safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ message: 'Informe o motivo (mín. 5 caracteres) e confirme o cancelamento.' });
-    const transaction = await loadTransaction(req.auth!.tenantId!, req.params.id, unitOf(req), FINANCE_ROLES.includes(req.auth!.role) ? null : req.auth!.userId);
+    const transaction = await loadTransaction(req.auth!.tenantId!, req.params.id, unitOf(req), can(req, 'tef:manage') ? null : req.auth!.userId);
     if (!transaction) return res.status(404).json({ message: 'Transação não encontrada.' });
     const updated = await reverseTransaction(transaction, req.auth!.userId, parsed.data.reason);
     // Cancelling the card payment does not cancel the fiscal document: it is flagged so it is handled with the proper fiscal event.
@@ -193,7 +194,7 @@ tefRoutes.post('/transactions/:id/undo', requireRoles(...CASH_ROLES), async (req
   try {
     const parsed = z.object({ reason: z.string().trim().min(5).max(300), confirm: z.literal(true) }).safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ message: 'Informe o motivo (mín. 5 caracteres) e confirme o desfazimento.' });
-    const transaction = await loadTransaction(req.auth!.tenantId!, req.params.id, unitOf(req), FINANCE_ROLES.includes(req.auth!.role) ? null : req.auth!.userId);
+    const transaction = await loadTransaction(req.auth!.tenantId!, req.params.id, unitOf(req), can(req, 'tef:manage') ? null : req.auth!.userId);
     if (!transaction) return res.status(404).json({ message: 'Transação não encontrada.' });
     const result = await undoTransaction(transaction, req.auth!.userId, parsed.data.reason);
     const message = result.outcome === 'APPROVED_USE_REVERSAL' ? 'O provedor informa que a transação foi APROVADA: o pagamento foi registrado e só pode ser desfeito por estorno.' : result.outcome === 'ALREADY_CLOSED' ? 'A transação já estava encerrada.' : null;
@@ -204,7 +205,7 @@ tefRoutes.post('/transactions/:id/undo', requireRoles(...CASH_ROLES), async (req
 // Recovery sweep over unresolved transactions (queries the provider; never resends a charge). Cashiers recover only their own.
 tefRoutes.post('/recover', requireRoles(...CASH_ROLES), async (req, res, next) => {
   try {
-    const own = FINANCE_ROLES.includes(req.auth!.role) ? null : req.auth!.userId;
+    const own = can(req, 'tef:manage') ? null : req.auth!.userId;
     const summary = await recoverInFlight(req.auth!.tenantId!, unitOf(req), req.auth!.userId, 1, own);
     const fiscal: Array<AfterPaymentResult & { orderId: string }> = [];
     for (const orderId of [...new Set(summary.approvedOrderIds)]) { const outcome = await fiscalAfterRecovery(req, orderId); if (outcome) fiscal.push({ ...outcome, orderId }); }
@@ -225,7 +226,7 @@ tefRoutes.get('/events', requireRoles(...FINANCE_ROLES), async (req, res, next) 
 
 // ---- Monitoring and reconciliation ----
 tefRoutes.get('/monitor', requireRoles(...CASH_ROLES), async (req, res, next) => {
-  try { return res.json(await monitor(req.auth!.tenantId!, unitOf(req), FINANCE_ROLES.includes(req.auth!.role))); } catch (error) { return next(error); }
+  try { return res.json(await monitor(req.auth!.tenantId!, unitOf(req), can(req, 'tef:manage'))); } catch (error) { return next(error); }
 });
 
 tefRoutes.get('/reconciliation', requireRoles(...FINANCE_ROLES), async (req, res, next) => {
