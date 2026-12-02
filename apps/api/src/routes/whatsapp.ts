@@ -30,7 +30,8 @@ whatsappRoutes.get('/outbox', async (req, res, next) => {
 whatsappRoutes.post('/outbox/:id/retry', async (req, res, next) => {
   try {
     const tenantId = req.auth!.tenantId!;
-    const updated = await prisma.whatsappMessage.updateMany({ where: { id: req.params.id, tenantId, status: 'FAILED', toPhone: { not: 'redacted' } }, data: { status: 'QUEUED', error: null, attempts: 0, nextAttemptAt: null, createdAt: new Date() } });
+    // A manual "send again" is a new attempt with a new WhatsApp id (the old one may have been refused); automatic retries keep theirs.
+    const updated = await prisma.whatsappMessage.updateMany({ where: { id: req.params.id, tenantId, status: 'FAILED', toPhone: { not: 'redacted' } }, data: { status: 'QUEUED', error: null, attempts: 0, nextAttemptAt: null, providerRef: null, createdAt: new Date() } });
     if (updated.count !== 1) return res.status(409).json({ message: 'Only failed messages can be retried' });
     // The conversation message that follows this outbox item goes back to "sending" with it.
     const item = await prisma.whatsappMessage.findFirst({ where: { id: req.params.id, tenantId }, select: { payload: true } });
@@ -181,7 +182,7 @@ whatsappRoutes.post('/conversations/:id/messages/:messageId/retry', async (req, 
     await prisma.$transaction(async tx => {
       await tx.whatsappChatMessage.update({ where: { id: message.id }, data: { status: 'QUEUED', error: null, attempts: 0 } });
       const outbox = await tx.whatsappMessage.findFirst({ where: { tenantId, template: 'free_text', payload: { path: ['chatMessageId'], equals: message.id } }, orderBy: { createdAt: 'desc' } });
-      if (outbox) await tx.whatsappMessage.update({ where: { id: outbox.id }, data: { status: 'QUEUED', error: null, attempts: 0, nextAttemptAt: null, createdAt: new Date() } });
+      if (outbox) await tx.whatsappMessage.update({ where: { id: outbox.id }, data: { status: 'QUEUED', error: null, attempts: 0, nextAttemptAt: null, providerRef: null, createdAt: new Date() } });
       else await tx.whatsappMessage.create({ data: { tenantId, toPhone, template: 'free_text', payload: { text: message.body, chatMessageId: message.id, jid }, status: 'QUEUED' } });
     });
     return res.status(202).json({ queued: true });

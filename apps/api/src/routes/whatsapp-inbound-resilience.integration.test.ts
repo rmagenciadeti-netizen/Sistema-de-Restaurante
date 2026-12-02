@@ -144,6 +144,33 @@ test('inbound resilience: queued messages, private numbers, media, duplicates an
     assert.equal(summary.live, 2); assert.equal(summary.connected, 2); assert.equal(summary.failures, 0); assert.equal(summary.stale, 1);
     assert.equal(manager.loopAlive(), false, 'the loop is only alive while start() runs; tests tick by hand');
   });
+
+  await t.test('a number that used up its minute does not hold the manager: its messages wait while the other restaurant\'s go out in the same pass', async () => {
+    const live = (manager as unknown as { live: Map<string, { sentAt: number[] }> }).live;
+    const queue = (tenantId: string, digits: string, text: string) => prisma.whatsappMessage.create({ data: { tenantId, toPhone: digits, template: 'free_text', payload: { text, jid: `${digits}@s.whatsapp.net` }, status: 'QUEUED' } });
+    const waiting = await queue(A.id, '5566333330001', 'para a casa A'); await queue(B.id, '5566333330002', 'para a casa B');
+    const toA = () => fakeA.sent.filter(entry => entry.jid === '5566333330001@s.whatsapp.net').length;
+    const toB = () => fakeB.sent.filter(entry => entry.jid === '5566333330002@s.whatsapp.net').length;
+    live.get(A.id)!.sentAt = Array.from({ length: 20 }, () => Date.now());
+    try {
+      await manager.processOutbox();
+      assert.equal(toA(), 0, 'the number over its budget is left alone, not slept on');
+      assert.equal(toB(), 1, 'the other restaurant is served in the same pass');
+      assert.equal((await prisma.whatsappMessage.findUniqueOrThrow({ where: { id: waiting.id } })).status, 'QUEUED');
+    } finally { live.get(A.id)!.sentAt = []; }
+    await manager.processOutbox();
+    assert.equal(toA(), 1, 'and it goes out as soon as the minute has passed');
+  });
+
+  await t.test('an outbox message can never touch another restaurant\'s conversation line, whatever its payload says', async () => {
+    const jid = '5566333330003@s.whatsapp.net';
+    const foreign = await prisma.whatsappConversation.create({ data: { tenantId: B.id, jid, phone: '5566333330003' } });
+    const foreignLine = await prisma.whatsappChatMessage.create({ data: { tenantId: B.id, conversationId: foreign.id, direction: 'OUT', source: 'STAFF', body: 'mensagem da casa B', status: 'QUEUED' } });
+    await prisma.whatsappMessage.create({ data: { tenantId: A.id, toPhone: '5566333330003', template: 'free_text', payload: { text: 'tentativa da casa A', chatMessageId: foreignLine.id, jid }, status: 'QUEUED' } });
+    await manager.processOutbox();
+    assert.deepEqual((await prisma.whatsappChatMessage.findUniqueOrThrow({ where: { id: foreignLine.id } })).status, 'QUEUED', 'the other restaurant\'s line is untouched');
+    assert.equal((await prisma.whatsappChatMessage.findFirstOrThrow({ where: { tenantId: A.id, body: 'tentativa da casa A' } })).status, 'SENT', 'the sender gets its own line instead');
+  });
 });
 
 test('durable pipeline: replies are written before they are sent, nothing is lost to a failure or a restart, and the panel shows what really happened', { skip: !enabled }, async t => {
@@ -261,6 +288,62 @@ test('durable pipeline: replies are written before they are sent, nothing is los
     await manager.maintain(true);
     await waitFor(async () => (await prisma.whatsappChatMessage.findUniqueOrThrow({ where: { id: row.id } })).status === 'SENT' && true);
     assert.equal(fake.sent.length, before + 1, 'without an outbox item, the sweep delivers it');
+  });
+
+  await t.test('an outbox message keeps its WhatsApp id through every retry; a manual "send again" starts a new one', async () => {
+    const jid = '5566222220009@s.whatsapp.net';
+    const outbox = await prisma.whatsappMessage.create({ data: { tenantId: tenant.id, toPhone: '5566222220009', template: 'free_text', payload: { text: 'Seu pedido saiu para entrega.', jid }, status: 'QUEUED' } });
+    fake.failures.push(new Error('SEND_TIMEOUT'));
+    await manager.processOutbox();
+    const first = await prisma.whatsappMessage.findUniqueOrThrow({ where: { id: outbox.id } });
+    assert.deepEqual([first.status, first.attempts], ['QUEUED', 1]);
+    assert.ok(first.providerRef, 'the id is chosen and stored before the first attempt');
+    await prisma.whatsappMessage.update({ where: { id: outbox.id }, data: { nextAttemptAt: null } });
+    const before = fake.sent.length;
+    await manager.processOutbox();
+    assert.equal(fake.sent.length, before + 1);
+    assert.equal(fake.sent[before].messageId, first.providerRef, 'the retry carries the same id, so WhatsApp shows the message once');
+    const done = await prisma.whatsappMessage.findUniqueOrThrow({ where: { id: outbox.id } });
+    assert.deepEqual([done.status, done.providerRef], ['SENT', first.providerRef]);
+    assert.equal((await chat(jid, 'OUT')).filter(row => row.body === 'Seu pedido saiu para entrega.').length, 1, 'one line in the conversation');
+    const failed = await prisma.whatsappMessage.create({ data: { tenantId: tenant.id, toPhone: '5566222220009', template: 'free_text', payload: { text: 'de novo', jid }, status: 'FAILED', providerRef: 'OLD-ID', error: 'x' } });
+    assert.equal((await call('POST', `/whatsapp/outbox/${failed.id}/retry`, admin)).status, 204);
+    const again = await prisma.whatsappMessage.findUniqueOrThrow({ where: { id: failed.id } });
+    assert.deepEqual([again.status, again.providerRef, again.attempts], ['QUEUED', null, 0]);
+    await prisma.whatsappMessage.delete({ where: { id: failed.id } });
+  });
+
+  await t.test('a message that went out is never sent under a new id because recording it failed: it goes again with the same id and is recorded once', async () => {
+    const jid = '5566222220010@s.whatsapp.net';
+    const outbox = await prisma.whatsappMessage.create({ data: { tenantId: tenant.id, toPhone: '5566222220010', template: 'free_text', payload: { text: 'Sua mesa está pronta.', jid }, status: 'QUEUED' } });
+    const original = prisma.$transaction.bind(prisma); let hiccups = 1;
+    (prisma as unknown as Record<string, unknown>).$transaction = async (...args: unknown[]) => { if (hiccups > 0) { hiccups -= 1; throw new Error('database hiccup'); } return (original as (...inner: unknown[]) => unknown)(...args); };
+    try { await manager.processOutbox(); } finally { delete (prisma as unknown as Record<string, unknown>).$transaction; }
+    assert.equal((await prisma.whatsappMessage.findUniqueOrThrow({ where: { id: outbox.id } })).status, 'QUEUED', 'not recorded yet, so it is picked up again');
+    assert.equal(fake.sent.filter(entry => entry.jid === jid).length, 1);
+    await manager.processOutbox();
+    const copies = fake.sent.filter(entry => entry.jid === jid);
+    assert.equal(copies.length, 2); assert.equal(copies[0].messageId, copies[1].messageId, 'both carry the same id');
+    assert.equal((await prisma.whatsappMessage.findUniqueOrThrow({ where: { id: outbox.id } })).status, 'SENT');
+    assert.equal((await chat(jid, 'OUT')).length, 1, 'recorded once');
+  });
+
+  await t.test('a receipt that arrives while a message is still being recorded never creates a second line for it', async () => {
+    const jid = '5566222220011@s.whatsapp.net';
+    const conversation = await prisma.whatsappConversation.create({ data: { tenantId: tenant.id, jid, phone: '5566222220011', name: 'Cliente' } });
+    const line = await prisma.whatsappChatMessage.create({ data: { tenantId: tenant.id, conversationId: conversation.id, direction: 'OUT', source: 'STAFF', body: 'Já estamos a caminho.', status: 'QUEUED' } });
+    await prisma.whatsappMessage.create({ data: { tenantId: tenant.id, toPhone: '5566222220011', template: 'free_text', payload: { text: line.body, chatMessageId: line.id, jid }, status: 'QUEUED' } });
+    const original = fake.sendText.bind(fake);
+    fake.sendText = async (target: string, text: string, options?: { messageId?: string }) => {
+      const sentId = await original(target, text, options);
+      fake.handlers.onDelivery!({ id: options!.messageId!, status: 'DELIVERED' });
+      await waitFor(async () => (await prisma.whatsappChatMessage.findUniqueOrThrow({ where: { id: line.id } })).status === 'DELIVERED');
+      return sentId;
+    };
+    try { await manager.processOutbox(); } finally { fake.sendText = original; }
+    const lines = await chat(jid, 'OUT');
+    assert.equal(lines.length, 1, 'one line for one message');
+    assert.equal(lines[0].status, 'DELIVERED');
   });
 
   await t.test('after a crash, a customer message nobody handled is answered; one already answered, or too old, is not', async () => {

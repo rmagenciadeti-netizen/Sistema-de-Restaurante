@@ -324,10 +324,17 @@ export class WhatsappSessionManager {
     try { return await work(); } finally { const next = this.waiters.shift(); if (next) next(); else this.active -= 1; }
   }
 
-  private async throttle(entry: Live) {
+  // The sends of the last minute: a number that sends too fast looks like spam to WhatsApp, so each restaurant's number has its own budget per minute.
+  private recentSends(entry: Live) {
     const now = Date.now();
     entry.sentAt = entry.sentAt.filter(time => now - time < 60_000);
-    if (entry.sentAt.length >= MAX_PER_MINUTE) await this.sleep(60_000 - (now - entry.sentAt[0]) + 50);
+    return entry.sentAt;
+  }
+
+  // A reply waits for its turn in the budget. It does so inside its own customer's chain, never inside the manager loop (see processOutbox).
+  private async throttle(entry: Live) {
+    const recent = this.recentSends(entry);
+    if (recent.length >= MAX_PER_MINUTE) await this.sleep(60_000 - (Date.now() - recent[0]) + 50);
     entry.sentAt.push(Date.now());
   }
 
@@ -349,8 +356,8 @@ export class WhatsappSessionManager {
       const saved = await stored; if (!saved) return;
       const waitedMs = sentAtMs ? Math.max(0, Date.now() - sentAtMs) : 0;
       this.log(`tenant ${tenantId} customer message stored${message.offline ? ' (it was waiting while offline)' : ''}${waitedMs > 60_000 ? ` waited=${Math.round(waitedMs / 1000)}s` : ''}`);
-      if (waitedMs > answerMaxAgeMs()) { entry.counters.stale += 1; await markInboundProcessed(this.prisma, saved.rowId); this.log(`tenant ${tenantId} message is too old to be answered by the robot; it stays in the conversation for the staff`); return; }
-      await this.settle(entry, message.jid); await this.withSlot(() => this.answer(tenantId, entry, input, saved, message.jid));
+      if (waitedMs > answerMaxAgeMs()) { entry.counters.stale += 1; await markInboundProcessed(this.prisma, tenantId, saved.rowId); this.log(`tenant ${tenantId} message is too old to be answered by the robot; it stays in the conversation for the staff`); return; }
+      await this.settle(entry, message.jid); await this.handle(tenantId, entry, input, saved, message.jid);
     });
   }
 
@@ -373,21 +380,27 @@ export class WhatsappSessionManager {
     await entry.storing.get(jid);
   }
 
+  // Answering (the AI attendant can take seconds) takes one of the few concurrency slots; delivering (the per-minute budget, the typing pause) never holds one.
+  private async handle(tenantId: string, entry: Live, input: InboundInput, stored: StoredInbound, jid: string) {
+    const ids = await this.withSlot(() => this.answer(tenantId, entry, input, stored, jid));
+    if (ids.length > 0) await this.deliver(tenantId, entry, jid, ids);
+  }
+
   // Answers one stored customer message. The replies are written to the conversation first (status QUEUED) and only then is the customer message counted as handled:
   // from that moment a crash or a lost connection cannot lose the answer, it is delivered by `deliver` now or by `redeliver` as soon as the number is connected again.
-  private async answer(tenantId: string, entry: Live, input: InboundInput, stored: StoredInbound, jid: string) {
-    await this.prisma.whatsappChatMessage.updateMany({ where: { id: stored.rowId }, data: { attempts: { increment: 1 } } });
+  // Returns the conversation messages that are ready to be sent.
+  private async answer(tenantId: string, entry: Live, input: InboundInput, stored: StoredInbound, jid: string): Promise<string[]> {
+    await this.prisma.whatsappChatMessage.updateMany({ where: { id: stored.rowId, tenantId }, data: { attempts: { increment: 1 } } });
     const outcome = await answerInbound(this.prisma, input, stored, new Date(), { batch: true });
-    if (!outcome.conversationId || outcome.replies.length === 0) { await markInboundProcessed(this.prisma, stored.rowId); this.log(`tenant ${tenantId} no reply sent (${outcome.intent})`); return; }
+    if (!outcome.conversationId || outcome.replies.length === 0) { await markInboundProcessed(this.prisma, tenantId, stored.rowId); this.log(`tenant ${tenantId} no reply sent (${outcome.intent})`); return []; }
     entry.counters.answered += 1;
     // All the replies and the "handled" mark are written together: either the customer's message is fully answered on paper, or it is still waiting to be handled.
-    const ids = await this.prisma.$transaction(async tx => {
+    return this.prisma.$transaction(async tx => {
       const queued: string[] = [];
       for (const reply of outcome.replies) queued.push(await queueOutbound(tx, tenantId, outcome.conversationId!, reply, 'BOT', entry.transport.newMessageId?.() ?? newWhatsappId()));
-      await markInboundProcessed(tx, stored.rowId);
+      await markInboundProcessed(tx, tenantId, stored.rowId);
       return queued;
     });
-    await this.deliver(tenantId, entry, jid, ids);
   }
 
   // Sends replies that are already written to the conversation, in order. A failure keeps the reply queued (another try follows) and holds back the ones after it,
@@ -400,19 +413,22 @@ export class WhatsappSessionManager {
       await this.throttle(entry);
       const typingMs = settings.whatsapp.humanizeTyping ? Math.min(4000, 600 + row.body.length * 15) : 0;
       if (settings.whatsapp.replyDelaySeconds > 0) await this.sleep(settings.whatsapp.replyDelaySeconds * 1000);
+      let id: string | null;
       try {
-        const id = await entry.transport.sendText(jid, row.body, { typingMs, messageId: row.externalId ?? undefined });
-        await markOutboundSent(this.prisma, row.id, id);
-        entry.counters.replies += 1; entry.counters.lastReplyAt = Date.now();
-        void this.setSession(tenantId, { lastOutboundAt: new Date() });
+        id = await entry.transport.sendText(jid, row.body, { typingMs, messageId: row.externalId ?? undefined });
       } catch (error) {
         entry.counters.failures += 1;
         const reason = error instanceof Error ? error.message : String(error);
         this.log(`reply failed (attempt ${row.attempts + 1}/${MAX_SEND_ATTEMPTS}): ${reason}`);
-        if (row.attempts + 1 >= MAX_SEND_ATTEMPTS) await markOutboundFailed(this.prisma, row.id, reason);
+        if (row.attempts + 1 >= MAX_SEND_ATTEMPTS) await markOutboundFailed(this.prisma, tenantId, row.id, reason);
         else await this.prisma.whatsappChatMessage.update({ where: { id: row.id }, data: { attempts: { increment: 1 }, error: reason.slice(0, 300) } });
         break;
       }
+      // From here the reply is out: a database hiccup while recording it must not turn it into a failed send. The row keeps its WhatsApp id, so if it stays queued the sweep
+      // sends it again with the same id and the customer still sees it once.
+      entry.counters.replies += 1; entry.counters.lastReplyAt = Date.now();
+      await markOutboundSent(this.prisma, tenantId, row.id, id).catch(error => this.log(`a reply was sent but could not be recorded (it is sent again with the same id): ${error instanceof Error ? error.message : String(error)}`));
+      void this.setSession(tenantId, { lastOutboundAt: new Date() });
     }
   }
 
@@ -434,11 +450,11 @@ export class WhatsappSessionManager {
         const answered = await this.prisma.whatsappChatMessage.findFirst({ where: { conversationId: latest.conversation.id, direction: 'OUT', source: { in: ['BOT', 'STAFF'] }, createdAt: { gt: latest.createdAt }, ...NOT_FAILED }, select: { id: true } });
         // The earlier messages of the burst are answered together with the newest one.
         await this.prisma.whatsappChatMessage.updateMany({ where: { id: { in: group.slice(0, -1).map(row => row.id) }, processedAt: null }, data: { processedAt: new Date() } });
-        if (answered) { await markInboundProcessed(this.prisma, latest.id); continue; }
+        if (answered) { await markInboundProcessed(this.prisma, tenantId, latest.id); continue; }
         this.log(`tenant ${tenantId} a customer message was not handled yet: handling it now`);
         const input: InboundInput = { tenantId, jid, phone: latest.conversation.phone, name: latest.conversation.name, text: latest.body };
         const stored: StoredInbound = { conversationId: latest.conversation.id, rowId: latest.id, createdAt: latest.createdAt, text: latest.body };
-        void this.enqueue(entry, jid, async () => { await this.settle(entry, jid); await this.withSlot(() => this.answer(tenantId, entry, input, stored, jid)); });
+        void this.enqueue(entry, jid, async () => { await this.settle(entry, jid); await this.handle(tenantId, entry, input, stored, jid); });
       }
     }
   }
@@ -463,7 +479,7 @@ export class WhatsappSessionManager {
         if (entry.chains.has(jid)) continue;
         const fresh: string[] = [];
         for (const row of group) {
-          if (now - row.createdAt.getTime() > answerMaxAgeMs()) await markOutboundFailed(this.prisma, row.id, 'EXPIRED'); else fresh.push(row.id);
+          if (now - row.createdAt.getTime() > answerMaxAgeMs()) await markOutboundFailed(this.prisma, tenantId, row.id, 'EXPIRED'); else fresh.push(row.id);
         }
         if (fresh.length) void this.enqueue(entry, jid, () => this.deliver(tenantId, entry, jid, fresh));
       }
@@ -513,7 +529,10 @@ export class WhatsappSessionManager {
   // Sends queued messages (automatic notices and staff replies) for tenants whose QR session is connected. A send that fails for a moment (the connection is being
   // re-established) is tried again after a short pause instead of being lost; only a message that cannot ever be sent (not on WhatsApp, template off…) fails at once.
   async processOutbox(limit = 20) {
-    const tenantIds = this.connectedTenantIds();
+    // A number that has used up its minute is left alone until a later pass (its messages stay queued): waiting here would hold the whole manager loop — every restaurant,
+    // the reconnections and the heartbeats — for up to a minute.
+    const hasBudget = (tenantId: string) => { const entry = this.live.get(tenantId); return Boolean(entry?.connected) && this.recentSends(entry!).length < MAX_PER_MINUTE; };
+    const tenantIds = this.connectedTenantIds().filter(hasBudget);
     if (tenantIds.length === 0) return { sent: 0, failed: 0 };
     const batch = await this.prisma.whatsappMessage.findMany({ where: { status: MessageStatus.QUEUED, tenantId: { in: tenantIds }, toPhone: { not: 'redacted' }, OR: [{ nextAttemptAt: null }, { nextAttemptAt: { lte: new Date() } }] }, orderBy: { createdAt: 'asc' }, take: limit });
     let sent = 0; let failed = 0;
@@ -542,30 +561,46 @@ export class WhatsappSessionManager {
         body = renderStored(override?.body ?? def.defaultBody, { nome: payload.customerName ?? '', pedido: payload.orderCode ?? '', ...payload } as unknown as Record<string, string | number>);
       }
       if (!body) { await fail(message, 'EMPTY_MESSAGE'); continue; }
+      const chatId = linkedChat(message);
+      let jid: string | null; let messageId: string; let waId: string | null;
       try {
         // A reply typed in the panel already knows the exact WhatsApp address of the conversation (a private-number customer has no phone to look up).
         const knownJid = typeof payload.jid === 'string' && /^[0-9]+(:[0-9]+)?@(s\.whatsapp\.net|lid)$/.test(payload.jid) ? payload.jid : null;
-        const jid = knownJid ?? await entry.transport.resolveJid(toWhatsappDigits(message.toPhone));
+        jid = knownJid ?? await entry.transport.resolveJid(toWhatsappDigits(message.toPhone));
         if (!jid) { await fail(message, 'NOT_ON_WHATSAPP'); continue; }
-        await this.throttle(entry);
-        // The id is stored on the conversation message before sending: if sending fails in an uncertain way, the next try uses the same id and cannot show the message twice.
-        const messageId = entry.transport.newMessageId?.() ?? newWhatsappId();
-        const chatId = linkedChat(message);
+        if (!hasBudget(message.tenantId)) continue;
+        entry.sentAt.push(Date.now());
+        // The WhatsApp id is chosen and stored BEFORE the first attempt and kept for every retry (a timeout, a connection that dropped after the message left): sending again
+        // with the same id cannot show the message twice. Without it each retry would be a brand-new message.
+        messageId = message.providerRef ?? entry.transport.newMessageId?.() ?? newWhatsappId();
+        if (message.providerRef !== messageId) await this.prisma.whatsappMessage.update({ where: { id: message.id }, data: { providerRef: messageId } });
         if (chatId) await this.prisma.whatsappChatMessage.updateMany({ where: { id: chatId, tenantId: message.tenantId, status: 'QUEUED' }, data: { externalId: messageId } });
-        const id = await entry.transport.sendText(jid, body, { typingMs: 0, messageId });
-        await this.prisma.whatsappMessage.update({ where: { id: message.id }, data: { status: MessageStatus.SENT, providerRef: id, sentAt: new Date(), error: null, nextAttemptAt: null } });
-        const marked = chatId ? await markOutboundSent(this.prisma, chatId, id).then(result => result.count === 1) : false;
-        if (!marked) {
-          const conversation = await findOrCreateConversation(this.prisma, message.tenantId, jid, jid.endsWith('@s.whatsapp.net') ? jid.split('@')[0] : null, null);
-          await recordOutbound(this.prisma, message.tenantId, conversation.id, body, freeText ? 'STAFF' : 'AUTO', id);
-        }
-        void this.setSession(message.tenantId, { lastOutboundAt: new Date() });
-        sent += 1;
+        waId = await entry.transport.sendText(jid, body, { typingMs: 0, messageId });
       } catch (error) {
         const reason = (error instanceof Error ? error.message : 'SEND_FAILED').slice(0, 300);
         const attempts = message.attempts + 1;
         if (attempts >= MAX_OUTBOX_ATTEMPTS) { this.log(`outbox message failed for good after ${attempts} attempts: ${reason}`); await fail(message, reason); }
         else await this.prisma.whatsappMessage.update({ where: { id: message.id }, data: { attempts, error: reason, nextAttemptAt: new Date(Date.now() + OUTBOX_BACKOFF_SECONDS[Math.min(attempts - 1, OUTBOX_BACKOFF_SECONDS.length - 1)] * 1000) } });
+        continue;
+      }
+      // The message is out. What is recorded now is written in one transaction and can never schedule a second send by itself: if it fails, the next pass sends again with the
+      // same id (the customer still sees it once) and records it then.
+      try {
+        await this.prisma.$transaction(async tx => {
+          await tx.whatsappMessage.update({ where: { id: message.id }, data: { status: MessageStatus.SENT, providerRef: waId ?? messageId, sentAt: new Date(), error: null, nextAttemptAt: null } });
+          // A line already in the conversation (a reply typed in the panel) is updated; only a message without one (an automatic notice) gets its line now. Whether the line
+          // exists decides it, not whether it was still "queued": a delivery receipt or a refusal may already have changed it.
+          const linked = chatId ? await tx.whatsappChatMessage.findFirst({ where: { id: chatId, tenantId: message.tenantId }, select: { id: true } }) : null;
+          if (linked) await markOutboundSent(tx, message.tenantId, linked.id, waId ?? messageId);
+          else {
+            const conversation = await findOrCreateConversation(tx, message.tenantId, jid, jid.endsWith('@s.whatsapp.net') ? jid.split('@')[0] : null, null);
+            await recordOutbound(tx, message.tenantId, conversation.id, body, freeText ? 'STAFF' : 'AUTO', waId ?? messageId);
+          }
+        });
+        void this.setSession(message.tenantId, { lastOutboundAt: new Date() });
+        sent += 1;
+      } catch (error) {
+        this.log(`tenant ${message.tenantId} a message was sent but could not be recorded (it is sent again with the same id): ${error instanceof Error ? error.message : String(error)}`);
       }
     }
     return { sent, failed };
