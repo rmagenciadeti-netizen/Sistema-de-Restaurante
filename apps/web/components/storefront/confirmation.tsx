@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { ApiError, formatMoney, publicApi } from '../../lib/api';
-import type { OrderTracking, StoreOrderResult } from '../../lib/types-store';
+import type { OrderPayment, OrderTracking, StoreOrderResult } from '../../lib/types-store';
 import { Icon } from './icons';
 import { Dialog } from './parts';
 import { PixBox } from './pix-box';
@@ -51,8 +51,17 @@ export function OrderTracker({ slug, code, token, phone, onFinished }: { slug: s
     {!tracking.cancelled && <ol className="sf-timeline" style={{ listStyle: 'none', margin: 0 }}>{tracking.steps.map(step => <li key={step.key} className="sf-tl" data-state={step.state}><i>{step.state === 'done' ? <Icon name="check" size={14} /> : null}</i>{step.label}</li>)}</ol>}
     {tracking.cancelled && <p className="sf-alert sf-alert-error">Este pedido não seguirá adiante. Se precisar de ajuda, fale com o restaurante{tracking.contact?.phone ? ` pelo ${tracking.contact.phone}` : ''}.</p>}
     {problem && <p className="sf-muted" style={{ fontSize: '.8rem', textAlign: 'center' }}>{problem}</p>}
+    {tracking.payment && !tracking.cancelled && <PaymentLine payment={tracking.payment} />}
     {tracking.pix && !tracking.finished && <PixBox pix={tracking.pix} />}
   </div>;
+}
+
+// The money of the order as the restaurant's own records say: the method the customer chose, and what the cash flow has already received.
+function PaymentLine({ payment }: { payment: OrderPayment }) {
+  if (payment.status === 'PAID') return <p role="status" className="sf-alert sf-alert-ok" style={{ width: '100%' }}><Icon name="check" size={18} /><span><b>Pagamento confirmado</b>{payment.label ? ` · ${payment.label}` : ''}</span></p>;
+  if (payment.status === 'PARTIAL') return <p role="status" className="sf-alert" style={{ width: '100%' }}><Icon name="card" size={18} /><span><b>Pagamento parcial</b> · já recebemos {formatMoney(payment.paid)}; faltam {formatMoney(payment.remaining)}.</span></p>;
+  if (!payment.label) return null;
+  return <p role="status" className="sf-alert" style={{ width: '100%' }}><Icon name="card" size={18} /><span><b>Forma de pagamento:</b> {payment.label}{payment.changeFor ? ` · troco para ${formatMoney(payment.changeFor)}` : ''}</span></p>;
 }
 
 export function Confirmation({ slug, name, result, delivery, pix = false, onClose, onAccount }: { slug: string; name: string; result: StoreOrderResult; delivery: boolean; pix?: boolean; onClose: () => void; onAccount: () => void }) {

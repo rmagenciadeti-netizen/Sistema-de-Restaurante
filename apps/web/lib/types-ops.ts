@@ -15,12 +15,17 @@ export type OpsOrderItem = {
   modifiers?: OrderItemModifier[];
 };
 
-export type OpsPayment = { id: string; amount: string | number; method: string };
+export type OpsPayment = { id: string; amount: string | number; method: string; methodLabel?: string | null };
 export type OpsDeliveryJob = { id: string; status: 'PENDING' | 'ASSIGNED' | 'PICKED_UP' | 'DELIVERED' | 'CANCELLED'; courierId?: string | null; courierName?: string | null; courierPhone?: string | null; address?: string | null; dispatchedAt?: string | null };
 export type OpsFiscalDocument = { id: string; status: 'PENDING' | 'AUTHORIZED'; series?: string | null; number?: string | null; documentUrl?: string | null };
 
 export type OpsOrder = Omit<Order, 'items'> & {
   number?: number | null;
+  // How the customer chose to pay when ordering online (virtual store, WhatsApp): a snapshot of the system's payment method and the change to bring.
+  paymentMethodId?: string | null;
+  paymentLabel?: string | null;
+  paymentEquivalent?: 'CASH' | 'PIX' | 'CREDIT_CARD' | 'DEBIT_CARD' | 'VOUCHER' | 'OTHER' | null;
+  paymentChangeFor?: string | number | null;
   unitId?: string | null;
   tableId?: string | null;
   scheduledFor?: string | null;
@@ -43,18 +48,19 @@ export type OpsProduct = {
   soldByWeight?: boolean; allowFractionalQuantity?: boolean; packagingEnabled?: boolean; packagingPrice?: string | number; scaleCode?: number | null; unitId?: string | null; category?: { id: string; name: string } | null; categoryId?: string | null; allowNotes?: boolean; allowFreePrice?: boolean; alwaysShowDescription?: boolean; image?: { updatedAt: string } | null;
 };
 export type OpsPromotion = { id: string; type: 'PERCENT' | 'FIXED'; value: string | number; startsAt: string; endsAt?: string | null; active: boolean; products?: { productId: string }[]; productIds?: string[] };
-export type PaymentMethodOption = { id: string; name: string; equivalent: 'CASH' | 'PIX' | 'CREDIT_CARD' | 'DEBIT_CARD' | 'VOUCHER' | 'OTHER'; allowChange: boolean; showLocal?: boolean; showStore?: boolean; showApp?: boolean };
+export type PaymentMethodOption = { id: string; name: string; equivalent: 'CASH' | 'PIX' | 'CREDIT_CARD' | 'DEBIT_CARD' | 'VOUCHER' | 'OTHER'; allowChange: boolean; showLocal?: boolean; showStore?: boolean; showApp?: boolean; requireDocument?: boolean; storeDelivery?: boolean; storePickup?: boolean; storeNote?: string; payOnline?: boolean };
 export type CoverEventNow = { id: string; description: string; amount: string | number; startsAt: string; endsAt: string };
 export type OpsCashSession = { id: string; unitId?: string | null; status: 'OPEN' | 'CLOSED' };
 export type ScaleLookup = { product: { id: string; name: string; price: string | number; scaleCode?: number | null; soldByWeight: boolean }; kind: 'WEIGHT' | 'PRICE'; weightKg?: string; total?: string };
 
+// The usual methods while the restaurant has not registered its own: same ids and names the API gives (lib/payment-methods.ts), so a payment made offline still finds its method.
 export const DEFAULT_PAYMENT_METHODS: PaymentMethodOption[] = [
-  { id: 'default-cash', name: 'Dinheiro', equivalent: 'CASH', allowChange: true },
-  { id: 'default-pix', name: 'PIX', equivalent: 'PIX', allowChange: false },
-  { id: 'default-credit', name: 'Cartão de crédito', equivalent: 'CREDIT_CARD', allowChange: false },
-  { id: 'default-debit', name: 'Cartão de débito', equivalent: 'DEBIT_CARD', allowChange: false },
-  { id: 'default-voucher', name: 'Vale / voucher', equivalent: 'VOUCHER', allowChange: false },
-  { id: 'default-other', name: 'Outros', equivalent: 'OTHER', allowChange: false },
+  { id: 'default-CASH', name: 'Dinheiro', equivalent: 'CASH', allowChange: true },
+  { id: 'default-PIX', name: 'PIX', equivalent: 'PIX', allowChange: false },
+  { id: 'default-CREDIT_CARD', name: 'Cartão de crédito', equivalent: 'CREDIT_CARD', allowChange: false },
+  { id: 'default-DEBIT_CARD', name: 'Cartão de débito', equivalent: 'DEBIT_CARD', allowChange: false },
+  { id: 'default-VOUCHER', name: 'Vale', equivalent: 'VOUCHER', allowChange: false },
+  { id: 'default-OTHER', name: 'Outro', equivalent: 'OTHER', allowChange: false },
 ];
 
 export const channelLabels: Record<string, string> = { POS: 'Balcão', TAKEAWAY: 'Retirada', DELIVERY: 'Entrega', TABLE: 'Mesa / comanda', WHATSAPP: 'WhatsApp' };

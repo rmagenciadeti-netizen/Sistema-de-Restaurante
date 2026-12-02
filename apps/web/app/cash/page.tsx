@@ -6,6 +6,8 @@ import { OnlineCharges } from '../../components/online-charges';
 import { AppShell, buttonClass, Field, Notice, panelClass } from '../../components/app-shell';
 import { TefPaymentDialog } from '../../components/tef/tef-payment-dialog';
 import type { TefProvider, TefStartResponse, TefTransaction } from '../../lib/types-tef';
+import { chosenPayment, localMethods, methodChosenBy, paymentName } from '../../lib/payment-display';
+import { DEFAULT_PAYMENT_METHODS, type PaymentMethodOption } from '../../lib/types-ops';
 
 type OrderWithPayments = Order & {
   unitId: string | null;
@@ -29,20 +31,12 @@ type Payment = {
   orderId: string | null;
   cashSessionId: string | null;
   method: string;
+  methodLabel?: string | null;
   amount: string | number;
   status: string;
   paidAt: string;
   order?: { code: string } | null;
 };
-
-const paymentMethods = [
-  { value: 'CASH', label: 'Dinheiro' },
-  { value: 'PIX', label: 'PIX (registro manual)' },
-  { value: 'CREDIT_CARD', label: 'Cartão de crédito (registro manual)' },
-  { value: 'DEBIT_CARD', label: 'Cartão de débito (registro manual)' },
-  { value: 'VOUCHER', label: 'Vale-refeição' },
-  { value: 'OTHER', label: 'Outro' },
-];
 
 function money(value: number | string) {
   return Number(value).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -62,7 +56,9 @@ export default function CashPage() {
   const [openUnitId, setOpenUnitId] = useState('');
   const [selectedSessionId, setSelectedSessionId] = useState('');
   const [orderId, setOrderId] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState('CASH');
+  // The payment methods of the system ("Formas de pagamento"): the same list the PDV and the digital menu use. What the cashier picks by hand wins over what the customer chose.
+  const [methods, setMethods] = useState<PaymentMethodOption[]>(DEFAULT_PAYMENT_METHODS);
+  const [methodOverride, setMethodOverride] = useState('');
   const [paymentAmount, setPaymentAmount] = useState('');
   const [message, setMessage] = useState<{ text: string; kind: 'success' | 'error' } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -73,13 +69,15 @@ export default function CashPage() {
 
   const load = useCallback(async () => {
     try {
-      const [orderResult, sessionResult, paymentResult, unitResult, tefResult] = await Promise.all([
+      const [orderResult, sessionResult, paymentResult, unitResult, tefResult, methodResult] = await Promise.all([
         api<ListResponse<OrderWithPayments>>('/orders?scope=unpaid&pageSize=100'),
         api<ListResponse<CashSession>>('/cash/sessions'),
         api<ListResponse<Payment>>('/cash/payments'),
         api<ListResponse<Unit>>('/units'),
         api<{ items: TefProvider[] }>('/tef/providers').catch(() => ({ items: [] as TefProvider[] })),
+        api<{ items: PaymentMethodOption[] }>('/payment-methods/options').catch(() => ({ items: [] as PaymentMethodOption[] })),
       ]);
+      setMethods(methodResult.items.length > 0 ? methodResult.items : DEFAULT_PAYMENT_METHODS);
       setTefProviders(tefResult.items.filter(item => ['IN_TESTING', 'HOMOLOGATED', 'PRODUCTION_ENABLED'].includes(item.integrationStatus)));
       setOrders(orderResult.items);
       setSessions(sessionResult.items);
@@ -96,14 +94,16 @@ export default function CashPage() {
     let active = true;
     async function initialLoad() {
       try {
-        const [orderResult, sessionResult, paymentResult, unitResult, tefResult] = await Promise.all([
+        const [orderResult, sessionResult, paymentResult, unitResult, tefResult, methodResult] = await Promise.all([
           api<ListResponse<OrderWithPayments>>('/orders?scope=unpaid&pageSize=100'),
           api<ListResponse<CashSession>>('/cash/sessions'),
           api<ListResponse<Payment>>('/cash/payments'),
           api<ListResponse<Unit>>('/units'),
           api<{ items: TefProvider[] }>('/tef/providers').catch(() => ({ items: [] as TefProvider[] })),
+          api<{ items: PaymentMethodOption[] }>('/payment-methods/options').catch(() => ({ items: [] as PaymentMethodOption[] })),
         ]);
         if (!active) return;
+        setMethods(methodResult.items.length > 0 ? methodResult.items : DEFAULT_PAYMENT_METHODS);
         setTefProviders(tefResult.items.filter(item => ['IN_TESTING', 'HOMOLOGATED', 'PRODUCTION_ENABLED'].includes(item.integrationStatus)));
         setOrders(orderResult.items);
         setSessions(sessionResult.items);
@@ -132,6 +132,11 @@ export default function CashPage() {
   const remainingBalance = selectedOrder ? Math.max(0, Number(selectedOrder.total) - paidAmount(selectedOrder)) : 0;
   const selectedSession = openSessions.find(session => session.id === selectedSessionId);
   const matchingCashSession = openSessions.find(session => session.unitId === selectedOrder?.unitId);
+  // The method of the payment: the one the cashier picked, else the one the customer chose when ordering online, else the first of the system's list.
+  const localList = useMemo(() => localMethods(methods), [methods]);
+  const method = localList.find(item => item.id === methodOverride) ?? (selectedOrder ? methodChosenBy(selectedOrder, localList) : null) ?? localList[0];
+  const paymentMethod: string = method?.equivalent ?? 'CASH';
+  const customerChoice = selectedOrder ? chosenPayment(selectedOrder, money) : null;
   const tenantUnassigned = units.some(unit => unit.id === openUnitId);
 
   async function openSession(event: FormEvent<HTMLFormElement>) {
@@ -203,6 +208,7 @@ export default function CashPage() {
         body: JSON.stringify({
           orderId: selectedOrder.id,
           method: paymentMethod,
+          ...(method ? { methodId: method.id } : {}),
           amount: Number(paymentAmount),
           ...(paymentMethod === 'CASH' && matchingCashSession ? { cashSessionId: matchingCashSession.id } : {}),
         }),
@@ -255,10 +261,11 @@ export default function CashPage() {
       <section id="pagamento" className={`${panelClass} scroll-mt-4 xl:col-span-2`}>
         <h2 className="mb-4 text-lg font-semibold">Receber pagamento</h2>
         <form onSubmit={recordPayment} className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-          <label className="text-sm text-slate-300 xl:col-span-2">Pedido com saldo pendente<select className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2" required value={orderId} onChange={event => { setOrderId(event.target.value); setPaymentAmount(''); }}><option value="">Selecione</option>{unpaidOrders.map(order => <option key={order.id} value={order.id}>{order.code} · {order.items.map(item => `${item.quantity}× ${item.product.name}`).join(', ')} · pendente {money(Number(order.total) - paidAmount(order))}</option>)}</select></label>
-          <label className="text-sm text-slate-300">Forma de pagamento<select className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2" value={paymentMethod} onChange={event => setPaymentMethod(event.target.value)}>{paymentMethods.map(method => <option key={method.value} value={method.value}>{method.label}</option>)}</select></label>
+          <label className="text-sm text-slate-300 xl:col-span-2">Pedido com saldo pendente<select className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2" required value={orderId} onChange={event => { setOrderId(event.target.value); setPaymentAmount(''); setMethodOverride(''); }}><option value="">Selecione</option>{unpaidOrders.map(order => <option key={order.id} value={order.id}>{order.code} · {order.items.map(item => `${item.quantity}× ${item.product.name}`).join(', ')} · pendente {money(Number(order.total) - paidAmount(order))}</option>)}</select></label>
+          <label className="text-sm text-slate-300">Forma de pagamento<select className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2" value={method?.id ?? ''} onChange={event => setMethodOverride(event.target.value)}>{localList.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
           <Field label="Valor recebido (R$)" type="number" min="0.01" max={remainingBalance.toFixed(2)} step="0.01" required value={paymentAmount} onChange={event => setPaymentAmount(event.target.value)} />
           {selectedOrder && <p className="text-sm text-slate-400 md:col-span-2 xl:col-span-3">Total: {money(selectedOrder.total)} · pago: {money(paidAmount(selectedOrder))} · saldo: {money(remainingBalance)}{paymentMethod === 'CASH' ? (matchingCashSession ? ' · será vinculado ao caixa aberto da unidade' : ' · nenhum caixa compatível está aberto') : ''}</p>}
+          {customerChoice && <p role="status" className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-200 md:col-span-2 xl:col-span-4">Pedido online: o cliente escolheu pagar com <b>{customerChoice}</b>.{selectedOrder?.paymentEquivalent === 'PIX' ? ' Confira o recebimento do Pix no banco antes de registrar.' : ''}</p>}
           <div className="flex items-end"><button className={buttonClass} disabled={busy || !selectedOrder || (paymentMethod === 'CASH' && !matchingCashSession)}>{busy ? 'Processando...' : 'Registrar pagamento'}</button></div>
           <p className="text-xs text-slate-500 md:col-span-2 xl:col-span-4">{tefProviders.length > 0 ? 'Cartão de crédito/débito habilitado no TEF é cobrado pelo provedor e só entra como pago após a aprovação. PIX e as demais formas continuam como registro manual.' : 'PIX e cartões são apenas registros manuais; nenhuma cobrança ou confirmação é enviada a provedores externos.'} Pagamento misto: registre uma forma por vez; o saldo é recalculado a cada pagamento.</p>
         </form>
@@ -273,7 +280,7 @@ export default function CashPage() {
 
       <section className={`${panelClass} xl:col-span-2`}>
         <h2 className="mb-4 text-lg font-semibold">Pagamentos recentes ({payments.length})</h2>
-        <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead className="text-slate-400"><tr><th className="p-3">Data</th><th className="p-3">Pedido</th><th className="p-3">Forma</th><th className="p-3">Valor</th><th className="p-3">Estado</th><th className="p-3">Ações</th></tr></thead><tbody>{payments.map(payment => <tr key={payment.id} className="border-t border-slate-800"><td className="p-3">{new Date(payment.paidAt).toLocaleString('pt-BR')}</td><td className="p-3">{payment.order?.code ?? '—'}</td><td className="p-3">{paymentMethods.find(method => method.value === payment.method)?.label ?? payment.method}</td><td className="p-3">{money(payment.amount)}</td><td className="p-3">{payment.status}</td><td className="p-3">{payment.status === 'CONFIRMED' && <button className="rounded-lg border border-red-500/50 px-3 py-1 text-xs text-red-200 hover:bg-red-500/10" onClick={() => void refund(payment)}>Estornar</button>}</td></tr>)}</tbody></table>{payments.length === 0 && <p className="p-4 text-slate-400">Nenhum pagamento registrado.</p>}</div>
+        <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead className="text-slate-400"><tr><th className="p-3">Data</th><th className="p-3">Pedido</th><th className="p-3">Forma</th><th className="p-3">Valor</th><th className="p-3">Estado</th><th className="p-3">Ações</th></tr></thead><tbody>{payments.map(payment => <tr key={payment.id} className="border-t border-slate-800"><td className="p-3">{new Date(payment.paidAt).toLocaleString('pt-BR')}</td><td className="p-3">{payment.order?.code ?? '—'}</td><td className="p-3">{paymentName(payment)}</td><td className="p-3">{money(payment.amount)}</td><td className="p-3">{payment.status}</td><td className="p-3">{payment.status === 'CONFIRMED' && <button className="rounded-lg border border-red-500/50 px-3 py-1 text-xs text-red-200 hover:bg-red-500/10" onClick={() => void refund(payment)}>Estornar</button>}</td></tr>)}</tbody></table>{payments.length === 0 && <p className="p-4 text-slate-400">Nenhum pagamento registrado.</p>}</div>
       </section>
     </div>
   {tefPending && <TefPaymentDialog transaction={tefPending.transaction} orderLabel={tefPending.orderLabel} onClose={() => setTefPending(null)} onApproved={() => { setTefKey(null); setMessage({ text: `Pagamento TEF do pedido ${tefPending.orderLabel} aprovado.`, kind: 'success' }); setTefPending(null); void load(); }} />}

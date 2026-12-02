@@ -4,7 +4,7 @@ import Link from './nav-link';
 import { useRef, useState, type ReactNode } from 'react';
 import { alwaysVisibleHrefs, menuCatalog } from '../lib/menu-catalog';
 import { type TenantSettings } from '../lib/settings';
-import { isValidPixKey, marginSimulation, moveShelf, parseMenuLayout, scaleBarcodeExample, serializeMenuLayout, shelfOrder, suggestPassword } from '../lib/settings-helpers';
+import { marginSimulation, moveShelf, parseMenuLayout, scaleBarcodeExample, serializeMenuLayout, shelfOrder, suggestPassword } from '../lib/settings-helpers';
 import { api, errorMessage, formatMoney, type ListResponse, type ProductCategory } from '../lib/api';
 import { useAutoLoad } from '../lib/use-auto-load';
 import { fileToDataUrl } from '../lib/image-resize';
@@ -270,11 +270,8 @@ export function StoreSection({ value, onChange, disabled }: SectionProps<'store'
       <span className="mt-1 block text-xs font-normal text-slate-500">Aparece na seção “Sobre Nós” da loja e do cardápio da mesa. {value.about.length}/1200</span>
     </label>
     <ShelfOrderControl order={value.categoryOrder} disabled={disabled} onChange={categoryOrder => onChange({ categoryOrder })} />
-    <Subtitle>Pagamento por Pix</Subtitle>
-    <label className="block max-w-md text-sm font-medium text-slate-700">Chave Pix da loja
-      <input value={value.pixKey} disabled={disabled} maxLength={77} placeholder="CPF, CNPJ, e-mail, +55 (DDD) telefone ou chave aleatória" onChange={event => onChange({ pixKey: event.target.value })} className={inputClass} aria-invalid={!isValidPixKey(value.pixKey)} />
-      <span className="mt-1 block text-xs font-normal text-slate-500">Opcional. Com a chave, o cliente que escolhe Pix na loja recebe o QR Code e o “copia e cola” com o valor do pedido; o dinheiro cai direto na conta do restaurante, que confere o recebimento no banco. Sem a chave, o Pix é apenas informado e pago na entrega ou retirada.</span>
-    </label>
+    <Subtitle>Formas de pagamento</Subtitle>
+    <p className="text-sm text-slate-600">As formas de pagamento da loja virtual são as mesmas do Caixa e do PDV. Para escolher quais aparecem, se valem na entrega ou na retirada, a mensagem ao cliente e a chave Pix, edite a forma em <Link className="font-semibold text-brand-700 underline" href="/payment-methods">Formas de pagamento</Link>.</p>
     <Subtitle>Rastreamento</Subtitle>
     <label className="block max-w-sm text-sm font-medium text-slate-700">ID do Pixel da Meta (Facebook/Instagram)
       <input inputMode="numeric" value={value.metaPixelId} disabled={disabled} maxLength={20} placeholder="Ex.: 123456789012345" onChange={event => onChange({ metaPixelId: event.target.value.replace(/\D/g, '') })} className={`${inputClass} font-mono`} aria-invalid={!/^(\d{8,20})?$/.test(value.metaPixelId)} />

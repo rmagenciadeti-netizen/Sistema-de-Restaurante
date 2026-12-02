@@ -11,7 +11,8 @@ export type StoreProduct = {
 };
 export type StoreCategory = { id: string | null; name: string; imageProductId?: string | null; imageVersion?: number | null; products: StoreProduct[] };
 export type StoreZone = { id: string; name: string; fee: string | number; minOrder?: string | number | null; estimatedMinutes?: number | null; neighborhoods?: string[] };
-export type StorePaymentMethod = { id: string; name: string; equivalent: string; allowChange: boolean; requireDocument?: boolean };
+// A payment method of the system as the digital menu offers it: the restaurant edits all of it in "Formas de pagamento".
+export type StorePaymentMethod = { id: string; name: string; equivalent: string; allowChange: boolean; requireDocument?: boolean; note?: string; delivery?: boolean; pickup?: boolean; payOnline?: boolean };
 export type StoreProfile = { name: string; slug: string; tagline?: string; about?: string; phone?: string; whatsapp?: string; address?: string; zip?: string; logoVersion?: number | null; coverVersion?: number | null };
 export type StoreLoyalty = { enabled: boolean; pointsPerReal: number; valuePerPoint: number; minRedeemPoints: number; cashbackPercent: number };
 export type StoreHours = { timezone: string; mode: 'OPEN' | 'CLOSED' | 'SCHEDULE'; weekly: Slot[] };
@@ -30,7 +31,6 @@ export type StoreData = {
   minorControl: boolean;
   brandColor: string;
   metaPixelId: string | null;
-  pixEnabled?: boolean;
   subtitle?: string;
   loyalty?: StoreLoyalty;
   categories: StoreCategory[];
@@ -65,6 +65,8 @@ export type StoreOrderResult = {
 export type TrackingStep = { key: string; label: string; state: 'done' | 'current' | 'todo' };
 // The Pix code of an order paid by Pix: `ready: false` while the restaurant has not accepted the order yet.
 export type OrderPix = { ready: false } | { ready: true; code: string; amount: number };
+// The money of an online order, from the system's own payment records: how the customer chose to pay and what the restaurant has already received.
+export type OrderPayment = { label: string | null; equivalent: string | null; changeFor: number | null; status: 'PENDING' | 'PARTIAL' | 'PAID'; paid: number; remaining: number };
 // GET /public/store/:slug/orders/:code
 export type OrderTracking = {
   code: string; number: number | null; channel: string; state: string; title: string; finished: boolean; cancelled: boolean; steps: TrackingStep[];
@@ -72,6 +74,7 @@ export type OrderTracking = {
   subtotal: string | number; discount: string | number; deliveryFee: string | number; serviceFee: string | number; total: string | number;
   items: { name: string; quantity: string | number; weightKg: string | number | null; total: string | number; notes: string | null; modifiers: { name: string; quantity: number }[] }[];
   pix?: OrderPix | null;
+  payment?: OrderPayment | null;
   contact?: { phone: string; whatsapp: string };
 };
 

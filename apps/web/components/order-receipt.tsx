@@ -1,5 +1,6 @@
 import { formatMoney } from '../lib/api';
-import { channelLabels, lineWeight, methodLabels, orderTitle, type OpsOrder } from '../lib/types-ops';
+import { channelLabels, lineWeight, orderTitle, type OpsOrder } from '../lib/types-ops';
+import { chosenPayment, paymentName } from '../lib/payment-display';
 import type { TenantSettings } from '../lib/settings';
 
 // Paper sheet that only shows when printing (window.print); the rest of the page uses `print:hidden`.
@@ -29,7 +30,8 @@ export function OrderReceipt({ order, serviceFeeName = 'Taxa de serviço', print
     {Number(order.couvertFee ?? 0) > 0 && line('Couvert artístico', formatMoney(order.couvertFee))}
     {Number(order.deliveryFee ?? 0) > 0 && line('Entrega', formatMoney(order.deliveryFee))}
     {line('Total', formatMoney(order.total), true)}
-    {(order.payments ?? []).map(payment => <div key={payment.id}>{line(methodLabels[payment.method] ?? payment.method, formatMoney(payment.amount))}</div>)}
+    {(order.payments ?? []).map(payment => <div key={payment.id}>{line(paymentName(payment), formatMoney(payment.amount))}</div>)}
+    {(order.payments ?? []).length === 0 && chosenPayment(order, formatMoney) && <div className="mt-1 font-bold">A receber: {chosenPayment(order, formatMoney)}</div>}
     <p className="mt-3 text-center">Documento sem valor fiscal</p>
   </section>;
 }

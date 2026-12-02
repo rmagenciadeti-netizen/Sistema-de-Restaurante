@@ -175,7 +175,7 @@ export function Storefront({ source }: { source: StoreSource }) {
       else localStorage.removeItem(profileKey(scope));
       if (result.trackingToken) localStorage.setItem(ordersKey(scope), JSON.stringify(rememberOrder(readOrders(localStorage.getItem(ordersKey(scope))), { code: result.code, token: result.trackingToken, number: result.number, total: Number(result.total), at: new Date().toISOString() })));
     }, undefined);
-    const paidByPix = Boolean(data!.pixEnabled) && data!.paymentMethods.find(item => item.id === draft.paymentId)?.equivalent === 'PIX';
+    const paidByPix = Boolean(data!.paymentMethods.find(item => item.id === draft.paymentId)?.payOnline);
     setConfirmation({ result, delivery: delivery, pix: paidByPix }); setLines([]); setPanel(null); setQuote(null); patch({ coupon: '', notes: '', changeFor: '', paymentId: '', schedule: false, scheduledAt: '', adult: false });
     void load();
   }

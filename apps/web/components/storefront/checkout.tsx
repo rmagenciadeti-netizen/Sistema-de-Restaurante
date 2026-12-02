@@ -7,6 +7,7 @@ import { cartItems, lineProblem, type CartLine } from '../../lib/storefront/cart
 import type { ZoneResolution } from '../../lib/storefront/delivery';
 import { friendly, problemMessage } from '../../lib/storefront/messages';
 import { isValidDocument, isValidPhone, maskCep, maskDocument, maskPhone, onlyDigits } from '../../lib/storefront/mask';
+import { methodHint, offeredFor } from '../../lib/storefront/payment';
 import { localInput, scheduleProblem } from '../../lib/storefront/schedule';
 import { weeklyLines } from '../../lib/storefront/hours';
 import { addressComplete, addressLine, fromViaCep } from '../../lib/storefront/zones';
@@ -44,7 +45,9 @@ export function Checkout({ slug, data, lines, byId, draft, patch, quote, quoting
   const closedOnly = !data.open && !data.allowBuyWhenClosed;
   const canSchedule = data.scheduling.enabled;
   const scheduling = canSchedule && (draft.schedule || closedOnly);
-  const method = data.paymentMethods.find(item => item.id === draft.paymentId);
+  // The payment methods of the system that the restaurant offers for this way of receiving (edited in "Formas de pagamento").
+  const offered = offeredFor(data.paymentMethods, delivery);
+  const method = offered.find(item => item.id === draft.paymentId);
   const minInput = localInput(new Date(loadedAt + 10 * 60_000));
   const maxInput = localInput(new Date(loadedAt + (data.scheduling.maxDaysAhead > 0 ? data.scheduling.maxDaysAhead : 30) * 86_400_000));
   const problems = quote?.problems ?? [];
@@ -84,7 +87,7 @@ export function Checkout({ slug, data, lines, byId, draft, patch, quote, quoting
     return blocking ? problemMessage(blocking, money) : '';
   };
   const stepTwoProblem = (): string => {
-    if (data.paymentMethods.length > 0 && !method) return 'Escolha a forma de pagamento.';
+    if (offered.length > 0 && !method) return 'Escolha a forma de pagamento.';
     if (method?.requireDocument && !isValidDocument(draft.document)) return 'Esta forma de pagamento exige o CPF (ou CNPJ). Informe no passo anterior.';
     const change = Number(draft.changeFor.replace(',', '.'));
     if (method?.allowChange && method.equivalent === 'CASH' && draft.changeFor.trim() && (!(change > 0) || change < Number(quote?.total ?? fallback.total))) return 'O valor do troco precisa ser maior ou igual ao total do pedido.';
@@ -182,9 +185,9 @@ export function Checkout({ slug, data, lines, byId, draft, patch, quote, quoting
 
     {step === 2 && <>
       <fieldset className="sf-fieldset"><legend><Icon name="card" size={20} />Forma de Pagamento</legend>
-        {data.paymentMethods.length > 0
-          ? <div className="sf-options" role="radiogroup" aria-label="Forma de pagamento">{data.paymentMethods.map(item => <button key={item.id} type="button" role="radio" aria-checked={draft.paymentId === item.id} className="sf-option" onClick={() => patch({ paymentId: item.id })}>
-            <span className="sf-ico"><Icon name={paymentIcon(item.equivalent)} size={18} /></span><span>{item.name}<small>{item.equivalent === 'PIX' ? (data.pixEnabled ? 'Pague com Pix: o código aparece ao confirmar o pedido' : `Pix ${delivery ? 'na entrega' : 'na retirada'}`) : `Pagamento ${delivery ? 'na entrega' : 'na retirada'}`}{item.requireDocument ? ' · pede CPF' : ''}</small></span><span className="sf-tick"><Icon name="check" size={14} /></span>
+        {offered.length > 0
+          ? <div className="sf-options" role="radiogroup" aria-label="Forma de pagamento">{offered.map(item => <button key={item.id} type="button" role="radio" aria-checked={draft.paymentId === item.id} className="sf-option" onClick={() => patch({ paymentId: item.id })}>
+            <span className="sf-ico"><Icon name={paymentIcon(item.equivalent)} size={18} /></span><span>{item.name}<small>{methodHint(item, delivery)}{item.requireDocument ? ' · pede CPF' : ''}</small></span><span className="sf-tick"><Icon name="check" size={14} /></span>
           </button>)}</div>
           : <p className="sf-muted">O pagamento é combinado com o restaurante na {delivery ? 'entrega' : 'retirada'}.</p>}
         {method?.allowChange && method.equivalent === 'CASH' && <label className="sf-field">Troco para (opcional)<input inputMode="decimal" placeholder="Ex.: 100,00" value={draft.changeFor} onChange={event => patch({ changeFor: event.target.value })} /></label>}
@@ -202,6 +205,6 @@ export function Checkout({ slug, data, lines, byId, draft, patch, quote, quoting
 
     <Totals quote={quote} fallback={fallback} quoting={quoting} />
     {quote && quote.freeDeliveryRemaining !== null && delivery && quote.freeDeliveryMin > 0 && <p className="sf-muted" style={{ fontSize: '.84rem' }}>Faltam {formatMoney(quote.freeDeliveryRemaining)} para a entrega grátis.</p>}
-    <p className="sf-muted" style={{ fontSize: '.8rem', textAlign: 'center' }}>{data.pixEnabled && method?.equivalent === 'PIX' ? 'Você paga pelo código Pix logo depois de confirmar o pedido' : `O pagamento é feito na ${delivery ? 'entrega' : 'retirada'}`}; o valor final confirma o desconto do cupom.</p>
+    <p className="sf-muted" style={{ fontSize: '.8rem', textAlign: 'center' }}>{method?.payOnline ? 'Você paga pelo código Pix logo depois de confirmar o pedido' : `O pagamento é feito na ${delivery ? 'entrega' : 'retirada'}`}; o valor final confirma o desconto do cupom.</p>
   </Dialog>;
 }
