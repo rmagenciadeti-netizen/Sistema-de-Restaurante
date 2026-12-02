@@ -1,6 +1,7 @@
 import './lib/env';
 import { assertProductionEnv } from './lib/env-check';
 import { ensureModuleCatalogOnce } from './lib/module-catalog';
+import { ensurePermissionRegistry } from './lib/access/registry';
 import { startAiConfigRefresh } from './lib/ai-provider';
 import express from 'express';
 import cors from 'cors';
@@ -78,6 +79,7 @@ import { fiscalRoutes } from './routes/fiscal';
 import { fiscalRegistryRoutes } from './routes/fiscal-registry';
 import { inboundRoutes, integrationRoutes } from './routes/integrations';
 import { auditRoutes } from './routes/audit';
+import { accessRoutes } from './routes/access';
 import { registerProviders } from './providers.config';
 import { embeddedWorkerEnabled, startEmbeddedWorker } from './lib/worker-runtime';
 import { STORE_IMAGE_KINDS } from './lib/store-images';
@@ -212,6 +214,7 @@ app.use('/api/v1/fiscal', fiscalRoutes);
 app.use('/api/v1/fiscal-registry', fiscalRegistryRoutes);
 app.use('/api/v1/integrations', integrationRoutes);
 app.use('/api/v1/audit', auditRoutes);
+app.use('/api/v1/access', accessRoutes);
 app.use('/api/v1/scale', scaleRoutes);
 app.use('/api/v1/promotions', promotionRoutes);
 app.use('/api/v1/category-schedules', categoryScheduleRoutes);
@@ -244,6 +247,7 @@ if (require.main === module) {
   const port = Number(process.env.PORT || 4000);
   const server = app.listen(port, () => console.log(`RM Restaurant API listening on port ${port}`));
   startAiConfigRefresh(prisma);
+  ensurePermissionRegistry().catch(error => console.error('permission registry sync failed:', error instanceof Error ? error.message : error));
   ensureModuleCatalogOnce().then(created => { if (created) console.log(`module catalog: ${created} module(s) added automatically`); }).catch(error => console.error('module catalog sync failed:', error instanceof Error ? error.message : error));
   // In 'api' mode (default outside production) this process also owns the WhatsApp Web sessions and releases scheduled orders.
   let manager: WhatsappSessionManager | null = null;

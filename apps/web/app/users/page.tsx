@@ -1,71 +1,85 @@
 'use client';
 
-import { useState } from 'react';
-import { api, AppUser, Employee, errorMessage, ListResponse, Unit } from '../../lib/api';
+import { Suspense, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { api, type ListResponse, type Unit } from '../../lib/api';
+import { canOpen } from '../../lib/access';
+import { accessErrorMessage } from '../../lib/access-ui';
+import type { AccessGroup, CatalogResponse } from '../../lib/types-access';
 import { useAutoLoad } from '../../lib/use-auto-load';
-import { AppShell, buttonClass, Field, Notice, panelClass, secondaryButtonClass, Select } from '../../components/app-shell';
+import { useAccess, useCan } from '../../lib/use-access';
+import { AppShell, Notice } from '../../components/app-shell';
+import { PageHeader, Tabs } from '../../components/ui';
+import { GroupsPanel } from '../../components/access/groups-panel';
+import { HistoryPanel } from '../../components/access/history-panel';
+import { UserAccessPanel } from '../../components/access/user-access-panel';
+import { UsersPanel } from '../../components/access/users-panel';
 
-const roles: Record<string, string> = { ADMIN: 'Administrador', MANAGER: 'Gerente', CASHIER: 'Caixa', WAITER: 'Garçom', KITCHEN: 'Cozinha', DELIVERY: 'Entregador', FINANCE: 'Financeiro', SUPPORT: 'Suporte' };
-const statuses: Record<string, string> = { ACTIVE: 'Ativo', INACTIVE: 'Inativo', BLOCKED: 'Bloqueado' };
-const emptyForm = { name: '', username: '', email: '', password: '', role: 'WAITER', unitId: '', employeeId: '', commissionPercent: '0', status: 'ACTIVE' };
+type TabKey = 'users' | 'groups' | 'history';
+const tabs: { key: TabKey; label: string }[] = [{ key: 'users', label: 'Usuários e funcionários' }, { key: 'groups', label: 'Grupos e perfis de permissões' }, { key: 'history', label: 'Histórico de permissões' }];
+const isTab = (value: string | null): value is TabKey => tabs.some(tab => tab.key === value);
 
-export default function UsersPage() {
-  const [items, setItems] = useState<AppUser[]>([]); const [units, setUnits] = useState<Unit[]>([]);
-  const [employees, setEmployees] = useState<Employee[]>([]); const [employeePage, setEmployeePage] = useState(1); const [employeeTotal, setEmployeeTotal] = useState(0);
-  const [form, setForm] = useState(emptyForm); const [editing, setEditing] = useState<AppUser | null>(null);
-  const [notice, setNotice] = useState<{ text: string; kind: 'error' | 'success' } | null>(null);
-  const ok = (text: string) => setNotice({ text, kind: 'success' });
-  const fail = (e: unknown, fallback: string) => setNotice({ text: errorMessage(e, fallback), kind: 'error' });
+function UsersContent() {
+  const params = useSearchParams();
+  const initial = params.get('tab');
+  const initialGroup = params.get('group');
+  const access = useAccess();
+  const can = useCan();
+  // Only the tabs the user's group may open are offered (the screen itself is guarded by the same permissions).
+  const visibleTabs = tabs.filter(tab => canOpen(access, tab.key === 'users' ? '/users' : `/users?tab=${tab.key}`));
+  // The tab is derived, never frozen: what the person picked, else what the address asks for, else the first one they may open (a permission taken away also takes the tab away).
+  const [picked, setPicked] = useState<TabKey | null>(null);
+  // The address is the source of truth when it changes from outside (menu links such as "Cadastros de usuários"): the tab follows it without remounting the screen.
+  const [seen, setSeen] = useState(initial);
+  if (seen !== initial) { setSeen(initial); setPicked(null); }
+  const wanted: TabKey = picked ?? (isTab(initial) ? initial : 'users');
+  const tab = visibleTabs.some(item => item.key === wanted) ? wanted : (visibleTabs[0]?.key ?? 'users');
+  const [groups, setGroups] = useState<AccessGroup[]>([]);
+  const [units, setUnits] = useState<Unit[]>([]);
+  const [catalog, setCatalog] = useState<CatalogResponse | null>(null);
+  const [openUser, setOpenUser] = useState<string | null>(null);
+  const [error, setError] = useState('');
+  const canSeeGroups = can('access.groups:query');
 
-  async function load() {
-    try {
-      const [users, unitList, people] = await Promise.all([api<ListResponse<AppUser>>('/users'), api<ListResponse<Unit>>('/units'), api<ListResponse<Employee>>(`/employees?page=${employeePage}&pageSize=100`)]);
-      setItems(users.items); setUnits(unitList.items);
-      setEmployees(people.items); setEmployeeTotal(people.total);
-    } catch (e) { fail(e, 'Erro ao carregar usuários'); }
+  async function loadGroups() {
+    if (!canSeeGroups) return;
+    try { setGroups((await api<{ items: AccessGroup[] }>('/access/groups')).items); setError(''); } catch (cause) { setError(accessErrorMessage(cause, 'Não foi possível carregar os grupos')); }
   }
-  useAutoLoad(load);
+  async function loadCatalog() {
+    if (catalog || !canSeeGroups) return;
+    try { setCatalog(await api<CatalogResponse>('/access/catalog')); } catch (cause) { setError(accessErrorMessage(cause, 'Não foi possível carregar o catálogo de permissões')); }
+  }
+  useAutoLoad(async () => {
+    await loadGroups();
+    try { setUnits((await api<ListResponse<Unit>>('/units')).items); } catch { /* the unit choice is optional */ }
+  });
 
-  function startEdit(user: AppUser) {
-    setEditing(user);
-    setForm({ name: user.name, username: user.username ?? '', email: user.email, password: '', role: user.role, unitId: user.unitId ?? '', employeeId: user.employeeId ?? '', commissionPercent: String(Number(user.commissionPercent ?? 0)), status: user.status });
+  function changeTab(next: TabKey) {
+    setPicked(next); setOpenUser(null);
+    const url = new URL(window.location.href);
+    if (next === 'users') url.searchParams.delete('tab'); else url.searchParams.set('tab', next);
+    url.searchParams.delete('group');
+    window.history.replaceState(null, '', url);
   }
-  function reset() { setEditing(null); setForm(emptyForm); }
-  async function save(event: React.FormEvent) {
-    event.preventDefault(); setNotice(null);
-    try {
-      if (editing) {
-        const body = { name: form.name, username: form.username || undefined, role: form.role, status: form.status, commissionPercent: Number(form.commissionPercent) || 0, ...(form.unitId !== (editing.unitId ?? '') ? { unitId: form.unitId || null } : {}), ...(form.employeeId !== (editing.employeeId ?? '') ? { employeeId: form.employeeId || null } : {}), ...(form.password ? { password: form.password } : {}) };
-        await api(`/users/${editing.id}`, { method: 'PATCH', body: JSON.stringify(body) });
-        ok(form.password ? 'Usuário atualizado e senha redefinida.' : 'Usuário atualizado.');
-      } else {
-        await api('/users', { method: 'POST', body: JSON.stringify({ name: form.name, username: form.username || undefined, email: form.email, password: form.password, role: form.role, unitId: form.unitId || undefined, employeeId: form.employeeId || undefined, commissionPercent: Number(form.commissionPercent) || 0 }) });
-        ok('Usuário criado.');
-      }
-      reset(); await load();
-    } catch (e) { fail(e, 'Erro ao salvar usuário'); }
-  }
-  const unitName = (id?: string | null) => (id ? units.find(unit => unit.id === id)?.name ?? 'Unidade' : 'Todas as unidades');
-  async function changeEmployeePage(next: number) {
-    try { const result = await api<ListResponse<Employee>>(`/employees?page=${next}&pageSize=100`); setEmployees(result.items); setEmployeeTotal(result.total); setEmployeePage(next); }
-    catch (error) { fail(error, 'Erro ao carregar funcionários'); }
+  function showUser(id: string) {
+    void loadCatalog(); setPicked('users'); setOpenUser(id);
+    const url = new URL(window.location.href);
+    url.searchParams.delete('tab'); url.searchParams.delete('group');
+    window.history.replaceState(null, '', url);
   }
 
   return <AppShell title="Usuários e permissões">
-    {notice && <Notice message={notice.text} kind={notice.kind} />}
-    <section className={`${panelClass} mb-6`}><h2 className="mb-4 text-lg font-semibold">{editing ? `Editar ${editing.name}` : 'Novo usuário'}</h2>
-      <form onSubmit={save} className="grid gap-4 md:grid-cols-3">
-        <Field label="Nome" required minLength={2} maxLength={160} value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} />
-        <Field label="Nome de usuário (opcional)" maxLength={32} pattern="[A-Za-z0-9._-]{3,32}" value={form.username} onChange={e => setForm({ ...form, username: e.target.value })} />
-        <Field label="E-mail" type="email" required disabled={!!editing} value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} />
-        <Field label={editing ? 'Nova senha (deixe em branco para manter)' : 'Senha (mín. 10 caracteres)'} type="password" autoComplete="new-password" required={!editing} minLength={10} maxLength={200} value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} />
-        <Select label="Perfil" value={form.role} onChange={e => setForm({ ...form, role: e.target.value })}>{Object.entries(roles).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</Select>
-        <Select label="Unidade" value={form.unitId} onChange={e => setForm({ ...form, unitId: e.target.value })}><option value="">Todas as unidades</option>{units.map(unit => <option key={unit.id} value={unit.id}>{unit.name}</option>)}</Select>
-        <div><Select label="Funcionário vinculado (opcional)" value={form.employeeId} onChange={e => setForm({ ...form, employeeId: e.target.value })}><option value="">Sem vínculo</option>{form.employeeId && !employees.some(employee => employee.id === form.employeeId) && <option value={form.employeeId}>Funcionário selecionado</option>}{employees.map(employee => <option key={employee.id} value={employee.id} disabled={employee.status !== 'ACTIVE'}>{employee.fullName} {employee.status !== 'ACTIVE' ? '(inativo)' : ''}</option>)}</Select><div className="mt-2 flex items-center gap-2 text-xs text-slate-400"><button type="button" className={secondaryButtonClass} disabled={employeePage <= 1} onClick={() => void changeEmployeePage(employeePage - 1)}>Anterior</button><span>Página {employeePage}</span><button type="button" className={secondaryButtonClass} disabled={employeePage * 100 >= employeeTotal} onClick={() => void changeEmployeePage(employeePage + 1)}>Próxima</button></div></div>
-        <Field label="Comissão (%)" type="number" min="0" max="100" step="0.01" value={form.commissionPercent} onChange={e => setForm({ ...form, commissionPercent: e.target.value })} />
-        {editing && <Select label="Situação" value={form.status} onChange={e => setForm({ ...form, status: e.target.value })}>{Object.entries(statuses).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</Select>}
-        <div className="flex items-end gap-2 md:col-span-3"><button className={buttonClass}>{editing ? 'Salvar usuário' : 'Criar usuário'}</button>{editing && <button type="button" className={secondaryButtonClass} onClick={reset}>Cancelar edição</button>}</div>
-      </form></section>
-    <section className={panelClass}><h2 className="mb-4 text-lg font-semibold">Usuários ({items.length})</h2><div className="grid gap-3 md:grid-cols-2">{items.map(user => <article key={user.id} className="flex items-start justify-between gap-3 rounded-lg border border-slate-200 p-4"><div><h3 className="font-semibold">{user.name} <span className={`text-xs ${user.status === 'ACTIVE' ? 'text-emerald-700' : 'text-red-700'}`}>{statuses[user.status] ?? user.status}</span></h3><p className="mt-1 text-sm text-slate-500">{user.username ? `@${user.username} · ` : ''}{user.email}</p><p className="mt-1 text-sm text-slate-700">{roles[user.role] ?? user.role} · {unitName(user.unitId)} · comissão {Number(user.commissionPercent ?? 0)}%</p><p className="mt-1 text-xs text-slate-500">{user.employeeId ? `Funcionário: ${employees.find(employee => employee.id === user.employeeId)?.fullName ?? 'vinculado'}` : 'Sem funcionário vinculado'}</p></div><button className={secondaryButtonClass} onClick={() => startEdit(user)}>Editar</button></article>)}</div>{items.length === 0 && <p className="text-slate-500">Nenhum usuário encontrado.</p>}</section>
+    <PageHeader title="Usuários e permissões" subtitle="Cadastre usuários, organize-os em grupos e defina o que cada um pode ver e fazer, tela por tela e ação por ação. As mudanças valem na hora, até para quem está com o sistema aberto." />
+    {error && <Notice message={error} />}
+    {visibleTabs.length > 1 && <Tabs<TabKey> label="Seções de usuários e permissões" wrap tabs={visibleTabs} value={tab} onChange={changeTab} />}
+    {tab === 'users' && (openUser
+      ? <UserAccessPanel key={openUser} userId={openUser} catalog={catalog} groups={groups} can={can} onBack={() => setOpenUser(null)} onChanged={loadGroups} />
+      : <UsersPanel groups={groups} units={units} can={can} canSeeGroups={canSeeGroups} fullAccess={Boolean(access?.fullAccess)} onOpenUser={showUser} onChanged={loadGroups} />)}
+    {tab === 'groups' && <GroupsPanel groups={groups} units={units} can={can} onGroupsChanged={loadGroups} onOpenUser={showUser} initialGroupId={initialGroup} />}
+    {tab === 'history' && <HistoryPanel canListUsers={can('users:query')} />}
   </AppShell>;
+}
+
+export default function UsersPage() {
+  return <Suspense fallback={null}><UsersContent /></Suspense>;
 }

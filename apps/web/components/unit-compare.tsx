@@ -1,27 +1,27 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { api, errorMessage, formatMoney, storedUser } from '../lib/api';
+import { api, errorMessage, formatMoney } from '../lib/api';
+import { useCan } from '../lib/use-access';
 import { Field, panelClass, secondaryButtonClass } from './app-shell';
 import { DonutChart } from './charts';
 import { DataTable, EmptyState, StatCard } from './ui';
 
 type Compare = { items: { id: string; name: string; status: string; revenue: number; orders: number; averageTicket: number; cancelledOrders: number; expenses: number; result: number; employees: number; tables: number }[]; totals: { revenue: number; orders: number; expenses: number; averageTicket: number; result: number } };
-const FINANCE = ['ADMIN', 'MANAGER', 'FINANCE'];
 
 export function UnitCompare() {
   const [from, setFrom] = useState(() => new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 1)).toISOString().slice(0, 10));
   const [to, setTo] = useState(() => new Date().toISOString().slice(0, 10));
   const [data, setData] = useState<Compare | null>(null);
   const [error, setError] = useState('');
-  const [allowed, setAllowed] = useState(false);
+  const allowed = useCan()('network:query');
 
   const load = useCallback(async () => {
     setError('');
     try { setData(await api<Compare>(`/units/compare?${new URLSearchParams({ from: new Date(`${from}T00:00:00Z`).toISOString(), to: new Date(`${to}T23:59:59Z`).toISOString() })}`)); }
     catch (cause) { setError(errorMessage(cause, 'Falha ao comparar as unidades')); }
   }, [from, to]);
-  useEffect(() => { const permitted = FINANCE.includes(storedUser().role ?? ''); setAllowed(permitted); if (permitted) void load(); }, [load]);
+  useEffect(() => { if (allowed) void load(); }, [allowed, load]);
   if (!allowed) return null;
 
   return <section className={`${panelClass} mt-6`}>

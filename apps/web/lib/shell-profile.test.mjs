@@ -12,14 +12,15 @@ globalThis.fetch = async url => {
   calls.push(path);
   const answer = answers[path];
   if (answer === 'network') throw new TypeError('network down');
-  return { status: answer.status ?? 200, ok: (answer.status ?? 200) < 400, json: async () => answer.body ?? {} };
+  return { status: answer.status ?? 200, ok: (answer.status ?? 200) < 400, headers: { get: name => answer.headers?.[name] ?? null }, json: async () => answer.body ?? {} };
 };
 
 const { hydrateShellProfile, refreshShellProfile, getShellProfile, resetShellProfile } = await import('./shell-profile.ts');
-const { userStorageKey } = await import('./api.ts');
+const { api, userStorageKey, unitStorageKey, tokenStorageKey } = await import('./api.ts');
+const access = (version = 1, extra = {}) => ({ version, fullAccess: false, permissions: ['pdv:view', 'orders:query'], group: { id: 'g1', name: 'Caixa', color: null, icon: null, systemKey: 'CASHIER' }, units: { scope: 'ALL_UNITS', unitIds: [], crossUnitRead: false, consolidatedReports: false }, ...extra });
 const settings = { settings: { menuLayout: { hidden: ['/crm'] }, company: { sidebarLayout: 'COMPACT' }, hours: { mode: 'OPEN', weekly: [], timezone: 'America/Sao_Paulo' } } };
 const full = () => ({
-  '/auth/me': { body: { user: { tenant: { name: 'Casa Teste', license: null }, enabledModules: ['pos', 'financial'] } } },
+  '/auth/me': { body: { user: { tenant: { name: 'Casa Teste', license: null }, enabledModules: ['pos', 'financial'], access: access() } } },
   '/ai/domains': { body: { available: [{ key: 'sales' }, { key: 'stock' }] } },
   '/settings': { body: settings },
 });
@@ -60,4 +61,43 @@ test('a transient failure keeps what was known; a definitive 403 on AI means non
   assert.deepEqual(getShellProfile().aiDomains, [], 'a real denial removes the specialists');
   storage.set(userStorageKey, JSON.stringify({ id: 'u3' })); hydrateShellProfile();
   assert.equal(getShellProfile().ready, false); assert.equal(getShellProfile().aiDomains, null, 'the profile of another user is not reused');
+});
+
+test('permissions are cached with the profile; a cache from before permissions existed is not trusted', async () => {
+  storage.set(userStorageKey, JSON.stringify({ id: 'u4' })); resetShellProfile(); hydrateShellProfile(); answers = full(); await refreshShellProfile();
+  assert.deepEqual(getShellProfile().access?.permissions, ['pdv:view', 'orders:query']);
+  const key = [...storage.keys()].find(item => item.startsWith('rm_shell_profile:') && item.endsWith(':u4'));
+  const cached = JSON.parse(storage.get(key));
+  resetShellProfile(); storage.set(key, JSON.stringify(cached)); hydrateShellProfile();
+  assert.deepEqual([getShellProfile().ready, getShellProfile().access?.group?.name], [true, 'Caixa'], 'a reload already knows the permissions');
+  delete cached.access; resetShellProfile(); storage.set(key, JSON.stringify(cached)); hydrateShellProfile();
+  assert.deepEqual([getShellProfile().ready, getShellProfile().access], [false, null], 'without permissions the shell waits for the fresh profile');
+});
+
+test('a newer permission version announced by any answer refreshes the profile once; the same version does not loop', async () => {
+  storage.set(tokenStorageKey, 'tok'); storage.set(userStorageKey, JSON.stringify({ id: 'u5' })); resetShellProfile(); hydrateShellProfile(); answers = full(); await refreshShellProfile();
+  assert.equal(getShellProfile().access?.version, 1);
+  const before = calls.filter(path => path === '/auth/me').length;
+  answers = { ...full(), '/auth/me': { body: { user: { enabledModules: null, access: access(2, { permissions: ['pdv:view'] }) } } }, '/units': { body: { items: [] }, headers: { 'x-access-version': '1' } } };
+  await api('/units');
+  assert.equal(calls.filter(path => path === '/auth/me').length, before, 'the same version changes nothing');
+  answers['/units'] = { body: { items: [] }, headers: { 'x-access-version': '2' } };
+  await api('/units');
+  for (let turn = 0; turn < 50 && getShellProfile().access?.version !== 2; turn += 1) await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(getShellProfile().access?.permissions, ['pdv:view'], 'the new permissions arrive without the user doing anything');
+  assert.equal(getShellProfile().access?.version, 2);
+  await api('/units'); await new Promise(resolve => setImmediate(resolve));
+  assert.equal(calls.filter(path => path === '/auth/me').length, before + 1, 'once the version matches nothing else is requested');
+  storage.delete(tokenStorageKey);
+});
+
+test('the unit a roaming user chose is kept only while the group still operates in it', async () => {
+  storage.set(userStorageKey, JSON.stringify({ id: 'u6' })); resetShellProfile(); hydrateShellProfile();
+  const roaming = access(1, { units: { scope: 'SELECTED_UNITS', unitIds: ['a', 'b'], crossUnitRead: false, consolidatedReports: false } });
+  storage.set(unitStorageKey, 'b'); answers = { ...full(), '/auth/me': { body: { user: { unitId: null, access: roaming } } } }; await refreshShellProfile();
+  assert.equal(storage.get(unitStorageKey), 'b');
+  answers = { ...full(), '/auth/me': { body: { user: { unitId: null, access: access(2, { units: { ...roaming.units, unitIds: ['a'] } }) } } } }; await refreshShellProfile();
+  assert.equal(storage.get(unitStorageKey), undefined, 'a unit the group no longer has is forgotten');
+  storage.set(unitStorageKey, 'a'); answers = { ...full(), '/auth/me': { body: { user: { unitId: 'home', access: roaming } } } }; await refreshShellProfile();
+  assert.equal(storage.get(unitStorageKey), undefined, 'a user with a unit of their own never roams');
 });

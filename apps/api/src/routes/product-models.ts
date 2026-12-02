@@ -4,7 +4,8 @@ import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { serializable } from '../lib/serializable';
 import { canSeeCosts } from '../lib/redact';
-import { FINANCE_ROLES, MANAGEMENT_ROLES, PRODUCTION_ROLES, requireRoles } from '../lib/permissions';
+import { MANAGEMENT_ROLES, requireRoles } from '../lib/permissions';
+import { can } from '../lib/access/can';
 import { duplicateMessage, emptyToNull, initialStockField, productSchema, productScope, validateCatalogFields } from '../lib/product-models-fields';
 import { isModelKey, modelIngredientIds, modelInputSchema, modelSectorIds, resolveModel, type ResolvedModel } from '../lib/product-models';
 import { loadProductModel, syncProductModel } from '../lib/product-models-store';
@@ -19,7 +20,6 @@ const createBody = z.object({ product: productFields.extend({ initialStock: init
 const updateBody = z.object({ product: productFields.omit({ unitId: true }).extend({ active: z.boolean().optional() }).partial().optional(), model: modelInputSchema });
 
 const invalid = (res: Response, error: z.ZodError) => res.status(400).json({ message: error.issues[0]?.message ?? 'Dados do produto inválidos.', errors: error.flatten() });
-const readsRecipe = (role: NonNullable<Request['auth']>['role']) => PRODUCTION_ROLES.includes(role) || FINANCE_ROLES.includes(role);
 const audit = (key: string, model: ResolvedModel) => ({ modelKey: key, sizes: model.sizes.length, groups: Object.fromEntries(model.groups.map(group => [group.role, group.options.length])), recipeLines: model.recipe?.ingredients.length ?? null });
 
 // References that must belong to the restaurant (and to the user's unit, when bound to one); returns the Portuguese message of the first problem.
@@ -35,8 +35,7 @@ async function invalidReference(req: Request, refs: { unitId?: string | null; ca
 }
 
 async function modelResponse(req: Request, product: Product) {
-  const role = req.auth!.role;
-  const state = await loadProductModel(prisma, product, { recipe: readsRecipe(role), margin: canSeeCosts(role) });
+  const state = await loadProductModel(prisma, product, { recipe: can(req, 'inventory.recipes:query'), margin: canSeeCosts(req.auth) });
   return state && { product, ...state };
 }
 

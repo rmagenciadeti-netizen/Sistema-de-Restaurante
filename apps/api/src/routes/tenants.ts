@@ -1,3 +1,4 @@
+import { ensureSystemGroups } from '../lib/access/groups';
 import { Router } from 'express';
 import { createHmac } from 'node:crypto';
 import { BillingPeriod, Prisma } from '@prisma/client';
@@ -132,6 +133,8 @@ tenantRoutes.post('/', async (req, res, next) => {
       const tenant = await tx.tenant.create({ data: { name, slug, plan, status: 'TRIAL' } });
       const unit = await tx.unit.create({ data: { tenantId: tenant.id, name: unitName, code: 'MATRIZ' } });
       const user = await tx.user.create({ data: { tenantId: tenant.id, unitId: unit.id, name: adminName, email: adminEmail, passwordHash, role: 'ADMIN' } });
+      // The nine standard groups are created with the restaurant; the first administrator joins the Administrador group.
+      await ensureSystemGroups(tenant.id, tx);
       if (commercialPlan) {
         const price = commercialPlan.prices.find(item => item.period === BillingPeriod.MONTHLY) ?? commercialPlan.prices[0];
         await tx.tenantLicense.create({ data: {

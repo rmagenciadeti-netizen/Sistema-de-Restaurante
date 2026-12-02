@@ -1,5 +1,4 @@
 import { FinancialEntryStatus, FinancialEntryType, OrderStatus, PaymentStatus, Prisma, StockMovementType } from '@prisma/client';
-import { MANAGEMENT_ROLES } from '../permissions';
 import { prisma } from '../prisma';
 import { loadSettings } from '../settings';
 import { addDays, forecastWithRange, goalProgress } from '../intelligence';
@@ -285,7 +284,7 @@ const profitMargins: ToolDef = {
 const customersRfm: ToolDef = {
   name: 'rfm', description: 'Recência, frequência e valor; segmentação, recorrentes e inativos', parts: ['customers', 'orders'],
   async run(ctx, period) {
-    const personal = MANAGEMENT_ROLES.includes(ctx.role); const money = canSeeMoney(ctx); const now = new Date();
+    const personal = ctx.access.has('employees:query'); const money = canSeeMoney(ctx); const now = new Date();
     const [customers, sums] = await Promise.all([
       prisma.customer.findMany({ where: { tenantId: ctx.tenantId, active: true }, select: { id: true, name: true, marketingConsent: true }, take: 5000 }),
       prisma.order.groupBy({ by: ['customerId'], where: { tenantId: ctx.tenantId, ...(ctx.unitId ? { unitId: ctx.unitId } : {}), status: 'COMPLETED', customerId: { not: null } }, _count: true, _sum: { total: true }, _min: { createdAt: true }, _max: { createdAt: true } }),

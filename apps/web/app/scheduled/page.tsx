@@ -2,7 +2,8 @@
 
 import Link from '../../components/nav-link';
 import { useState } from 'react';
-import { api, formatMoney, ListResponse, storedUser, toIso } from '../../lib/api';
+import { api, formatMoney, ListResponse, toIso } from '../../lib/api';
+import { can } from '../../lib/use-access';
 import { useAutoLoad } from '../../lib/use-auto-load';
 import { AppShell, buttonClass, Field, Notice, panelClass, secondaryButtonClass } from '../../components/app-shell';
 import { OpsNav } from '../../components/ops-nav';
@@ -47,8 +48,7 @@ export default function ScheduledPage() {
   const reschedule = (order: OpsOrder, value: string) => run(order, () => api(`/orders/${order.id}/schedule`, { method: 'PATCH', body: JSON.stringify({ scheduledFor: toIso(value) }) }), `Pedido ${orderTitle(order)} reagendado.`);
   const cancel = (order: OpsOrder) => run(order, () => api(`/orders/${order.id}/status`, { method: 'PATCH', body: JSON.stringify({ status: 'CANCELLED' }) }), `Pedido ${orderTitle(order)} cancelado.`);
   function requestCancel(order: OpsOrder) {
-    const role = storedUser().role;
-    if (role === 'ADMIN' || role === 'MANAGER') { if (window.confirm(`Cancelar o pedido agendado ${orderTitle(order)}?`)) void cancel(order); return; }
+    if (can('pdv.release:approve')) { if (window.confirm(`Cancelar o pedido agendado ${orderTitle(order)}?`)) void cancel(order); return; }
     setCancelTarget(order);
   }
 

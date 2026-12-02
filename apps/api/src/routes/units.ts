@@ -1,20 +1,27 @@
-import { Router } from 'express';
+import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { requireAuth, requireTenant } from '../middleware/auth';
-import { ALL_TENANT_ROLES, FINANCE_ROLES, MANAGEMENT_ROLES, allowRead } from '../lib/permissions';
+import { ALL_TENANT_ROLES, MANAGEMENT_ROLES, allowRead } from '../lib/permissions';
 
 export const unitRoutes = Router();
+// The units a user may even see: the own unit, the units of the group (operate in selected units) or - when the group reads other units - all of them.
+// (`/units` is open to every signed-in user, so this is where the group's unit scope keeps other units' names and addresses private.)
+function unitFilter(req: Request) {
+  const auth = req.auth!; const units = auth.access?.units;
+  if (!units || units.scope === 'ALL_UNITS' || units.crossUnitRead) return auth.homeUnitId ? (units?.crossUnitRead ? {} : { id: auth.homeUnitId }) : {};
+  if (units.scope === 'OWN_UNIT') return { id: auth.homeUnitId ?? '' };
+  return { id: { in: auth.homeUnitId ? units.unitIds.filter(id => id === auth.homeUnitId) : [...units.unitIds] } };
+}
 unitRoutes.use(requireAuth, requireTenant, allowRead(ALL_TENANT_ROLES, MANAGEMENT_ROLES));
 const schema = z.object({ name: z.string().min(2).max(100), code: z.string().max(30).optional(), address: z.string().max(500).optional(), serviceFeePercent: z.number().min(0).max(30).multipleOf(0.01).optional(), waiterSharePercent: z.number().min(0).max(100).multipleOf(0.01).optional() });
 unitRoutes.get('/', async (req, res, next) => {
-  try { const items = await prisma.unit.findMany({ where: { tenantId: req.auth!.tenantId!, ...(req.auth!.unitId ? { id: req.auth!.unitId } : {}) }, orderBy: { name: 'asc' } }); return res.json({ items, total: items.length }); }
+  try { const items = await prisma.unit.findMany({ where: { tenantId: req.auth!.tenantId!, ...unitFilter(req) }, orderBy: { name: 'asc' } }); return res.json({ items, total: items.length }); }
   catch (error) { return next(error); }
 });
 // Side-by-side performance of the tenant's units over real completed sales and settled expenses; unit-bound users only see their own unit.
 unitRoutes.get('/compare', async (req, res, next) => {
   try {
-    if (!FINANCE_ROLES.includes(req.auth!.role)) return res.status(403).json({ message: 'Insufficient permissions' });
     const query = z.object({ from: z.string().datetime().optional(), to: z.string().datetime().optional() }).safeParse(req.query);
     if (!query.success) return res.status(400).json({ message: 'Invalid period' });
     const now = new Date();

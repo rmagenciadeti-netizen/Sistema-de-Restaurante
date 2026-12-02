@@ -2,7 +2,8 @@
 
 import { Fragment, useState } from 'react';
 import Link from '../../components/nav-link';
-import { ApiError, api, errorMessage, FiscalDocument, formatDateTime, formatMoney, ListResponse, Order, saveText, storedUser } from '../../lib/api';
+import { ApiError, api, errorMessage, FiscalDocument, formatDateTime, formatMoney, ListResponse, Order, saveText } from '../../lib/api';
+import { useCan } from '../../lib/use-access';
 import { useAutoLoad } from '../../lib/use-auto-load';
 import { AppShell, buttonClass, Field, Notice, panelClass, secondaryButtonClass, Select } from '../../components/app-shell';
 import { Badge, DataTable, EmptyState, PageHeader, Tabs, dangerButtonClass, textareaClass } from '../../components/ui';
@@ -76,7 +77,7 @@ export default function FiscalPage() {
   // ---------- Numeração ----------
   const [numbering, setNumbering] = useState<Record<Kind, { series: string; nextNumber: string }>>({ NFCE: { series: '1', nextNumber: '1' }, NFE: { series: '1', nextNumber: '1' } });
   const [numberingEnv, setNumberingEnv] = useState<FiscalEnvironment | null>(null); const [numberingBusy, setNumberingBusy] = useState<Kind | null>(null);
-  const canEditNumbering = ['ADMIN', 'MANAGER'].includes(storedUser().role ?? '');
+  const canEditNumbering = useCan()('fiscal.numbering:configure');
 
   async function loadDocuments(current = filters) {
     const params = setPeriodParams(new URLSearchParams({ take: '200' }), current.period);
@@ -361,7 +362,7 @@ export default function FiscalPage() {
         <Field label="Próximo número" required type="number" min="1" step="1" disabled={!canEditNumbering} value={numbering[kind].nextNumber} onChange={e => setNumbering({ ...numbering, [kind]: { ...numbering[kind], nextNumber: e.target.value } })} />
         {canEditNumbering && <div className="flex items-end"><button className={buttonClass} disabled={numberingBusy === kind}>{numberingBusy === kind ? 'Salvando...' : 'Salvar'}</button></div>}
       </form>)}</div>
-      {!canEditNumbering && <p className="mt-3 text-sm text-slate-500">Somente administradores e gerentes alteram a numeração.</p>}
+      {!canEditNumbering && <p className="mt-3 text-sm text-slate-500">Seu perfil não pode alterar a numeração.</p>}
     </section>}
 
     {preview && <DanfePreview preview={preview} onClose={() => setPreview(null)} onTransmit={() => void emit()} busy={busy} />}

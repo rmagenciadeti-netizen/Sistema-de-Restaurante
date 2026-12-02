@@ -3,7 +3,8 @@ import { PrintJobKind, PrintJobStatus, PrinterKind } from '@prisma/client';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { requireAuth, requireTenant } from '../middleware/auth';
-import { allowRead, CASH_ROLES, FINANCE_ROLES, MANAGEMENT_ROLES, PRODUCTION_ROLES, requireRoles } from '../lib/permissions';
+import { allowRead, CASH_ROLES, MANAGEMENT_ROLES, PRODUCTION_ROLES, requireRoles } from '../lib/permissions';
+import { can } from '../lib/access/can';
 import { companyHeader, enqueueReceipt, fiscalDocumentText, loadFiscalDocument, loadSaleOrder, ReceiptError, receiptLines, saleReceiptText } from '../lib/receipts';
 import { loadTransaction } from '../lib/tef/service';
 import { generateAgentToken, hashAgentToken } from '../lib/agent-auth';
@@ -20,8 +21,8 @@ const receiptFailure = (res: import('express').Response, next: import('express')
 printingRoutes.post('/receipts/tef/:transactionId', requireRoles(...CASH_ROLES), async (req, res, next) => {
   try {
     const body = receiptBody.safeParse(req.body ?? {}); if (!body.success) return res.status(400).json({ message: 'Validation failed' });
-    const { tenantId, userId, role } = req.auth!;
-    const transaction = await loadTransaction(tenantId!, req.params.transactionId, unitOfReq(req), FINANCE_ROLES.includes(role) ? null : userId);
+    const { tenantId, userId } = req.auth!;
+    const transaction = await loadTransaction(tenantId!, req.params.transactionId, unitOfReq(req), can(req, 'tef:manage') ? null : userId);
     if (!transaction) return res.status(404).json({ message: 'Transação não encontrada.' });
     if (transaction.status !== 'APPROVED') return res.status(409).json({ message: 'Só há comprovante TEF para transação aprovada.', code: 'TEF_NOT_APPROVED' });
     const scope = { tenantId: tenantId!, unitId: transaction.unitId };

@@ -6,7 +6,8 @@ import { PageHeader } from '../../components/ui';
 import { useSettings } from '../../lib/use-settings';
 
 export default function OrderStatusesPage() {
-  const { draft, canEdit, notice, setNotice, saving, isDirty, patch, save } = useSettings();
+  const { draft, canEdit: canEditSection, notice, setNotice, saving, isDirty, patch, save } = useSettings();
+  const canEdit = canEditSection('orderStatuses');
   const items = draft?.orderStatuses.items ?? [];
 
   async function submit() {
@@ -18,7 +19,7 @@ export default function OrderStatusesPage() {
     <PageHeader title="Status de pedido personalizado" subtitle="Escolha quais etapas aparecem no acompanhamento dos pedidos e renomeie os títulos exibidos. A chave interna de cada status não muda."
       actions={<button type="button" onClick={() => void submit()} disabled={!canEdit || saving || !draft || !isDirty('orderStatuses')} className={buttonClass}>{saving ? 'Salvando…' : 'Salvar'}</button>} />
     {notice && <Notice message={notice.text} kind={notice.kind} />}
-    {draft && !canEdit && <Notice message="Seu perfil pode apenas consultar; somente administradores e gerentes podem alterar os status." />}
+    {draft && !canEdit && <Notice message="Seu perfil pode apenas consultar os status; para alterá-los é preciso a permissão de configurar o PDV e os status dos pedidos." />}
     {draft ? <OrderStatusesSection value={draft.orderStatuses} disabled={!canEdit || saving} onChange={change => patch('orderStatuses', change)} /> : <p className="text-sm text-slate-500">Carregando…</p>}
   </AppShell>;
 }

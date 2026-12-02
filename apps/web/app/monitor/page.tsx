@@ -2,7 +2,8 @@
 
 import Link from '../../components/nav-link';
 import { useState } from 'react';
-import { api, ApiError, formatDateTime, formatMoney, ListResponse, storedUser } from '../../lib/api';
+import { api, ApiError, formatDateTime, formatMoney, ListResponse } from '../../lib/api';
+import { can } from '../../lib/use-access';
 import { useAutoLoad } from '../../lib/use-auto-load';
 import { AppShell, buttonClass, Notice, secondaryButtonClass } from '../../components/app-shell';
 import { OpsNav } from '../../components/ops-nav';
@@ -92,8 +93,8 @@ export default function MonitorPage() {
     finally { setBusyId(''); }
   }
   function requestCancel(order: OpsOrder) {
-    const role = storedUser().role;
-    if (role === 'ADMIN' || role === 'MANAGER') { if (window.confirm(`Cancelar o pedido ${orderTitle(order)}?`)) void changeStatus(order, 'CANCELLED'); return; }
+    // Whoever may approve releases cancels right away (after confirming); the others need the administrator password.
+    if (can('pdv.release:approve')) { if (window.confirm(`Cancelar o pedido ${orderTitle(order)}?`)) void changeStatus(order, 'CANCELLED'); return; }
     setCancelTarget(order);
   }
 

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import bcrypt from 'bcryptjs';
 import { once } from 'node:events';
 import { prisma } from './prisma';
+import { installStandardGroups } from './access/test-support';
 
 test('API security controls and tenant authentication', async () => {
   process.env.CORS_ORIGIN = 'http://localhost:3000,https://restaurant.example';
@@ -30,6 +31,7 @@ test('API security controls and tenant authentication', async () => {
     if (args.select && !args.select.status) return { id: 'user-1', name: 'User', email: 'user@example.com', role: 'ADMIN', tenantId: 'tenant-1', unitId: null };
     return { id: 'user-1', name: 'User', email: 'user@example.com', passwordHash, role: 'ADMIN', status: accountStatus, tenantId, unitId: null, authVersion, tenant: tenantId ? { status: tenantStatus, license: null, modules: [] } : null };
   };
+  const restoreGroups = installStandardGroups();
   const login = () => fetch(`${base}/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: 'user@example.com', password: 'correct-password' }) });
   try {
     const health = await fetch(`${base}/health`, { headers: { origin: 'https://restaurant.example' } });
@@ -98,6 +100,7 @@ test('API security controls and tenant authentication', async () => {
     assert.equal((await fetch(`${base}/health`)).status, 200, 'the host health check is never throttled');
   } finally {
     (prisma.user as any).findUnique = originalFindUnique;
+    restoreGroups();
     await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
     await prisma.$disconnect();
   }

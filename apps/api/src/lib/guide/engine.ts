@@ -3,6 +3,8 @@ import { ALL_TENANT_ROLES, CASH_ROLES, DELIVERY_ROLES, FINANCE_ROLES, MANAGEMENT
 import screensIndex from './screens.generated.json';
 import { PROCEDURES } from './procedures';
 import { ROLE_LABELS, type Procedure, type RoleGroups, type RoleSet } from './types';
+import type { EffectiveAccess } from '../access/effective';
+import { screenAccess } from '../access/screen-access';
 
 export type Screen = { href: string; menu: { label: string; group: string; href: string }[]; module: string | null; title: string | null; subtitle: string | null; tabs: string[]; fields: { label: string; hint?: string }[]; buttons: string[] };
 export const SCREENS = screensIndex.screens as Screen[];
@@ -20,7 +22,10 @@ const HOW_TO = /\b(como|onde|qual (o )?(menu|tela|caminho)|passo a passo|ensin\w
 const FIELD_QUESTION = /\b(o que (e|significa|quer dizer)|para que serve|qual a diferenca|o que preencho|o que coloco|como preencho)\b/;
 const SCREEN_QUESTION = /\b(expli[cq]\w* (esta|essa|a) tela|o que (e|faz) (esta|essa) tela|para que serve (esta|essa) tela|ajuda (desta|dessa) tela|como (usar|uso|funciona) (esta|essa) tela|onde estou)\b/;
 
-export type GuideAccess = { viewRoles: string[]; editRoles: string[]; canView: boolean; canEdit: boolean; module: string | null; moduleAvailable: boolean | null };
+// Who is asking: the role alone (older callers) or the role together with the effective permissions, which is what decides what the user really may open and change.
+export type Viewer = UserRole | null | { role: UserRole | null; access?: EffectiveAccess };
+export const viewerParts = (viewer: Viewer): { role: UserRole | null; access?: EffectiveAccess } => (viewer !== null && typeof viewer === 'object' ? viewer : { role: viewer });
+export type GuideAccess = { viewRoles: string[]; editRoles: string[]; canView: boolean; canEdit: boolean; byPermission?: boolean; module: string | null; moduleAvailable: boolean | null };
 export type GuideResponse = {
   matched: boolean; kind: 'procedure' | 'screen' | 'field' | 'fallback' | 'none'; confidence: 'high' | 'medium' | 'low';
   answer: string;
@@ -38,19 +43,27 @@ export function menuPathOf(procedure: Pick<Procedure, 'menuHref' | 'href' | 'tab
 }
 const roleNames = (roles: UserRole[]) => roles.map(role => ROLE_LABELS[role] ?? role);
 
-function accessOf(procedure: Procedure, role: UserRole | null, enabledModules: string[] | null | undefined): GuideAccess {
+function accessOf(procedure: Procedure, viewer: Viewer, enabledModules: string[] | null | undefined): GuideAccess {
+  const { role, access } = viewerParts(viewer);
   const view = ROLE_GROUPS[procedure.view]; const edit = ROLE_GROUPS[procedure.edit];
+  const screen = access ? screenAccess(access, procedure.menuHref || procedure.href) : null;
   return {
-    viewRoles: roleNames(view), editRoles: roleNames(edit), canView: role ? view.includes(role) : true, canEdit: role ? edit.includes(role) : true,
+    viewRoles: roleNames(view), editRoles: roleNames(edit), byPermission: Boolean(screen), canView: screen ? screen.view : role ? view.includes(role) : true, canEdit: screen ? screen.edit : role ? edit.includes(role) : true,
     module: procedure.module ?? null, moduleAvailable: procedure.module ? (enabledModules == null ? true : enabledModules.includes(procedure.module)) : null,
   };
+}
+
+// The warning a user gets about a screen: by permission (their own group) when the engine knows it, by role otherwise.
+export function accessNotice(access: GuideAccess, kind: 'view' | 'edit'): string {
+  if (access.byPermission) return kind === 'view' ? '⚠️ Seu perfil não acessa esta tela. Se precisar dela, peça ao administrador para liberar no seu grupo de permissões.' : '⚠️ Seu perfil só consulta esta tela. Se precisar alterar, peça ao administrador para liberar no seu grupo de permissões.';
+  return kind === 'view' ? `⚠️ Seu perfil não acessa esta tela. Quem acessa: ${access.viewRoles.join(', ')}.` : `⚠️ Seu perfil só consulta esta tela. Quem altera: ${access.editRoles.join(', ')}.`;
 }
 
 function renderProcedure(procedure: Procedure, access: GuideAccess): string {
   const lines = [`${procedure.title}`, procedure.summary, '', `Onde: ${menuPathOf(procedure)}`];
   if (access.module && access.moduleAvailable === false) lines.push('⚠️ Esta área não está habilitada no plano da sua empresa. Fale com o suporte para contratar.');
-  if (!access.canView) lines.push(`⚠️ Seu perfil não acessa esta tela. Quem acessa: ${access.viewRoles.join(', ')}.`);
-  else if (!access.canEdit) lines.push(`⚠️ Seu perfil só consulta esta tela. Quem altera: ${access.editRoles.join(', ')}.`);
+  if (!access.canView) lines.push(accessNotice(access, 'view'));
+  else if (!access.canEdit) lines.push(accessNotice(access, 'edit'));
   lines.push('', 'Passo a passo:', ...procedure.steps.map((step, index) => `${index + 1}. ${step}`));
   if (procedure.fields.length) lines.push('', 'Campos:', ...procedure.fields.map(field => `• ${field.label}: ${field.help}`));
   if (procedure.verify.length) lines.push('', 'Como conferir:', ...procedure.verify.map(item => `✔ ${item}`));
@@ -103,7 +116,7 @@ function fieldMatches(question: string) {
   return found.sort((a, b) => Number(b.exact) - Number(a.exact) || a.size - b.size);
 }
 
-export function explainScreen(page: string, role: UserRole | null, enabledModules: string[] | null | undefined): GuideResponse {
+export function explainScreen(page: string, role: Viewer, enabledModules: string[] | null | undefined): GuideResponse {
   const path = page.split('?')[0].replace(/\/+$/, '') || '/dashboard';
   const screen = SCREEN_BY_HREF.get(path);
   if (!screen) return { matched: true, kind: 'fallback', confidence: 'low', answer: 'Não tenho a descrição desta tela no guia. Pergunte como fazer uma tarefa específica (ex.: "Como cadastro um produto?") ou abra o menu lateral e procure pelo nome da área.', related: [], notice: NOTICE };
@@ -127,12 +140,12 @@ export function explainScreen(page: string, role: UserRole | null, enabledModule
   };
 }
 
-export function topicById(id: string, role: UserRole | null, enabledModules: string[] | null | undefined): GuideResponse | null {
+export function topicById(id: string, role: Viewer, enabledModules: string[] | null | undefined): GuideResponse | null {
   const procedure = PROCEDURES.find(item => item.id === id);
   return procedure ? toResponse(procedure, accessOf(procedure, role, enabledModules), 'high') : null;
 }
 
-export function answerGuide(question: string, options: { page?: string; role: UserRole | null; enabledModules?: string[] | null }): GuideResponse {
+export function answerGuide(question: string, options: { page?: string; role: Viewer; enabledModules?: string[] | null }): GuideResponse {
   const { page, role, enabledModules } = options;
   const normalized = normalize(question);
   if (SCREEN_QUESTION.test(normalized) && page) return explainScreen(page, role, enabledModules);

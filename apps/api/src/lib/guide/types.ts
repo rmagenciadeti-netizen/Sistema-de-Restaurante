@@ -25,5 +25,5 @@ export type Procedure = {
   view: RoleSet; edit: RoleSet;
 };
 
-export const ROLE_LABELS: Record<string, string> = { ADMIN: 'Administrador', MANAGER: 'Gerente', CASHIER: 'Caixa', WAITER: 'Garçom', KITCHEN: 'Cozinha', DELIVERY: 'Entregador', FINANCE: 'Financeiro', SUPPORT: 'Suporte' };
+export const ROLE_LABELS: Record<string, string> = { ADMIN: 'Administrador', MANAGER: 'Gerente', CASHIER: 'Caixa', WAITER: 'Garçom', KITCHEN: 'Cozinha', DELIVERY: 'Entregador', FINANCE: 'Financeiro', SUPPORT: 'Suporte', SUPERVISOR: 'Supervisor', STAFF: 'Colaborador' };
 export type RoleGroups = Record<RoleSet, UserRole[]>;

@@ -1,10 +1,11 @@
 'use client';
 
 import { useEffect, useLayoutEffect, useSyncExternalStore } from 'react';
-import { api, ApiError, userStorageKey } from './api';
+import { api, ApiError, onAccessVersion, selectedUnit, selectUnit, userStorageKey } from './api';
 import type { SettingsResponse, TenantSettings } from './settings';
+import type { AccessSummary } from './types-access';
 
-// What the shell (top bar, side menu, dashboard tiles) needs to know about the signed-in profile: licensed modules, permitted AI specialists, hidden menu entries, store hours.
+// What the shell (top bar, side menu, dashboard tiles) needs to know about the signed-in profile: licensed modules, permissions, permitted AI specialists, hidden menu entries, store hours.
 // One shared store per browser session, so moving between screens never resets it and the menu is never rebuilt from "nothing" on every page:
 //   1. the last known profile (localStorage, per user) is applied before the first paint;
 //   2. the API answers are applied silently on top (stale-while-revalidate);
@@ -16,15 +17,17 @@ export type ShellProfile = {
   tenant: ShellTenant;
   // undefined = not known yet, null = unrestricted (company without a licence row), array = contracted modules.
   enabledModules: string[] | null | undefined;
-  // null = not known yet; the API decides (licence AND role).
+  // null = not known yet; the API decides (licence AND permission).
   aiDomains: string[] | null;
   menuHidden: string[] | null;
   sidebarLayout: string | null;
   hours: TenantSettings['hours'] | null;
+  // The user's permissions and units (group + individual exceptions). null = not known yet: screens wait for it instead of guessing. The API enforces them on every request.
+  access: AccessSummary | null;
 };
-export const EMPTY_PROFILE: ShellProfile = { ready: false, tenant: undefined, enabledModules: undefined, aiDomains: null, menuHidden: null, sidebarLayout: null, hours: null };
+export const EMPTY_PROFILE: ShellProfile = { ready: false, tenant: undefined, enabledModules: undefined, aiDomains: null, menuHidden: null, sidebarLayout: null, hours: null, access: null };
 
-type Persisted = Pick<ShellProfile, 'tenant' | 'enabledModules' | 'aiDomains' | 'menuHidden' | 'sidebarLayout' | 'hours'>;
+type Persisted = Pick<ShellProfile, 'tenant' | 'enabledModules' | 'aiDomains' | 'menuHidden' | 'sidebarLayout' | 'hours' | 'access'>;
 const CACHE_PREFIX = 'rm_shell_profile:';
 
 let state: ShellProfile = EMPTY_PROFILE;
@@ -34,6 +37,7 @@ let loadedAt = 0;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach(listener => listener());
 const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
+export const subscribeShellProfile = subscribe;
 
 function currentKey(): string | null {
   try {
@@ -45,8 +49,8 @@ function currentKey(): string | null {
 function set(patch: Partial<ShellProfile>) {
   state = { ...state, ...patch };
   if (cacheKey) {
-    const { tenant, enabledModules, aiDomains, menuHidden, sidebarLayout, hours } = state;
-    const data: Persisted = { tenant, enabledModules, aiDomains, menuHidden, sidebarLayout, hours };
+    const { tenant, enabledModules, aiDomains, menuHidden, sidebarLayout, hours, access } = state;
+    const data: Persisted = { tenant, enabledModules, aiDomains, menuHidden, sidebarLayout, hours, access };
     try { localStorage.setItem(cacheKey, JSON.stringify(data)); } catch { /* storage unavailable */ }
   }
   emit();
@@ -60,7 +64,8 @@ export function hydrateShellProfile() {
   if (key) {
     try {
       const raw = JSON.parse(localStorage.getItem(key) ?? 'null') as Partial<Persisted> | null;
-      if (raw && typeof raw === 'object') state = { ...EMPTY_PROFILE, ...raw, ready: true };
+      // A cache written before permissions existed is incomplete: wait for the fresh profile instead of showing a menu without them.
+      if (raw && typeof raw === 'object') state = { ...EMPTY_PROFILE, ...raw, access: raw.access ?? null, ready: Boolean(raw.access) };
     } catch { /* ignore a corrupted cache */ }
   }
   emit();
@@ -84,12 +89,17 @@ async function withRetry<T>(call: () => Promise<T>): Promise<{ ok: true; value: 
 
 async function load() {
   const [me, ai, settings] = await Promise.all([
-    withRetry(() => api<{ user: { tenant?: ShellTenant; enabledModules?: string[] | null } }>('/auth/me')),
+    withRetry(() => api<{ user: { name?: string; role?: string; tenant?: ShellTenant; enabledModules?: string[] | null; unitId?: string | null; access?: AccessSummary | null } }>('/auth/me')),
     withRetry(() => api<{ available: { key: string }[] }>('/ai/domains')),
     withRetry(() => api<SettingsResponse>('/settings')),
   ]);
   const patch: Partial<ShellProfile> = {};
-  if (me.ok) { if (me.value.user?.tenant) patch.tenant = me.value.user.tenant; patch.enabledModules = me.value.user?.enabledModules ?? null; }
+  if (me.ok) {
+    if (me.value.user?.tenant) patch.tenant = me.value.user.tenant; patch.enabledModules = me.value.user?.enabledModules ?? null;
+    if (me.value.user?.access) patch.access = me.value.user.access;
+    forgetUnavailableUnit(me.value.user?.unitId, patch.access ?? state.access);
+    refreshStoredUser(me.value.user);
+  }
   else if (state.enabledModules === undefined) patch.enabledModules = null; // same as before: with no answer the menu is not restricted (the API enforces modules on every request)
   if (ai.ok) patch.aiDomains = ai.value.available.map(item => item.key);
   else if (ai.definitive) patch.aiDomains = [];
@@ -97,6 +107,23 @@ async function load() {
   else if (state.menuHidden === null) patch.menuHidden = [];
   set({ ...patch, ready: true });
   if (me.ok || ai.ok || settings.ok) loadedAt = Date.now();
+}
+
+// The user stored at sign-in keeps the role, name and unit that screens read (storedUser); an administrator may have changed them since.
+function refreshStoredUser(fresh: { name?: string; role?: string; unitId?: string | null } | undefined) {
+  if (!fresh) return;
+  try {
+    const stored = JSON.parse(localStorage.getItem(userStorageKey) ?? 'null') as Record<string, unknown> | null;
+    if (!stored || typeof stored !== 'object') return;
+    const next = { ...stored, ...(fresh.name !== undefined ? { name: fresh.name } : {}), ...(fresh.role !== undefined ? { role: fresh.role } : {}), ...(fresh.unitId !== undefined ? { unitId: fresh.unitId } : {}) };
+    if (JSON.stringify(next) !== JSON.stringify(stored)) localStorage.setItem(userStorageKey, JSON.stringify(next));
+  } catch { /* storage unavailable or corrupted */ }
+}
+
+// The unit a roaming user picked is only valid while their group still operates in it; anything else goes back to the default unit.
+function forgetUnavailableUnit(homeUnitId: string | null | undefined, access: AccessSummary | null) {
+  const chosen = selectedUnit();
+  if (chosen && (!access || homeUnitId || access.units.scope !== 'SELECTED_UNITS' || !access.units.unitIds.includes(chosen))) selectUnit(null);
 }
 
 // Always revalidates in the background; concurrent callers share one round of requests.
@@ -111,6 +138,16 @@ export function refreshShellProfileIfStale(maxAgeMs = 60_000): Promise<void> {
   if (!state.ready || Date.now() - loadedAt >= maxAgeMs) return refreshShellProfile();
   return Promise.resolve();
 }
+
+// An administrator changed the user's permissions: every answer carries the version, so the open session picks the change up on its next request (once per version at a time).
+let announced = { version: 0, at: 0 };
+onAccessVersion(version => {
+  if (!state.access || version === state.access.version) return;
+  const now = Date.now();
+  if (announced.version === version && now - announced.at < 5_000) return;
+  announced = { version, at: now };
+  void refreshShellProfile();
+});
 
 export const getShellProfile = () => state;
 export function patchShellHours(hours: TenantSettings['hours']) { set({ hours }); }

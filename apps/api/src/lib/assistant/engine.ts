@@ -1,5 +1,7 @@
 import type { UserRole } from '@prisma/client';
-import { ROLE_GROUPS, SCREEN_BY_HREF, explainScreen, topicById, type GuideResponse } from '../guide/engine';
+import { ROLE_GROUPS, SCREEN_BY_HREF, accessNotice, explainScreen, topicById, viewerParts, type GuideResponse, type Viewer } from '../guide/engine';
+import type { EffectiveAccess } from '../access/effective';
+import { screenAccess } from '../access/screen-access';
 import { PROCEDURES } from '../guide/procedures';
 import { ROLE_LABELS } from '../guide/types';
 import type { Insights } from '../insights';
@@ -22,6 +24,8 @@ export type DataAccess = { ok: true } | { ok: false; reason: 'ROLE' | 'LICENSE' 
 export type SpecialistAnswer = { text: string; notes: string[]; denied: string | null };
 export type Deps = {
   now: Date; timezone: string; role: UserRole;
+  // Effective permissions of the user: what the assistant says about access follows the real group, not just the role label.
+  access?: EffectiveAccess;
   userName(): Promise<string | null>;
   // Contracted modules of the company (null = no license row, everything open); only used to tell which lessons the plan includes.
   modules(): Promise<string[] | null>;
@@ -90,7 +94,7 @@ export async function converse(input: ChatInput, deps: Deps): Promise<AssistantR
   const finish = async (draft: Draft, prefix = ''): Promise<AssistantReply> => {
     const access = draft.dataSuggestions?.length ? await d.dataAccess() : null;
     const modules = draft.hrefs?.length ? await d.modules() : null;
-    const fromHrefs = (draft.hrefs ?? []).filter(href => canOpen(href, deps.role, modules)).flatMap(href => linksOf([href]));
+    const fromHrefs = (draft.hrefs ?? []).filter(href => canOpen(href, viewerOf(deps), modules)).flatMap(href => linksOf([href]));
     const links = [...(draft.links ?? []), ...fromHrefs].filter((link, index, all) => all.findIndex(other => other.href === link.href) === index).slice(0, 4);
     const suggestions = unique([...(draft.suggestions ?? []), ...(access?.ok ? draft.dataSuggestions ?? [] : [])]).slice(0, 5);
     const unknown = draft.intent === 'UNKNOWN';
@@ -109,7 +113,7 @@ export async function converse(input: ChatInput, deps: Deps): Promise<AssistantR
 
   // A lesson picked directly (related-lesson buttons send its id together with its title).
   if (input.topicId) {
-    const guide = topicById(input.topicId, deps.role, await d.modules());
+    const guide = topicById(input.topicId, viewerOf(deps), await d.modules());
     if (guide) return finish(lessonDraft(guide, 'training', context));
   }
 
@@ -128,27 +132,30 @@ export async function converse(input: ChatInput, deps: Deps): Promise<AssistantR
   const hasSocialPrefix = social.acts.length > 0;
   const prefix = hasSocialPrefix ? socialPrefix(social, await socialEnv(social.acts.includes('GREETING'), false)) : '';
   const substantive = hasSocialPrefix ? social.rest : canon;
-  const decision = classify({ canon: substantive, raw: message, context, page: input.page, role: deps.role });
+  const decision = classify({ canon: substantive, raw: message, context, page: input.page, role: viewerOf(deps) });
   const draft = await execute(decision, { message, canon: substantive, context, d, page: input.page, now: deps.now });
   if (hasSocialPrefix) draft.social = [...(draft.social ?? []), ...social.acts.filter(act => act === 'GREETING' || act === 'WELLBEING_ASK' || act === 'TOPIC_SWITCH')];
   return finish(draft, prefix);
 }
 
 // ---- helpers ----
-function canOpen(href: string, role: UserRole, modules: string[] | null): boolean {
+const viewerOf = (deps: Pick<Deps, 'role' | 'access'>): Viewer => (deps.access ? { role: deps.role, access: deps.access } : deps.role);
+function canOpen(href: string, viewer: Viewer, modules: string[] | null): boolean {
   const path = pathOf(href);
   const screen = SCREEN_BY_HREF.get(path);
   if (screen?.module && modules && !modules.includes(screen.module)) return false;
   const lessons = PROCEDURES.filter(procedure => procedure.href === path);
-  return lessons.length === 0 || lessons.some(procedure => ROLE_GROUPS[procedure.view].includes(role));
+  const { role, access } = viewerParts(viewer);
+  if (access) return lessons.length === 0 ? screenAccess(access, path).view : lessons.some(() => screenAccess(access, path).view);
+  return lessons.length === 0 || lessons.some(procedure => ROLE_GROUPS[procedure.view].includes(role!));
 }
 
 // What the profile and the plan say about a lesson's screen; the same words are used wherever the lesson shows up.
 function accessWarnings(guide: GuideResponse): string[] {
   const access = guide.access; const warnings: string[] = [];
   if (access?.module && access.moduleAvailable === false) warnings.push('⚠️ Esta área não está habilitada no plano da sua empresa. Fale com o suporte para contratar.');
-  if (access && !access.canView) warnings.push(`⚠️ Seu perfil não acessa esta tela. Quem acessa: ${access.viewRoles.join(', ')}.`);
-  else if (access && !access.canEdit) warnings.push(`⚠️ Seu perfil só consulta esta tela. Quem altera: ${access.editRoles.join(', ')}.`);
+  if (access && !access.canView) warnings.push(accessNotice(access, 'view'));
+  else if (access && !access.canEdit) warnings.push(accessNotice(access, 'edit'));
   return warnings;
 }
 const canOpenLesson = (guide: GuideResponse) => !guide.access || (guide.access.canView && guide.access.moduleAvailable !== false);
@@ -258,7 +265,7 @@ async function dataDraft(intents: Intent[], env: Env): Promise<Draft> {
 
 async function runOffer(offer: NonNullable<AssistantContext['offer']>, context: AssistantContext, d: Deps, finish: (draft: Draft, prefix?: string) => Promise<AssistantReply>): Promise<AssistantReply> {
   const env: Env = { message: '', canon: '', context, d, now: d.now };
-  if (offer.kind === 'procedure' && offer.ref) { const guide = topicById(offer.ref, d.role, await d.modules()); if (guide) return finish(lessonDraft(guide, 'training', context)); }
+  if (offer.kind === 'procedure' && offer.ref) { const guide = topicById(offer.ref, viewerOf(d), await d.modules()); if (guide) return finish(lessonDraft(guide, 'training', context)); }
   if (offer.kind === 'detail' && offer.ref) { const draft = lessonDetails(offer.ref, 'all'); if (draft) return finish(draft); }
   if (offer.kind === 'area' && offer.ref) { const area = AREAS.find(item => item.key === offer.ref); if (area) return finish(areaDraft(area, area.asks)); }
   if (offer.kind === 'trail') return finish(trailDraft(d));
@@ -268,7 +275,7 @@ async function runOffer(offer: NonNullable<AssistantContext['offer']>, context: 
 }
 
 function trailDraft(d: Deps): Draft {
-  const lessons = FIRST_STEPS.flatMap(id => topicById(id, d.role, null) ?? []);
+  const lessons = FIRST_STEPS.flatMap(id => topicById(id, viewerOf(d), null) ?? []);
   const lines = ['Ótima ideia! 🚀 Uma ordem que costuma funcionar para começar do zero:', ...lessons.map((guide, index) => `${index + 1}. ${guide.topic!.title} — ${guide.topic!.menuPath}`), '', 'Os itens de mesa, caixa e PDV dependem dos módulos contratados pela sua empresa. Quer começar pelo primeiro passo?'];
   return { intent: 'TRAINING', topic: 'TRAIL', text: lines.join('\n'), suggestions: FIRST_STEPS.slice(0, 3).map(lessonQuestion), offer: { kind: 'procedure', ref: FIRST_STEPS[0] }, last: { intent: 'TRAINING', topic: 'TRAIL' }, social: ['TRAINING'] };
 }
@@ -276,13 +283,13 @@ function trailDraft(d: Deps): Draft {
 async function execute(decision: Decision, env: Env): Promise<Draft> {
   const { d, context } = env;
   // The probe made while classifying knows nothing about the plan; the lesson shown carries the company's real modules (and what the profile may open).
-  const withPlan = async (guide: GuideResponse): Promise<GuideResponse> => (guide.kind === 'procedure' && guide.topic ? topicById(guide.topic.id, d.role, await d.modules()) ?? guide : guide);
+  const withPlan = async (guide: GuideResponse): Promise<GuideResponse> => (guide.kind === 'procedure' && guide.topic ? topicById(guide.topic.id, viewerOf(d), await d.modules()) ?? guide : guide);
   switch (decision.type) {
     case 'training': return decision.guide.kind === 'fallback' ? fallbackDraft(decision.guide) : lessonDraft(await withPlan(decision.guide), 'training', context);
     case 'topic': return lessonDraft(await withPlan(decision.guide), 'topic', context);
     case 'screen': {
       // The plan and the profile matter here too: the classifier's probe knows neither, so the description is built again with the company's modules.
-      const guide = decision.guide.kind === 'screen' && env.page ? explainScreen(env.page, d.role, await d.modules()) : decision.guide;
+      const guide = decision.guide.kind === 'screen' && env.page ? explainScreen(env.page, viewerOf(d), await d.modules()) : decision.guide;
       return { intent: 'SYSTEM_HELP', topic: 'SCREEN', text: `Claro! Aqui está o que encontrei sobre a tela em que você está:\n\n${guide.answer}`, hrefs: guide.topic && guide.kind === 'screen' ? [guide.topic.href] : [], notes: [guide.notice], last: 'keep' };
     }
     case 'field': {
@@ -353,7 +360,7 @@ async function screenDraft(hits: ScreenHit[], d: Deps): Promise<Draft> {
     return { intent: 'SYSTEM_HELP', topic: 'SCREEN_CHOICE', confidence: 'medium', clarification: true, text: `Encontrei mais de uma tela com esse assunto: ${hits.map(hit => `“${titleOf(hit.screen)}”`).join(' e ')}. Qual delas você quer ver?`, suggestions: hits.slice(0, 3).map(hit => `Onde fica ${titleOf(hit.screen)}?`), last: 'keep' };
   }
   const screen = hits[0].screen;
-  const guide = explainScreen(screen.href, d.role, await d.modules());
+  const guide = explainScreen(screen.href, viewerOf(d), await d.modules());
   return {
     intent: 'SYSTEM_HELP', topic: 'SCREEN_TOPIC',
     text: `Encontrei a tela “${titleOf(screen)}” no sistema. 😊 Ainda não tenho um passo a passo para ela, mas aqui está o que ela oferece:\n\n${guide.answer}`,
@@ -416,7 +423,7 @@ async function followUp(decision: Extract<Decision, { type: 'followup' }>, env: 
       return ask('Claro! Sobre o que você quer mais detalhes? Me diga o assunto — por exemplo, “como cadastro um produto?” ou “quanto vendi hoje?”.', CAPABILITY_CHIPS(false).slice(0, 3));
     }
     case 'repeat': {
-      if (lesson) { const guide = topicById(lesson, env.d.role, await env.d.modules()); if (guide) return lessonDraft(guide, 'training', context); }
+      if (lesson) { const guide = topicById(lesson, viewerOf(env.d), await env.d.modules()); if (guide) return lessonDraft(guide, 'training', context); }
       if (last && (last.intent === 'ANALYTICS' || last.intent === 'OPERATIONAL') && isDataIntent(last.topic)) return dataDraft([last.topic], env);
       return ask('Posso repetir, mas ainda não respondi nada nesta conversa. Sobre o que você quer saber?', CAPABILITY_CHIPS(false).slice(0, 3));
     }

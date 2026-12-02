@@ -1,3 +1,6 @@
+import { canOpen } from './access';
+import type { AccessSummary } from './types-access';
+
 export type MenuItem = { href: string; label: string; icon: string; masterOnly?: boolean };
 export type MenuGroup = { title: string; icon: string; items: MenuItem[] };
 
@@ -167,18 +170,15 @@ export const hrefAllowed = (href: string, enabledModules: string[] | null | unde
   return !required || !enabledModules || enabledModules.includes(required);
 };
 
-// Screens whose API only answers to financial profiles (same lists as the backend permissions): never offered to the others, so no link ends in a predictable 403.
-const FINANCE_ROLES = ['ADMIN', 'MANAGER', 'FINANCE'];
-const rolesByPath: Record<string, string[]> = { '/intelligence': FINANCE_ROLES, '/profit': FINANCE_ROLES, '/pricing': FINANCE_ROLES, '/bank-reconciliation': FINANCE_ROLES, '/commissions': FINANCE_ROLES };
-// RM Intelligence pages: '/ai' is the central, '/ai/<domain>' a specialist. The server decides which ones the profile may open (license AND role).
+// RM Intelligence pages: '/ai' is the central, '/ai/<domain>' a specialist. The server decides which ones the profile may open (license AND permission).
 export const aiDomainOfHref = (href: string): string | null => { const match = pathOf(href).match(/^\/ai(?:\/([a-z]+))?$/); return match ? match[1] ?? 'central' : null; };
-export type VisibilityContext = { enabledModules: string[] | null | undefined; role?: string; aiDomains: string[] | null | undefined };
-// License (contracted module) and user permission are separate checks. While the license/permissions are still loading, only core items are shown, so menus do not flash and then disappear.
+export type VisibilityContext = { enabledModules: string[] | null | undefined; access: AccessSummary | null | undefined; aiDomains: string[] | null | undefined };
+// License (contracted module) and user permission are separate checks: an entry is offered only when the group allows the screen (never a link that ends in a predictable 403)
+// and the company has the module. While the license/permissions are still loading, only the screens open to everyone are shown, so menus do not flash and then disappear.
 export function hrefVisible(href: string, context: VisibilityContext): boolean {
+  if (!canOpen(context.access, href)) return false;
   const ai = aiDomainOfHref(href);
   if (ai !== null) return Boolean(context.aiDomains) && (ai === 'central' ? context.aiDomains!.length > 0 : context.aiDomains!.includes(ai));
-  const roles = rolesByPath[pathOf(href)];
-  if (roles && (!context.role || !roles.includes(context.role))) return false;
   if (moduleOfHref(href) && context.enabledModules === undefined) return false;
   return hrefAllowed(href, context.enabledModules);
 }

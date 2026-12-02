@@ -12,6 +12,8 @@ import { decideSchedule, isHeldOrder, releaseDueOrders, releaseOrder } from '../
 import { loadSettings } from '../lib/settings';
 import { positiveQuantitySchema } from '../lib/money';
 import { ALL_TENANT_ROLES, CASH_ROLES, MANAGEMENT_ROLES, requireRoles, PRODUCTION_ROLES, SALES_ROLES } from '../lib/permissions';
+import { can } from '../lib/access/can';
+import { usersWithPermission } from '../lib/access/resolve';
 
 export const orderRoutes = Router();
 orderRoutes.use(requireAuth, requireTenant, requireRoles(...ALL_TENANT_ROLES));
@@ -96,7 +98,7 @@ orderRoutes.get('/', async (req, res, next) => {
 orderRoutes.get('/sellers', requireRoles(...SALES_ROLES), async (req, res, next) => {
   try {
     const unitId = req.auth!.unitId;
-    const items = await prisma.user.findMany({ where: { tenantId: req.auth!.tenantId!, status: 'ACTIVE', role: { in: SALES_ROLES }, ...(unitId ? { OR: [{ unitId }, { unitId: null }] } : {}) }, select: { id: true, name: true, role: true }, orderBy: { name: 'asc' }, take: 200 });
+    const items = await usersWithPermission(req.auth!.tenantId!, 'orders:create', unitId);
     return res.json({ items, total: items.length });
   } catch (error) { return next(error); }
 });
@@ -113,9 +115,9 @@ orderRoutes.post('/', requireRoles(...SALES_ROLES), async (req, res, next) => {
       if (existing) return res.status(200).json({ ...existing, duplicate: true });
     }
     // The seller (PDV option "Solicitar vendedor") receives the sale in reports and prints; it must be an active staff member of this tenant (and unit, when scoped).
-    if (sellerId && !await prisma.user.findFirst({ where: { id: sellerId, tenantId, status: 'ACTIVE', role: { in: SALES_ROLES }, ...(unitId ? { OR: [{ unitId }, { unitId: null }] } : {}) }, select: { id: true } })) return res.status(400).json({ message: 'SELLER_INVALID' });
+    if (sellerId && !(await usersWithPermission(tenantId, 'orders:create', unitId, 5000)).some(user => user.id === sellerId)) return res.status(400).json({ message: 'SELLER_INVALID' });
     // Staff outside management need a fresh administrator-password release (POST /releases, action DISCOUNT) to grant a manual discount.
-    if (rest.adjustment?.mode === 'DISCOUNT' && req.auth!.role !== UserRole.ADMIN && req.auth!.role !== UserRole.MANAGER) {
+    if (rest.adjustment?.mode === 'DISCOUNT' && !can(req, 'pdv.release:approve')) {
       const release = adjustmentReleaseId ? await prisma.passwordRelease.findFirst({ where: { id: adjustmentReleaseId, tenantId, action: 'DISCOUNT', requestedByUserId: req.auth!.userId, createdAt: { gte: new Date(Date.now() - 15 * 60 * 1000) } } }) : null;
       if (!release) return res.status(403).json({ message: 'DISCOUNT_RELEASE_REQUIRED' });
     }
@@ -123,7 +125,7 @@ orderRoutes.post('/', requireRoles(...SALES_ROLES), async (req, res, next) => {
       const settings = await loadSettings(tx, tenantId);
       const needsRelease = settings.pdv.requireAdminPasswordOnline
         && (rest.channel === OrderChannel.TABLE || Boolean(rest.tableId || rest.tableLabel))
-        && !MANAGEMENT_ROLES.includes(req.auth!.role);
+        && !can(req, 'pdv.release:approve');
       const release = needsRelease && orderReleaseId ? await tx.passwordRelease.findFirst({
         where: { id: orderReleaseId, tenantId, action: 'OTHER', orderId: null, requestedByUserId: req.auth!.userId, reason: 'PDV_TABLE_ORDER', createdAt: { gte: new Date(Date.now() - 15 * 60 * 1000) } },
         select: { id: true },
@@ -190,8 +192,8 @@ orderRoutes.post('/:id/promissory', requireRoles(...CASH_ROLES), async (req, res
 orderRoutes.patch('/:id', requireRoles(...MANAGEMENT_ROLES, UserRole.CASHIER), async (req, res, next) => {
   try {
     const parsed = editSchema.safeParse(req.body); if (!parsed.success) return res.status(400).json({ message: 'Validation failed', errors: parsed.error.flatten() });
-    const { tenantId, unitId, userId, role } = req.auth!;
-    await serializable(prisma, tx => editOrder(tx, { orderId: req.params.id, tenantId: tenantId!, unitId, actorUserId: userId, role }, parsed.data));
+    const { tenantId, unitId, userId } = req.auth!;
+    await serializable(prisma, tx => editOrder(tx, { orderId: req.params.id, tenantId: tenantId!, unitId, actorUserId: userId, canDiscount: can(req, 'pdv.release:approve') }, parsed.data));
     return res.json(await prisma.order.findUniqueOrThrow({ where: { id: req.params.id }, include: orderListInclude }));
   } catch (error) {
     if (error instanceof OrderEngineError) return res.status(error.httpStatus).json({ message: error.reason === 'FREE_PRICE_NOT_ALLOWED' ? 'Este produto não permite preço livre neste canal.' : error.reason === 'FREE_PRICE_INVALID' ? 'O preço livre informado é inválido.' : error.reason === 'FRACTIONAL_QUANTITY_NOT_ALLOWED' ? 'Este produto não permite quantidade fracionada.' : error.reason === 'PACKAGING_NOT_ALLOWED' ? 'Este produto não permite embalagem.' : error.reason });

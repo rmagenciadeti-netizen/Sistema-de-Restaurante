@@ -8,9 +8,11 @@ import { AppearancePanel } from '../../components/appearance-panel';
 import { FiscalSettingsPanel } from '../../components/fiscal-settings-panel';
 import { PageHeader, SideTabs } from '../../components/ui';
 import { api } from '../../lib/api';
+import { canOpen } from '../../lib/access';
 import type { SettingsSectionName } from '../../lib/settings';
 import { invalidSlots, saveErrorMessage } from '../../lib/settings-helpers';
 import { useSettings } from '../../lib/use-settings';
+import { useAccess, useCan } from '../../lib/use-access';
 
 type TabKey = Exclude<SettingsSectionName, 'appearance'> | 'appearance' | 'fiscal';
 type Tab = { key: TabKey; label: string; icon: string; title: string };
@@ -34,11 +36,19 @@ const tabs: Tab[] = [
 
 function SettingsContent() {
   const initialTab = useSearchParams().get('tab');
-  const { draft, hasAdminPassword, setHasAdminPassword, role, canEdit, notice, setNotice, saving, isDirty, patch, save } = useSettings();
-  const [tab, setTab] = useState<TabKey>(tabs.find(item => item.key === initialTab)?.key ?? 'company');
+  const { draft, hasAdminPassword, setHasAdminPassword, canEdit, notice, setNotice, saving, isDirty, patch, save } = useSettings();
+  const access = useAccess();
+  const can = useCan();
+  // Only the tabs the user's group may open are listed; each one is saved with its own permission.
+  const visibleTabs = tabs.filter(item => canOpen(access, `/settings?tab=${item.key}`));
+  // The tab is derived, never frozen: what the person picked, else what the address asks for, else the first one they may open (a permission taken away also takes the tab away).
+  const [picked, setPicked] = useState<TabKey | null>(null);
+  const wanted = picked ?? tabs.find(item => item.key === initialTab)?.key ?? 'company';
+  const tab = visibleTabs.some(item => item.key === wanted) ? wanted : (visibleTabs[0] ?? tabs[0]).key;
   const [passwordBusy, setPasswordBusy] = useState(false);
   const current = tabs.find(item => item.key === tab)!;
   const isFiscal = tab === 'fiscal' || tab === 'appearance';
+  const editable = !isFiscal && canEdit(tab as SettingsSectionName);
   const dirty = (key: TabKey) => key !== 'fiscal' && key !== 'appearance' && isDirty(key);
 
   function problem(): string | null {
@@ -71,10 +81,10 @@ function SettingsContent() {
     } catch (e) { setNotice({ text: saveErrorMessage(e, 'Erro ao salvar a senha'), kind: 'error' }); return false; } finally { setPasswordBusy(false); }
   }
 
-  const disabled = !canEdit || saving;
+  const disabled = !editable || saving;
   const renderSection = () => {
     if (tab === 'appearance') return <AppearancePanel />;
-    if (tab === 'fiscal') return <FiscalSettingsPanel canEdit={role === 'ADMIN' || role === 'MANAGER'} />;
+    if (tab === 'fiscal') return <FiscalSettingsPanel canEdit={can('fiscal.settings:configure')} />;
     if (!draft) return <p className="text-sm text-slate-500">Carregando configurações…</p>;
     switch (tab) {
       case 'company': return <CompanySection value={draft.company} disabled={disabled} onChange={change => patch('company', change)} />;
@@ -84,7 +94,7 @@ function SettingsContent() {
       case 'store': return <StoreSection value={draft.store} disabled={disabled} onChange={change => patch('store', change)} />;
       case 'products': return <ProductsSection value={draft.products} disabled={disabled} onChange={change => patch('products', change)} />;
       case 'orders': return <OrdersSection value={draft.orders} disabled={disabled} onChange={change => patch('orders', change)} />;
-      case 'pdv': return <PdvSection value={draft.pdv} disabled={disabled} onChange={change => patch('pdv', change)} orderStatuses={draft.orderStatuses} password={{ hasPassword: hasAdminPassword, canManage: role === 'ADMIN', busy: passwordBusy, onSet: setAdminPassword }} />;
+      case 'pdv': return <PdvSection value={draft.pdv} disabled={disabled} onChange={change => patch('pdv', change)} orderStatuses={draft.orderStatuses} password={{ hasPassword: hasAdminPassword, canManage: can('settings.security:configure'), busy: passwordBusy, onSet: setAdminPassword }} />;
       case 'scale': return <ScaleSection value={draft.scale} disabled={disabled} onChange={change => patch('scale', change)} />;
       case 'printing': return <PrintingSection value={draft.printing} disabled={disabled} onChange={change => patch('printing', change)} />;
       case 'ticket': return <TicketSection value={draft.ticket} disabled={disabled} onChange={change => patch('ticket', change)} />;
@@ -96,11 +106,11 @@ function SettingsContent() {
 
   return <AppShell title="Configurações da empresa">
     <PageHeader title="Configurações da empresa" subtitle="Preferências gerais do restaurante. Cada aba é salva separadamente; algumas preferências só têm efeito nos módulos que as utilizam."
-      actions={isFiscal ? undefined : <button type="button" onClick={() => void submit()} disabled={!canEdit || saving || !draft || !dirty(tab)} className={buttonClass}>{saving ? 'Salvando…' : 'Salvar'}</button>} />
+      actions={isFiscal ? undefined : <button type="button" onClick={() => void submit()} disabled={!editable || saving || !draft || !dirty(tab)} className={buttonClass}>{saving ? 'Salvando…' : 'Salvar'}</button>} />
     {notice && tab !== 'appearance' && <Notice message={notice.text} kind={notice.kind} />}
-    {draft && !canEdit && tab !== 'appearance' && <Notice message="Seu perfil pode apenas consultar as configurações; somente administradores e gerentes podem alterá-las." />}
+    {draft && tab !== 'appearance' && !(tab === 'fiscal' ? can('fiscal.settings:configure') : editable) && <Notice message="Seu perfil pode apenas consultar esta aba; para alterá-la é preciso a permissão de configurar este item." />}
     <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
-      <SideTabs tabs={tabs.map(item => ({ key: item.key, label: dirty(item.key) ? `${item.label} •` : item.label, icon: item.icon }))} value={tab} onChange={setTab} />
+      <SideTabs tabs={visibleTabs.map(item => ({ key: item.key, label: dirty(item.key) ? `${item.label} •` : item.label, icon: item.icon }))} value={tab} onChange={setPicked} />
       <section className={`${panelClass} min-w-0 flex-1`} aria-labelledby="settings-title">
         <h3 id="settings-title" className="mb-4 border-b border-slate-200 pb-3 text-base font-bold text-slate-900">{current.title}{dirty(tab) && <span className="ml-2 text-xs font-semibold text-amber-700">alterações não salvas</span>}</h3>
         {renderSection()}

@@ -2,7 +2,7 @@ import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { requireAuth, requireTenant } from '../middleware/auth';
-import { FINANCE_ROLES } from '../lib/permissions';
+import { can } from '../lib/access/can';
 import { loadSettings } from '../lib/settings';
 import { loadInsights, localMidnight } from '../lib/insights';
 import { tenantScope } from '../lib/report-helpers';
@@ -45,16 +45,16 @@ export async function assistantDeps(req: Request): Promise<Deps> {
   const now = new Date();
   const timezone = settings.hours.timezone;
   return {
-    now, timezone, role,
+    now, timezone, role, access: req.auth!.access,
     userName: async () => (await prisma.user.findFirst({ where: { id: userId, tenantId: tenantId! }, select: { name: true } }))?.name ?? null,
     modules: () => enabledModulesOf(tenantId!),
     dataAccess: async () => {
-      if (!FINANCE_ROLES.includes(role)) return { ok: false, reason: 'ROLE' };
+      if (!can(req, 'dashboard.financial:query')) return { ok: false, reason: 'ROLE' };
       return (await licensed(tenantId!, 'intelligence')) ? { ok: true } : { ok: false, reason: 'LICENSE' };
     },
     insights: () => loadInsights(scope, settings, now),
     specialist: async (question, domain): Promise<SpecialistAnswer> => {
-      const ctx: AiContext = { tenantId: tenantId!, userId, role, boundUnitId: unitId, unitId };
+      const ctx: AiContext = { tenantId: tenantId!, userId, role, boundUnitId: unitId, unitId, access: req.auth!.access! };
       const result = await ask(ctx, question, { useAi: false, period: periodFor(question, now, timezone), domain });
       const marks = { critical: '🔴', warning: '🟠', info: '🔵' } as const;
       const blocks = result.results.map(item => `${item.title}\n${item.highlights.map(line => `• ${line}`).join('\n')}`);

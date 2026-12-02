@@ -2,13 +2,13 @@ import { Router, type NextFunction, type Request, type Response } from 'express'
 import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { requireAuth, requireTenant } from '../middleware/auth';
-import { FINANCE_ROLES, MANAGEMENT_ROLES, requireRoles } from '../lib/permissions';
+import { MANAGEMENT_ROLES, requireRoles } from '../lib/permissions';
 import { loadSettings, saveSettingsSection } from '../lib/settings';
 import { aiSource, currentAiProvider } from '../lib/ai-provider';
 import { accessFor, ask, parsePeriod, routeQuestion, runTool } from '../lib/ai/orchestrator';
 import { specialistCsv } from '../lib/ai/export';
 import { estimateCall, estimateTokens, modelAvailability } from '../lib/ai/gateway';
-import { DOMAINS, DOMAIN_BY_KEY } from '../lib/ai/domains';
+import { DOMAINS, DOMAIN_BY_KEY, domainPermission } from '../lib/ai/domains';
 import { resolveUnit } from '../lib/ai/scope';
 import { limitStatus, usageComparison, usageSummary } from '../lib/ai/usage';
 import { AiAccessError, type AiContext, type DomainKey } from '../lib/ai/types';
@@ -20,10 +20,10 @@ aiRoutes.use(requireAuth, requireTenant);
 async function contextOf(req: Request): Promise<AiContext> {
   const { tenantId, userId, role, unitId } = req.auth!;
   const requested = typeof req.query.unitId === 'string' ? req.query.unitId : typeof req.body?.unitId === 'string' ? req.body.unitId : null;
-  if (requested && !unitId && !FINANCE_ROLES.includes(role)) throw new AiAccessError('Seu perfil não pode selecionar outra unidade.', 403, 'AI_UNIT_FORBIDDEN');
+  if (requested && !unitId && !req.auth!.access!.has('network:query')) throw new AiAccessError('Seu perfil não pode selecionar outra unidade.', 403, 'AI_UNIT_FORBIDDEN');
   const selected = await resolveUnit(tenantId!, unitId, requested);
   if (requested && !unitId && !selected) throw new AiAccessError('Unidade não encontrada.', 404, 'AI_UNIT_NOT_FOUND');
-  return { tenantId: tenantId!, userId, role, boundUnitId: unitId, unitId: selected };
+  return { tenantId: tenantId!, userId, role, boundUnitId: unitId, unitId: selected, access: req.auth!.access! };
 }
 const guard = (handler: (req: Request, res: Response) => Promise<unknown>) => async (req: Request, res: Response, next: NextFunction) => {
   try { await handler(req, res); } catch (error) { if (error instanceof AiAccessError) return res.status(error.status).json({ message: error.message, code: error.code }); return next(error); }
@@ -39,7 +39,7 @@ aiRoutes.get('/domains', guard(async (req, res) => {
     else if (access.reason === 'LICENSE') unavailable.push({ key: domain.key, name: domain.name, reason: access.message });
   }
   const settings = await loadSettings(prisma, ctx.tenantId);
-  return res.json({ available, unavailable, unit: ctx.unitId, canSelectUnit: !ctx.boundUnitId && FINANCE_ROLES.includes(ctx.role), external: { providerConfigured: Boolean(currentAiProvider()), consent: settings.ai.externalConsent, enabled: settings.ai.externalEnabled } });
+  return res.json({ available, unavailable, unit: ctx.unitId, canSelectUnit: !ctx.boundUnitId && ctx.access.has('network:query'), external: { providerConfigured: Boolean(currentAiProvider()), consent: settings.ai.externalConsent, enabled: settings.ai.externalEnabled } });
 }));
 
 const periodQuery = z.object({ from: z.string().optional(), to: z.string().optional() });
@@ -112,7 +112,7 @@ aiRoutes.post('/estimate', guard(async (req, res) => {
   if (!body.success) return res.status(400).json({ message: 'Informe a pergunta.' });
   const ctx = await contextOf(req); const settings = await loadSettings(prisma, ctx.tenantId);
   const routed = routeQuestion(body.data.question).domains.slice(0, settings.ai.limits.maxSpecialistsPerQuestion);
-  const domains = routed.map(key => DOMAIN_BY_KEY.get(key)!).filter(domain => domain.roles.includes(ctx.role));
+  const domains = routed.map(key => DOMAIN_BY_KEY.get(key)!).filter(domain => ctx.access.has(domainPermission(domain.key)));
   const system = domains.map(domain => domain.instructions).join(' ');
   const base = estimateCall(system, body.data.question, 500);
   const availability = await modelAvailability(ctx, settings, domains.length === 1 ? domains[0].key : 'central');

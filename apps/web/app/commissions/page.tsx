@@ -12,7 +12,7 @@ type Statement = { items: Line[]; totals: { sales: number; commission: number };
 type Closing = { id: string; periodFrom: string; periodTo: string; closedTotal: number; currentTotal: number; adjustment: number };
 type Person = { id: string; name: string; role: string };
 const kindLabels = { SALE_PERCENT: '% sobre a venda', PRODUCT_PERCENT: '% por produto', GOAL_BONUS: 'Bônus por meta' };
-const roleLabels: Record<string, string> = { ADMIN: 'Administrador', MANAGER: 'Gerente', CASHIER: 'Caixa', WAITER: 'Garçom', KITCHEN: 'Cozinha', DELIVERY: 'Entregador', FINANCE: 'Financeiro' };
+const roleLabels: Record<string, string> = { ADMIN: 'Administrador', MANAGER: 'Gerente', CASHIER: 'Caixa', WAITER: 'Garçom', KITCHEN: 'Cozinha', DELIVERY: 'Entregador', FINANCE: 'Financeiro', SUPERVISOR: 'Supervisor', SUPPORT: 'Suporte', STAFF: 'Funcionário' };
 const firstOfMonth = () => { const now = new Date(); return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`; };
 const today = () => new Date().toISOString().slice(0, 10);
 const blank = { name: '', kind: 'SALE_PERCENT' as Rule['kind'], userId: '', role: '', productId: '', percent: '', goalAmount: '', bonusAmount: '' };

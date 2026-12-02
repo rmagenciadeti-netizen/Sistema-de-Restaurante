@@ -3,6 +3,7 @@
 import Link from '../../components/nav-link';
 import { useEffect, useRef, useState } from 'react';
 import { api, ApiError, errorMessage, formatMoney, ListResponse, ModifierGroup, ModifierGroupView, ProductComposition, storedUser, toIso, Unit } from '../../lib/api';
+import { can } from '../../lib/use-access';
 import { useAutoLoad } from '../../lib/use-auto-load';
 import { OfflineSyncBar } from '../../components/offline-sync';
 import { OrderQueuedOffline, placeOrder, saveSnapshot, loadSnapshot, isNetworkFailure } from '../../lib/offline-pos';
@@ -371,12 +372,13 @@ export default function PdvPage() {
     if (problem) { setMessage(problem); return; }
     const release = authorizedRelease ?? releaseId;
     const orderRelease = authorizedOrderRelease ?? orderReleaseId;
-    const role = storedUser().role;
-    const needsOnlineRelease = pdv.requireAdminPasswordOnline && isTable && role !== 'ADMIN' && role !== 'MANAGER';
+    // Whoever may approve releases (administrators, managers, supervisors by default) does not need the administrator password.
+    const canRelease = can('pdv.release:approve');
+    const needsOnlineRelease = pdv.requireAdminPasswordOnline && isTable && !canRelease;
     if (needsOnlineRelease && !orderRelease) {
       pendingSubmit.current = mode; pendingRelease.current = 'ONLINE_ORDER'; setReleaseAction('OTHER'); setReleaseOpen(true); return;
     }
-    const needsRelease = adjMode === 'DISCOUNT' && adjAmount > 0 && role !== 'ADMIN' && role !== 'MANAGER' && !release;
+    const needsRelease = adjMode === 'DISCOUNT' && adjAmount > 0 && !canRelease && !release;
     if (needsRelease) { pendingSubmit.current = mode; pendingRelease.current = 'DISCOUNT'; setReleaseAction('DISCOUNT'); setReleaseOpen(true); return; }
     if (mode === 'sale' && !payOpen) { setPayOpen(true); return; }
     setBusy(true); setMessage(''); setSuccess('');

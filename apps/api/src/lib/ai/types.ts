@@ -1,7 +1,9 @@
 import type { UserRole } from '@prisma/client';
+import type { EffectiveAccess } from '../access/effective';
 
 // Authenticated context built ONLY from the verified session (never from the question or the request body's tenant).
-export type AiContext = { tenantId: string; userId: string; role: UserRole; boundUnitId: string | null; unitId: string | null };
+// `access` carries the user's effective permissions: which specialists, financial figures and units the answer may include come from it, not from the role label.
+export type AiContext = { tenantId: string; userId: string; role: UserRole; boundUnitId: string | null; unitId: string | null; access: EffectiveAccess };
 export type Period = { from: Date; to: Date };
 export type Alert = { severity: 'critical' | 'warning' | 'info'; message: string };
 // Every figure comes from backend queries. `kind` separates recorded facts from estimates/projections.

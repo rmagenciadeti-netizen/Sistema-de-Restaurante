@@ -5,6 +5,7 @@ import { AddressInfo } from 'node:net';
 import { Prisma, UserRole, UserStatus } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { signAccessToken } from '../middleware/auth';
+import { installStandardGroups } from '../lib/access/test-support';
 import { cashRoutes } from './cash';
 
 const tenant = '11111111-1111-4111-8111-111111111111';
@@ -21,14 +22,16 @@ test('cash routes use authenticated database scope and atomic transactions', asy
   prisma.user.findUnique = (async () => ({ id: userId, tenantId: tenant, unitId: null, role: UserRole.ADMIN, status: UserStatus.ACTIVE, authVersion: 0, tenant: { status: 'ACTIVE', license: null, modules: [] } })) as never;
   t.after(() => { prisma.user.findUnique = originalFindUser; });
   const token = signAccessToken({ userId, tenantId: otherTenant, unitId: otherUnit, role: UserRole.MASTER_ADMIN, client: 'DESKTOP' });
+  t.after(installStandardGroups());
   const app = express();
-  app.use(express.json(), cashRoutes);
+  app.use(express.json());
+  app.use('/api/v1/cash', cashRoutes);
   app.use((_error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => res.status(500).json({ message: 'error' }));
   const server = app.listen(0, '127.0.0.1');
   await new Promise<void>(resolve => server.once('listening', resolve));
   t.after(() => new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve())));
   const post = async (path: string, body: unknown) => {
-    const response = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}${path}`, { method: 'POST', headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const response = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/v1/cash${path}`, { method: 'POST', headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' }, body: JSON.stringify(body) });
     return { status: response.status, body: await response.json() as any };
   };
   let tx: any;

@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { requireAuth, requireTenant } from '../middleware/auth';
 import { CASH_ROLES, MANAGEMENT_ROLES, requireRoles } from '../lib/permissions';
+import { can } from '../lib/access/can';
 import { loadSettings } from '../lib/settings';
 import { MANAGER_STALE_MS } from '../lib/whatsapp-sessions';
 import { aiSource, currentAiProvider } from '../lib/ai-provider';
@@ -70,7 +71,7 @@ whatsappRoutes.get('/session', async (req, res, next) => {
   try {
     const tenantId = req.auth!.tenantId!;
     const current = await prisma.whatsappSession.upsert({ where: { tenantId }, create: { tenantId }, update: { viewedAt: new Date() } });
-    const canManage = MANAGEMENT_ROLES.includes(req.auth!.role);
+    const canManage = can(req, 'whatsapp.connection:manage');
     if (req.query.autoConnect === '1' && canManage && !current.phone && current.desired !== 'CONNECTED' && current.desired !== 'RENEW') {
       await prisma.whatsappSession.update({ where: { tenantId }, data: { desired: 'CONNECTED', status: 'CONNECTING', qr: null, lastError: null, viewedAt: new Date() } });
       await prisma.auditLog.create({ data: { tenantId, actorUserId: req.auth!.userId, action: 'WHATSAPP_SESSION_CONNECT', entityType: 'WhatsappSession', entityId: tenantId, metadata: { auto: true } } });

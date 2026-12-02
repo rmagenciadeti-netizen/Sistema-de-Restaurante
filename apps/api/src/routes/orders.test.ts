@@ -5,6 +5,7 @@ import { AddressInfo } from 'node:net';
 import { OrderStatus, Prisma, UserRole, UserStatus } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { signAccessToken } from '../middleware/auth';
+import { installStandardGroups } from '../lib/access/test-support';
 import { orderRoutes } from './orders';
 
 const tenantId = '11111111-1111-4111-8111-111111111111';
@@ -32,14 +33,16 @@ test('order preparation consumes recipe stock atomically and respects state tran
   });
 
   const token = signAccessToken({ userId, tenantId: otherTenantId, unitId, role: UserRole.MASTER_ADMIN });
+  t.after(installStandardGroups());
   const app = express();
-  app.use(express.json(), orderRoutes);
+  app.use(express.json());
+  app.use('/api/v1/orders', orderRoutes);
   app.use((_error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => res.status(500).json({ message: 'error' }));
   const server = app.listen(0, '127.0.0.1');
   await new Promise<void>(resolve => server.once('listening', resolve));
   t.after(() => new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve())));
   const patch = async (status: string) => {
-    const response = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/${orderId}/status`, {
+    const response = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/v1/orders/${orderId}/status`, {
       method: 'PATCH',
       headers: { authorization: ['Bearer', token].join(' '), 'content-type': 'application/json' },
       body: JSON.stringify({ status }),

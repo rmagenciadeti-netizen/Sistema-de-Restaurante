@@ -17,7 +17,7 @@ guideRoutes.post('/ask', async (req, res, next) => {
     const input = z.object({ question: z.string().trim().min(3).max(300), page: pageSchema, topicId: z.string().max(60).optional() }).safeParse(req.body);
     if (!input.success) return res.status(400).json({ message: 'Escreva uma pergunta de 3 a 300 caracteres' });
     const enabledModules = await modulesOf(req.auth!.tenantId!);
-    return res.json(answerGuide(input.data.question, { page: input.data.page, role: req.auth!.role, enabledModules }));
+    return res.json(answerGuide(input.data.question, { page: input.data.page, role: { role: req.auth!.role, access: req.auth!.access }, enabledModules }));
   } catch (error) { return next(error); }
 });
 
@@ -25,7 +25,7 @@ guideRoutes.get('/screen', async (req, res, next) => {
   try {
     const page = pageSchema.safeParse(req.query.page);
     if (!page.success || !page.data) return res.status(400).json({ message: 'Informe a tela (page)' });
-    return res.json(explainScreen(page.data, req.auth!.role, await modulesOf(req.auth!.tenantId!)));
+    return res.json(explainScreen(page.data, { role: req.auth!.role, access: req.auth!.access }, await modulesOf(req.auth!.tenantId!)));
   } catch (error) { return next(error); }
 });
 
@@ -33,7 +33,7 @@ guideRoutes.get('/topics', (_req, res) => res.json({ items: listTopics() }));
 
 guideRoutes.get('/topics/:id', async (req, res, next) => {
   try {
-    const topic = topicById(req.params.id, req.auth!.role, await modulesOf(req.auth!.tenantId!));
+    const topic = topicById(req.params.id, { role: req.auth!.role, access: req.auth!.access }, await modulesOf(req.auth!.tenantId!));
     return topic ? res.json(topic) : res.status(404).json({ message: 'Tópico não encontrado' });
   } catch (error) { return next(error); }
 });

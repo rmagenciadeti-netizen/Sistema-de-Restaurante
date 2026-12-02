@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import Link from '../../components/nav-link';
-import { api, errorMessage, formatDateTime, ListResponse, storedUser, Unit } from '../../lib/api';
+import { api, errorMessage, formatDateTime, ListResponse, Unit } from '../../lib/api';
+import { useCan } from '../../lib/use-access';
 import { AppShell, buttonClass, Notice, panelClass, secondaryButtonClass } from '../../components/app-shell';
 import { Badge, EmptyState, PageHeader, PanelSkeleton, Tabs } from '../../components/ui';
 import { AskBox, monthAgo, PeriodBar, periodQuery, today } from '../../components/ai/ai-common';
@@ -13,7 +14,6 @@ const UsagePanel = dynamic(() => import('../../components/ai/usage-panel').then(
 
 const tabs = [{ key: 'overview', label: '🧭 Visão geral' }, { key: 'assistant', label: '🧠 Assistente central' }, { key: 'diagnosis', label: '🩺 Diagnóstico integrado' }, { key: 'usage', label: '📊 Consumo e controles' }] as const;
 type Tab = (typeof tabs)[number]['key'];
-const MANAGEMENT = ['ADMIN', 'MANAGER'];
 
 export default function IntelligenceCenterPage() {
   const [tab, setTab] = useState<Tab>('overview');
@@ -21,9 +21,7 @@ export default function IntelligenceCenterPage() {
   const [from, setFrom] = useState(monthAgo); const [to, setTo] = useState(today); const [unit, setUnit] = useState(''); const [units, setUnits] = useState<Unit[] | null>(null);
   const [diagnosis, setDiagnosis] = useState<AiAsk | null>(null); const [busy, setBusy] = useState(false);
   const [history, setHistory] = useState<{ id: string; title: string; updatedAt: string }[]>([]);
-  // Read after mount: the stored profile does not exist on the server, so reading it while rendering would mismatch the HTML.
-  const [canSeeUsage, setCanSeeUsage] = useState(false);
-  useEffect(() => { setCanSeeUsage(MANAGEMENT.includes(storedUser().role ?? '')); }, []);
+  const canSeeUsage = useCan()('intelligence.usage:query');
   useEffect(() => {
     api<AiDomainList>('/ai/domains').then(async result => { setList(result); if (result.canSelectUnit) setUnits((await api<ListResponse<Unit>>('/units')).items); }).catch(cause => setError(errorMessage(cause, 'Falha ao carregar a central')));
   }, []);

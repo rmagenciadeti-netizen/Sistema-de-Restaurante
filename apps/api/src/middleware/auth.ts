@@ -3,15 +3,22 @@ import jwt from 'jsonwebtoken';
 import { UserRole, UserStatus } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { effectiveModules, globallyBlockedModules, licenseDenial } from '../lib/licensing';
+import { resolveUnit, type EffectiveAccess } from '../lib/access/effective';
+import { decide, isConsolidatedPermission } from '../lib/access/policy';
+import { refusalFor } from '../lib/access/denials';
+import { accessForUser, snapshotOf } from '../lib/access/resolve';
 
-export type AuthContext = { userId: string; tenantId: string | null; unitId: string | null; role: UserRole; authVersion?: number; mfaAuthenticated?: boolean; client?: 'DESKTOP' | 'DEVICE' | 'API' };
+// Claims signed into the access token; the rest of AuthContext is resolved from the database on every request.
+export type TokenClaims = { userId: string; tenantId: string | null; unitId: string | null; role: UserRole; authVersion?: number; mfaAuthenticated?: boolean; client?: 'DESKTOP' | 'DEVICE' | 'API' };
+// `unitId` is the unit this request works in (after the group's unit scope); `homeUnitId` is the unit the user is bound to; `access` holds the effective permissions.
+export type AuthContext = TokenClaims & { name?: string; homeUnitId?: string | null; groupId?: string | null; access?: EffectiveAccess };
 export type ScopedTokenPurpose = 'master_mfa_setup' | 'master_mfa_login';
 export type ScopedTokenClaims = { userId: string; authVersion: number };
 declare global { namespace Express { interface Request { auth?: AuthContext } } }
 const secret = () => { const value = process.env.JWT_SECRET; if (!value || value.length < 32) throw new Error('JWT_SECRET must be set to at least 32 characters'); return value; };
 // Development-only escape hatch; never honored when NODE_ENV=production.
 export const devMfaDisabled = () => process.env.DEV_DISABLE_MFA === 'true' && process.env.NODE_ENV !== 'production';
-export function signAccessToken(payload: AuthContext): string { return jwt.sign(payload, secret(), { expiresIn: '8h', issuer: 'rm-restaurant-api' }); }
+export function signAccessToken(payload: TokenClaims): string { return jwt.sign(payload, secret(), { expiresIn: '8h', issuer: 'rm-restaurant-api' }); }
 export function signScopedToken(userId: string, purpose: ScopedTokenPurpose, authVersion: number): string {
   return jwt.sign({ userId, purpose, authVersion }, secret(), { expiresIn: purpose === 'master_mfa_setup' ? '10m' : '5m', issuer: 'rm-restaurant-api' });
 }
@@ -35,11 +42,25 @@ export function sessionRateKey(req: Request): string | null {
     return !verified.purpose && typeof verified.userId === 'string' ? `user:${verified.userId}` : null;
   } catch { return null; }
 }
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// Effective access of a user: the group the user was given, or the standard group of the user's role, plus the individual exceptions.
+// A restaurant that does not have its standard groups yet gets them (once), so every user, old or new, always resolves to a group.
+async function accessOf(tenantId: string, version: number, user: { id: string; role: UserRole; permissionGroupId: string | null }): Promise<EffectiveAccess> {
+  return accessForUser(await snapshotOf(tenantId, version), user);
+}
+// "Último acesso" without a write on every request: at most once every few minutes per user and process, and without touching User.updatedAt.
+const touched = new Map<string, number>();
+function touchLastAccess(userId: string, now = Date.now()) {
+  if ((touched.get(userId) ?? 0) > now - 5 * 60_000) return;
+  if (touched.size > 5000) touched.clear();
+  touched.set(userId, now);
+  void prisma.$executeRaw`UPDATE "User" SET "lastAccessAt" = NOW() WHERE "id" = ${userId}`.catch(() => touched.delete(userId));
+}
 export async function requireAuth(req: Request, res: Response, next: NextFunction) {
   const token = req.headers.authorization?.match(/^Bearer\s+(.+)$/i)?.[1]; if (!token) return res.status(401).json({ message: 'Authentication required' });
-  let claims: AuthContext;
+  let claims: TokenClaims;
   try {
-    const verified = jwt.verify(token, secret(), { issuer: 'rm-restaurant-api' }) as AuthContext & { purpose?: string };
+    const verified = jwt.verify(token, secret(), { issuer: 'rm-restaurant-api' }) as TokenClaims & { purpose?: string };
     if (verified.purpose) return res.status(401).json({ message: 'Scoped authentication token cannot access this route' });
     claims = verified;
     if (!claims || typeof claims.userId !== 'string') return res.status(401).json({ message: 'Invalid or expired token' });
@@ -48,7 +69,7 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
     return next(error);
   }
   try {
-    const user = await prisma.user.findUnique({ where: { id: claims.userId }, select: { id: true, tenantId: true, unitId: true, role: true, status: true, authVersion: true, mustChangePassword: true, mfaEnabled: true, tenant: { select: { status: true, license: { select: { status: true, validUntil: true, graceDays: true } }, modules: { select: { moduleKey: true, blocked: true, startsAt: true, endsAt: true } } } } } });
+    const user = await prisma.user.findUnique({ where: { id: claims.userId }, select: { id: true, name: true, tenantId: true, unitId: true, role: true, status: true, authVersion: true, mustChangePassword: true, mfaEnabled: true, permissionGroupId: true, tenant: { select: { status: true, accessVersion: true, license: { select: { status: true, validUntil: true, graceDays: true } }, modules: { select: { moduleKey: true, blocked: true, startsAt: true, endsAt: true } } } } } });
     if (!user || user.status !== UserStatus.ACTIVE) return res.status(401).json({ message: 'Invalid or inactive account' });
     if ((claims.authVersion ?? 0) !== user.authVersion) return res.status(401).json({ message: 'Session expired; sign in again' });
     if (user.role === UserRole.MASTER_ADMIN && !devMfaDisabled()) {
@@ -62,7 +83,21 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
       if (denial) return res.status(403).json({ message: denial });
     }
     if (user.mustChangePassword && req.originalUrl.split('?')[0] !== '/api/v1/auth/change-password') return res.status(403).json({ message: 'Password change required' });
-    req.auth = { userId: user.id, tenantId: user.tenantId, unitId: user.unitId, role: user.role, client: claims.client }; return next();
+    if (user.role === UserRole.MASTER_ADMIN || !user.tenantId || !user.tenant) { req.auth = { userId: user.id, name: user.name, tenantId: user.tenantId, unitId: user.unitId, homeUnitId: user.unitId, role: user.role, client: claims.client }; return next(); }
+    // Access engine: effective permissions of the user (group + individual exceptions), unit scope and the permission the route needs.
+    const access = await accessOf(user.tenantId, user.tenant.accessVersion, user);
+    res.setHeader('X-Access-Version', String(access.version));
+    const decision = decide(access, { method: req.method, originalUrl: req.originalUrl, query: req.query, body: req.body });
+    if (!decision.allowed) { const refusal = await refusalFor(req, { tenantId: user.tenantId, userId: user.id, role: user.role }, decision); return res.status(refusal.status).json(refusal.body); }
+    let unitId = user.unitId;
+    if (decision.reason !== 'universal') {
+      const requested = req.header('x-unit-id');
+      const unit = resolveUnit(access.units, user.unitId, requested && UUID.test(requested) ? requested : null, req.method, isConsolidatedPermission(decision.permission));
+      if (!unit.ok) return res.status(403).json({ message: unit.message, code: 'UNIT_NOT_ALLOWED' });
+      unitId = unit.unitId;
+    }
+    touchLastAccess(user.id);
+    req.auth = { userId: user.id, name: user.name, tenantId: user.tenantId, unitId, homeUnitId: user.unitId, role: user.role, groupId: access.groupId, access, client: claims.client }; return next();
   } catch (error) { return next(error); }
 }
 export function requireMaster(req: Request, res: Response, next: NextFunction) { if (req.auth?.role !== UserRole.MASTER_ADMIN) return res.status(403).json({ message: 'Master administrator access required' }); return next(); }

@@ -1,7 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { api, errorMessage, storedUser } from '../../lib/api';
+import { api, errorMessage } from '../../lib/api';
+import { useCan } from '../../lib/use-access';
 import { buttonClass, Field, Notice, panelClass } from '../app-shell';
 import { DataTable, EmptyState, StatCard, Toggle } from '../ui';
 import type { AiComparison, AiUsage } from '../../lib/types-ai';
@@ -10,7 +11,7 @@ export function UsagePanel() {
   const [data, setData] = useState<AiUsage | null>(null); const [error, setError] = useState(''); const [ok, setOk] = useState('');
   const [limits, setLimits] = useState({ llmCallsPerTenantDay: '100', llmCallsPerUserDay: '30', llmCallsPerModuleDay: '50', llmCallsPerUnitDay: '60' });
   const [compare, setCompare] = useState<AiComparison | null>(null);
-  const isAdmin = storedUser().role === 'ADMIN';
+  const isAdmin = useCan()('intelligence.settings:configure');
   const load = useCallback(async () => {
     try { const usage = await api<AiUsage>('/ai/usage?days=30'); setData(usage); setLimits({ llmCallsPerTenantDay: String(usage.settings.limits.llmCallsPerTenantDay), llmCallsPerUserDay: String(usage.settings.limits.llmCallsPerUserDay), llmCallsPerModuleDay: String(usage.settings.limits.llmCallsPerModuleDay), llmCallsPerUnitDay: String(usage.settings.limits.llmCallsPerUnitDay ?? 60) }); setCompare(await api<AiComparison>('/ai/usage/compare?days=7')); }
     catch (cause) { setError(errorMessage(cause, 'Falha ao carregar o consumo')); }

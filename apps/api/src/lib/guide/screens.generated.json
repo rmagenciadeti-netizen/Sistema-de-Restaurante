@@ -60,6 +60,18 @@
  ],
  "screens": [
   {
+   "href": "/acesso-negado",
+   "menu": [],
+   "module": null,
+   "title": "Acesso negado",
+   "subtitle": null,
+   "tabs": [],
+   "fields": [],
+   "buttons": [
+    "Tentar novamente"
+   ]
+  },
+  {
    "href": "/ai",
    "menu": [
     {
@@ -5629,9 +5641,90 @@
    ],
    "module": null,
    "title": "Usuários e permissões",
-   "subtitle": null,
-   "tabs": [],
+   "subtitle": "Cadastre usuários, organize-os em grupos e defina o que cada um pode ver e fazer, tela por tela e ação por ação. As mudanças valem na hora, até para quem está com o sistema aberto.",
+   "tabs": [
+    "Usuários e funcionários",
+    "Grupos e perfis de permissões",
+    "Histórico de permissões",
+    "Dados e unidades",
+    "Todas as permissões"
+   ],
    "fields": [
+    {
+     "label": "Seções de usuários e permissões"
+    },
+    {
+     "label": "Grupos de permissões"
+    },
+    {
+     "label": "Seções do grupo"
+    },
+    {
+     "label": "Copiar permissões de outro grupo"
+    },
+    {
+     "label": "Carregando permissões…"
+    },
+    {
+     "label": "Carregando usuários…"
+    },
+    {
+     "label": "Alterações pendentes"
+    },
+    {
+     "label": "Nome do grupo"
+    },
+    {
+     "label": "Perfil base"
+    },
+    {
+     "label": "Outra cor"
+    },
+    {
+     "label": "Começar a partir de"
+    },
+    {
+     "label": "Grupo ativo",
+     "hint": "Grupos desativados não recebem novos usuários. Para desativar um grupo com usuários, escolha para onde eles vão."
+    },
+    {
+     "label": "Onde o grupo atua"
+    },
+    {
+     "label": "Consultar outras unidades",
+     "hint": "Só leitura: o grupo vê dados de outras unidades, sem alterá-los."
+    },
+    {
+     "label": "Relatórios consolidados",
+     "hint": "Permite totais e comparativos que somam várias unidades."
+    },
+    {
+     "label": "Legenda"
+    },
+    {
+     "label": "Grupo de destino"
+    },
+    {
+     "label": "Alvo"
+    },
+    {
+     "label": "Tipo de alteração"
+    },
+    {
+     "label": "Quem alterou"
+    },
+    {
+     "label": "Carregando histórico…"
+    },
+    {
+     "label": "Histórico de permissões"
+    },
+    {
+     "label": "Situação"
+    },
+    {
+     "label": "Grupo"
+    },
     {
      "label": "Nome"
     },
@@ -5648,6 +5741,9 @@
      "label": "Senha (mín. 10 caracteres)"
     },
     {
+     "label": "Grupo de permissões"
+    },
+    {
      "label": "Perfil"
     },
     {
@@ -5660,14 +5756,41 @@
      "label": "Comissão (%)"
     },
     {
-     "label": "Situação"
+     "label": "Usuários"
     }
    ],
    "buttons": [
-    "Cancelar edição",
-    "Anterior",
-    "Próxima",
+    "+ Novo grupo",
+    "‹ Voltar aos grupos",
+    "Restaurar padrão",
+    "Descartar",
+    "Cancelar",
+    "Filtrar",
+    "Limpar filtros",
+    "+ Novo usuário",
+    "Recarregar o grupo",
+    "Duplicar",
+    "Excluir",
+    "Carregar no editor",
+    "Descartar e recarregar",
+    "Ver permissões",
+    "Incluir",
+    "Somente visualização",
+    "Expandir tudo",
+    "Recolher tudo",
+    "Marcar tudo",
+    "Limpar tudo",
+    "Próxima ›",
+    "Restaurar permissões do grupo",
+    "Encerrar sessões",
     "Editar",
+    "Permissões",
+    "Desativar",
+    "Reativar",
+    "Salvando…",
+    "create",
+    "Criar grupo",
+    "Salvar dados do grupo",
     "Salvar usuário",
     "Criar usuário"
    ]

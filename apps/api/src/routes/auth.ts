@@ -12,6 +12,8 @@ import { decryptTotpSecret, encryptTotpSecret, hashRecoveryCode, matchingTotpSte
 import { emailProviders } from '../lib/providers';
 import { clientKindOf } from '../lib/client-kind';
 import { signAccessToken, signScopedToken, verifyScopedToken, requireAuth, devMfaDisabled } from '../middleware/auth';
+import { accessSummary } from '../lib/access/summary';
+import { groupOfUser, snapshotOf } from '../lib/access/resolve';
 
 export const authRoutes = Router();
 const loginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: 'draft-7', legacyHeaders: false, message: { message: 'Too many login attempts. Try again later.' } });
@@ -34,6 +36,8 @@ const login = (masterOnly = false) => async (req: Request, res: Response, next: 
     if (user.role !== 'MASTER_ADMIN' && (!user.tenantId || !user.tenant || !['ACTIVE', 'TRIAL'].includes(user.tenant.status))) return res.status(401).json({ message: 'Email or password is incorrect' });
     if (user.role !== 'MASTER_ADMIN') { const denial = licenseDenial(user.tenant!.license, [], '/api/v1/auth/login'); if (denial) return res.status(403).json({ message: denial }); }
     const publicUser = { id: user.id, name: user.name, email: user.email, role: user.role, tenantId: user.tenantId, unitId: user.unitId, mustChangePassword: user.mustChangePassword };
+    // "Último acesso": the moment of the last successful sign-in (the API refreshes it while the user keeps working).
+    void prisma.$executeRaw`UPDATE "User" SET "lastAccessAt" = NOW() WHERE "id" = ${user.id}`.catch(() => undefined);
     if (user.role === UserRole.MASTER_ADMIN && devMfaDisabled()) {
       const accessToken = signAccessToken({ userId: user.id, tenantId: null, unitId: null, role: UserRole.MASTER_ADMIN, authVersion: user.authVersion, mfaAuthenticated: true });
       return res.json({ accessToken, tokenType: 'Bearer', expiresIn: 28800, mustChangePassword: user.mustChangePassword, user: publicUser });
@@ -250,7 +254,7 @@ authRoutes.post('/change-password', requireAuth, async (req, res, next) => {
 });
 authRoutes.get('/me', requireAuth, async (req, res, next) => {
   try {
-    const user = await prisma.user.findUnique({ where: { id: req.auth!.userId }, select: { id: true, name: true, email: true, role: true, tenantId: true, unitId: true, mustChangePassword: true, tenant: { select: { name: true, slug: true, license: { select: { status: true, validUntil: true } } } } } });
+    const user = await prisma.user.findUnique({ where: { id: req.auth!.userId }, select: { id: true, name: true, email: true, role: true, tenantId: true, unitId: true, mustChangePassword: true, lastAccessAt: true, permissionGroupId: true, tenant: { select: { name: true, slug: true, license: { select: { status: true, validUntil: true } } } } } });
     // Frontend hint only (menus); the API enforces modules on every request. null = tenant without a license row, i.e. unrestricted.
     let enabledModules: string[] | null = null;
     if (user?.tenantId && user.tenant?.license) {
@@ -258,7 +262,11 @@ authRoutes.get('/me', requireAuth, async (req, res, next) => {
       const blocked = await globallyBlockedModules(async () => (await prisma.saaSModule.findMany({ where: { blocked: true }, select: { key: true } })).map(item => item.key));
       enabledModules = effectiveModules(grants, blocked);
     }
-    return res.json({ user: user && { ...user, enabledModules } });
+    // Effective permissions (group + individual exceptions): the menus and screens follow them; the API enforces them on every request.
+    let access: ReturnType<typeof accessSummary> | null = null;
+    if (user?.tenantId && req.auth!.access) { const { permissionGroupId, ...rest } = user; access = accessSummary(req.auth!.access, groupOfUser(await snapshotOf(user.tenantId), { role: rest.role, permissionGroupId })); }
+    const { permissionGroupId: _group, ...visible } = user ?? ({} as NonNullable<typeof user>);
+    return res.json({ user: user && { ...visible, enabledModules, access } });
   }
   catch (error) { return next(error); }
 });
