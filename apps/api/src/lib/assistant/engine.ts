@@ -339,6 +339,7 @@ async function execute(decision: Decision, env: Env): Promise<Draft> {
     case 'ambiguous': return { intent: 'UNKNOWN', topic: 'CLARIFY', confidence: 'medium', clarification: true, text: decision.text, suggestions: decision.options, last: 'keep' };
     case 'screenTopic': return screenDraft(decision.hits, d);
     case 'unsure': return fallbackDraft({ related: decision.related });
+    case 'recall': return recallDraft(context);
     case 'followup': return followUp(decision, env);
     case 'unknown': return unknownDraft(context);
   }
@@ -357,6 +358,22 @@ async function screenDraft(hits: ScreenHit[], d: Deps): Promise<Draft> {
     text: `Encontrei a tela “${titleOf(screen)}” no sistema. 😊 Ainda não tenho um passo a passo para ela, mas aqui está o que ela oferece:\n\n${guide.answer}`,
     hrefs: [screen.href], notes: [guide.notice], last: 'keep',
   };
+}
+
+// "Você lembra do que eu perguntei?": the assistant remembers the subject of its last answer (the context travels with the conversation) and says so — or says honestly that nothing came up yet.
+const DATA_LABEL: Partial<Record<Intent, string>> = {
+  SALES_TODAY: 'as vendas de hoje', SALES_YESTERDAY: 'as vendas de ontem', SALES_WEEK: 'as vendas da semana', SALES_MONTH: 'as vendas do mês', SALES_LAST_MONTH: 'as vendas do mês passado', SALES_SUMMARY: 'o resumo das vendas',
+  PROFIT: 'o lucro', BEST_DAY: 'o melhor dia de vendas', TOP_PRODUCTS: 'os produtos mais vendidos', BEST_MARGIN: 'a margem dos produtos', WORST_PRODUCTS: 'os produtos que menos vendem', EXPENSES: 'as despesas', WASTE: 'o desperdício',
+  TOP_EMPLOYEE: 'o desempenho da equipe', AVG_TICKET: 'o ticket médio', GOAL: 'a meta mensal', RESTOCK: 'o estoque crítico', PERFORMANCE: 'a evolução do negócio', FORECAST: 'a previsão de faturamento', CHANNELS: 'os canais de venda',
+  PEAK_HOURS: 'os horários de pico', ALERTS: 'os alertas do negócio', PAYABLES: 'as contas a pagar', RECEIVABLES: 'as contas a receber', DELAYED_ORDERS: 'os pedidos atrasados', DIAGNOSIS: 'o diagnóstico do negócio',
+};
+function recallDraft(context: AssistantContext): Draft {
+  const last = context.last;
+  const lesson = last?.ref ? lessonOf(last.ref) : undefined;
+  const area = last?.topic === 'AREA' && last.ref ? AREAS.find(item => item.key === last.ref) : undefined;
+  const subject = lesson ? `o passo a passo para ${lowerFirst(shortTitle(lesson.title))}` : area ? `a área ${area.name}` : isDataIntent(last?.topic) ? DATA_LABEL[last!.topic as Intent] : undefined;
+  if (!subject) return { intent: 'SOCIAL', topic: 'RECALL', text: 'Ainda não conversamos sobre um assunto específico por aqui. 😊 Sobre o que você quer falar? Posso ensinar a usar o sistema, consultar os números do restaurante ou só trocar uma ideia.', suggestions: CAPABILITY_CHIPS(false).slice(0, 3), last: 'keep' };
+  return { intent: 'SOCIAL', topic: 'RECALL', text: `Lembro sim! 😊 Estávamos falando sobre ${subject}. Quer que eu continue, detalhe algum ponto ou prefere mudar de assunto?`, suggestions: lesson ? ['Mais detalhes', 'Explicar os campos', 'Mudando de assunto'] : ['Mais detalhes', 'Mudando de assunto'], last: 'keep' };
 }
 
 function fallbackDraft(guide: Pick<GuideResponse, 'related'>): Draft {

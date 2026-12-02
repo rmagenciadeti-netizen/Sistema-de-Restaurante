@@ -43,9 +43,10 @@ function correct(token: string, vocabulary: Vocabulary): string {
   return candidates.length === 1 ? candidates[0] : token;
 }
 
-// Lower case, no accents or symbols, stretched letters squeezed ("oiii", "obrigadooo"), abbreviations spelled out and common typos fixed.
+// Lower case, no accents or symbols, stretched letters squeezed ("oiii", "obrigadooo"), abbreviations spelled out and common typos fixed. A hyphen inside a word is kept
+// ("NFC-e", "NF-e"): the guide's lessons are named that way.
 export function canonical(text: string, vocabulary?: Vocabulary): string {
-  const base = strip(text).replace(/[^a-z0-9\s]/g, ' ').replace(/([a-z])\1{2,}/g, '$1').replace(/\s+/g, ' ').trim();
+  const base = strip(text).replace(/[^a-z0-9\s-]/g, ' ').replace(/(?<![a-z0-9])-|-(?![a-z0-9])/g, ' ').replace(/([a-z])\1{2,}/g, '$1').replace(/\s+/g, ' ').trim();
   if (!base) return '';
   return base.split(' ').map(token => { const word = ABBREVIATIONS[token] ?? token; return vocabulary ? word.split(' ').map(part => correct(part, vocabulary)).join(' ') : word; }).join(' ');
 }

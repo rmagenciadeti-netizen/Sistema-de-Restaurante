@@ -15,7 +15,7 @@ const LEADING: Rule[] = [
   { act: 'GREETING', re: /^boa ?tarde+\b/, part: 'afternoon' },
   { act: 'GREETING', re: /^boa ?(?:noite+|madrugada)\b/, part: 'night' },
   { act: 'GREETING', re: /^(?:ola+|o+i+e*|oie+|opa+|salve|e ai|eai|eae|fala ai|hey|hello|hi|alo|ei)\b/ },
-  { act: 'WELLBEING_ASK', re: /^(?:tudo (?:bem|bom|certo|joia|tranquilo|ok|em paz|beleza)|como (?:voce )?(?:esta|vai|anda|ta|estao)(?= (?:voce|hoje|ai|por ai)\b|$)(?: voce| hoje| ai| por ai)*|como voce (?:tem passado|tem estado)|e voce|e com voce|e contigo)\b(?: com voce| por ai| ai)?/ },
+  { act: 'WELLBEING_ASK', re: /^(?:(?:ta |esta )?tudo (?:bem|bom|certo|joia|tranquilo|ok|em paz|beleza)|como (?:voce )?(?:esta|vai|anda|ta|estao)(?= (?:voce|hoje|ai|por ai)\b|$)(?: voce| hoje| ai| por ai)*|como voce (?:tem passado|tem estado)|e voce|e com voce|e contigo)\b(?: com voce| por ai| ai)?/ },
   { act: 'WELLBEING_TELL', re: /^(?:(?:eu )?(?:estou|to|tou|ando|tamo|estamos)|por aqui|vou indo)\s+(?:muito |super |bem |meio |um pouco |ate )?(?:bem|bom|otimo|otima|feliz|animado|animada|tranquilo|tranquila|joia|certo|de boa|em paz|ok)\b(?: por aqui| aqui| tambem)*/ },
   { act: 'MOOD_DOWN', re: /^(?:(?:eu )?(?:estou|to|tou|ando|tamo|estamos)|vou indo)\s+(?:muito |super |meio |um pouco |bem )?(?:cansado|cansada|estressado|estressada|preocupado|preocupada|ocupado|ocupada|sobrecarregado|sobrecarregada|mal|triste|desanimado|desanimada|ansioso|ansiosa|atarefado|atarefada)\b/ },
   { act: 'THANKS', re: /^(?:(?:muito|super|mto|imensamente|sinceramente) )?(?:obrigad[oa]s?|obrigadissim[oa]|obrigadao|valeu|agradeco|agradecido|agradecida|grato|grata|thanks|thank you|tmj)\b/ },
@@ -75,6 +75,8 @@ export function parseSocial(canon: string, raw: string, options: { pending?: boo
     if (rest) rest = rest.replace(CONNECTORS, '').trim();
   }
   rest = rest.replace(TRAILING, '').trim();
+  // "beleza?", "opa, blz?": with a question mark it is a "how are you", not an "ok".
+  if (rest && !options.pending && /\?\s*$/.test(raw) && /^(?:beleza|blz|firmeza|joia|suave|de boa|tranquilo|tudo tranquilo)$/.test(rest)) { acts.push('WELLBEING_ASK'); rest = ''; }
   if (rest) {
     const whole = WHOLE.find(item => item.re.test(rest));
     if (whole) { acts.push(whole.act); rest = ''; }

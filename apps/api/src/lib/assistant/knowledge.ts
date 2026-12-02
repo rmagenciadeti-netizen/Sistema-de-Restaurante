@@ -138,6 +138,10 @@ export function matchAreas(canon: string): { area: Area; score: number }[] {
     .map(({ area, matchers }) => ({ area, score: matchers.reduce((sum, { alias, re }) => (re.test(canon) ? sum + alias.split(' ').length * 2 + 1 : sum), 0) }))
     .filter(item => item.score > 0).sort((a, b) => b.score - a.score);
 }
+// Multi-word terms of an area found in the message ("fluxo de caixa", "contas a pagar"): they say what is being talked about when one common word ("caixa") alone would point at a lesson.
+export function areaPhrases(canon: string): { area: Area; alias: string }[] {
+  return aliasMatchers.flatMap(({ area, matchers }) => matchers.filter(({ alias, re }) => alias.includes(' ') && re.test(canon)).map(({ alias }) => ({ area, alias })));
+}
 
 export type Concept = { id: string; terms: string[]; title: string; text: string; hrefs: string[]; procedure?: string };
 // Short, factual definitions. Where the RM has a rule of its own (ticket médio, curva ABC, lucro bruto…) the text states exactly what the system computes.

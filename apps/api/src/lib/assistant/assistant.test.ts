@@ -345,7 +345,7 @@ test('intent classification: what each kind of message is, before anything runs'
   assert.deepEqual(detectIntents('qual o canal que mais vende'), ['CHANNELS']);
   const withContext: AssistantContext = { ...emptyContext(), last: { intent: 'ANALYTICS', topic: 'SALES_TODAY' } };
   assert.equal(kind('e ontem?', withContext), 'followup'); assert.equal(kind('mais detalhes', withContext), 'followup'); assert.equal(kind('e no mês passado', withContext), 'followup');
-  assert.equal(kind('mais detalhes'), 'unknown', 'nothing to continue from');
+  assert.equal(kind('mais detalhes'), 'followup', 'with nothing to continue from the assistant asks what to detail instead of guessing');
 });
 
 test('typos, slang and missing accents still reach the right answer; wrong "corrections" are avoided', () => {
@@ -358,6 +358,14 @@ test('typos, slang and missing accents still reach the right answer; wrong "corr
   assert.equal(canonical('para que serve o KDS', VOCABULARY), 'para que serve o kds', '"serve" is not turned into "serie"');
   assert.equal(canonical('qual produto vende mais', VOCABULARY), 'qual produto vende mais', '"vende" is not turned into "vendi"');
   assert.equal(firstName('maria SOUZA'), 'Maria'); assert.equal(firstName('Admin'), null); assert.equal(firstName('Garçom'), null); assert.equal(firstName(null), null);
+});
+
+test('casual well-being questions are answered as such, while a bare "beleza" is still an agreement', async () => {
+  for (const message of ['opa, beleza?', 'beleza?', 'tá tudo bem?', 'tudo tranquilo?']) {
+    const reply = await session().say(message);
+    assert.equal(reply.intent, 'SOCIAL', message); assert.match(reply.reply, /tudo (?:ótimo|certo|bem)|obrigado/i, message); assert.equal(reply.usedData, false);
+  }
+  assert.equal((await session().say('beleza')).topic, 'AFFIRM');
 });
 
 test('permissions: figures are refused before any query to profiles without financial access, to companies without the module, and the refusal never leaks data', async () => {
@@ -468,12 +476,33 @@ test('screens that have no lesson are found by name, and a lesson that does not 
   assert.equal(chat.calls.insights, 0);
 });
 
+test('"você lembra do que eu perguntei?" is answered from the conversation context, without querying again', async () => {
+  const chat = session({ insights: sellingRestaurant() });
+  assert.match((await chat.say('você lembra do que eu perguntei?')).reply, /Ainda não conversamos sobre um assunto/);
+  await chat.say('Como cadastro um produto?');
+  assert.match((await chat.say('você lembra do que eu perguntei?')).reply, /passo a passo para cadastrar um produto/);
+  await chat.say('quanto vendi hoje?');
+  assert.match((await chat.say('sobre o que estamos falando?')).reply, /as vendas de hoje/);
+  assert.equal(chat.calls.insights, 1, 'recalling is not a query');
+  assert.match((await session().say('repete')).reply, /ainda não respondi nada/);
+});
+
 test('every lesson of the guide is still reached by its own question', async () => {
   for (const procedure of PROCEDURES) {
     const chat = session();
     await chat.say(lessonQuestion(procedure.id));
     assert.equal(chat.context.last?.ref, procedure.id, procedure.title);
   }
+});
+
+test('first-person questions, articles and hyphenated fiscal terms reach the right lesson; "fluxo de caixa" is not the cash lesson', async () => {
+  const lessonOf = async (message: string) => { const chat = session(); await chat.say(message); return chat.context.last?.ref; };
+  assert.equal(await lessonOf('como lanço uma conta a pagar?'), 'conta-pagar-receber');
+  assert.equal(await lessonOf('como reservo uma mesa?'), 'reserva-criar');
+  assert.equal(await lessonOf('como gero venda?'), 'pdv-vender');
+  assert.equal(await lessonOf('como nfc-e?'), 'nota-emitir');
+  const flow = await session().say('como vejo o fluxo de caixa?');
+  assert.equal(flow.topic, 'AREA'); assert.match(flow.reply, /Financeiro e fluxo de caixa/);
 });
 
 test('it is never "a sales message for everything": no social, lesson or system message contains the no-sales text', async () => {

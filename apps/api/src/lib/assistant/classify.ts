@@ -4,7 +4,7 @@ import { answerGuide, scoreProcedures, type GuideResponse } from '../guide/engin
 import { PROCEDURES } from '../guide/procedures';
 import { detectIntents, detectPeriods, type Intent, type SalesPeriod } from '../intelligence';
 import type { AssistantContext } from './context';
-import { AREAS, areaQuestion, findConcept, headlineArea, matchAreas, type Area, type Concept } from './knowledge';
+import { AREAS, VOCABULARY, areaPhrases, areaQuestion, findConcept, headlineArea, matchAreas, type Area, type Concept } from './knowledge';
 import { findScreens, knows, lessonWords, stems, type ScreenHit } from './screens';
 import { wordsOf } from './text';
 
@@ -34,6 +34,7 @@ export type Decision =
   | { type: 'lookup'; what: string; hrefs: string[] }
   | { type: 'screenTopic'; hits: ScreenHit[] }
   | { type: 'unsure'; related: { id: string; title: string }[] }
+  | { type: 'recall' }
   | { type: 'clarify'; verb: string }
   | { type: 'ambiguous'; text: string; options: string[] }
   | { type: 'unknown' };
@@ -44,6 +45,8 @@ const periodOnly = (c: string) => detectPeriods(c).length > 0 && wordsOf(c).ever
 
 const DETAIL = /^(?:(?:me )?(?:da|de|passa|passe) )?(?:mais )?(?:detalhes?|detalha|detalhar|detalhado|detalhe)(?: melhor| disso| isso)?$|^(?:pode |poderia )?(?:explicar|explica|explique)(?: melhor| mais| isso| de novo| novamente| direito)?$|^(?:como assim|nao entendi(?: direito| bem| isso)?|fale mais|fala mais|conta mais|continua|continue|mais|e mais|mais uma coisa|resumo|resumir|resume)$/;
 const REPEAT = /^(?:repete|repita|repetir|pode repetir|de novo|outra vez|mais uma vez|atualiza|atualize|atualizar|de novo por favor)$/;
+// "Você lembra do que eu perguntei?", "sobre o que estamos falando?": questions about the conversation itself.
+const RECALL = /^(?:voce )?(?:lembra|sabe|recorda)(?: se| do que| o que| qual| de)?(?: foi)? (?:eu )?(?:te )?(?:perguntei|falei|disse|pedi|escrevi)\b|^(?:e )?(?:o que|qual)(?: foi)? (?:eu )?(?:te )?(?:perguntei|falei|disse|pedi|escrevi)(?: antes| agora| ha pouco| anteriormente| por ultimo)?$|^(?:qual|e)(?: foi)?(?: a)?(?: minha)? (?:ultima|anterior) (?:pergunta|mensagem|duvida)$|^(?:sobre )?(?:o que|do que|que assunto)(?: a gente| nos)?(?: estavamos| estamos| estava)? (?:falando|conversando)$/;
 const ORDINAL: Record<string, number> = { primeiro: 1, primeira: 1, segundo: 2, segunda: 2, terceiro: 3, terceira: 3, quarto: 4, quinto: 5, sexto: 6, setimo: 7, oitavo: 8, nono: 9, decimo: 10, um: 1, dois: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10 };
 function stepOf(c: string): number | 'next' | 'last' | null {
   if (/^(?:e )?(?:o )?(?:proximo|seguinte)(?: passo)?$|^e depois$|^e agora$|^depois disso$|^e em seguida$/.test(c)) return 'next';
@@ -123,6 +126,18 @@ export const verbForm = (verb: string) => VERB_FORM[verb] ?? verb;
 
 const guideKinds = new Set(['procedure', 'screen', 'field']);
 
+// The guide matches aliases word by word ("reservar mesa"), so articles and possessives get in the way ("como reservar uma mesa?"). Both forms are tried and the surer answer wins.
+const DETERMINERS = /\b(?:um|uma|uns|umas|o|a|os|as|meu|minha|meus|minhas|seu|sua|seus|suas|esse|essa|este|esta)\b/g;
+const SURENESS = (guide: GuideResponse) => (!guide.matched || guide.kind === 'none' ? 0 : guide.kind === 'fallback' ? 1 : guide.confidence === 'high' ? 3 : 2);
+const strength = (question: string, guide: GuideResponse) => SURENESS(guide) * 1000 + (scoreProcedures(question)[0]?.score ?? 0);
+function guideFor(question: string, options: Parameters<typeof answerGuide>[1]): GuideResponse {
+  const first = answerGuide(question, options);
+  const plain = question.replace(DETERMINERS, ' ').replace(/\s+/g, ' ').trim();
+  if (plain === question) return first;
+  const second = answerGuide(plain, options);
+  return strength(plain, second) > strength(question, first) ? second : first;
+}
+
 // The words of a request that name WHAT the user wants to handle ("cadastro uma transportadora" → transportadora); verbs and filler are dropped.
 const NOT_OBJECT = new Set(['como', 'onde', 'qual', 'quais', 'faco', 'fazer', 'posso', 'possivel', 'consigo', 'quero', 'queria', 'preciso', 'gostaria', 'passo', 'sistema', 'tela', 'menu', 'eu', 'voce', 'vc', 'favor', 'pode', 'novo', 'nova', 'outro', 'outra', 'mais', 'rm', 'restaurant', 'ajuda', 'ensina', 'ensinar', 'ensine', 'aprender']);
 const objectWords = (c: string) => stems(c).filter(word => !NOT_OBJECT.has(word) && !ACTION_STEMS.some(([re]) => re.test(word)));
@@ -135,11 +150,24 @@ function vet(guide: GuideResponse | null, c: string): Decision | null {
   const known = lesson ? lessonWords(lesson.topic!.id) : null;
   const hits = findScreens(c).filter(hit => !known || !hit.words.every(word => knows(known, word)));
   if (hits.length > 0) return { type: 'screenTopic', hits };
-  if (!lesson || !known || lesson.confidence === 'high') return null;
+  if (!lesson || !known) return null;
+  // "fluxo de caixa" is not "abrir e fechar o caixa": an area term the lesson does not carry introduces the area instead.
+  const phrase = areaPhrases(c).find(item => !stems(item.alias).every(word => knows(known, word)));
+  if (phrase) return { type: 'area', area: phrase.area };
+  if (lesson.confidence === 'high') return null;
   const wanted = objectWords(c);
   return wanted.length > 0 && !wanted.some(word => knows(known, word)) ? { type: 'unsure', related: relatedOf(c, wanted) } : null;
 }
 const screenTopic = (c: string): Decision | null => { const hits = findScreens(c); return hits.length > 0 ? { type: 'screenTopic', hits } : null; };
+
+// "gero venda" → "como gerar venda": the verb of a first-person question, when the guide knows its infinitive ("gero" → "gerar").
+function infinitiveForm(stripped: string, action: { verb: string; object: string } | null): string | null {
+  if (action) return `como ${action.verb} ${action.object}`;
+  const [first = '', ...rest] = stripped.split(' ');
+  if (first.length < 4 || !first.endsWith('o') || rest.length === 0) return null;
+  const verb = ['ar', 'er', 'ir'].map(end => first.slice(0, -1) + end).find(candidate => VOCABULARY.words.has(candidate));
+  return verb ? `como ${verb} ${rest.join(' ')}` : null;
+}
 
 // An area word that belongs to two areas ("mercadoria") is asked about instead of guessed.
 function areaChoice(areas: { area: Area; score: number }[]): Decision {
@@ -158,12 +186,13 @@ export function classify({ canon: c, context, page, role }: ClassifyInput): Deci
 
   // 1. A clarifying question is open ("cadastrar o quê?"): a short answer completes the original request.
   if (context.awaiting && words.length <= 5 && !HOWTO.test(c) && detectIntents(c)[0] === 'UNKNOWN') {
-    const guide = answerGuide(`como ${context.awaiting.verb} ${c}`, { page, role });
+    const guide = guideFor(`como ${context.awaiting.verb} ${c}`, { page, role });
     if (guide.matched && guideKinds.has(guide.kind)) return vet(guide, c) ?? { type: 'training', guide, resolved: true };
     const screens = screenTopic(c); if (screens) return screens;
   }
 
   // 2. Elliptical follow-ups that only make sense after a previous answer.
+  if (RECALL.test(c)) return { type: 'recall' };
   if (last || context.awaiting) {
     if (DETAIL.test(c)) return { type: 'followup', kind: 'detail' };
     if (REPEAT.test(c)) return { type: 'followup', kind: 'repeat' };
@@ -173,6 +202,7 @@ export function classify({ canon: c, context, page, role }: ClassifyInput): Deci
       if (words.length <= 6) { const section = SECTION.find(item => item.re.test(c)); if (section) return { type: 'followup', kind: 'section', section: section.section }; }
     }
   } else if (periodOnly(c)) return { type: 'followup', kind: 'period', periods: detectPeriods(c) };
+  else if (DETAIL.test(c) || REPEAT.test(c)) return { type: 'followup', kind: REPEAT.test(c) ? 'repeat' : 'detail' };
 
   // 3. "What is …?", "explain this screen", "which modules exist?"
   if (SCREEN_ASK.test(c)) {
@@ -205,7 +235,7 @@ export function classify({ canon: c, context, page, role }: ClassifyInput): Deci
   if (nav) {
     const target = (nav[1] ?? nav[2] ?? '').trim();
     if (target) {
-      const ranked = scoreProcedures(target); const guide = ranked[0]?.direct || (ranked[0]?.score ?? 0) >= 5 ? answerGuide(`como ${target}`, { page, role }) : null;
+      const ranked = scoreProcedures(target); const guide = ranked[0]?.direct || (ranked[0]?.score ?? 0) >= 5 ? guideFor(`como ${target}`, { page, role }) : null;
       const area = matchAreas(target)[0]?.area ?? null;
       if ((guide?.matched && guideKinds.has(guide.kind)) || area) {
         // With an area already matched, only a screen named in the message can override it (a weak lesson would not).
@@ -229,7 +259,8 @@ export function classify({ canon: c, context, page, role }: ClassifyInput): Deci
     const bare = actionOf(stripped);
     if (!stripped && /^(?:como|onde)\s+(?:eu\s+)?faco$/.test(c)) return { type: 'clarify', verb: 'fazer' };
     if (bare && !bare.object) return { type: 'clarify', verb: bare.verb };
-    const guide = answerGuide(c, { page, role });
+    // The lessons are written with infinitives ("lançar contas a pagar"); people ask in the first person ("como lanço uma conta a pagar?"): same question, same lesson.
+    const guide = guideFor(infinitiveForm(stripped, bare) ?? c, { page, role });
     if (guide.matched && guideKinds.has(guide.kind)) return vet(guide, c) ?? { type: 'training', guide };
     if (dataIntents[0] === 'UNKNOWN') {
       const screens = screenTopic(c); if (screens) return screens;
@@ -241,7 +272,7 @@ export function classify({ canon: c, context, page, role }: ClassifyInput): Deci
   const action = actionOf(c);
   if (action && !howto) {
     if (!action.object) return { type: 'clarify', verb: action.verb };
-    const guide = answerGuide(`como ${action.verb} ${action.object}`, { page, role });
+    const guide = guideFor(`como ${action.verb} ${action.object}`, { page, role });
     const matched = guide.matched && guideKinds.has(guide.kind) ? guide : null;
     const vetted = vet(matched, action.object);
     if (vetted) return vetted;
@@ -262,7 +293,7 @@ export function classify({ canon: c, context, page, role }: ClassifyInput): Deci
 
   // 9. "O sistema emite nota fiscal?", "tem como controlar estoque?"
   if (AVAILABILITY.test(c)) {
-    const guide = answerGuide(`como ${c}`, { page, role });
+    const guide = guideFor(`como ${c}`, { page, role });
     const matched = guide.matched && guideKinds.has(guide.kind) ? guide : null;
     const vetted = vet(matched, c);
     if (vetted) return vetted;
@@ -276,7 +307,7 @@ export function classify({ canon: c, context, page, role }: ClassifyInput): Deci
     const areas = matchAreas(c);
     const headline = headlineArea(words.filter(word => !AREA_FILLERS.has(word)).join(' '));
     if (headline) return { type: 'area', area: headline };
-    const guide = answerGuide(c, { page, role });
+    const guide = guideFor(c, { page, role });
     if (guide.matched && guide.kind === 'procedure' && guide.confidence === 'high') return { type: 'topic', guide };
     if (areas.length > 0 && areaOnly(c, areas[0].area)) return areaChoice(areas);
     const concept = findConcept(c);
