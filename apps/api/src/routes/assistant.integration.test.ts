@@ -4,6 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { AddressInfo } from 'node:net';
 import { UserRole } from '@prisma/client';
 import { prisma } from '../lib/prisma';
+import { PROCEDURES } from '../lib/guide/procedures';
 import { signAccessToken } from '../middleware/auth';
 
 // Needs a migrated PostgreSQL database (RUN_DB_TESTS=1). Own file/process: the conversation endpoint is exercised end to end with real data.
@@ -114,7 +115,7 @@ test('RM Assistente conversation: classified before any query, real data only wh
     const lesson = await chat(adminA.token, 'Mudando de assunto, como cadastro um produto?', yesterday.body.context);
     assert.equal(lesson.body.intent, 'TRAINING');
     const step = await chat(adminA.token, 'e o passo 2?', lesson.body.context);
-    assert.match(step.body.reply, /^Passo 2 de 7:/);
+    assert.match(step.body.reply, new RegExp(`^Passo 2 de ${PROCEDURES.find(procedure => procedure.id === 'produto-cadastrar')!.steps.length}:`));
     const forged = await chat(adminA.token, 'oi', { turn: 'x', last: { intent: 'HACK' }, offer: { kind: 'data', ref: '../../x' } });
     assert.equal(forged.status, 200); assert.equal(forged.body.intent, 'SOCIAL');
   });

@@ -5,6 +5,7 @@ import { PROCEDURES } from '../guide/procedures';
 import { detectIntents, detectPeriods, type Intent, type SalesPeriod } from '../intelligence';
 import type { AssistantContext } from './context';
 import { AREAS, areaQuestion, findConcept, headlineArea, matchAreas, type Area, type Concept } from './knowledge';
+import { findScreens, knows, lessonWords, stems, type ScreenHit } from './screens';
 import { wordsOf } from './text';
 
 // Intent classification: decides WHAT the message is before any lesson, tool or query runs. Pure and synchronous, so it is cheap to test and to audit.
@@ -31,6 +32,8 @@ export type Decision =
   | { type: 'data'; intents: Intent[] }
   | { type: 'specialist'; domain: SpecialistDomain }
   | { type: 'lookup'; what: string; hrefs: string[] }
+  | { type: 'screenTopic'; hits: ScreenHit[] }
+  | { type: 'unsure'; related: { id: string; title: string }[] }
   | { type: 'clarify'; verb: string }
   | { type: 'ambiguous'; text: string; options: string[] }
   | { type: 'unknown' };
@@ -120,6 +123,24 @@ export const verbForm = (verb: string) => VERB_FORM[verb] ?? verb;
 
 const guideKinds = new Set(['procedure', 'screen', 'field']);
 
+// The words of a request that name WHAT the user wants to handle ("cadastro uma transportadora" → transportadora); verbs and filler are dropped.
+const NOT_OBJECT = new Set(['como', 'onde', 'qual', 'quais', 'faco', 'fazer', 'posso', 'possivel', 'consigo', 'quero', 'queria', 'preciso', 'gostaria', 'passo', 'sistema', 'tela', 'menu', 'eu', 'voce', 'vc', 'favor', 'pode', 'novo', 'nova', 'outro', 'outra', 'mais', 'rm', 'restaurant', 'ajuda', 'ensina', 'ensinar', 'ensine', 'aprender']);
+const objectWords = (c: string) => stems(c).filter(word => !NOT_OBJECT.has(word) && !ACTION_STEMS.some(([re]) => re.test(word)));
+const relatedOf = (c: string, wanted: string[]) => scoreProcedures(c).filter(item => wanted.some(word => knows(lessonWords(item.procedure.id), word))).slice(0, 3).map(item => ({ id: item.procedure.id, title: item.procedure.title }));
+
+// A lesson that does not talk about what was asked is not an answer, even when it scored: a screen of the system that carries those words wins, and when none does a
+// weak match is not taught — the assistant says it is not sure instead of teaching something else with confidence. Without a lesson, a screen named in the message still wins.
+function vet(guide: GuideResponse | null, c: string): Decision | null {
+  const lesson = guide?.matched && guide.kind === 'procedure' && guide.topic ? guide : null;
+  const known = lesson ? lessonWords(lesson.topic!.id) : null;
+  const hits = findScreens(c).filter(hit => !known || !hit.words.every(word => knows(known, word)));
+  if (hits.length > 0) return { type: 'screenTopic', hits };
+  if (!lesson || !known || lesson.confidence === 'high') return null;
+  const wanted = objectWords(c);
+  return wanted.length > 0 && !wanted.some(word => knows(known, word)) ? { type: 'unsure', related: relatedOf(c, wanted) } : null;
+}
+const screenTopic = (c: string): Decision | null => { const hits = findScreens(c); return hits.length > 0 ? { type: 'screenTopic', hits } : null; };
+
 // An area word that belongs to two areas ("mercadoria") is asked about instead of guessed.
 function areaChoice(areas: { area: Area; score: number }[]): Decision {
   const tied = areas.filter(item => item.score === areas[0].score).map(item => item.area);
@@ -138,7 +159,8 @@ export function classify({ canon: c, context, page, role }: ClassifyInput): Deci
   // 1. A clarifying question is open ("cadastrar o quê?"): a short answer completes the original request.
   if (context.awaiting && words.length <= 5 && !HOWTO.test(c) && detectIntents(c)[0] === 'UNKNOWN') {
     const guide = answerGuide(`como ${context.awaiting.verb} ${c}`, { page, role });
-    if (guide.matched && guideKinds.has(guide.kind)) return { type: 'training', guide, resolved: true };
+    if (guide.matched && guideKinds.has(guide.kind)) return vet(guide, c) ?? { type: 'training', guide, resolved: true };
+    const screens = screenTopic(c); if (screens) return screens;
   }
 
   // 2. Elliptical follow-ups that only make sense after a previous answer.
@@ -174,7 +196,7 @@ export function classify({ canon: c, context, page, role }: ClassifyInput): Deci
     if (guide.matched && guide.kind === 'field') return { type: 'field', guide };
     const areas = matchAreas(c);
     if (areas.length > 0) return areaChoice(areas);
-    return { type: 'unknownConcept' };
+    return screenTopic(c) ?? { type: 'unknownConcept' };
   }
   if (TRAIL.test(c) && !scoreProcedures(c).some(item => item.direct)) return { type: 'trail' };
 
@@ -185,7 +207,13 @@ export function classify({ canon: c, context, page, role }: ClassifyInput): Deci
     if (target) {
       const ranked = scoreProcedures(target); const guide = ranked[0]?.direct || (ranked[0]?.score ?? 0) >= 5 ? answerGuide(`como ${target}`, { page, role }) : null;
       const area = matchAreas(target)[0]?.area ?? null;
-      if ((guide?.matched && guideKinds.has(guide.kind)) || area) return { type: 'navigate', guide: guide?.matched && guideKinds.has(guide.kind) ? guide : null, area };
+      if ((guide?.matched && guideKinds.has(guide.kind)) || area) {
+        // With an area already matched, only a screen named in the message can override it (a weak lesson would not).
+        const vetted = vet(area ? null : guide, target);
+        if (vetted) return vetted;
+        return { type: 'navigate', guide: guide?.matched && guideKinds.has(guide.kind) ? guide : null, area };
+      }
+      const screens = screenTopic(target); if (screens) return screens;
     }
   }
 
@@ -202,8 +230,11 @@ export function classify({ canon: c, context, page, role }: ClassifyInput): Deci
     if (!stripped && /^(?:como|onde)\s+(?:eu\s+)?faco$/.test(c)) return { type: 'clarify', verb: 'fazer' };
     if (bare && !bare.object) return { type: 'clarify', verb: bare.verb };
     const guide = answerGuide(c, { page, role });
-    if (guide.matched && guideKinds.has(guide.kind)) return { type: 'training', guide };
-    if (guide.matched && guide.kind === 'fallback' && dataIntents[0] === 'UNKNOWN') return { type: 'training', guide };
+    if (guide.matched && guideKinds.has(guide.kind)) return vet(guide, c) ?? { type: 'training', guide };
+    if (dataIntents[0] === 'UNKNOWN') {
+      const screens = screenTopic(c); if (screens) return screens;
+      if (guide.matched && guide.kind === 'fallback') return { type: 'training', guide };
+    }
   }
 
   // 7. "Quero cadastrar um produto": the assistant does not change anything itself; it guides the user to do it.
@@ -212,6 +243,8 @@ export function classify({ canon: c, context, page, role }: ClassifyInput): Deci
     if (!action.object) return { type: 'clarify', verb: action.verb };
     const guide = answerGuide(`como ${action.verb} ${action.object}`, { page, role });
     const matched = guide.matched && guideKinds.has(guide.kind) ? guide : null;
+    const vetted = vet(matched, action.object);
+    if (vetted) return vetted;
     const area = matchAreas(action.object)[0]?.area ?? null;
     if (matched || area || dataIntents[0] === 'UNKNOWN') return { type: 'action', verb: action.verb, guide: matched, area };
   }
@@ -231,8 +264,11 @@ export function classify({ canon: c, context, page, role }: ClassifyInput): Deci
   if (AVAILABILITY.test(c)) {
     const guide = answerGuide(`como ${c}`, { page, role });
     const matched = guide.matched && guideKinds.has(guide.kind) ? guide : null;
+    const vetted = vet(matched, c);
+    if (vetted) return vetted;
     const area = matchAreas(c)[0]?.area ?? null;
     if (matched || area) return { type: 'availability', guide: matched, area };
+    const screens = screenTopic(c); if (screens) return screens;
   }
 
   // 10. A bare topic ("nota fiscal", "financeiro") is introduced and the lesson is offered.
@@ -246,5 +282,7 @@ export function classify({ canon: c, context, page, role }: ClassifyInput): Deci
     const concept = findConcept(c);
     if (concept && words.length <= 3) return { type: 'concept', concept };
   }
+  // A screen of the system named in the message ("transportadoras", "naturezas de operação") is shown even when no lesson exists for it.
+  if (words.length <= 8) { const screens = screenTopic(c); if (screens) return screens; }
   return { type: 'unknown' };
 }

@@ -205,11 +205,12 @@ test('follow-ups understand the previous answer: periods, "como você calculou?"
   assert.equal(again.usedData, true);
 
   const lesson = session();
+  const steps = PROCEDURES.find(procedure => procedure.id === 'produto-cadastrar')!.steps.length;
   await lesson.say('Como cadastro um produto?');
   const step3 = await lesson.say('e o passo 3?');
-  assert.match(step3.reply, /^Passo 3 de 7:/); assert.equal(lesson.context.last?.topic, 'STEP:3');
+  assert.match(step3.reply, new RegExp(`^Passo 3 de ${steps}:`)); assert.equal(lesson.context.last?.topic, 'STEP:3');
   const next = await lesson.say('e o próximo passo?');
-  assert.match(next.reply, /^Passo 4 de 7:/);
+  assert.match(next.reply, new RegExp(`^Passo 4 de ${steps}:`));
   const fields = await lesson.say('quais os campos?');
   assert.match(fields.reply, /Nome: Como o produto aparece/);
   assert.match((await lesson.say('erros comuns')).reply, /Setor de produção/);
@@ -450,6 +451,29 @@ test('lessons carry the role and the plan: a profile that cannot open a screen i
   assert.match(reply.reply, /Seu perfil não acessa esta tela/); assert.match(reply.reply, /não está habilitada no plano/); assert.equal(reply.links.length, 0);
   const cashier = session({ role: UserRole.CASHIER, modules: ['fiscal'] });
   assert.deepEqual((await cashier.say('como emito uma nota fiscal')).links.map(link => link.href), ['/fiscal']);
+});
+
+test('screens that have no lesson are found by name, and a lesson that does not talk about the subject is never taught instead', async () => {
+  const chat = session();
+  const carriers = await chat.say('como cadastro uma transportadora?');
+  assert.equal(carriers.topic, 'SCREEN_TOPIC'); assert.deepEqual(carriers.links.map(link => link.href), ['/carriers']); assert.match(carriers.reply, /Cadastros › Transportadoras/); assert.doesNotMatch(carriers.reply, /formas de pagamento/i);
+  assert.deepEqual((await chat.say('como cadastro uma categoria de contas?')).links.map(link => link.href), ['/financial-categories']);
+  assert.deepEqual((await chat.say('tem como agendar pedidos?')).links.map(link => link.href), ['/schedule-settings']);
+  assert.deepEqual((await chat.say('onde fica o link da loja virtual')).links.map(link => link.href), ['/store']);
+  const unsure = await chat.say('como faço um contrato?');
+  assert.equal(unsure.topic, 'LESSON_UNSURE'); assert.deepEqual(unsure.related, []); assert.doesNotMatch(unsure.reply, /comanda/i);
+  // Lessons that exist keep winning: the screen search only fills the gaps.
+  assert.equal((await chat.say('como cadastro um produto?')).topic, 'LESSON');
+  assert.equal((await chat.say('como faço uma venda?')).topic, 'LESSON');
+  assert.equal(chat.calls.insights, 0);
+});
+
+test('every lesson of the guide is still reached by its own question', async () => {
+  for (const procedure of PROCEDURES) {
+    const chat = session();
+    await chat.say(lessonQuestion(procedure.id));
+    assert.equal(chat.context.last?.ref, procedure.id, procedure.title);
+  }
 });
 
 test('it is never "a sales message for everything": no social, lesson or system message contains the no-sales text', async () => {

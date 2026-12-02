@@ -1,5 +1,5 @@
 import type { UserRole } from '@prisma/client';
-import { ROLE_GROUPS, SCREEN_BY_HREF, topicById, type GuideResponse } from '../guide/engine';
+import { ROLE_GROUPS, SCREEN_BY_HREF, explainScreen, topicById, type GuideResponse } from '../guide/engine';
 import { PROCEDURES } from '../guide/procedures';
 import { ROLE_LABELS } from '../guide/types';
 import type { Insights } from '../insights';
@@ -10,6 +10,7 @@ import { classify, optionsFor, type Decision, type SpecialistDomain } from './cl
 import { bump, parseContext, type AssistantContext, type IntentClass } from './context';
 import { AREAS, FIRST_STEPS, VOCABULARY, areaQuestion, linksOf, menuPathOfHref, pathOf, type Area, type Concept, type Link } from './knowledge';
 import { CAPABILITY_CHIPS, capabilitiesText, parseSocial, socialPrefix, socialReply, type SocialEnv } from './social';
+import type { ScreenHit } from './screens';
 import { canonical, firstName, lowerFirst, pick } from './text';
 
 // The RM Assistente conversation engine. One message in, one reply out:
@@ -336,12 +337,29 @@ async function execute(decision: Decision, env: Env): Promise<Draft> {
       return { intent: 'UNKNOWN', topic: 'CLARIFY', confidence: 'medium', clarification: true, text: verb === 'fazer' ? 'Claro, posso ajudar! O que você quer fazer? Por exemplo:' : `Claro! O que você quer ${verb}? Por exemplo:`, suggestions: options.slice(0, 5), awaiting: { kind: 'object', verb: verb === 'fazer' ? 'fazer' : verb }, last: 'keep' };
     }
     case 'ambiguous': return { intent: 'UNKNOWN', topic: 'CLARIFY', confidence: 'medium', clarification: true, text: decision.text, suggestions: decision.options, last: 'keep' };
+    case 'screenTopic': return screenDraft(decision.hits, d);
+    case 'unsure': return fallbackDraft({ related: decision.related });
     case 'followup': return followUp(decision, env);
     case 'unknown': return unknownDraft(context);
   }
 }
 
-function fallbackDraft(guide: GuideResponse): Draft {
+// A screen of the system that has no lesson (yet): where it is and what it offers, built from the generated screen index — nothing else is invented about it.
+async function screenDraft(hits: ScreenHit[], d: Deps): Promise<Draft> {
+  const titleOf = (screen: ScreenHit['screen']) => screen.title ?? screen.menu[0]?.label ?? screen.href;
+  if (hits.length > 1) {
+    return { intent: 'SYSTEM_HELP', topic: 'SCREEN_CHOICE', confidence: 'medium', clarification: true, text: `Encontrei mais de uma tela com esse assunto: ${hits.map(hit => `“${titleOf(hit.screen)}”`).join(' e ')}. Qual delas você quer ver?`, suggestions: hits.slice(0, 3).map(hit => `Onde fica ${titleOf(hit.screen)}?`), last: 'keep' };
+  }
+  const screen = hits[0].screen;
+  const guide = explainScreen(screen.href, d.role, await d.modules());
+  return {
+    intent: 'SYSTEM_HELP', topic: 'SCREEN_TOPIC',
+    text: `Encontrei a tela “${titleOf(screen)}” no sistema. 😊 Ainda não tenho um passo a passo para ela, mas aqui está o que ela oferece:\n\n${guide.answer}`,
+    hrefs: [screen.href], notes: [guide.notice], last: 'keep',
+  };
+}
+
+function fallbackDraft(guide: Pick<GuideResponse, 'related'>): Draft {
   const options = guide.related.map(item => item.title);
   return {
     intent: 'TRAINING', topic: 'LESSON_UNSURE', confidence: 'low', clarification: true,
