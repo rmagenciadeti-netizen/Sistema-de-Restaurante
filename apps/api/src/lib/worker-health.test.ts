@@ -39,7 +39,7 @@ test('the WhatsApp sockets prove themselves with counters (messages seen, stored
     live: 2, connected: 1, lastEventAgeSeconds: 1, lastInboundAgeSeconds: 10, lastReplyAgeSeconds: 5, received: { notify: 6, append: 4 }, accepted: 8, offline: 4, stored: 4, duplicates: 2, answered: 6, replies: 6, stale: 2, failures: 0,
     own: 2, undecryptable: 2, deliveries: 4, dropped: { group: 6, empty: 1 }, closes: 1, lastClose: { code: 440, ageSeconds: 50 },
   });
-  assert.match(monitor.summary(at(110)), /live=2 connected=1 received=6\+4offline stored=4 answered=6 replies=6 undecryptable=2 failures=0 closes=1/);
+  assert.match(monitor.summary(at(110)), /live=2 connected=1 received=6\+4offline stored=4 answered=6 replies=6 undecryptable=2 failures=0 closes=1 deliveries=4/);
   const text = JSON.stringify(health);
   assert.ok(!text.includes('secret') && !text.includes('tenant-'), 'no restaurant, number or message detail in the public view');
   // Whatever the stored row holds, only numbers come out.

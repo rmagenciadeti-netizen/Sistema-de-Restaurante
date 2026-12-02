@@ -108,12 +108,17 @@ test('log lines never carry phone numbers, LIDs or long tokens, and a repeated l
   const lines: string[] = []; let clock = 1_000;
   const logger = createBaileysLogger((level, line) => lines.push(`${level}:${line}`), 'warn', () => clock);
   logger.debug({ msg: 'ignored' }, 'debug is dropped'); logger.info('info is dropped');
-  logger.warn({ err: new Error('Bad MAC'), type: 'pkmsg' }, 'failed to decrypt message from 5566999991111@s.whatsapp.net');
-  logger.warn({ err: new Error('Bad MAC'), type: 'pkmsg' }, 'failed to decrypt message from 5566999991111@s.whatsapp.net');
+  const decryptError = new Error('Bad MAC'); decryptError.stack = 'Error: Bad MAC\n    at SessionCipher.decryptWithSessions (/app/node_modules/libsignal/src/session_cipher.js:215:19)';
+  logger.warn({ err: decryptError, type: 'pkmsg' }, 'failed to decrypt message from 5566999991111@s.whatsapp.net');
+  logger.warn({ err: decryptError, type: 'pkmsg' }, 'failed to decrypt message from 5566999991111@s.whatsapp.net');
   clock += 61_000;
   logger.error({ error: { message: 'boom', output: { statusCode: 428 } } }, 'stream errored');
   logger.child({ class: 'x' }).warn('child works');
-  assert.deepEqual(lines, ['warn:failed to decrypt message from …1111@s.whatsapp.net reason="Bad MAC" type=pkmsg', 'error:stream errored reason="boom (428)"', 'warn:child works']);
+  const broken = new TypeError("Cannot read properties of null (reading 'toString')");
+  broken.stack = "TypeError: Cannot read properties of null (reading 'toString')\n    at handleMessage (/opt/render/project/src/node_modules/@whiskeysockets/baileys/lib/Socket/messages-recv.js:710:55)\n    at async processNode (/x/y.js:1:1)";
+  clock += 61_000;
+  logger.error({ error: broken }, 'error in handling message');
+  assert.deepEqual(lines, ['warn:failed to decrypt message from …1111@s.whatsapp.net reason="Bad MAC" at=SessionCipher.decryptWithSessions(session_cipher.js:215) type=pkmsg', 'error:stream errored reason="boom (428)"', 'warn:child works', "error:error in handling message reason=\"Cannot read properties of null (reading 'toString')\" at=handleMessage(messages-recv.js:710)"]);
 });
 
 // ---- The transport itself, against a stand-in for the library: the same events, in the shape the real library emits them. ----

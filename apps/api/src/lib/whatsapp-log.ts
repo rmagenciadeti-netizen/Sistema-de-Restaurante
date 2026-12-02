@@ -22,13 +22,22 @@ const asText = (value: unknown): string => {
   return '';
 };
 
+// Where an error came from (function and file:line of its first stack frame, no path): a message such as "Cannot read properties of null" is useless without it.
+const originOf = (value: unknown): string => {
+  const stack = value instanceof Error ? value.stack ?? '' : typeof value === 'object' && value !== null && typeof (value as { stack?: unknown }).stack === 'string' ? (value as { stack: string }).stack : '';
+  const frame = stack.split('\n').slice(1).find(line => /^\s*at /.test(line));
+  const match = frame && /^\s*at (?:async )?(?:(.+?) \()?(?:.*[\\/])?([^\\/():]+):(\d+):\d+\)?\s*$/.exec(frame);
+  return match ? `at=${match[1] ? `${match[1]}(` : ''}${match[2]}:${match[3]}${match[1] ? ')' : ''}` : '';
+};
+
 // What a log call is about, in one short line: the message and the first error found in the context object.
 export function describeLog(first: unknown, second?: unknown): string {
   const context = first && typeof first === 'object' && !(first instanceof Error) ? first as Record<string, unknown> : null;
   const message = typeof second === 'string' ? second : typeof first === 'string' ? first : '';
   const reason = asText(context?.err) || asText(context?.error) || (first instanceof Error ? first.message : '') || asText(context?.reason);
+  const origin = originOf(context?.err ?? context?.error ?? (first instanceof Error ? first : null));
   const extra = ['statusCode', 'code', 'attempt', 'type'].flatMap(key => (context && (typeof context[key] === 'string' || typeof context[key] === 'number') ? [`${key}=${String(context[key])}`] : []));
-  return redact([message, reason && `reason="${reason}"`, ...extra].filter(Boolean).join(' ')).slice(0, 300);
+  return redact([message, reason && `reason="${reason}"`, origin, ...extra].filter(Boolean).join(' ')).slice(0, 300);
 }
 
 export type LogSink = (level: 'info' | 'warn' | 'error', line: string) => void;

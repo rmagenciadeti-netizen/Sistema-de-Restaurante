@@ -96,7 +96,7 @@ export class WorkerMonitor {
   summary(now = new Date()): string {
     const line = (name: TaskName) => { const task = this.tasks[name]; return task.enabled ? `${name}[runs=${task.runs} processed=${task.processed} failures=${task.failures}]` : `${name}[off]`; };
     const wa = this.whatsapp.sessions;
-    const sessions = wa ? ` live=${wa.live} connected=${wa.connected} received=${wa.received.notify}+${wa.received.append}offline stored=${wa.stored} answered=${wa.answered} replies=${wa.replies} undecryptable=${wa.undecryptable} failures=${wa.failures} closes=${wa.closes}` : '';
+    const sessions = wa ? ` live=${wa.live} connected=${wa.connected} received=${wa.received.notify}+${wa.received.append}offline stored=${wa.stored} answered=${wa.answered} replies=${wa.replies} undecryptable=${wa.undecryptable} failures=${wa.failures} closes=${wa.closes} deliveries=${wa.deliveries}` : '';
     return `heartbeat uptime=${Math.round((now.getTime() - this.startedAt.getTime()) / 1000)}s mode=${this.embedded ? 'embedded' : 'dedicated'} cycles=${this.cycles} ${TASKS.map(line).join(' ')} whatsapp[mode=${this.whatsapp.mode} leader=${this.whatsapp.leader}${sessions}] unhandledRejections=${this.unhandledRejections}`;
   }
 }

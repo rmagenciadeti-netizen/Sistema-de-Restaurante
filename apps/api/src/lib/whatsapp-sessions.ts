@@ -375,9 +375,13 @@ export class WhatsappSessionManager {
     const outcome = await answerInbound(this.prisma, input, stored, new Date(), { batch: true });
     if (!outcome.conversationId || outcome.replies.length === 0) { await markInboundProcessed(this.prisma, stored.rowId); this.log(`tenant ${tenantId} no reply sent (${outcome.intent})`); return; }
     entry.counters.answered += 1;
-    const ids: string[] = [];
-    for (const reply of outcome.replies) ids.push(await queueOutbound(this.prisma, tenantId, outcome.conversationId, reply, 'BOT', entry.transport.newMessageId?.() ?? newWhatsappId()));
-    await markInboundProcessed(this.prisma, stored.rowId);
+    // All the replies and the "handled" mark are written together: either the customer's message is fully answered on paper, or it is still waiting to be handled.
+    const ids = await this.prisma.$transaction(async tx => {
+      const queued: string[] = [];
+      for (const reply of outcome.replies) queued.push(await queueOutbound(tx, tenantId, outcome.conversationId!, reply, 'BOT', entry.transport.newMessageId?.() ?? newWhatsappId()));
+      await markInboundProcessed(tx, stored.rowId);
+      return queued;
+    });
     await this.deliver(tenantId, entry, jid, ids);
   }
 

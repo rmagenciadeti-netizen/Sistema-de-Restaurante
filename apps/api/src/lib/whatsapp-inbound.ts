@@ -42,7 +42,7 @@ const BEFORE: Record<'DELIVERED' | 'READ', string[]> = { DELIVERED: ['QUEUED', '
 export const applyDeliveryStatus = (db: PrismaClient, tenantId: string, externalId: string, status: 'DELIVERED' | 'READ') =>
   db.whatsappChatMessage.updateMany({ where: { tenantId, direction: 'OUT', externalId, OR: [{ status: { in: BEFORE[status] } }, { status: null }] }, data: { status, error: null } });
 // The customer message has been dealt with: answered, or nothing was due. Until then a restart or an error will bring it back.
-export const markInboundProcessed = (db: PrismaClient, rowId: string) => db.whatsappChatMessage.updateMany({ where: { id: rowId, processedAt: null }, data: { processedAt: new Date() } });
+export const markInboundProcessed = (db: Prisma.TransactionClient | PrismaClient, rowId: string) => db.whatsappChatMessage.updateMany({ where: { id: rowId, processedAt: null }, data: { processedAt: new Date() } });
 
 export async function findOrCreateConversation(db: PrismaClient | Prisma.TransactionClient, tenantId: string, jid: string, phone: string | null, name: string | null) {
   return db.whatsappConversation.upsert({ where: { tenantId_jid: { tenantId, jid } }, create: { tenantId, jid, phone, name }, update: { ...(name ? { name } : {}), ...(phone ? { phone } : {}) } });

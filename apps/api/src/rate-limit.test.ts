@@ -12,7 +12,9 @@ test('signed-in users have their own rate-limit budget; anonymous callers keep t
   await new Promise<void>(resolve => server.once('listening', resolve));
   try {
     const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/v1/health`;
-    const hit = async (token?: string) => (await fetch(url, { headers: token ? { authorization: `Bearer ${token}` } : {} })).status;
+    // The health check itself is never throttled (the host restarts a service whose health check answers 429); any other route stands in for "an anonymous API call".
+    const other = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/v1/not-a-route`;
+    const hit = async (token?: string, target = url) => (await fetch(target, { headers: token ? { authorization: `Bearer ${token}` } : {} })).status;
     const staff = signAccessToken({ userId: '11111111-1111-4111-8111-111111111111', tenantId: null, unitId: null, role: UserRole.ADMIN });
     const forged = jwt.sign({ userId: 'x' }, 'z'.repeat(32), { issuer: 'rm-restaurant-api' });
     const scoped = signScopedToken('11111111-1111-4111-8111-111111111111', 'master_mfa_login', 1);
@@ -25,8 +27,9 @@ test('signed-in users have their own rate-limit budget; anonymous callers keep t
     for (let index = 0; index < 320; index++) assert.equal(await hit(staff), 200, `request ${index}`);
     // A forged token is treated as anonymous: it gets throttled once the per-IP budget is used up.
     const statuses: number[] = [];
-    for (let index = 0; index < 330; index++) statuses.push(await hit(forged));
+    for (let index = 0; index < 330; index++) statuses.push(await hit(forged, other));
     assert.ok(statuses.includes(429), 'anonymous/forged callers are throttled');
     assert.equal(statuses.indexOf(429) >= 290, true, 'but only after the shared budget is spent');
+    assert.equal(await hit(undefined, url), 200, 'and the health check still answers, however many calls came before');
   } finally { await new Promise<void>(resolve => server.close(() => resolve())); }
 });
