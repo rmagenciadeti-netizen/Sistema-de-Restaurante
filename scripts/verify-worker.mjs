@@ -42,8 +42,9 @@ if (runtime) console.log(`   runtime     node=${runtime.node} whatsappLibrary=${
 const wa = second.body.whatsappSessions;
 if (wa) {
   const s = wa.sessions;
-  console.log(`   whatsapp    mode=${wa.mode} leader=${wa.leader}${s ? ` live=${s.live} connected=${s.connected} lastEvent=${s.lastEventAgeSeconds ?? '-'}s lastCustomerMessage=${s.lastInboundAgeSeconds ?? '-'}s received(live+queued)=${s.received.notify}+${s.received.append} stored=${s.stored} answered=${s.answered} replies=${s.replies} undecryptable=${s.undecryptable} failures=${s.failures} closes=${s.closes}` : ''}`);
+  console.log(`   whatsapp    mode=${wa.mode} leader=${wa.leader}${s ? ` live=${s.live} connected=${s.connected} lastEvent=${s.lastEventAgeSeconds ?? '-'}s lastCustomerMessage=${s.lastInboundAgeSeconds ?? '-'}s received(live+queued)=${s.received.notify}+${s.received.append} stored=${s.stored} answered=${s.answered} replies=${s.replies} deliveries=${s.deliveries} undecryptable=${s.undecryptable} failures=${s.failures} closes=${s.closes}` : ''}`);
   if (wa.leader === false && wa.mode !== 'off') fail('no process is running the WhatsApp session manager');
+  if (s && s.live === 0 && wa.mode !== 'off') console.warn('WARN: no WhatsApp number is live, so the robot is not receiving: a number that WhatsApp logged out needs a new QR Code (WhatsApp › Conexão › Conectar)');
   if (s && s.live > 0 && s.connected === 0) console.warn('WARN: WhatsApp sessions are live but none is connected yet');
   if (s && s.undecryptable > 0) console.warn(`WARN: ${s.undecryptable} customer message(s) could not be decrypted (see the service log, lines "[baileys:...]")`);
 }
