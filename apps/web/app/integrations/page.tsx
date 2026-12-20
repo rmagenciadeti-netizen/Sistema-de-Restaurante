@@ -330,6 +330,7 @@ function IntegrationsContent() {
             </div>
           </section>
         </div>
+        </>)}
 
     <section className={`${panelClass} mb-6`}><h2 className="mb-4 text-lg font-semibold">Nova integração</h2>
       <form onSubmit={create} className="grid gap-4 md:grid-cols-4">
@@ -344,7 +345,6 @@ function IntegrationsContent() {
      <section className={panelClass}><h2 className="mb-2 text-lg font-semibold">Como enviar pedidos</h2>
         <p className="text-sm text-slate-300">O marketplace deve chamar <code className="text-blue-300">POST {origin}{API_BASE}/inbound/&lt;provedor&gt;/orders</code> com <code className="text-blue-300">Authorization: Bearer &lt;chave&gt;</code>.</p>
         <pre className="mt-3 overflow-x-auto rounded-lg bg-slate-950 p-4 text-xs text-slate-200">{example}</pre></section>
-    )}
   </AppShell>;
 }
 
