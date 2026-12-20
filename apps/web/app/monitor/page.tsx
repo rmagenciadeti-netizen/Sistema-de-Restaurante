@@ -192,7 +192,7 @@ export default function MonitorPage() {
                 <div className="flex items-start gap-1">
                   <div className="flex flex-wrap justify-end gap-1">
                     <Badge tone={order.channel === 'DELIVERY' ? 'gold' : 'blue'}>{channelLabels[order.channel] ?? order.channel}</Badge>
-                    {order.externalOrder && <Badge tone="purple">{order.externalOrder.source.toUpperCase()}</Badge>}
+                    {order.externalOrder && <Badge tone="blue">{order.externalOrder.source.toUpperCase()}</Badge>}
                     {order.scheduledFor && <Badge tone="amber">Agendado {new Date(order.scheduledFor).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</Badge>}
                   </div>
                   <div className="relative">
