@@ -330,7 +330,7 @@ function IntegrationsContent() {
             </div>
           </section>
         </div>
-        </>)}
+        )}
 
     <section className={`${panelClass} mb-6`}><h2 className="mb-4 text-lg font-semibold">Nova integração</h2>
       <form onSubmit={create} className="grid gap-4 md:grid-cols-4">
