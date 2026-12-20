@@ -346,7 +346,7 @@ function IntegrationsContent() {
         <p className="text-sm text-slate-300">O marketplace deve chamar <code className="text-blue-300">POST {origin}{API_BASE}/inbound/&lt;provedor&gt;/orders</code> com <code className="text-blue-300">Authorization: Bearer &lt;chave&gt;</code>.</p>
         <pre className="mt-3 overflow-x-auto rounded-lg bg-slate-950 p-4 text-xs text-slate-200">{example}</pre></section>
   </AppShell>;
-}
+
 
 export default function IntegrationsPage() {
   return <Suspense fallback={null}><IntegrationsContent /></Suspense>;
