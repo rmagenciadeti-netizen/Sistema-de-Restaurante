@@ -1,67 +1,51 @@
-import { Prisma, MarketplaceProvider, marketplaceProviders } from './providers';
-import { Integration } from '@prisma/client';
+import { Prisma } from '@prisma/client';
+import { MarketplaceProvider } from './providers';
 
 export class IfoodProvider implements MarketplaceProvider {
-  name = 'iFood';
-  slug = 'ifood';
+  readonly name = 'ifood';
 
-  async notifyStatus(tx: Prisma.TransactionClient, orderId: string, status: string): Promise<void> {
-    const order = await tx.order.findUnique({
-      where: { id: orderId },
-      include: { externalOrder: true, integration: true }
-    });
-
-    if (!order?.externalOrder || order.externalOrder.source !== 'ifood') return;
-
-    const config = order.integration.config as any;
-    if (!config?.token) return;
-
-    // Mapeamento de status RM -> iFood
+  async sendStatusUpdate(externalId: string, status: string, context: { tenantId: string; unitId?: string | null; payload?: any }): Promise<void> {
     const statusMap: Record<string, string> = {
-      'PREPARING': 'CONFIRMED',
-      'READY': 'READY_FOR_PICKUP',
-      'DISPATCHED': 'DISPATCHED',
-      'COMPLETED': 'CONCLUDED',
-      'CANCELLED': 'CANCELLED'
+      PREPARING: 'CONFIRMED',
+      READY: 'READY_FOR_PICKUP',
+      DISPATCHED: 'DISPATCHED',
+      COMPLETED: 'CONCLUDED',
+      CANCELLED: 'CANCELLED',
     };
 
     const ifoodStatus = statusMap[status];
     if (!ifoodStatus) return;
 
-    console.log(`[iFood] Notificando status ${ifoodStatus} para pedido ${order.externalOrder.externalId}`);
-    
-    // Aqui viria a chamada real para a API do iFood
-    // try {
-    //   await fetch(`${process.env.IFOOD_API_URL}/order/v1.0/orders/${order.externalOrder.externalId}/statuses/${ifoodStatus}`, {
-    //     method: 'POST',
-    //     headers: { 'Authorization': `Bearer ${config.token}` }
-    //   });
-    // } catch (error) {
-    //   console.error('[iFood] Erro ao notificar status:', error);
-    // }
+    console.log(`[iFood] Notificando status ${ifoodStatus} para pedido ${externalId} (Tenant: ${context.tenantId})`);
   }
 
-  async syncProduct(tx: Prisma.TransactionClient, productId: string): Promise<void> {
-    const product = await tx.product.findUnique({ where: { id: productId } });
-    if (!product) return;
-
-    const integrations = await tx.integration.findMany({
-      where: { provider: 'ifood', active: true }
-    });
-
-    for (const integration of integrations) {
-      console.log(`[iFood] Sincronizando produto ${product.name} na integração ${integration.name}`);
-      // Lógica de sincronização de preço/disponibilidade iFood
-    }
+  async syncProduct(product: { code: string; price: string; active: boolean }, context: { tenantId: string; unitId?: string | null }): Promise<void> {
+    console.log(`[iFood] Sincronizando produto ${product.code} (Preço: ${product.price}, Ativo: ${product.active}) para tenant ${context.tenantId}`);
   }
 }
 
 export const ifoodProvider = new IfoodProvider();
 
 export async function notifyIfoodStatus(tx: Prisma.TransactionClient, orderId: string, status: string) {
-  await ifoodProvider.notifyStatus(tx, orderId, status);
+  const externalOrder = await tx.externalOrder.findUnique({
+    where: { orderId },
+    select: { source: true, externalId: true, payload: true, tenantId: true },
+  });
+
+  if (!externalOrder || externalOrder.source !== 'ifood') return;
+
+  await ifoodProvider.sendStatusUpdate(externalOrder.externalId, status, {
+    tenantId: externalOrder.tenantId,
+    payload: externalOrder.payload,
+  });
 }
 
 export async function syncProductToIfood(tx: Prisma.TransactionClient, productId: string) {
-  await ifoodProvider.syncProduct(tx, productId);
+  const product = await tx.product.findUnique({ where: { id: productId } });
+  if (!product || !product.code) return;
+
+  await ifoodProvider.syncProduct(
+    { code: product.code, price: product.price.toString(), active: product.active },
+    { tenantId: product.tenantId, unitId: product.unitId }
+  );
 }
