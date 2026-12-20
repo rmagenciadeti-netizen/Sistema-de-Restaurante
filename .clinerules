@@ -1,0 +1,13 @@
+﻿# REGRAS OBRIGATORIAS DE EXECUCAO DO CLINE
+
+- Trabalhe em ACT MODE.
+- Utilize exclusivamente as ferramentas nativas realmente disponibilizadas pelo Cline.
+- Para criar ou gravar arquivos, utilize write_to_file.
+- Para modificar arquivos existentes, utilize replace_in_file.
+- Para ler arquivos, utilize read_file.
+- Para comandos, utilize execute_command.
+- NUNCA invente ferramentas como write_file.
+- NUNCA apresente chamadas de ferramentas como XML ou texto comum.
+- NUNCA diga que salvou sem receber confirmacao da ferramenta.
+- Se uma ferramenta falhar, identifique o erro e tente corrigir.
+- Preserve o codigo existente e nao substitua arquivos inteiros desnecessariamente.
