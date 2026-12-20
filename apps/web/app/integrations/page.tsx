@@ -342,11 +342,13 @@ function IntegrationsContent() {
 
     <section className={`${panelClass} mb-6`}><h2 className="mb-4 text-lg font-semibold">Integrações ({items.length})</h2><div className="grid gap-3 md:grid-cols-2">{items.map(item => <article key={item.id} className="rounded-lg border border-slate-800 p-4"><div className="flex items-start justify-between gap-3"><div><h3 className="font-semibold">{item.name} <span className="text-xs font-normal text-slate-400">({item.provider})</span> <span className={`text-xs ${item.active ? 'text-emerald-300' : 'text-red-300'}`}>{item.active ? 'ativa' : 'inativa'}</span></h3><p className="mt-1 text-sm text-slate-400">Unidade: {unitName(item.unitId)} · último uso: {formatDateTime(item.lastUsedAt)}</p><p className="mt-1 break-all text-xs text-slate-500">POST {inboundUrl(item.provider)}</p></div><button className={secondaryButtonClass} onClick={() => void toggle(item)}>{item.active ? 'Desativar' : 'Ativar'}</button></div></article>)}</div>{items.length === 0 && <p className="text-slate-400">Nenhuma integração cadastrada.</p>}</section>
 
-     <section className={panelClass}><h2 className="mb-2 text-lg font-semibold">Como enviar pedidos</h2>
-        <p className="text-sm text-slate-300">O marketplace deve chamar <code className="text-blue-300">POST {origin}{API_BASE}/inbound/&lt;provedor&gt;/orders</code> com <code className="text-blue-300">Authorization: Bearer &lt;chave&gt;</code>.</p>
-        <pre className="mt-3 overflow-x-auto rounded-lg bg-slate-950 p-4 text-xs text-slate-200">{example}</pre></section>
+    <section className={panelClass}><h2 className="mb-2 text-lg font-semibold">Como enviar pedidos</h2>
+      <p className="text-sm text-slate-300">O marketplace deve chamar <code className="text-blue-300">POST {origin}{API_BASE}/inbound/&lt;provedor&gt;/orders</code> com <code className="text-blue-300">Authorization: Bearer &lt;chave&gt;</code>.</p>
+      <pre className="mt-3 overflow-x-auto rounded-lg bg-slate-950 p-4 text-xs text-slate-200">{example}</pre>
+    </section>
+    </div>
   </AppShell>;
-
+}
 
 export default function IntegrationsPage() {
   return <Suspense fallback={null}><IntegrationsContent /></Suspense>;
