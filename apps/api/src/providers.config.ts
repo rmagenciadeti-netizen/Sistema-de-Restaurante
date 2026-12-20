@@ -1,9 +1,12 @@
-import { emailProviders, fiscalProviders } from './lib/providers';
+import { emailProviders, fiscalProviders, marketplaceProviders } from './lib/providers';
 import { FocusNfeProvider } from './lib/fiscal-focus';
 import { SefazProvider } from './lib/fiscal-sefaz';
 import { smtpEmailProviderFromEnv } from './lib/smtp-email';
 import { tefAdapters } from './lib/tef/adapter';
 import { createMockAdapter } from './lib/tef/mock-adapter';
+import { RmConnectProvider } from './lib/marketplace-rm-connect';
+import { IfoodProvider } from './lib/marketplace-ifood';
+
 
 // Payment providers require a deployment-specific certified adapter. Focus NFe is always available; each company enables it with its own token.
 export function registerProviders() {
@@ -14,4 +17,9 @@ export function registerProviders() {
   fiscalProviders.register(new SefazProvider());
   // No real TEF provider ships with the code (each needs its SDK/API, credentials, contract and homologation). The simulator is only for development and never runs in production.
   if (process.env.TEF_ENABLE_SIMULATOR === 'true' && process.env.NODE_ENV !== 'production') tefAdapters.register(createMockAdapter());
+
+  // Marketplaces
+  marketplaceProviders.register(new RmConnectProvider());
+  marketplaceProviders.register(new IfoodProvider());
+
 }

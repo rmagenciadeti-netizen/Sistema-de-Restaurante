@@ -8,6 +8,8 @@ import { parseImageDataUrl, toDataUrl } from '../lib/product-image';
 import { createProductSchema as createSchema, duplicateMessage, emptyToNull, productSchema as schema, productScope, validateCatalogFields } from '../lib/product-models-fields';
 import { serializable } from '../lib/serializable';
 import { productModelRoutes } from './product-models';
+import { syncProductToMarketplaces } from '../lib/marketplace-rm-connect';
+
 
 export const productRoutes = Router();
 productRoutes.use(requireAuth, requireTenant, allowRead(ALL_TENANT_ROLES, MANAGEMENT_ROLES));
@@ -85,6 +87,10 @@ productRoutes.put('/:id/unit-prices/:unitId', async (req, res, next) => {
     if (parsed.data.price === null) await prisma.productUnitPrice.deleteMany({ where: { tenantId, productId: product.id, unitId: unit.id } });
     else await prisma.productUnitPrice.upsert({ where: { productId_unitId: { productId: product.id, unitId: unit.id } }, create: { tenantId, productId: product.id, unitId: unit.id, price: parsed.data.price }, update: { price: parsed.data.price } });
     await prisma.auditLog.create({ data: { tenantId, actorUserId: req.auth!.userId, action: 'PRODUCT_UNIT_PRICE_SET', entityType: 'Product', entityId: product.id, metadata: { unitId: unit.id, price: parsed.data.price } } });
+    const fresh = await prisma.product.findUnique({ where: { id: product.id }, select: { code: true, price: true, active: true } });
+    if (fresh?.code) {
+      await syncProductToMarketplaces(prisma, tenantId, { code: fresh.code, price: parsed.data.price !== null ? new Prisma.Decimal(parsed.data.price) : fresh.price, active: fresh.active }, unit.id);
+    }
     return res.status(204).end();
   } catch (error) { return next(error); }
 });
@@ -112,6 +118,8 @@ productRoutes.patch('/prices/bulk', async (req, res, next) => {
   if (!parsed.success) return res.status(400).json({ message: 'Validation failed', errors: parsed.error.flatten() });
   try {
     const { tenantId, unitId, userId } = req.auth!;
+    const products = await prisma.product.findMany({ where: { id: { in: parsed.data.items.map(i => i.id) }, tenantId: tenantId! }, select: { id: true, code: true, active: true } });
+    const codeMap = new Map(products.map(p => [p.id, { code: p.code, active: p.active }]));
     await prisma.$transaction(async tx => {
       for (const item of [...parsed.data.items].sort((a, b) => a.id.localeCompare(b.id))) {
         const result = await tx.product.updateMany({
@@ -122,6 +130,11 @@ productRoutes.patch('/prices/bulk', async (req, res, next) => {
         const priced = await tx.product.findUniqueOrThrow({ where: { id: item.id }, select: { price: true, cost: true } });
         await tx.priceHistory.create({ data: { tenantId: tenantId!, productId: item.id, price: priced.price, cost: priced.cost, reason: 'BULK_PRICE_UPDATE', actorUserId: userId } });
         await tx.auditLog.create({ data: { tenantId: tenantId!, actorUserId: userId, action: 'PRODUCT_PRICE_UPDATED', entityType: 'Product', entityId: item.id, metadata: { previousPrice: item.expectedPrice, price: item.price } } });
+        
+        const info = codeMap.get(item.id);
+        if (info?.code) {
+          await syncProductToMarketplaces(tx, tenantId!, { code: info.code, price: priced.price, active: info.active }, unitId);
+        }
       }
     });
     return res.json({ updated: parsed.data.items.length });
@@ -204,6 +217,9 @@ productRoutes.patch('/:id', async (req, res, next) => {
     const invalid = await validateCatalogFields(req.auth!.tenantId!, parsed.data, current); if (invalid) return res.status(400).json({ message: invalid });
     const { unitId: _unitId, ...rawData } = parsed.data; const data = emptyToNull(rawData); const updated = await prisma.product.update({ where: { id: current.id }, data: { ...data, ...(parsed.data.unitId !== undefined ? { unitId } : {}) } });
     await prisma.auditLog.create({ data: { tenantId: req.auth!.tenantId!, actorUserId: req.auth!.userId, action: 'PRODUCT_UPDATED', entityType: 'Product', entityId: updated.id } });
+    if (!updated.price.equals(current.price) || updated.active !== current.active) {
+      await syncProductToMarketplaces(prisma, req.auth!.tenantId!, updated, updated.unitId);
+    }
     if (!updated.price.equals(current.price) || (updated.cost?.toString() ?? null) !== (current.cost?.toString() ?? null)) {
       await prisma.priceHistory.create({ data: { tenantId: updated.tenantId, productId: updated.id, price: updated.price, cost: updated.cost, reason: 'PRODUCT_UPDATE', actorUserId: req.auth!.userId } });
     }

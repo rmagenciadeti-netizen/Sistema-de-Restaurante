@@ -28,6 +28,8 @@ model Tenant {
   sectors               ProductionSector[]
   printers              Printer[]
   products              Product[]
+  webhookLogs           WebhookLog[]
+
   productUnitPrices     ProductUnitPrice[]
   productStockMovements ProductStockMovement[]
   orders                Order[]
@@ -1369,6 +1371,8 @@ model Integration {
   createdAt  DateTime  @default(now())
   tenant     Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
+  webhookLogs WebhookLog[]
+
   @@index([tenantId, active])
 }
 
@@ -2597,6 +2601,26 @@ model CostCenter {
   code             String?
   active           Boolean          @default(true)
   createdAt        DateTime         @default(now())
+
+model WebhookLog {
+  id          String   @id @default(uuid())
+  tenantId    String
+  integrationId String?
+  source      String   // e.g., 'ifood', 'rm-connect'
+  event       String   // e.g., 'order.new', 'order.status'
+  payload     Json
+  response    Json?
+  status      Int      // HTTP Status
+  duration    Int      // in ms
+  createdAt   DateTime @default(now())
+
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  integration Integration? @relation(fields: [integrationId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, createdAt])
+  @@index([source, event])
+}
+
   updatedAt        DateTime         @default(now()) @updatedAt
   tenant           Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   financialEntries FinancialEntry[]

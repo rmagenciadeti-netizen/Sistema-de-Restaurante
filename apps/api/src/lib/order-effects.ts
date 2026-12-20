@@ -3,6 +3,7 @@ import { reverseOrderInventory, reverseOrderProductStock } from './order-invento
 import { earnForOrder, reverseForOrder } from './loyalty';
 import { loadSettings } from './settings';
 import { enqueueOrderNotice, type OrderNoticeKey } from './whatsapp-order-notice';
+import { notifyMarketplaceStatus } from './marketplace-rm-connect';
 
 type OrderForEffects = {
   id: string;
@@ -37,4 +38,7 @@ export async function applyStatusSideEffects(tx: Prisma.TransactionClient, order
     await tx.printJob.updateMany({ where: { orderId: order.id, tenantId: order.tenantId, status: PrintJobStatus.PENDING }, data: { status: PrintJobStatus.CANCELLED } });
     await tx.financialEntry.updateMany({ where: { orderId: order.id, tenantId: order.tenantId, status: 'OPEN' }, data: { status: 'CANCELLED' } });
   }
+  // Marketplace bidirectional status update (RM Connect scope)
+  await notifyMarketplaceStatus(tx, order.id, status);
+
 }

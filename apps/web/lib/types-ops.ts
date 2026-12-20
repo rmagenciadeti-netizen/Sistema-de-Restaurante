@@ -37,6 +37,7 @@ export type OpsOrder = Omit<Order, 'items'> & {
   deliveryJob?: OpsDeliveryJob | null;
   deliveryZone?: { id: string; name: string } | null;
   fiscalDocuments?: OpsFiscalDocument[];
+  externalOrder?: { source: string; externalId: string } | null;
   items: OpsOrderItem[];
 };
 

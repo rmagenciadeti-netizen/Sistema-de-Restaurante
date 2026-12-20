@@ -62,6 +62,16 @@ export type FiscalContext = {
 export type FiscalDocumentRef = { ref: string; kind: 'NFCE' | 'NFE'; number: string | null; series: string | null; accessKey: string | null; protocol?: string | null; xml?: string | null; order?: FiscalOrder | null };
 export type FiscalInutilization = { kind: 'NFCE' | 'NFE'; series: string; numberFrom: number; numberTo: number; year: number; justification: string };
 
+// Implemented by a marketplace or aggregator (iFood, Rappi, RM Connect).
+export interface MarketplaceProvider {
+  readonly name: string;
+  // Called when our order status changes; the provider maps it to the partner's status and notifies them.
+  // Errors should be logged but not block the transaction.
+  sendStatusUpdate(externalId: string, status: string, context: { tenantId: string; unitId?: string | null; payload?: any }): Promise<void>;
+  // Syncs product price and availability to the marketplace.
+  syncProduct(product: { code: string; price: string; active: boolean }, context: { tenantId: string; unitId?: string | null }): Promise<void>;
+}
+
 // Implemented by a certified tax-document provider (NFC-e/NF-e) or a direct SEFAZ adapter. Optional methods unlock the matching screens.
 export interface FiscalProvider {
   readonly name: string;
@@ -90,3 +100,4 @@ export class ProviderRegistry<T extends { name: string }> {
 export const paymentProviders = new ProviderRegistry<PaymentProvider>();
 export const fiscalProviders = new ProviderRegistry<FiscalProvider>();
 export const emailProviders = new ProviderRegistry<EmailProvider>();
+export const marketplaceProviders = new ProviderRegistry<MarketplaceProvider>();

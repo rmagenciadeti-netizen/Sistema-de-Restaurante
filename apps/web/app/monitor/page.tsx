@@ -190,7 +190,11 @@ export default function MonitorPage() {
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0"><h3 className="text-2xl font-black tracking-tight text-slate-900">{orderTitle(order)}</h3><p className="truncate text-[11px] text-slate-500">{order.code}</p></div>
                 <div className="flex items-start gap-1">
-                  <div className="flex flex-wrap justify-end gap-1"><Badge tone={order.channel === 'DELIVERY' ? 'gold' : 'blue'}>{channelLabels[order.channel] ?? order.channel}</Badge>{order.scheduledFor && <Badge tone="amber">Agendado {new Date(order.scheduledFor).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</Badge>}</div>
+                  <div className="flex flex-wrap justify-end gap-1">
+                    <Badge tone={order.channel === 'DELIVERY' ? 'gold' : 'blue'}>{channelLabels[order.channel] ?? order.channel}</Badge>
+                    {order.externalOrder && <Badge tone="purple">{order.externalOrder.source.toUpperCase()}</Badge>}
+                    {order.scheduledFor && <Badge tone="amber">Agendado {new Date(order.scheduledFor).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</Badge>}
+                  </div>
                   <div className="relative">
                     <button type="button" aria-label={`Mais opções do pedido ${orderTitle(order)}`} aria-haspopup="menu" aria-expanded={menuId === order.id} onClick={() => setMenuId(menuId === order.id ? '' : order.id)} className="grid h-8 w-8 place-items-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-900">
                       <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor"><circle cx="12" cy="5" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="12" cy="19" r="1.8" /></svg>
