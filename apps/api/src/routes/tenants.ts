@@ -149,10 +149,11 @@ tenantRoutes.post('/', async (req, res, next) => {
         tenantId: tenant.id, status: 'COMPLETED', step: 'ENVIRONMENT_READY', attempts: 1, completedSteps, startedAt: new Date(), completedAt: new Date(),
         ...(requestKey ? { idempotencyKey: requestKey, requestHash } : {}),
       } });
-      await tx.auditLog.create({ data: { actorUserId: req.auth!.userId, tenantId: tenant.id, action: 'TENANT_CREATED', entityType: 'Tenant', entityId: tenant.id } });
+            await tx.auditLog.create({ data: { actorUserId: req.auth!.userId, tenantId: tenant.id, action: 'TENANT_CREATED', entityType: 'Tenant', entityId: tenant.id } });
       return { tenant, unit, admin: { id: user.id, name: user.name, email: user.email }, provisioning: publicProvisioning(provisioning) };
-    });
+    }, { maxWait: 10000, timeout: 30000 });
     return res.status(201).json(created);
+
   } catch (error) {
     if (requestKey && error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
       const previous = await prisma.tenantProvisioning.findUnique({ where: { idempotencyKey: requestKey }, include: { tenant: { include: { units: { take: 1, orderBy: { createdAt: 'asc' } }, users: { where: { role: 'ADMIN' }, take: 1, select: { id: true, name: true, email: true } } } } } });

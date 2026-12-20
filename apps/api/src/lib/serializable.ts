@@ -7,7 +7,11 @@ const MAX_RETRIES = 5;
 export async function serializable<T>(client: PrismaClient, operation: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
   for (let attempt = 0; ; attempt++) {
     try {
-      return await client.$transaction(operation, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+      return await client.$transaction(operation, {
+        isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+        maxWait: 10000,
+        timeout: 30000,
+      });
     } catch (error) {
       if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== 'P2034' || attempt >= MAX_RETRIES) throw error;
       await new Promise(resolve => setTimeout(resolve, 15 + Math.random() * 35 * (attempt + 1)));
