@@ -41,7 +41,7 @@ export function IfoodPartnerPanel() {
     finally { setBusy(false); }
   };
 
-  return <section className="mt-8 rounded-3xl bg-slate-900/50 p-6 ring-1 ring-white/10 backdrop-blur-sm">
+  return <section className="mt-8 rounded-3xl bg-[#14130e]/80 p-6 ring-1 ring-brand-500/25 backdrop-blur-sm">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div className="flex items-center gap-3">
         <BrandMark provider="ifood" />

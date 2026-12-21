@@ -1,0 +1,13 @@
+node:internal/modules/run_main:111
+    triggerUncaughtException(
+    ^
+
+page.waitForURL: Target page, context or browser has been closed
+=========================== logs ===========================
+waiting for navigation until "load"
+============================================================
+    at C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\captura.mjs:15:12 {
+  log: []
+}
+
+Node.js v26.15.1

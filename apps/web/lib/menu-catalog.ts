@@ -49,6 +49,7 @@ export const menuGroups: MenuGroup[] = [
     { href: '/financial?type=INCOME', label: 'Contas a receber', icon: '📥' }, { href: '/financial-categories?type=EXPENSE', label: 'Categorias (Contas a pagar)', icon: '🗂️' },
     { href: '/financial-categories?type=INCOME', label: 'Categorias (Contas a receber)', icon: '🗂️' }, { href: '/received-invoices', label: 'NFC-es de recebimento', icon: '🧾' },
     { href: '/cash', label: 'Caixa e pagamentos', icon: '💳' }, { href: '/financial', label: 'Visão geral do financeiro', icon: '💰' },
+    { href: '/banking', label: 'RM Conexão Bancária', icon: '🏦' },
   ] },
   { title: 'Integração', icon: '🔗', items: [
     { href: '/integrations?tab=payments', label: 'Integração PIX', icon: '💠' }, { href: '/integrations?tab=pos', label: 'Integração POS', icon: '📟' },

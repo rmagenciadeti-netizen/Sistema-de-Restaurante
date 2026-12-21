@@ -1,0 +1,34 @@
+
+> @rm-restaurant/web@1.0.0 dev
+> next dev
+
+▲ Next.js 16.4.6 (Turbopack)
+- Local:         http://localhost:3000
+- Network:       http://192.168.100.5:3000
+✓ Ready in 2.2s
+✓ Running next.config.ts took 159ms
+
+○ Compiling /login ...
+ GET /login 200 in 9.5s (next.js: 9.3s, proxy.ts: 8ms, application-code: 239ms)
+  Turbopack has seen frequent file updates and is waiting for the filesystem to settle (0.5s elapsed so far; last modified: "\\\\?\\C:\\Users\\Ecson\\Documents\\GitHub\\Sistema-de-Restaurante\\node_modules\\playwright-core\\lib\\vite\\dashboard\\assets\\codeMirrorModule-61rwMiq6.js").
+  Turbopack has seen frequent file updates and is waiting for the filesystem to settle (0.5s elapsed so far; last modified: "\\\\?\\C:\\Users\\Ecson\\Documents\\GitHub\\Sistema-de-Restaurante\\node_modules\\.postgres-bytea-nfeepf1c").
+ GET /login 200 in 251ms (next.js: 120ms, proxy.ts: 16ms, application-code: 115ms)
+ GET /dashboard 200 in 1343ms (next.js: 999ms, proxy.ts: 276ms, application-code: 68ms)
+✓ Compiled in 2.7s
+○ Compiling /integrations ...
+ GET /integrations 200 in 3.6s (next.js: 3.2s, proxy.ts: 10ms, application-code: 367ms)
+ GET /login 200 in 366ms (next.js: 173ms, proxy.ts: 10ms, application-code: 183ms)
+ GET /dashboard 200 in 282ms (next.js: 146ms, proxy.ts: 71ms, application-code: 66ms)
+ GET /banking 200 in 980ms (next.js: 911ms, proxy.ts: 8ms, application-code: 61ms)
+ GET /integrations 200 in 195ms (next.js: 113ms, proxy.ts: 9ms, application-code: 73ms)
+ GET /login 200 in 129ms (next.js: 52ms, proxy.ts: 11ms, application-code: 66ms)
+ GET /login 200 in 425ms (next.js: 165ms, proxy.ts: 11ms, application-code: 248ms)
+ GET /login 200 in 259ms (next.js: 11ms, proxy.ts: 10ms, application-code: 238ms)
+ GET /login 200 in 158ms (next.js: 18ms, proxy.ts: 9ms, application-code: 131ms)
+ GET /banking 200 in 1420ms (next.js: 36ms, proxy.ts: 1346ms, application-code: 39ms)
+ GET /integrations 200 in 703ms (next.js: 36ms, proxy.ts: 589ms, application-code: 79ms)
+ GET /login 200 in 47ms (next.js: 8ms, proxy.ts: 6ms, application-code: 33ms)
+ GET /integrations 200 in 1468ms (next.js: 17ms, proxy.ts: 1375ms, application-code: 75ms)
+ GET /integrations 200 in 2.1s (next.js: 11ms, proxy.ts: 2.0s, application-code: 47ms)
+ GET /integrations 200 in 2.7s (next.js: 17ms, proxy.ts: 2.5s, application-code: 167ms)
+  Reload env: .env.local

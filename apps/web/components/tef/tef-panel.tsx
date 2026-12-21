@@ -2,8 +2,11 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { api, errorMessage, formatDateTime, formatMoney } from '../../lib/api';
-import { buttonClass, Check, Field, Notice, panelClass, Select, secondaryButtonClass } from '../app-shell';
-import { Badge, DataTable, EmptyState, StatCard, Tabs } from '../ui';
+import { buttonClass } from '../app-shell';
+// Dark counterparts of the shared controls — the TEF panel lives inside the dark Central de Integrações; aliased
+// to the names the file already used so the markup and behaviour stay untouched.
+import { DarkCheck as Check, DarkDataTable as DataTable, DarkEmptyState as EmptyState, DarkField as Field, DarkNotice as Notice, DarkSelect as Select, darkPanel as panelClass, darkSecondaryButton as secondaryButtonClass } from '../integrations/dark-controls';
+import { Badge, StatCard, Tabs } from '../ui';
 import { INTEGRATION_STATUS, METHOD_LABEL, TEF_STATUS, type TefMonitor, type TefProvider, type TefReconciliation, type TefTransaction } from '../../lib/types-tef';
 
 const sections = [{ key: 'providers', label: 'Provedores' }, { key: 'monitor', label: 'Monitoramento' }, { key: 'reconciliation', label: 'Conciliação' }, { key: 'events', label: 'Eventos' }] as const;
@@ -43,7 +46,7 @@ function ProviderCard({ provider, onChanged, say }: { provider: TefProvider; onC
       <div><h3 className="text-lg font-semibold">{provider.label}</h3><p className="text-xs text-slate-500">Identificador: <code>{provider.provider}</code> · Formas: {provider.capabilities.methods.map(method => METHOD_LABEL[method] ?? method).join(', ')}{provider.capabilities.cancel ? ' · Cancelamento' : ''}{provider.capabilities.query ? ' · Consulta' : ''}</p></div>
       <div className="flex gap-2">{provider.simulated && <Badge tone="amber">Simulador — não é real</Badge>}<Badge tone={status.tone}>{status.label}</Badge></div>
     </header>
-    {provider.lastTest && <p className="text-xs text-slate-600">Último teste de comunicação: {formatDateTime(provider.lastTest.at)} — {provider.lastTest.ok ? 'sucesso' : 'falha'}{provider.lastTest.message ? ` (${provider.lastTest.message})` : ''}</p>}
+    {provider.lastTest && <p className="text-xs text-slate-400">Último teste de comunicação: {formatDateTime(provider.lastTest.at)} — {provider.lastTest.ok ? 'sucesso' : 'falha'}{provider.lastTest.message ? ` (${provider.lastTest.message})` : ''}</p>}
     <div className="grid gap-4 md:grid-cols-3">
       <Select label="Ambiente" value={draft.environment} onChange={event => set({ environment: event.target.value })}><option value="HOMOLOGATION">Homologação</option><option value="PRODUCTION">Produção</option></Select>
       <Field label="CNPJ do estabelecimento" inputMode="numeric" value={draft.establishmentCnpj} onChange={event => set({ establishmentCnpj: event.target.value })} />
@@ -57,7 +60,7 @@ function ProviderCard({ provider, onChanged, say }: { provider: TefProvider; onC
         : <Field key={field.key} label={field.label} placeholder={field.hint} value={draft.connection[field.key] ?? ''} onChange={event => set({ connection: { ...draft.connection, [field.key]: event.target.value } })} />)}
       {secret.map(field => <Field key={field.key} label={`${field.label}${provider.credentials[field.key] ? ' (já cadastrada — deixe em branco para manter)' : ''}`} type="password" autoComplete="new-password" value={draft.credentials[field.key] ?? ''} onChange={event => set({ credentials: { ...draft.credentials, [field.key]: event.target.value } })} />)}
     </div>
-    <fieldset className="flex flex-wrap items-center gap-4 text-sm"><legend className="mb-1 text-sm font-medium text-slate-700">Formas de pagamento habilitadas</legend>
+    <fieldset className="flex flex-wrap items-center gap-4 text-sm"><legend className="mb-1 text-sm font-medium text-slate-200">Formas de pagamento habilitadas</legend>
       {provider.capabilities.methods.map(method => <Check key={method} label={METHOD_LABEL[method] ?? method} checked={draft.enabledMethods.includes(method)} onChange={event => set({ enabledMethods: event.target.checked ? [...draft.enabledMethods, method] : draft.enabledMethods.filter(item => item !== method) })} />)}</fieldset>
     <div className="grid gap-4 md:grid-cols-4">
       <Field label="Bandeiras aceitas (separadas por vírgula)" value={draft.acceptedBrands} onChange={event => set({ acceptedBrands: event.target.value })} />
@@ -65,7 +68,7 @@ function ProviderCard({ provider, onChanged, say }: { provider: TefProvider; onC
       <Field label="Vias" type="number" min="1" max="3" value={draft.printing.copies} onChange={event => set({ printing: { ...draft.printing, copies: Number(event.target.value) || 1 } })} />
       <div className="space-y-2 pt-6"><Check label="Imprimir comprovante automaticamente" checked={draft.printing.autoPrint} onChange={event => set({ printing: { ...draft.printing, autoPrint: event.target.checked } })} /><Check label="Permitir reimpressão" checked={draft.printing.allowReprint} onChange={event => set({ printing: { ...draft.printing, allowReprint: event.target.checked } })} /></div>
     </div>
-    <fieldset className="space-y-2"><legend className="text-sm font-medium text-slate-700">Mapeamento financeiro (referência por forma de pagamento)</legend>
+    <fieldset className="space-y-2"><legend className="text-sm font-medium text-slate-200">Mapeamento financeiro (referência por forma de pagamento)</legend>
       <div className="grid gap-4 md:grid-cols-4">{provider.capabilities.methods.map(method => <Field key={method} label={METHOD_LABEL[method] ?? method} placeholder="Conta/categoria no financeiro" value={draft.financialMapping[method] ?? ''} onChange={event => set({ financialMapping: { ...draft.financialMapping, [method]: event.target.value } })} />)}</div>
       <p className="text-xs text-slate-500">Registro de referência para a conciliação e a auditoria. Os lançamentos continuam nascendo do pagamento aprovado e validado; este campo não cria lançamentos por conta própria.</p></fieldset>
     {!provider.simulated && <Field label="Evidência da homologação (obrigatória para marcar como homologada)" placeholder="Nº da certificação, data e responsável" value={draft.homologationEvidence} onChange={event => set({ homologationEvidence: event.target.value })} />}
@@ -135,16 +138,16 @@ export function TefPanel() {
     <Tabs tabs={[...sections]} value={section} onChange={setSection} label="Seções do TEF" />
     {section === 'providers' && (!providers ? <p className="text-sm text-slate-500">Carregando…</p> : providers.length === 0
       ? <EmptyState icon="🔌" title="Nenhum provedor TEF habilitado neste servidor" hint="Cada provedor (SiTef, PayGo, Stone, Cielo, Rede, Getnet…) exige adaptador próprio, SDK/API, credenciais, contrato e homologação. Implemente o adaptador conforme apps/api/src/lib/tef/adapter.ts e registre-o em providers.config.ts." />
-      : <div className="space-y-6"><p className="text-sm text-slate-600">{registered} adaptador(es) disponível(is). Só aparecem os campos que se aplicam a cada provedor; credenciais são guardadas criptografadas e nunca exibidas. Um provedor só é “homologado” com evidência e teste de comunicação bem-sucedido.</p>
+      : <div className="space-y-6"><p className="text-sm text-slate-400">{registered} adaptador(es) disponível(is). Só aparecem os campos que se aplicam a cada provedor; credenciais são guardadas criptografadas e nunca exibidas. Um provedor só é “homologado” com evidência e teste de comunicação bem-sucedido.</p>
         {providers.map(provider => <ProviderCard key={provider.provider} provider={provider} onChanged={loadProviders} say={say} />)}</div>)}
     {section === 'monitor' && (!monitor ? <p className="text-sm text-slate-500">Carregando…</p> : <div className="space-y-4">
-      <div className="grid gap-3 md:grid-cols-4"><StatCard icon="✅" label="Aprovadas (30 dias)" value={count('APPROVED')} /><StatCard icon="⛔" label="Negadas" value={count('DENIED')} /><StatCard icon="⏳" label="Pendentes / sem resposta" value={count('PENDING') + count('TIMEOUT') + count('UNKNOWN')} tone="dark" /><StatCard icon="↩️" label="Estornadas" value={count('REVERSED')} /></div>
+      <div className="grid gap-3 md:grid-cols-4"><StatCard icon="✅" label="Aprovadas (30 dias)" value={count('APPROVED')} tone="dark" /><StatCard icon="⛔" label="Negadas" value={count('DENIED')} tone="dark" /><StatCard icon="⏳" label="Pendentes / sem resposta" value={count('PENDING') + count('TIMEOUT') + count('UNKNOWN')} tone="dark" /><StatCard icon="↩️" label="Estornadas" value={count('REVERSED')} tone="dark" /></div>
       <div className="flex justify-end"><button type="button" className={secondaryButtonClass} disabled={busy} onClick={() => void recover()}>Recuperar pendentes</button></div>
       {monitor.stale.length > 0 && <Notice message={`${monitor.stale.length} transação(ões) sem desfecho há mais de 5 minutos. Consulte o provedor antes de tentar cobrar de novo.`} />}
       {transactions.length === 0 ? <EmptyState title="Nenhuma transação TEF" /> : <DataTable columns={[{ label: 'Data' }, { label: 'Pedido' }, { label: 'Forma' }, { label: 'Valor', className: 'text-right' }, { label: 'NSU / Aut.' }, { label: 'Situação' }, { label: 'Ações' }]}>
         {transactions.map(item => <tr key={item.id}><td>{formatDateTime(item.requestedAt)}</td><td className="font-medium">{item.orderCode ?? item.orderId.slice(0, 8)}{item.simulated && <span className="ml-1"><Badge tone="amber">simulada</Badge></span>}</td>
           <td>{METHOD_LABEL[item.method] ?? item.method}{item.installments > 1 ? ` ${item.installments}x` : ''}{item.cardBrand ? ` · ${item.cardBrand}` : ''}</td><td className="text-right">{formatMoney(item.amount)}</td><td className="font-mono text-xs">{item.nsu ?? '—'} / {item.authorizationCode ?? '—'}</td>
-          <td><Badge tone={TEF_STATUS[item.status].tone}>{TEF_STATUS[item.status].label}</Badge>{item.reversalInProgress && <span className="ml-1 text-xs text-amber-700">estorno em andamento</span>}</td>
+          <td><Badge tone={TEF_STATUS[item.status].tone}>{TEF_STATUS[item.status].label}</Badge>{item.reversalInProgress && <span className="ml-1 text-xs text-amber-300">estorno em andamento</span>}</td>
           <td><div className="flex gap-2">{(['PENDING', 'TIMEOUT', 'UNKNOWN'].includes(item.status) || item.reversalInProgress) && <button className={secondaryButtonClass} disabled={busy} onClick={() => void sync(item)}>Consultar</button>}
             {['PENDING', 'TIMEOUT', 'UNKNOWN'].includes(item.status) && <button className={secondaryButtonClass} disabled={busy} onClick={() => void undo(item)}>Desfazer</button>}
             {item.status === 'APPROVED' && <><button className={secondaryButtonClass} disabled={busy} onClick={() => void receipt(item, false)}>Comprovante</button><button className={secondaryButtonClass} disabled={busy} onClick={() => void receipt(item, true)}>Reimprimir</button></>}
@@ -155,7 +158,7 @@ export function TefPanel() {
       <div className="flex flex-wrap items-end gap-3"><Field label="De" type="date" value={from} onChange={event => setFrom(event.target.value)} /><Field label="Até" type="date" value={to} onChange={event => setTo(event.target.value)} /></div>
       {!report ? <p className="text-sm text-slate-500">Carregando…</p> : <>
         <Notice message={report.notice} />
-        <div className="grid gap-3 md:grid-cols-3"><StatCard icon="⚠️" label="Divergências" value={report.divergences.length} tone="dark" /><StatCard icon="⏳" label="Sem desfecho" value={report.unresolved} /><StatCard icon="💳" label="Cartão/PIX lançados sem TEF" value={report.manualPayments} /></div>
+        <div className="grid gap-3 md:grid-cols-3"><StatCard icon="⚠️" label="Divergências" value={report.divergences.length} tone="dark" /><StatCard icon="⏳" label="Sem desfecho" value={report.unresolved} tone="dark" /><StatCard icon="💳" label="Cartão/PIX lançados sem TEF" value={report.manualPayments} tone="dark" /></div>
         {report.totals.length > 0 && <DataTable columns={[{ label: 'Forma' }, { label: 'Bandeira' }, { label: 'Aprovadas', className: 'text-right' }, { label: 'Valor aprovado', className: 'text-right' }, { label: 'Estornadas', className: 'text-right' }, { label: 'Valor estornado', className: 'text-right' }, { label: 'Negadas', className: 'text-right' }]}>
           {report.totals.map(row => <tr key={`${row.method}${row.brand}`}><td>{METHOD_LABEL[row.method] ?? row.method}</td><td>{row.brand}</td><td className="text-right">{row.approved}</td><td className="text-right">{formatMoney(row.approvedAmount)}</td><td className="text-right">{row.reversed}</td><td className="text-right">{formatMoney(row.reversedAmount)}</td><td className="text-right">{row.denied}</td></tr>)}</DataTable>}
         {report.divergences.length === 0 ? <EmptyState icon="✅" title="Sem divergências no período" /> : <DataTable columns={[{ label: 'Tipo' }, { label: 'Pedido' }, { label: 'Detalhe' }]}>{report.divergences.map((row, index) => <tr key={index}><td><Badge tone="amber">{row.type}</Badge></td><td>{row.orderCode ?? '—'}</td><td>{row.detail}</td></tr>)}</DataTable>}

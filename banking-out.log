@@ -1,0 +1,6 @@
+▶ bank accounts: CRUD with audit, real balances per account, movement filter, isolation and permissions
+  ✖ a finance user creates an account and the balance starts at the opening balance (907.5667ms)
+  ✖ the balance moves exactly once with each PAID movement, and the filter returns only that account (191.5027ms)
+  ✔ tenant isolation and deletion rules (474.6686ms)
+  ✔ only finance roles reach the endpoints (18.8315ms)
+✖ bank accounts: CRUD with audit, real balances per account, movement filter, isolation and permissions (7954.1581ms)

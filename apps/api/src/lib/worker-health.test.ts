@@ -73,7 +73,7 @@ test('alive but not processing is degraded: a failing task or one that stopped s
   const late = evaluateWorkerHealth(rowFrom(stalled, at(400)), at(401));
   assert.equal(late.status, 'degraded'); assert.equal(late.tasks?.scheduling.status, 'stale'); assert.equal(late.tasks?.automations.status, 'ok', 'automations run every 15 min, so 6 min is fine');
 
-  stalled.success('scheduling', 0, at(400));
+  stalled.success('scheduling', 0, at(400)); stalled.success('ifood', 0, at(400));
   assert.equal(evaluateWorkerHealth(rowFrom(stalled, at(401)), at(402)).status, 'up', 'recovers as soon as the task succeeds again');
 });
 

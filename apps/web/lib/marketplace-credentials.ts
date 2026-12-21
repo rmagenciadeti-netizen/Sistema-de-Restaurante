@@ -81,3 +81,32 @@ export const homologationLabel = (item: MarketplaceProviderInfo): { tone: 'amber
   tone: 'amber',
   text: item.credentialsUpdatedAt ? 'Homologação: pendente no portal do parceiro' : 'Homologação: inicia após o credenciamento',
 });
+
+// Tile presentation of a partner inside the Central (reference design): the partner's own brand colour as the
+// tile background with the official logo on top — recoloured to white/black exactly like the official brand
+// treatments on coloured surfaces (the Simple Icons assets are monochrome, so the filter only restores the
+// official contrast) — or an honest typographic wordmark when no official asset exists. Partners whose brand
+// colour was never confirmed stay on neutral grey; nothing is invented.
+export type ProviderTileWordmark = { main: string; sub?: string; glyph?: { text: string; bg: string; color: string }; className: string; color: string };
+export type ProviderTile = { bg: string; ring: string; logo?: string; wordmark?: ProviderTileWordmark };
+
+const BRAND_TILES: Record<string, ProviderTile> = {
+  ifood: { bg: '#EA1D2C', ring: 'ring-black/20', logo: '/brands/ifood.svg' },
+  mercadopago: { bg: '#00B1EA', ring: 'ring-black/20', logo: '/brands/mercadopago.svg' },
+  sumup: { bg: '#1E1C1C', ring: 'ring-white/25', logo: '/brands/sumup.svg' },
+  pagseguro: { bg: '#FFC801', ring: 'ring-black/20', logo: '/brands/pagseguro.svg' },
+  nubank: { bg: '#820AD1', ring: 'ring-black/20', logo: '/brands/nubank.svg' },
+  picpay: { bg: '#21C25E', ring: 'ring-black/20', logo: '/brands/picpay.svg' },
+  rappi: { bg: '#FFFFFF', ring: 'ring-black/15', wordmark: { main: 'Rappi', className: 'font-black tracking-tight', color: '#FF441F' } },
+  'delivery-much': { bg: '#FFFFFF', ring: 'ring-black/15', wordmark: { main: 'Delivery Much', glyph: { text: 'D', bg: '#00A868', color: '#FFFFFF' }, className: 'font-black leading-tight', color: '#0F172A' } },
+  '99': { bg: '#FFB100', ring: 'ring-black/20', wordmark: { main: '99', sub: 'Food', className: 'font-black leading-none', color: '#111111' } },
+  getnet: { bg: '#FFCC00', ring: 'ring-black/20', wordmark: { main: 'Getnet', className: 'font-black tracking-tight', color: '#111111' } },
+  stone: { bg: '#111111', ring: 'ring-white/25', wordmark: { main: 'Stone', className: 'font-black tracking-tight', color: '#FFFFFF' } },
+  cielo: { bg: '#E2E8F0', ring: 'ring-black/10', wordmark: { main: 'Cielo', className: 'font-black tracking-tight', color: '#1E293B' } },
+  rede: { bg: '#E2E8F0', ring: 'ring-black/10', wordmark: { main: 'Rede', className: 'font-black tracking-tight', color: '#1E293B' } },
+  pagbank: { bg: '#E2E8F0', ring: 'ring-black/10', wordmark: { main: 'PagBank', className: 'font-black tracking-tight', color: '#1E293B' } },
+  infinitepay: { bg: '#E2E8F0', ring: 'ring-black/10', wordmark: { main: 'InfinitePay', className: 'font-black tracking-tight', color: '#1E293B' } },
+};
+
+export const providerBrandTile = (provider: string): ProviderTile =>
+  BRAND_TILES[provider] ?? { bg: '#E2E8F0', ring: 'ring-black/10', wordmark: { main: providerBrandFull(provider).wordmark, className: 'font-black uppercase tracking-tight', color: '#1E293B' } };

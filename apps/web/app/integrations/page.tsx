@@ -1,12 +1,15 @@
 'use client';
 
-import { Suspense, useState, useEffect } from 'react';
+import { Suspense, useState, useEffect, type ReactNode } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { API_BASE, api, errorMessage, formatDateTime, Integration, ListResponse, storedUser, Unit } from '../../lib/api';
 import { useAutoLoad } from '../../lib/use-auto-load';
-import { AppShell, buttonClass, Field, Notice, panelClass, secondaryButtonClass, Select } from '../../components/app-shell';
+import { AppShell, buttonClass } from '../../components/app-shell';
 import { Badge, PanelSkeleton, Tabs } from '../../components/ui';
 import { BrandMark } from '../../components/integrations/brand-mark';
+// Dark counterparts of the shared controls — the Central runs on the dark chrome of the reference design while
+// every other module keeps the shared light panels untouched. Aliased to the names the page already used.
+import { DarkField as Field, DarkNotice as Notice, DarkSelect as Select, darkPanel as panelClass, darkSecondaryButton as secondaryButtonClass } from '../../components/integrations/dark-controls';
 import { providerBrandFull } from '../../lib/marketplace-credentials';
 import dynamic from 'next/dynamic';
 
@@ -28,39 +31,35 @@ interface IntegrationStats {
 }
 
 const MARKETPLACE_STATUS = {
-  connected: { label: 'Conectado', tone: 'bg-emerald-500 text-white' },
-  available: { label: 'Disponível', tone: 'bg-slate-700 text-slate-200' },
-  validating: { label: 'A validar', tone: 'bg-amber-400/90 text-black' },
+  connected: { label: 'Conectado', tone: 'bg-emerald-500 text-white', dot: 'bg-white' },
+  available: { label: 'Disponível', tone: 'bg-emerald-500/90 text-white', dot: 'bg-white/90' },
+  validating: { label: 'A validar', tone: 'bg-amber-400 text-black', dot: 'bg-black/70' },
 } as const;
 
-// Marketplace partner card (reference layout): official logo on a brand-safe white tile, the provider colour as
-// an accent band, and an HONEST status — "Conectado" only when the integration is really active in this company;
-// partners without a confirmed API stay "A validar" and never pretend to be connectable.
+// Marketplace partner card (reference layout): the partner's own brand colour as the tile with the official logo
+// (or honest wordmark), a status pill right below, and an HONEST status — "Conectado" only when the integration
+// is really active in this company; partners without a confirmed API stay "A validar" and never pretend to be connectable.
 const MarketplaceCard = ({ provider, name, status, orders, note, onPrimary }: { provider: string, name: string, status: keyof typeof MARKETPLACE_STATUS, orders?: number, note?: string, onPrimary: () => void }) => {
   const statusStyle = MARKETPLACE_STATUS[status];
-  const accent = providerBrandFull(provider).accent;
+  const action = status === 'connected' ? 'Gerenciar' : status === 'available' ? 'Conectar' : 'Ver situação';
   return (
-    <div className="group relative flex min-w-0 flex-col overflow-hidden rounded-2xl bg-slate-900/70 ring-1 ring-white/10 transition-all hover:ring-brand-500/50">
-      <span className="h-1.5 w-full" style={accent ? { backgroundColor: accent } : undefined} />
-      <div className="flex flex-1 flex-col gap-3 p-4">
-        <div className="flex items-start justify-between gap-2">
-          <BrandMark provider={provider} size="lg" />
-          <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${statusStyle.tone}`}>{statusStyle.label}</span>
-        </div>
-        <div className="min-w-0">
-          <h3 className="truncate text-sm font-bold text-white">{name}</h3>
-          <p className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-slate-400">{note}</p>
-        </div>
-        <div className="mt-auto flex items-center justify-between gap-2">
-          <span className="truncate text-[10px] text-slate-500">{orders !== undefined ? `${orders} pedido(s) registrados` : 'Sem pedidos ainda'}</span>
-          <button
-            onClick={onPrimary}
-            className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${status === 'connected' ? 'bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25' : 'bg-white/10 text-slate-200 hover:bg-brand-500 hover:text-black'}`}
-          >
-            {status === 'connected' ? 'Gerenciar' : status === 'available' ? 'Conectar' : 'Ver situação'}
-          </button>
-        </div>
+    <div className="group flex min-w-0 flex-col">
+      <button
+        type="button"
+        onClick={onPrimary}
+        title={`${name} — ${action}`}
+        aria-label={`${name} — ${action}`}
+        className="block w-full overflow-hidden rounded-2xl ring-1 ring-white/10 transition-all duration-200 hover:-translate-y-0.5 hover:ring-brand-500/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
+      >
+        <BrandMark provider={provider} size="card" />
+      </button>
+      <div className="mt-2 flex items-center justify-between gap-2">
+        <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider ${statusStyle.tone}`}>
+          <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${statusStyle.dot}`} />{statusStyle.label}
+        </span>
+        <span className="shrink-0 text-[10px] text-slate-500">{orders !== undefined ? `${orders} pedido(s)` : 'Sem pedidos'}</span>
       </div>
+      {note && <p className="mt-1 line-clamp-2 text-[10px] leading-snug text-slate-500" title={note}>{note}</p>}
     </div>
   );
 };
@@ -74,22 +73,29 @@ const SectionHeader = ({ icon, title, subtitle, action, onAction }: { icon: stri
         <p className="truncate text-xs text-slate-400">{subtitle}</p>
       </div>
     </div>
-    <button onClick={onAction} className="shrink-0 text-xs font-bold text-brand-500 hover:underline">{action}</button>
+    <button onClick={onAction} className="shrink-0 rounded-lg border border-brand-500/40 bg-brand-500/10 px-3 py-1 text-xs font-bold text-brand-300 transition hover:bg-brand-500/20">{action}</button>
   </div>
 );
 
 const scrollTo = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
-const ApiCard = ({ title, description, icon, action, onAction }: { title: string, description: string, icon: string, action: string, onAction: () => void }) => (
-  <div className="flex items-center gap-4 rounded-2xl bg-white/5 p-4 ring-1 ring-white/10 transition-all hover:bg-white/10">
-    <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-brand-500/20 text-2xl text-brand-400">
+const ApiGlyph = ({ children }: { children: ReactNode }) => (
+  <svg aria-hidden="true" viewBox="0 0 24 24" className="h-8 w-8" fill="none" stroke="white" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{children}</svg>
+);
+
+// Vertical API tiles of the reference design: colourful gradient tile with the glyph and the title inside, action pill below.
+const ApiCard = ({ title, description, icon, action, tone, onAction }: { title: string, description: string, icon: ReactNode, action: string, tone: string, onAction: () => void }) => (
+  <div className="flex min-w-0 flex-col gap-2">
+    <button
+      type="button"
+      onClick={onAction}
+      title={description}
+      className={`flex h-24 w-full flex-col items-center justify-center gap-1.5 overflow-hidden rounded-2xl ring-1 ring-white/10 transition-all duration-200 hover:-translate-y-0.5 hover:ring-white/30 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60 sm:h-28 ${tone}`}
+    >
       {icon}
-    </div>
-    <div className="flex-1">
-      <h3 className="text-sm font-bold text-white">{title}</h3>
-      <p className="text-[11px] text-slate-400">{description}</p>
-    </div>
-    <button onClick={onAction} className="rounded-lg bg-brand-500 px-3 py-1.5 text-xs font-bold text-black transition-transform hover:scale-105 active:scale-95">
+      <span className="px-2 text-center text-[11px] font-bold text-white">{title}</span>
+    </button>
+    <button onClick={onAction} className="mx-auto rounded-full bg-white/90 px-3.5 py-1 text-[11px] font-bold text-neutral-900 transition hover:bg-white">
       {action}
     </button>
   </div>
@@ -176,28 +182,36 @@ function IntegrationsContent() {
   const inboundUrl = (provider: string) => `${origin}${API_BASE}/inbound/${provider}/orders`;
   const unitName = (id?: string | null) => units.find(unit => unit.id === id)?.name ?? '—';
 
-  const providerRow = (label: string, hint: string, names: string[] | undefined) => <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3"><div><p className="font-semibold text-slate-900">{label}</p><p className="text-xs text-slate-500">{hint}</p></div><div className="flex flex-wrap gap-2">{names && names.length > 0 ? names.map(name => <Badge key={name} tone="green">{name}</Badge>) : <Badge tone="amber">Nenhum adaptador registrado</Badge>}</div></div>;
+  const providerRow = (label: string, hint: string, names: string[] | undefined) => <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/5 px-4 py-3"><div><p className="font-semibold text-white">{label}</p><p className="text-xs text-slate-400">{hint}</p></div><div className="flex flex-wrap gap-2">{names && names.length > 0 ? names.map(name => <Badge key={name} tone="green">{name}</Badge>) : <Badge tone="amber">Nenhum adaptador registrado</Badge>}</div></div>;
 
   return <AppShell title="RM Connect">
     <div className="min-h-screen bg-[#0a0a0b] p-4 text-slate-200 lg:p-8">
-      {/* Header - Referência Visual */}
-      <div className="mb-8 flex flex-wrap items-center justify-between gap-6">
+      {/* Header — RM Central de Integrações (referência: painel escuro com aro dourado, RM Connect e chips das marcas) */}
+      <div className="mb-8 flex flex-wrap items-center justify-between gap-6 rounded-3xl border border-brand-500/25 bg-gradient-to-br from-[#1c1a13] via-[#14130e]/95 to-black/85 p-5 shadow-[0_0_44px_rgb(var(--b-500)/0.1)] sm:p-6">
         <div className="flex items-center gap-4">
-          <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-brand-400 to-brand-600 text-3xl text-black shadow-lg shadow-brand-500/20">
-            🔗
+          <div className="grid h-16 w-16 shrink-0 place-items-center rounded-2xl border-2 border-brand-400/70 bg-black/60 text-brand-300 shadow-[0_0_26px_rgb(var(--b-500)/0.35)]">
+            <svg aria-hidden="true" viewBox="0 0 24 24" className="h-7 w-7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" /><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" /></svg>
           </div>
           <div>
             <h1 className="text-3xl font-black tracking-tight text-white lg:text-4xl">Integrações</h1>
-            <p className="text-slate-400">Conecte seu restaurante aos principais canais de vendas e parceiros.</p>
+            <p className="text-slate-300">Conecte seu restaurante aos principais canais de vendas e parceiros.</p>
           </div>
         </div>
         
         <div className="flex flex-col items-end gap-2">
-          <div className="text-right">
-            <p className="text-2xl font-black text-brand-500">RM <span className="text-white">Connect</span></p>
-            <p className="text-[10px] uppercase tracking-[0.2em] text-slate-500">Mais vendas. Mais agilidade.</p>
+          <div className="shrink-0 text-right">
+            <p className="text-2xl font-black tracking-tight lg:text-3xl"><span className="text-white">RM</span> <span className="text-brand-400">Connect</span></p>
+            <p className="whitespace-nowrap text-[9px] uppercase tracking-[0.14em] text-slate-400">Mais vendas. Mais agilidade. Mais resultado.</p>
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="relative hidden shrink-0 md:block" aria-hidden="true">
+            {/* eslint-disable-next-line @next/next/no-img-element -- decorative project asset from /public/store-models */}
+            <img src="/store-models/hamburguer.jpg" alt="" className="h-28 w-44 rounded-2xl object-cover ring-1 ring-white/15" />
+            <span className="absolute -left-5 -top-4 drop-shadow-lg"><BrandMark provider="ifood" size="md" /></span>
+            <span className="absolute -right-3 top-2 drop-shadow-lg"><BrandMark provider="99" size="md" /></span>
+            <span className="absolute -bottom-4 left-6 drop-shadow-lg"><BrandMark provider="rappi" size="md" /></span>
+            <span className="absolute -bottom-5 right-8 drop-shadow-lg"><BrandMark provider="delivery-much" size="md" /></span>
+          </div>
+          <div className="flex items-center gap-1.5 md:hidden">
             {['ifood', 'rappi', 'delivery-much', '99'].map(slug => <BrandMark key={slug} provider={slug} size="sm" />)}
           </div>
         </div>
@@ -233,7 +247,7 @@ function IntegrationsContent() {
       />
 
       {notice && <div className="my-4"><Notice message={notice.text} kind={notice.kind} /></div>}
-      {tab === 'payments' && <section className="mt-8 rounded-3xl bg-slate-900/50 p-6 ring-1 ring-white/10 backdrop-blur-sm">
+      {tab === 'payments' && <section className="mt-8 rounded-3xl bg-[#14130e]/80 p-6 ring-1 ring-brand-500/25 backdrop-blur-sm">
         <h2 className="text-lg font-semibold text-white">Provedores registrados neste ambiente</h2>
         <p className="mt-1 mb-4 text-sm text-slate-400">PIX, maquininhas e emissão fiscal dependem de um adaptador certificado do provedor, com credenciais e homologação próprias.</p>
         <div className="grid gap-3">
@@ -260,7 +274,7 @@ function IntegrationsContent() {
         <ChargesPanel />
       </section>}
       {tab === 'tef' && <div className="mt-8"><TefPanel /></div>}
-      {tab === 'pos' && <section className="mt-8 rounded-3xl bg-slate-900/50 p-6 ring-1 ring-white/10 backdrop-blur-sm">
+      {tab === 'pos' && <section className="mt-8 rounded-3xl bg-[#14130e]/80 p-6 ring-1 ring-brand-500/25 backdrop-blur-sm">
         <h2 className="text-lg font-semibold text-white">Integradora POS</h2>
         <p className="mt-1 mb-4 text-sm text-slate-400">Cadastre as maquininhas de cada unidade. O cadastro organiza os equipamentos; cobrar pela maquininha exige o adaptador do provedor.</p>
         <form onSubmit={createPos} className="mb-6 grid gap-4 md:grid-cols-5">
@@ -274,7 +288,7 @@ function IntegrationsContent() {
       {tab === 'marketplaces' && (
         <div className="mt-8 grid gap-8 lg:grid-cols-2">
           {/* Coluna Marketplaces */}
-          <section className="rounded-3xl bg-slate-900/50 p-6 ring-1 ring-white/10 backdrop-blur-sm">
+          <section className="rounded-3xl bg-[#14130e]/80 p-6 ring-1 ring-brand-500/25 backdrop-blur-sm">
             <SectionHeader icon="🛍️" title="Marketplaces" subtitle="Receba pedidos dos principais aplicativos de delivery." action="Ver todos →" onAction={() => scrollTo('marketplace-credentials')} />
 
             <div className="grid gap-4 sm:grid-cols-2">
@@ -308,46 +322,49 @@ function IntegrationsContent() {
               />
             </div>
 
-            <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-black/40 p-4 ring-1 ring-white/5">
+            <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-brand-500/20 bg-black/40 p-4">
               <div className="flex items-center gap-3">
-                <div className="h-2 w-2 animate-pulse rounded-full bg-emerald-500"></div>
+                <span aria-hidden="true" className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-brand-500/40 bg-brand-500/10 text-sm">⚡</span>
                 <p className="text-[11px] text-slate-300">Pedidos integrados automaticamente com o seu sistema.</p>
               </div>
-              <button onClick={() => scrollTo('marketplace-credentials')} className="rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-[10px] font-bold hover:bg-white/10">
-                ⚙️ Gerenciar conexões
+              <button onClick={() => scrollTo('marketplace-credentials')} className="rounded-lg border border-brand-500/50 bg-black/40 px-3 py-1.5 text-[10px] font-bold text-white transition hover:bg-brand-500/15">
+                <span aria-hidden="true">⚙️</span> Gerenciar conexões
               </button>
             </div>
           </section>
 
           {/* Coluna APIs */}
-          <section className="rounded-3xl bg-slate-900/50 p-6 ring-1 ring-white/10 backdrop-blur-sm">
+          <section className="rounded-3xl bg-[#14130e]/80 p-6 ring-1 ring-brand-500/25 backdrop-blur-sm">
             <SectionHeader icon="⚡" title="APIs" subtitle="Integrações técnicas e conexões externas." action="Ver todas →" onAction={() => scrollTo('como-enviar')} />
 
-            <div className="grid gap-4">
+            <div className="grid gap-3 sm:grid-cols-3">
               <ApiCard
                 title="API de Conexão"
                 description="Crie a integração de entrada e receba pedidos no seu endpoint."
-                icon="🔌"
-                action="Configurar"
+                tone="bg-gradient-to-br from-indigo-500 via-blue-600 to-blue-700"
+                icon={<ApiGlyph><path d="M7 18a4.5 4.5 0 1 1 .64-8.95A6 6 0 0 1 19 11.5a3.75 3.75 0 0 1-1.25 6.5H7Z" /><path d="M9.5 13.5h5M9.5 16h5" /></ApiGlyph>}
+                action="Configurar conexão"
                 onAction={() => scrollTo('nova-integracao')}
               />
               <ApiCard
                 title="Webhooks de entrada"
                 description="URL oficial de entrada com chave Bearer por provedor."
-                icon="🔗"
-                action="Ver exemplo"
+                tone="bg-gradient-to-br from-sky-500 via-blue-500 to-indigo-600"
+                icon={<ApiGlyph><path d="M9 17H7A5 5 0 0 1 7 7h2" /><path d="M15 7h2a5 5 0 1 1 0 10h-2" /><path d="M8 12h8" /></ApiGlyph>}
+                action="Configurar"
                 onAction={() => scrollTo('como-enviar')}
               />
               <ApiCard
                 title="Documentação"
                 description="Guia técnico: payload, idempotência e produtos desconhecidos."
-                icon="📄"
+                tone="bg-gradient-to-br from-emerald-500 via-green-600 to-emerald-700"
+                icon={<ApiGlyph><path d="M14 2H7a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7Z" /><path d="M14 2v5h5" /><path d="M9 13h6M9 17h4" /></ApiGlyph>}
                 action="Acessar"
                 onAction={() => scrollTo('como-enviar')}
               />
             </div>
 
-            <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-black/40 p-4 ring-1 ring-white/5">
+            <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-brand-500/20 bg-black/40 p-4">
               <p className="text-[11px] text-slate-300">Gerencie chaves, tokens e consulte o histórico de requisições.</p>
               <button onClick={() => scrollTo('como-enviar')} className="rounded-lg bg-brand-500 px-4 py-1.5 text-[10px] font-black text-black shadow-lg shadow-brand-500/20 hover:scale-105 transition-transform">
                 Acessar APIs ›
@@ -358,29 +375,29 @@ function IntegrationsContent() {
       )}
       {tab === 'marketplaces' && (
         <div className="mt-8 grid gap-4 md:grid-cols-3">
-          <button onClick={() => setTab('payments')} className="group flex items-center gap-4 rounded-2xl bg-slate-900/50 p-5 text-left ring-1 ring-white/10 transition-all hover:ring-brand-500/50">
-            <span className="text-3xl">📱</span>
+          <button onClick={() => setTab('payments')} className="group flex items-center gap-4 rounded-2xl border border-brand-500/35 bg-[#14130e]/80 p-5 text-left transition-all hover:border-brand-400 hover:bg-[#1c1a13]">
+            <span aria-hidden="true" className="grid h-12 w-12 shrink-0 place-items-center rounded-xl border border-brand-500/40 bg-brand-500/10 text-2xl">📱</span>
             <span className="min-w-0">
               <span className="block text-sm font-bold text-white">PIX e Fiscal</span>
               <span className="mt-0.5 block text-[11px] text-slate-400">Cobranças online e emissão de documentos fiscais.</span>
             </span>
-            <span className="ml-auto text-brand-500 transition-transform group-hover:translate-x-1">→</span>
+            <span aria-hidden="true" className="ml-auto text-brand-400 transition-transform group-hover:translate-x-1">→</span>
           </button>
-          <button onClick={() => setTab('pos')} className="group flex items-center gap-4 rounded-2xl bg-slate-900/50 p-5 text-left ring-1 ring-white/10 transition-all hover:ring-brand-500/50">
-            <span className="text-3xl">🏧</span>
+          <button onClick={() => setTab('pos')} className="group flex items-center gap-4 rounded-2xl border border-brand-500/35 bg-[#14130e]/80 p-5 text-left transition-all hover:border-brand-400 hover:bg-[#1c1a13]">
+            <span aria-hidden="true" className="grid h-12 w-12 shrink-0 place-items-center rounded-xl border border-brand-500/40 bg-brand-500/10 text-2xl">🏧</span>
             <span className="min-w-0">
               <span className="block text-sm font-bold text-white">POS — Máquinas de Cartão</span>
               <span className="mt-0.5 block text-[11px] text-slate-400">Cadastre as maquininhas de cada unidade.</span>
             </span>
-            <span className="ml-auto text-brand-500 transition-transform group-hover:translate-x-1">→</span>
+            <span aria-hidden="true" className="ml-auto text-brand-400 transition-transform group-hover:translate-x-1">→</span>
           </button>
-          <button onClick={() => setTab('tef')} className="group flex items-center gap-4 rounded-2xl bg-slate-900/50 p-5 text-left ring-1 ring-white/10 transition-all hover:ring-brand-500/50">
-            <span className="text-3xl">💳</span>
+          <button onClick={() => setTab('tef')} className="group flex items-center gap-4 rounded-2xl border border-brand-500/35 bg-[#14130e]/80 p-5 text-left transition-all hover:border-brand-400 hover:bg-[#1c1a13]">
+            <span aria-hidden="true" className="grid h-12 w-12 shrink-0 place-items-center rounded-xl border border-brand-500/40 bg-brand-500/10 text-2xl">💳</span>
             <span className="min-w-0">
               <span className="block text-sm font-bold text-white">TEF</span>
               <span className="mt-0.5 block text-[11px] text-slate-400">Transações eletrônicas do sistema com o terminal bancário.</span>
             </span>
-            <span className="ml-auto text-brand-500 transition-transform group-hover:translate-x-1">→</span>
+            <span aria-hidden="true" className="ml-auto text-brand-400 transition-transform group-hover:translate-x-1">→</span>
           </button>
         </div>
       )}
@@ -395,7 +412,7 @@ function IntegrationsContent() {
         <div className="flex items-end"><button className={buttonClass}>Criar integração</button></div>
       </form></section>
 
-    <section className={`${panelClass} mb-6`}><h2 className="mb-4 text-lg font-semibold">Integrações ({items.length})</h2><div className="grid gap-3 md:grid-cols-2">{items.map(item => <article key={item.id} className="rounded-lg border border-slate-800 p-4"><div className="flex items-start justify-between gap-3"><div><h3 className="font-semibold">{item.name} <span className="text-xs font-normal text-slate-400">({item.provider})</span> <span className={`text-xs ${item.active ? 'text-emerald-300' : 'text-red-300'}`}>{item.active ? 'ativa' : 'inativa'}</span></h3><p className="mt-1 text-sm text-slate-400">Unidade: {unitName(item.unitId)} · último uso: {formatDateTime(item.lastUsedAt)}</p><p className="mt-1 break-all text-xs text-slate-500">POST {inboundUrl(item.provider)}</p></div><button className={secondaryButtonClass} onClick={() => void toggle(item)}>{item.active ? 'Desativar' : 'Ativar'}</button></div></article>)}</div>{items.length === 0 && <p className="text-slate-400">Nenhuma integração cadastrada.</p>}</section>
+    <section className={`${panelClass} mb-6`}><h2 className="mb-4 text-lg font-semibold">Integrações ({items.length})</h2><div className="grid gap-3 md:grid-cols-2">{items.map(item => <article key={item.id} className="rounded-lg border border-white/10 bg-white/[0.03] p-4"><div className="flex items-start justify-between gap-3"><div><h3 className="font-semibold">{item.name} <span className="text-xs font-normal text-slate-400">({item.provider})</span> <span className={`text-xs ${item.active ? 'text-emerald-300' : 'text-red-300'}`}>{item.active ? 'ativa' : 'inativa'}</span></h3><p className="mt-1 text-sm text-slate-400">Unidade: {unitName(item.unitId)} · último uso: {formatDateTime(item.lastUsedAt)}</p><p className="mt-1 break-all text-xs text-slate-500">POST {inboundUrl(item.provider)}</p></div><button className={secondaryButtonClass} onClick={() => void toggle(item)}>{item.active ? 'Desativar' : 'Ativar'}</button></div></article>)}</div>{items.length === 0 && <p className="text-slate-400">Nenhuma integração cadastrada.</p>}</section>
 
     <section id="como-enviar" className={`${panelClass} scroll-mt-24`}><h2 className="mb-2 text-lg font-semibold">Como enviar pedidos</h2>
       <p className="text-sm text-slate-300">O marketplace deve chamar <code className="text-blue-300">POST {origin}{API_BASE}/inbound/&lt;provedor&gt;/orders</code> com <code className="text-blue-300">Authorization: Bearer &lt;chave&gt;</code>.</p>

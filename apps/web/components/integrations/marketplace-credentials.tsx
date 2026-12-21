@@ -56,7 +56,7 @@ export function MarketplaceCredentialsPanel() {
     finally { setBusy(null); }
   };
 
-  return <section id="marketplace-credentials" className="mt-8 rounded-3xl bg-slate-900/50 p-6 ring-1 ring-white/10 backdrop-blur-sm">
+  return <section id="marketplace-credentials" className="mt-8 rounded-3xl bg-[#14130e]/80 p-6 ring-1 ring-brand-500/25 backdrop-blur-sm">
     <h2 className="text-lg font-semibold text-white">Credenciais de saída (marketplaces)</h2>
     <p className="mt-1 mb-4 text-sm text-slate-400">Credenciais do seu aplicativo junto ao marketplace, guardadas criptografadas (AES-256-GCM) e nunca exibidas de novo. Sem credenciais cadastradas, nada é enviado ao provedor.</p>
     {notice && <div className="mb-4 rounded-xl border border-white/10 bg-white/5 p-3 text-sm"><span className={notice.kind === 'success' ? 'text-emerald-300' : 'text-red-300'}>{notice.text}</span></div>}

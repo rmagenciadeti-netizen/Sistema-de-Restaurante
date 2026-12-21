@@ -1,0 +1,4 @@
+@echo off
+cd /d %~dp0apps\web
+node --import tsx --test app/orders/page.test.mjs app/cash/page.test.mjs app/inventory/page.test.mjs app/purchasing/page.test.mjs app/reservations/page.test.mjs app/products/page.test.mjs app/delivery/page.test.mjs app/monitor/page.test.mjs app/production/page.test.mjs app/categories/page.test.mjs lib/settings-helpers.test.mjs lib/api.test.mjs lib/session-guard.test.mjs lib/product-templates.test.mjs lib/menu-catalog.test.mjs lib/offline-queue.test.mjs lib/shell-profile.test.mjs lib/cnpj.test.mjs lib/contracts.test.mjs lib/product-models.test.mjs lib/signing.test.mjs lib/assistant.test.mjs lib/storefront/storefront.test.mjs lib/storefront/models.test.mjs lib/payment-display.test.mjs lib/access.test.mjs lib/access-ui.test.mjs lib/banking.test.mjs lib/marketplace-credentials.test.mjs lib/charges-display.test.mjs > ..\..\web-159.log 2>&1
+echo EXIT=%ERRORLEVEL% > ..\..\web-159-exit.txt
