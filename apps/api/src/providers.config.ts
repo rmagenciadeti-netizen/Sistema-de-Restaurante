@@ -1,4 +1,4 @@
-import { emailProviders, fiscalProviders, marketplaceProviders } from './lib/providers';
+import { emailProviders, fiscalProviders, marketplaceProviders, paymentProviders } from './lib/providers';
 import { FocusNfeProvider } from './lib/fiscal-focus';
 import { SefazProvider } from './lib/fiscal-sefaz';
 import { smtpEmailProviderFromEnv } from './lib/smtp-email';
@@ -6,6 +6,7 @@ import { tefAdapters } from './lib/tef/adapter';
 import { createMockAdapter } from './lib/tef/mock-adapter';
 import { RmConnectProvider } from './lib/marketplace-rm-connect';
 import { IfoodProvider } from './lib/marketplace-ifood';
+import { createCieloProviderFromEnv } from './lib/providers-cielo';
 
 
 // Payment providers require a deployment-specific certified adapter. Focus NFe is always available; each company enables it with its own token.
@@ -17,6 +18,10 @@ export function registerProviders() {
   fiscalProviders.register(new SefazProvider());
   // No real TEF provider ships with the code (each needs its SDK/API, credentials, contract and homologation). The simulator is only for development and never runs in production.
   if (process.env.TEF_ENABLE_SIMULATOR === 'true' && process.env.NODE_ENV !== 'production') tefAdapters.register(createMockAdapter());
+  // Cielo E-commerce (official API 3.0, PIX/Cielo2): only registered when the deployment provides MerchantId/MerchantKey.
+  // Without credentials POST /payments/charges keeps answering 501 — nothing is faked.
+  const cielo = createCieloProviderFromEnv();
+  if (cielo) paymentProviders.register(cielo);
 
   // Marketplaces. RmConnect uses RM_CONNECT_* env configuration; iFood is the official Merchant API adapter
   // (developer.ifood.com.br): it only calls iFood after the company registers its own app credentials

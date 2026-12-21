@@ -79,7 +79,8 @@ export const admin = mod('admin', 'Administração', '⚙️', [
   ]),
   menu('admin.integrations', 'Integrações', [
     feat('integrations.api', 'Marketplaces e API', { screens: ['/integrations'] }, {
-      view: [MGMT], query: [MGMT, 'GET /integrations', 'GET /integrations/providers'], register: [MGMT, 'POST /integrations'], edit: [MGMT, 'PATCH /integrations/:id'],
+      view: [MGMT], query: [MGMT, 'GET /integrations', 'GET /integrations/providers', 'GET /integrations/marketplace/providers'], register: [MGMT, 'POST /integrations'], edit: [MGMT, 'PATCH /integrations/:id'],
+      configure: { legacy: MGMT, routes: ['PUT /integrations/marketplace/:provider/credentials', 'DELETE /integrations/marketplace/:provider/credentials'], label: 'Cadastrar e limpar as credenciais cifradas do provedor' },
     }),
     feat('integrations.pos', 'Integração com maquininhas (POS)', { screens: ['/integrations?tab=pos'] }, {
       view: [MGMT], query: [MGMT, 'GET /integrations/pos', 'GET /integrations/pos/providers'], register: [MGMT, 'POST /integrations/pos'], edit: [MGMT, 'PATCH /integrations/pos/:id'], delete: [MGMT, 'DELETE /integrations/pos/:id'],

@@ -53,7 +53,7 @@ export class IfoodProvider implements MarketplaceProvider {
     return token.token;
   }
 
-  private async call(tenantId: string, credentials: IfoodCredentials, path: string, init: { method: 'POST' | 'GET'; body?: Record<string, unknown> }): Promise<{ status: number; ok: boolean; body: string }> {
+  private async call(tenantId: string, credentials: IfoodCredentials, path: string, init: { method: 'POST' | 'GET' | 'PATCH'; body?: Record<string, unknown> | Array<Record<string, unknown>> }): Promise<{ status: number; ok: boolean; body: string }> {
     const token = await this.accessToken(tenantId, credentials);
     const response = await this.http(`${IFOOD_API_BASE}${path}`, {
       method: init.method,
@@ -145,9 +145,36 @@ export class IfoodProvider implements MarketplaceProvider {
   }
 
   async syncProduct(product: { code: string; price: string; active: boolean }, context: { tenantId: string; unitId?: string | null }): Promise<void> {
-    // Catalog (menu) sync uses the iFood Catalog module: its endpoints are not implemented here and no undocumented
-    // URL is called. Tracked in docs/RM-INTEGRACOES/PROGRESSO.md as pending (with homologation of its own).
-    console.log(`[iFood] Sincronização de catálogo (produto ${product.code}) ainda não implementada: exige o módulo Catalog do iFood (homologação própria).`);
+    // Official iFood Catalog API v2.0 (developer.ifood.com.br, módulo Catalog): batch price and status updates are
+    // PATCH /catalog/v2.0/merchants/{merchantId}/products/price and .../products/status, addressing the product by
+    // `externalCode` (the RM Product.code, the same key the inbound order mapping uses) with resources ['ITEM'].
+    const credentials = ifoodCredentialsOf(await this.loadCredentials(context.tenantId));
+    if (!credentials) {
+      console.warn(`[iFood] Produto ${product.code}: integração aguardando credenciais; nada foi enviado ao catálogo do iFood.`);
+      return;
+    }
+    if (!credentials.merchantId) {
+      console.warn(`[iFood] Produto ${product.code}: sincronização de catálogo requer o merchantId da loja cadastrado nas credenciais; nada foi enviado.`);
+      return;
+    }
+    const base = `/catalog/v2.0/merchants/${credentials.merchantId}`;
+    try {
+      const price = await this.call(context.tenantId, credentials, `${base}/products/price`, { method: 'PATCH', body: [{ externalCode: product.code, price: { value: Number(product.price) }, resources: ['ITEM'] }] });
+      this.logCatalogOutcome('preço', product.code, price);
+      const availability = await this.call(context.tenantId, credentials, `${base}/products/status`, { method: 'PATCH', body: [{ externalCode: product.code, status: product.active ? 'AVAILABLE' : 'UNAVAILABLE', resources: ['ITEM'] }] });
+      this.logCatalogOutcome('disponibilidade', product.code, availability);
+    } catch (error) {
+      // Contract of MarketplaceProvider: log, never block the product save.
+      console.error(`[iFood] Falha ao sincronizar o produto ${product.code} no catálogo:`, error instanceof Error ? error.message : error);
+    }
+  }
+
+  private logCatalogOutcome(operation: string, code: string, result: { status: number; body: string }): void {
+    if (result.status === 200 || result.status === 202) {
+      console.log(`[iFood] Catálogo — ${operation} do produto ${code}: HTTP ${result.status}${result.body ? ` (${result.body.slice(0, 200)})` : ''}`);
+    } else {
+      console.error(`[iFood] Catálogo — ${operation} do produto ${code} falhou: HTTP ${result.status} ${result.body.slice(0, 300)}`);
+    }
   }
 }
 

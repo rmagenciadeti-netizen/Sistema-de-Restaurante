@@ -105,6 +105,40 @@ test('iFood adapter: empty official reason list cancels nothing (no invented rea
     if (call.url.includes('/cancellationReasons')) return jsonResponse(200, { reasons: [] });
     return jsonResponse(202, {});
   });
+test('iFood catalog sync: official Catalog v2.0 batch endpoints by externalCode, with price and availability', async () => {
+  const stub = stubFetch(call => call.url.includes('/authentication/') ? tokenResponse() : jsonResponse(202, { batchId: 'batch-1', url: '/v2.0/merchants/m1/batch/batch-1' }));
+  const provider = new IfoodProvider(stub.fetch, loader({ ...creds, merchantId: 'merchant-1' }));
+  await provider.syncProduct({ code: 'BURGER_001', price: '27.90', active: true }, { tenantId: 't1' });
+  const calls = stub.calls.filter(call => call.url.includes('/catalog/'));
+  assert.deepEqual(calls.map(call => call.url), [
+    `${IFOOD_API_BASE}/catalog/v2.0/merchants/merchant-1/products/price`,
+    `${IFOOD_API_BASE}/catalog/v2.0/merchants/merchant-1/products/status`,
+  ], 'official Catalog v2.0 paths, addressed by the merchantId from the sealed credentials');
+  assert.equal(calls[0].method, 'PATCH');
+  assert.deepEqual(JSON.parse(calls[0].body!), [{ externalCode: 'BURGER_001', price: { value: 27.9 }, resources: ['ITEM'] }]);
+  assert.deepEqual(JSON.parse(calls[1].body!), [{ externalCode: 'BURGER_001', status: 'AVAILABLE', resources: ['ITEM'] }]);
+  const provider2 = new IfoodProvider(stub.fetch, loader({ ...creds, merchantId: 'merchant-1' }));
+  await provider2.syncProduct({ code: 'BURGER_001', price: '27.90', active: false }, { tenantId: 't1' });
+  const last = stub.calls.filter(call => call.url.includes('/products/status')).at(-1)!;
+  assert.equal(JSON.parse(last.body!)[0].status, 'UNAVAILABLE', 'inactive products become officially unavailable');
+});
+
+test('iFood catalog sync without merchantId sends nothing (no invented merchant addressing)', async () => {
+  const stub = stubFetch(() => jsonResponse(202, {}));
+  const provider = new IfoodProvider(stub.fetch, loader(creds));
+  await provider.syncProduct({ code: 'X', price: '1.00', active: true }, { tenantId: 't1' });
+  assert.equal(stub.calls.length, 0);
+  const provider2 = new IfoodProvider(stub.fetch, loader(null));
+  await provider2.syncProduct({ code: 'X', price: '1.00', active: true }, { tenantId: 't1' });
+  assert.equal(stub.calls.length, 0, 'no credentials: no catalog call either');
+});
+
+test('iFood catalog sync failures are logged, never thrown (product save is not blocked)', async () => {
+  const stub = stubFetch(call => call.url.includes('/authentication/') ? tokenResponse() : jsonResponse(500, { message: 'boom' }));
+  const provider = new IfoodProvider(stub.fetch, loader({ ...creds, merchantId: 'merchant-1' }));
+  await assert.doesNotReject(() => provider.syncProduct({ code: 'X', price: '1.00', active: true }, { tenantId: 't1' }));
+  assert.equal(stub.calls.filter(call => call.url.includes('/catalog/')).length, 2, 'both catalog operations are attempted independently');
+});
   const provider = new IfoodProvider(stub.fetch, loader(creds));
   await provider.sendStatusUpdate('order-8', 'CANCELLED', { tenantId: 't1' });
   assert.equal(stub.calls.filter(call => call.url.includes('/requestCancellation')).length, 0);

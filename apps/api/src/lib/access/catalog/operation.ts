@@ -49,6 +49,7 @@ export const operation = mod('operation', 'Operação', '🧾', [
     feat('payments.online', 'Cobranças online (PIX e cartão)', {}, {
       query: [CASHIERS, 'GET /payments/charges', 'GET /payments/providers'],
       create: [CASHIERS, 'POST /payments/charges'],
+      edit: { legacy: CASHIERS, routes: ['POST /payments/charges/:id/sync'], label: 'Consultar o estado da cobrança junto ao provedor' },
       cancel: [CASHIERS, 'POST /payments/charges/:id/cancel'],
     }),
     feat('tef', 'TEF (pagamentos em cartão)', { description: 'Transações em maquininha integrada. Quem não tem "Gerenciar" vê só as próprias transações e não vê valores de outros operadores.' }, {

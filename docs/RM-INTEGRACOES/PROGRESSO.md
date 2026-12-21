@@ -1,34 +1,41 @@
 # RM Central de Integrações — Progresso (verdadeiro)
 
-> Última atualização: 20/12/2026. Nada aqui é declarado sem evidência no repositório. "Homologado" NÃO ocorre nesta lista porque não há evidência de homologação junto a fornecedor.
+> Última atualização: 20/12/2026 (2ª rodada de validação). Nada aqui é declarado sem evidência no repositório. "Homologado" NÃO ocorre nesta lista porque não há evidência de homologação junto a fornecedor.
 
 ## IMPLEMENTADO (código no repositório)
 
 | Item | Arquivos | Observações |
 | --- | --- | --- |
-| Armazenamento cifrado de credenciais de marketplace | `packages/db/prisma/schema.prisma` (modelo `MarketplaceProviderConfig`), migração `20261220000000_marketplace_provider_config` (aditiva), `apps/api/src/lib/secret-box.ts`, `apps/api/src/lib/marketplace-provider-config.ts`, rotas em `apps/api/src/routes/integrations.ts` | AES-256-GCM autenticado; chave por finalidade (`INTEGRATION_ENCRYPTION_KEY`, fallback `MFA_ENCRYPTION_KEY`); API nunca devolve valores; auditoria em `AuditLog` |
-| Adaptador iFood real (status de pedidos e cancelamento) | `apps/api/src/lib/marketplace-ifood.ts`, registro em `providers.config.ts` | Substitui o adaptador anterior que só fazia `console.log` (integração fictícia). Endpoints exclusivamente os da documentação oficial (developer.ifood.com.br): token OAuth2, confirm, startPreparation, readyToPickup, dispatch, cancellationReasons, requestCancellation |
-| Catálogo de credenciais por provedor (só adaptadores reais) | `MARKETPLACE_PROVIDER_FIELDS`/`SUPPORTED_MARKETPLACE_PROVIDERS` | Provedor sem adaptador implementado recusa credenciais (evita credencial "de enfeite") |
+| Armazenamento cifrado de credenciais de marketplace | `packages/db/prisma/schema.prisma` (modelo `MarketplaceProviderConfig`), migração `20261220000000_marketplace_provider_config` (aditiva), `apps/api/src/lib/secret-box.ts`, `apps/api/src/lib/marketplace-provider-config.ts`, rotas em `apps/api/src/routes/integrations.ts` | AES-256-GCM autenticado; chave por finalidade (`INTEGRATION_ENCRYPTION_KEY`, fallback `MFA_ENCRYPTION_KEY`); API nunca devolve valores; auditoria `MARKETPLACE_CREDENTIALS_UPDATED/CLEARED` |
+| Migração corretiva do `WebhookLog` | `packages/db/prisma/migrations/20261220000001_webhook_log_backfill/migration.sql` | **Defeito pré-existente descoberto na validação**: o modelo existia no schema sem migração alguma (o `db push` do deploy mascarava; bancos migrados só via `migrate deploy` não tinham a tabela). Backfill aditivo, sem alterar tabelas existentes |
+| Adaptador iFood real (status, cancelamento **e catálogo**) | `apps/api/src/lib/marketplace-ifood.ts`, registro em `providers.config.ts` | Substitui o adaptador anterior que só fazia `console.log`. Endpoints exclusivamente da documentação oficial: OAuth2, confirm, startPreparation, readyToPickup, dispatch, cancellationReasons, requestCancellation **e Catalog v2.0** (PATCH em `/catalog/v2.0/merchants/{merchantId}/products/price` e `/products/status` por `externalCode`) |
+| Adaptador Cielo E-commerce (PIX, provedor oficial "Cielo2") | `apps/api/src/lib/providers-cielo.ts`, `providers.config.ts` (registro condicional a `CIELO_MERCHANT_ID/KEY`), `.env.example` | API 3.0 oficial: criação em `/1/sales` (sandbox/produção), `Payment.Provider: "Cielo2"`, `Amount` em centavos, `QrCode.Expiration`. Cartão recusado explicitamente (exige tokenização/homologação). **Webhooks nunca confiáveis** (sem assinatura verificável) |
+| Consulta autenticada de cobrança (`PaymentProvider.query?` + rota sync) | `apps/api/src/lib/providers.ts`, `apps/api/src/routes/payments.ts` (`POST /payments/charges/:id/sync`) | Consulta na Cielo usa o **host oficial de consultas** (`apiquery…`), distinto do de vendas. Status oficial 2 = pago; 12 = pendente (mesmo após expiração do QR); valor desconhecido nunca vira dinheiro. Regras de dinheiro idênticas ao webhook (idempotente, excesso sinalizado) |
+| Catálogo de permissões para as rotas novas | `apps/api/src/lib/access/catalog/admin.ts` (`integrations.api`), `apps/api/src/lib/access/catalog/operation.ts` (`payments.online`) | **Defeito próprio descoberto pelo teste de compatibilidade**: rotas novas nasciam bloqueadas (`ROUTE_NOT_AUTHORIZED` para MANAGER). Corrigido seguindo a matriz legada (MGMT para credenciais de marketplace; CASHIERS para sync de cobrança) |
 
-## TESTADO (testes automatizados executados neste ambiente, sem banco)
+## TESTADO (execuções reais nesta sessão; banco = PostgreSQL efêmero local, nenhum dado real tocado)
 
-| Teste | Resultado real | Data |
+| Validação | Resultado real | Data |
 | --- | --- | --- |
-| `apps/api/src/lib/integration-secrets.test.ts` (1 teste: selagem AES-256-GCM, violação de integridade, vínculo por provedor) | ✔ pass — execução final com `TESTS_EXIT=0` gravado no log | 20/12/2026 |
-| `apps/api/src/lib/marketplace-ifood.test.ts` (9 testes: cache de token, mapeamento de status, refresh 401 único, sem credenciais = nenhuma chamada, credencial incompleta, cancelamento com lista oficial, lista vazia cancela nada, falha registrada sem bloquear venda, 409 idempotente) | ✔ 10/10 no total com o arquivo acima (`tests 10, pass 10, fail 0`, `TESTS_EXIT=0` no log) — 1 ajuste de asserção do próprio teste foi necessário durante o desenvolvimento | 20/12/2026 |
-| `prisma generate` com o novo modelo `MarketplaceProviderConfig` | ✔ (Prisma 5.22.0) | 20/12/2026 |
-| Verificação de tipos (`tsc --noEmit`) dos arquivos alterados + grafo completo de dependências (inclui `routes/integrations.ts`, `providers.config.ts`) | ✔ `TSC_EXIT=0` gravado no log (`tsconfig.check.json` temporário; 1 erro real de tipagem foi encontrado e corrigido durante o processo) | 20/12/2026 |
+| Testes unitários (3 arquivos: secret-box, iFood adapter 12, Cielo adapter 6) | ✔ **19/19** (`TESTS_EXIT=0`; 3 ajustes no próprio teste durante o desenvolvimento: 2 asserções e 1 autorreferência de tipo) | 20/12/2026 |
+| Verificação de tipos (`tsc --noEmit`, escopo: arquivos alterados + grafo completo) | ✔ **`TSC_EXIT=0`** com log limpo (`apps/api/tsconfig.check.json`) | 20/12/2026 |
+| `prisma migrate deploy` (cadeia completa, **67 migrações**) em PostgreSQL real (efêmero, UTF8) | ✔ aplicadas todas, incluindo `20261220000000` e o backfill `20261220000001` | 20/12/2026 |
+| Drift schema↔migrações (`prisma migrate diff --exit-code`) | ✔ **`DRIFT_EXIT=0`** após o backfill (antes do backfill: drift real do `WebhookLog`) | 20/12/2026 |
+| Integração: `access-enforcement` (compatibilidade de permissões, multiempresa) | ✔ **12/12** | 20/12/2026 |
+| Integração: `marketplace-credentials` (listagem sem vazamento, permissões, selagem em repouso, merge, isolamento entre empresas, auditoria sem valores, limpeza) | ✔ **6/6** | 20/12/2026 |
+| Integração: `payments-sync` (PIX Cielo: pendente→pago exatamente 1 pagamento, idempotência, EXPIRED sem dinheiro, isolamento, 501 sem consulta) | ✔ **4/4** | 20/12/2026 |
+| Integração: `tef` (regressão completa do TEF com credenciais seladas e multiempresa) | ✔ **8/8** | 20/12/2026 |
 
-Testes de integração com banco (`RUN_DB_TESTS=1`) para o novo modelo/rotas **ainda não executados** — exigem PostgreSQL/Neon; pendentes para a próxima sessão. A suíte completa da API (`npm run test`) também não foi executada neste ambiente (o script usa `find`, indisponível no PowerShell; no CI roda em Linux).
+Notas de método: a validação de banco usou um **PostgreSQL efêmero embutido** (`embedded-postgres` com `--no-save`, cluster descartável, `initdb --encoding=UTF8` — o padrão do Windows é WIN1252 e quebraria migrações com emoji). Nenhum dado de produção/homologação foi tocado: **não havia string de conexão de homologação nesta máquina**. A suíte canônica de CI (`.github/workflows/api-validation.yml`) roda o mesmo conjunto em Linux.
 
 ## PENDENTE (próximos passos técnicos, sem dependência externa)
 
-- Tela (frontend) para cadastro de credenciais de marketplace em Integrações (a API já existe; o painel TEF tem padrão equivalente a seguir).
-- Worker/queue para retentativas controladas de notificação de marketplace (hoje: log de erro; sem fila persistente).
-- Sincronização de catálogo para o iFood (módulo Catalog — requer estudo da doc oficial do módulo e homologação própria).
-- Polling de eventos iFood (`GET /order/v1.0/orders:polling` + acknowledgment) e webhook de entrada oficial do iFood (hoje a entrada usa a API genérica `POST /inbound/ifood/orders` com a chave `rmint_`).
-- Adaptador Cielo E-commerce (`PaymentProvider`): especificação oficial já verificada e registrada em HOMOLOGACOES.md (POST `/1/sales` sandbox/produção, `Payment.Type` "Pix" para QR Code, resposta com `PaymentId`/`QrCodeString`/`QrcodeBase64Image`, `Amount` em centavos, credenciais `MerchantId`/`MerchantKey`). Atenção oficial: novas integrações Pix desde 01/09/2025 usam o provedor `Cielo2` (verificar doc `docs/pix-cielo` antes de implementar). Webhooks da Cielo não trazem assinatura verificável — qualquer confirmação de pagamento precisa ser feita por consulta autenticada à API (nunca confiar no corpo da notificação).
+- Tela (frontend) para credenciais de marketplace e para cobranças PIX Cielo (as APIs existem).
+- Worker/queue para retentativas controladas de notificação de marketplace.
+- Polling de eventos iFood (`GET /order/v1.0/orders:polling` + acknowledgment) e webhook de entrada oficial do iFood (a entrada atual usa `POST /inbound/ifood/orders` com a chave `rmint_`).
+- Cartão de crédito/débito na Cielo (exige tokenização/cartão salvos e homologação; o PIX/Cielo2 está pronto).
+- Testes de integração para o caminho do webhook de pagamentos existente (não alterado nesta sessão).
 
 ## NÃO INICIADO (escopo da ORDEM MESTRE)
 
-Conexão bancária/Open Finance (Diretório Open Finance, APIs de pagamento iniciado), TEF real por adquirente (SiTef/PayGo/Stone/Cielo LIO...), logística (Primavera/Help Entregas), Central de Homologações (telas e fluxos). Motivo: cada um exige credenciamento/contrato (ver BLOQUEIOS-EXTERNOS.md).
+Open Finance/Diretório, TEF presencial por adquirente (SiTef/PayGo/Stone/Cielo LIO), logística (Primavera/Help Entregas), Central de Homologações. Motivo: credenciamento/contrato (ver BLOQUEIOS-EXTERNOS.md).

@@ -1,0 +1,33 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "CommonJS",
+    "lib": ["ES2022"],
+    "outDir": "dist",
+    "rootDir": "src",
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "moduleResolution": "node",
+    "resolveJsonModule": true,
+    "noEmit": true,
+    "types": ["node"]
+  },
+  "files": [
+    "src/lib/marketplace-ifood.ts",
+    "src/lib/marketplace-provider-config.ts",
+    "src/lib/secret-box.ts",
+    "src/lib/providers-cielo.ts",
+    "src/lib/integration-secrets.test.ts",
+    "src/lib/marketplace-ifood.test.ts",
+    "src/lib/providers-cielo.test.ts",
+    "src/providers.config.ts",
+    "src/routes/integrations.ts",
+    "src/routes/payments.ts",
+    "src/routes/marketplace-credentials.integration.test.ts",
+    "src/routes/payments-sync.integration.test.ts",
+    "src/lib/access/catalog/admin.ts",
+    "src/lib/access/catalog/operation.ts"
+  ]
+}

@@ -87,3 +87,33 @@ paymentRoutes.post('/charges/:id/cancel', async (req, res, next) => {
     return updated.count === 1 ? res.status(204).end() : res.status(409).json({ message: 'Only pending charges can be cancelled' });
   } catch (error) { return next(error); }
 });
+
+// Additive: authenticated consultation for providers whose notifications carry no verifiable signature (e.g. Cielo).
+// The money rules mirror the webhook path exactly: only a provider-reported PAID books a payment, once, and an excess
+// over the order balance is flagged for review instead of being silently accepted.
+paymentRoutes.post('/charges/:id/sync', async (req, res, next) => {
+  try {
+    const charge = await prisma.paymentCharge.findFirst({ where: { id: req.params.id, tenantId: req.auth!.tenantId!, ...(req.auth!.unitId ? { unitId: req.auth!.unitId } : {}) } });
+    if (!charge) return res.status(404).json({ message: 'Charge not found' });
+    if (charge.status !== ChargeStatus.PENDING || !charge.externalRef) return res.status(409).json({ message: 'Only pending charges with a provider reference can be synced' });
+    const provider = paymentProviders.get(charge.provider);
+    if (!provider?.query) return res.status(501).json({ message: 'Este provedor não oferece consulta autenticada' });
+    const event = await provider.query(charge.externalRef);
+    if (!event || event.externalRef !== charge.externalRef) return res.json({ result: 'pending' });
+    if (event.status !== 'PAID') {
+      const updated = await prisma.paymentCharge.update({ where: { id: charge.id }, data: { status: event.status as ChargeStatus } });
+      return res.json({ result: 'updated', charge: updated });
+    }
+    const result = await serializable(prisma, async tx => {
+      // Money was actually received, so it is recorded even if the order balance changed meanwhile; the excess is flagged for review.
+      const paid = await tx.payment.aggregate({ where: { tenantId: charge.tenantId, orderId: charge.orderId, status: PaymentStatus.CONFIRMED }, _sum: { amount: true } });
+      const order = await tx.order.findUnique({ where: { id: charge.orderId }, select: { total: true } });
+      const exceeds = (paid._sum.amount ?? new Prisma.Decimal(0)).add(charge.amount).gt(order?.total ?? 0);
+      const payment = await tx.payment.create({ data: { tenantId: charge.tenantId, unitId: charge.unitId, orderId: charge.orderId, method: charge.method, amount: charge.amount, reference: `${provider.name}:${charge.externalRef}` } });
+      await tx.paymentCharge.update({ where: { id: charge.id }, data: { status: ChargeStatus.PAID, paidAt: new Date(), paymentId: payment.id, error: exceeds ? 'EXCEEDS_ORDER_BALANCE' : null } });
+      await tx.auditLog.create({ data: { tenantId: charge.tenantId, action: 'PAYMENT_CHARGE_PAID', entityType: 'PaymentCharge', entityId: charge.id, metadata: { provider: provider.name, exceeds, via: 'sync' } } });
+      return 'paid' as const;
+    });
+    return res.json({ result });
+  } catch (error) { return next(error); }
+});

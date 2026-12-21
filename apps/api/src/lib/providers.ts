@@ -17,6 +17,9 @@ export interface PaymentProvider {
   readonly name: string;
   createCharge(request: ChargeRequest): Promise<ChargeResult>;
   parseWebhook(headers: IncomingHttpHeaders, rawBody: Buffer): WebhookEvent | null;
+  // Optional authenticated consultation of one charge by its external reference (providers whose notifications carry no verifiable
+  // signature expose the payment state through this instead; used by POST /payments/charges/:id/sync).
+  query?(externalRef: string): Promise<WebhookEvent | null>;
 }
 
 // Tax parameters come from the product's tax rule (Fiscal / Tributos), optionally overridden per item on the document; the provider applies them.
