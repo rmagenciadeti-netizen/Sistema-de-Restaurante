@@ -13,6 +13,8 @@ export async function moduleSetProblem(keys: string[], alreadyContracted: string
     if (!module) return `Módulo inexistente no catálogo: ${key}`;
     if (!isFeatureLinked(key)) return `Módulo "${module.name}" não implementado/indisponível: não possui funcionalidade vinculada`;
     if (module.status === 'ARCHIVED' && !alreadyContracted.includes(key)) return `Módulo "${module.name}" está arquivado`;
+    // Modules still awaiting homologation/publication cannot be contracted by new tenants (companies that already hold it keep it).
+    if (module.status === 'DRAFT' && !alreadyContracted.includes(key)) return `Módulo "${module.name}" aguarda homologação e publicação no catálogo comercial`;
     const missing = module.dependsOn.filter(dependency => !unique.includes(dependency));
     if (missing.length > 0) return `Módulo "${module.name}" depende de: ${missing.join(', ')}`;
   }
@@ -38,7 +40,7 @@ export const MODULE_DEFAULTS: Record<ModuleKey, { description: string; category:
   intelligence: { description: 'Assistente, previsões e alertas com os dados reais do restaurante', category: 'Inteligência', icon: '🧠' },
   profit: { description: 'Rentabilidade, CMV, ficha técnica com custos e resultado operacional', category: 'Gestão', icon: '💹' },
   network: { description: 'Comparação e consolidado entre unidades e preço por unidade', category: 'Gestão', icon: '🏢' },
-  'command-center': { description: 'Central de comando: indicadores, alertas, pendências, bancário, fiscal, integrações e IA em um só painel', category: 'Gestão', icon: '🛰️' },
+  'command-center': { description: 'Centralização executiva e operacional de todos os módulos, indicadores, alertas, pendências, integrações e inteligências do RM Restaurant', category: 'Gestão e Inteligência', icon: '🛰️' },
 };
 
 // Creates the catalog rows of modules the code enforces but the database does not have yet. Never touches existing rows, so names, prices,
@@ -47,7 +49,7 @@ export async function ensureModuleCatalog(): Promise<number> {
   const existing = new Set((await prisma.saaSModule.findMany({ select: { key: true } })).map(row => row.key));
   const missing = MODULE_CATALOG.filter(item => !existing.has(item.key));
   if (missing.length === 0) return 0;
-  const result = await prisma.saaSModule.createMany({ data: missing.map(item => ({ key: item.key, name: item.name, ...MODULE_DEFAULTS[item.key] })), skipDuplicates: true });
+  const result = await prisma.saaSModule.createMany({ data: missing.map(item => ({ key: item.key, name: item.name, ...MODULE_DEFAULTS[item.key], ...(item.key === 'command-center' ? { status: 'DRAFT' as const } : {}) })), skipDuplicates: true });
   return result.count;
 }
 

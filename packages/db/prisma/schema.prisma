@@ -2320,6 +2320,61 @@ model SaaSModule {
   @@index([status, category])
 }
 
+// Homologação de módulos e produtos (RM Painel Admin, MASTER_ADMIN): the gate between "code exists" and "sellable".
+// One flow per module key: reanalysis reuses the row and appends events, so the whole history stays in one place.
+enum ModuleHomologationStatus {
+  IN_DEVELOPMENT
+  AWAITING_HOMOLOGATION
+  IN_REVIEW
+  APPROVED
+  REJECTED
+  PUBLISHED
+  SUSPENDED
+}
+
+model ModuleHomologation {
+  id              String                    @id @default(uuid())
+  moduleKey       String                    @unique
+  application     String                    @default("RM Restaurant")
+  version         String?
+  description     String?
+  features        Json?
+  apis            Json?
+  permissions     Json?
+  tests           Json?
+  technicalStatus String?
+  documentation   String?
+  status          ModuleHomologationStatus  @default(AWAITING_HOMOLOGATION)
+  requestedById   String?
+  requestedAt     DateTime                  @default(now())
+  reviewedById    String?
+  reviewedAt      DateTime?
+  justification   String?
+  publishedAt     DateTime?
+  suspendedAt     DateTime?
+  createdAt       DateTime                  @default(now())
+  updatedAt       DateTime                  @updatedAt
+  events          ModuleHomologationEvent[]
+
+  @@index([status, requestedAt])
+}
+
+// Append-only history of the homologation flow: who acted, when, from which state to which, with the note.
+model ModuleHomologationEvent {
+  id             String                    @id @default(uuid())
+  homologationId String
+  type           String
+  actorUserId    String?
+  actorLabel     String?
+  note           String?
+  fromStatus     ModuleHomologationStatus?
+  toStatus       ModuleHomologationStatus?
+  createdAt      DateTime                  @default(now())
+  homologation   ModuleHomologation        @relation(fields: [homologationId], references: [id], onDelete: Cascade)
+
+  @@index([homologationId, createdAt])
+}
+
 model SaaSCampaign {
   id             String                 @id @default(uuid())
   name           String

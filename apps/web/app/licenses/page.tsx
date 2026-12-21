@@ -88,7 +88,7 @@ export default function LicensesPage() {
     </section>
     {view && <form onSubmit={save} className={`${panelClass} space-y-5`}>
       <p className="text-sm text-slate-600">
-        {view.restricted ? `Última atualização: ${formatDateTime(view.license?.updatedAt)}.` : 'Esta empresa ainda não possui licença: todos os módulos permanecem liberados (ambiente anterior ao licenciamento). Ao gravar, somente os módulos marcados ficam disponíveis.'}
+        {view.restricted ? `Última atualização: ${formatDateTime(view.license?.updatedAt)}.` : 'Esta empresa ainda não possui licença: os módulos comuns permanecem liberados (ambiente anterior ao licenciamento) — exceto o RM Central de Comando, que exige concessão explícita marcada abaixo. Ao gravar, somente os módulos marcados ficam disponíveis.'}
         {' '}Uso atual: {view.usage.units} unidade(s), {view.usage.users} usuário(s).
       </p>
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">

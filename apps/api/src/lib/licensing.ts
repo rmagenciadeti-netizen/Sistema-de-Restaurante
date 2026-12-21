@@ -63,13 +63,16 @@ export async function globallyBlockedModules(load: () => Promise<string[]>, now 
 
 // Tenants without a license row predate licensing and keep unrestricted access; data is never removed, only access is gated.
 export function licenseDenial(license: LicenseSnapshot, enabledModules: string[], originalUrl: string, now = new Date()): string | null {
+  const required = moduleForPath(originalUrl);
+  // RM Central de Comando: an explicit module grant is required even for tenants without a license row — the legacy
+  // "no license = unrestricted" rule never applies to this module. Suspended/expired licenses keep the general rule below.
+  if (required === 'command-center' && !enabledModules.includes('command-center')) return 'Módulo não contratado: RM Central de Comando. Solicite a contratação ao suporte.';
   if (!license) return null;
   // A restaurant must always be able to reach support, even with a suspended or expired license.
   if (/^\/api\/v1\/support(?:[/?]|$)/.test(originalUrl)) return null;
   if (license.status !== LicenseStatus.ACTIVE) return 'License is not active';
   const graceMs = (license.graceDays ?? 0) * 86_400_000;
   if (license.validUntil && license.validUntil.getTime() + graceMs < now.getTime()) return 'License expired';
-  const required = moduleForPath(originalUrl);
   if (required && !enabledModules.includes(required)) return `Module not included in the license: ${required}`;
   return null;
 }

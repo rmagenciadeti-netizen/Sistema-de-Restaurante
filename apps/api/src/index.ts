@@ -42,6 +42,7 @@ import { aiRoutes } from './routes/ai';
 import { redactCosts } from './lib/redact';
 import { leadPublicRoutes, supportAdminRoutes, supportRoutes } from './routes/support';
 import { commercialBillingRoutes } from './routes/commercial-billing';
+import { homologationRoutes } from './routes/homologations';
 import { commercialReportsRoutes } from './routes/commercial-reports';
 import { dashboardRoutes } from './routes/dashboard';
 import { commandCenterRoutes } from './routes/command-center';
@@ -172,6 +173,7 @@ app.use('/api/v1/commercial', supportAdminRoutes);
 app.use('/api/v1/commercial', commercialRoutes);
 app.use('/api/v1/commercial', commercialBillingRoutes);
 app.use('/api/v1/commercial/reports', commercialReportsRoutes);
+app.use('/api/v1/homologations', homologationRoutes);
 // Profiles without financial permission never receive cost fields from operational routers.
 for (const mount of ['products', 'inventory', 'orders', 'production', 'tables', 'delivery', 'catalog', 'dashboard']) app.use(`/api/v1/${mount}`, redactCosts);
 app.use('/api/v1/units', unitRoutes);

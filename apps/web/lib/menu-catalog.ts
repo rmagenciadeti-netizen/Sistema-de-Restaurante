@@ -128,6 +128,7 @@ export const menuGroups: MenuGroup[] = [
     { href: '/commercial?tab=campaigns', label: 'Promoções', icon: '🔖', masterOnly: true },
     { href: '/commercial?tab=coupons', label: 'Cupons', icon: '🏷️', masterOnly: true },
     { href: '/licenses', label: 'Clientes e assinaturas', icon: '🔑', masterOnly: true }, { href: '/modules', label: 'Módulos por empresa', icon: '🧩', masterOnly: true },
+    { href: '/homologations', label: 'Homologação de módulos', icon: '🔬', masterOnly: true },
     { href: '/commercial?tab=billing', label: 'Cobranças e financeiro', icon: '🧾', masterOnly: true },
     { href: '/commercial?tab=reports', label: 'Relatórios comerciais', icon: '📑', masterOnly: true },
     { href: '/commercial?tab=history', label: 'Auditoria comercial', icon: '🛡️', masterOnly: true },
@@ -165,13 +166,18 @@ const moduleByPath: Record<string, string> = {
   '/employees': 'employees', '/shifts': 'employees', '/commissions': 'employees', '/kds': 'kds', '/production': 'kds', '/whatsapp': 'whatsapp', '/coupons': 'marketing', '/promotions': 'marketing', '/crm': 'marketing',
   '/fiscal': 'fiscal', '/tax-rules': 'fiscal', '/fiscal-xmls': 'fiscal', '/contingency': 'fiscal', '/reconciliation': 'fiscal', '/bank-reconciliation': 'financial', '/received-invoices': 'fiscal', '/natures': 'fiscal', '/cst-map': 'fiscal',
   '/reports': 'reports', '/integrations': 'integrations', '/intelligence': 'intelligence', '/profit': 'profit', '/pricing': 'profit', '/network': 'network',
+  '/command-center': 'command-center',
 };
 // Pages that belong to a module (used by the admin panel to show what each checkbox unlocks).
 export const pathsOfModule = (key: string): string[] => Object.entries(moduleByPath).filter(([, module]) => module === key).map(([path]) => path).sort();
 export const moduleOfHref = (href: string): string | undefined => moduleByPath[pathOf(href)];
 export const hrefAllowed = (href: string, enabledModules: string[] | null | undefined) => {
   const required = moduleOfHref(href);
-  return !required || !enabledModules || enabledModules.includes(required);
+  if (!required) return true;
+  // RM Central de Comando: an explicit module grant is required even when the company predates licensing — the
+  // "no license row = unrestricted" exception never applies to this module (mirrors licenseDenial on the API).
+  if (required === 'command-center') return Array.isArray(enabledModules) && enabledModules.includes(required);
+  return !enabledModules || enabledModules.includes(required);
 };
 
 // RM Intelligence pages: '/ai' is the central, '/ai/<domain>' a specialist. The server decides which ones the profile may open (license AND permission).
