@@ -1,6 +1,6 @@
 import './lib/env';
 import { assertProductionEnv } from './lib/env-check';
-import { ensureModuleCatalogOnce } from './lib/module-catalog';
+import { ensureModuleCatalogOnce, ensureCommandCenterGrants } from './lib/module-catalog';
 import { ensurePermissionRegistry } from './lib/access/registry';
 import { startAiConfigRefresh } from './lib/ai-provider';
 import express from 'express';
@@ -255,6 +255,7 @@ if (require.main === module) {
   startAiConfigRefresh(prisma);
   ensurePermissionRegistry().catch(error => console.error('permission registry sync failed:', error instanceof Error ? error.message : error));
   ensureModuleCatalogOnce().then(created => { if (created) console.log(`module catalog: ${created} module(s) added automatically`); }).catch(error => console.error('module catalog sync failed:', error instanceof Error ? error.message : error));
+  ensureCommandCenterGrants().then(granted => { if (granted) console.log(`command center: module granted to ${granted} company(ies) automatically`); }).catch(error => console.error('command center provisioning failed:', error instanceof Error ? error.message : error));
   // In 'api' mode (default outside production) this process also owns the WhatsApp Web sessions and releases scheduled orders.
   let manager: WhatsappSessionManager | null = null;
   if (runsInApi()) {

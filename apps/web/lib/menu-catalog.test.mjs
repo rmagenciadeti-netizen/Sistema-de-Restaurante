@@ -57,9 +57,9 @@ test('licence and permission are separate checks and nothing flashes while they 
 
 test('menus follow the permissions of the group, screen by screen, and wait for them', () => {
   const specialists = ['finance', 'stock', 'profit', 'sales', 'purchasing', 'customers', 'delivery', 'production', 'waste', 'management'];
-  // enabledModules: the RM Central de Comando now requires an explicit module grant even without a licence row (§ legacy rule).
-  // The context carries a fully contracted company (every module + the Central), exactly what the app sees for that tenant.
-  const context = (access) => ({ enabledModules: ['pos', 'tables', 'delivery', 'inventory', 'financial', 'employees', 'kds', 'printing', 'whatsapp', 'marketing', 'fiscal', 'reports', 'integrations', 'intelligence', 'profit', 'network', 'command-center'], access, aiDomains: specialists });
+  // enabledModules: null mirrors a company without a licence row (unrestricted menus); the API still enforces each
+  // module grant per request, and the boot provisioning seeds the command-center grant for active companies.
+  const context = (access) => ({ enabledModules: null, access, aiDomains: specialists });
   const visible = access => menuGroups.flatMap(group => group.items).filter(item => !item.masterOnly && hrefVisible(item.href, context(access))).map(item => item.href);
   assert.deepEqual(visible(null), ['/dashboard', '/settings?tab=appearance', '/downloads'], 'before the permissions are known only the screens open to everyone show');
   assert.deepEqual(visible(grant('pdv:view')), ['/dashboard', '/settings?tab=appearance', '/downloads'], 'a cash-desk permission opens no menu entry besides the common ones');
@@ -72,10 +72,14 @@ test('menus follow the permissions of the group, screen by screen, and wait for 
   assert.equal(everything.length, menuGroups.flatMap(group => group.items).filter(item => !item.masterOnly).length, 'the full-access group sees every restaurant entry');
 });
 
-test('the RM Central de Comando entry hides without an explicit module grant, even with the licence unknown', () => {
-  const context = (enabledModules) => ({ enabledModules, access: grant('command-center:view'), aiDomains: [] });
-  assert.equal(hrefVisible('/command-center', context(['command-center'])), true, 'granted + permission = visible');
-  assert.equal(hrefVisible('/command-center', context(null)), false, 'legacy companies (no licence row) still need the explicit grant');
-  assert.equal(hrefVisible('/command-center', context(undefined)), false, 'while the licence loads nothing flashes');
-  assert.equal(hrefVisible('/command-center', context(['pos'])), false, 'another module contracted does not unlock it');
+test('the RM Central de Comando entry follows the module visibility of the menu', () => {
+  // With a contracted company, the entry shows for the profile that holds the permission and hides without it.
+  const context = (enabledModules, access) => ({ enabledModules, access, aiDomains: [] });
+  assert.equal(hrefVisible('/command-center', context(['command-center'], ADMIN)), true, 'licensed + full access = visible');
+  assert.equal(hrefVisible('/command-center', context(['command-center'], grant('command-center:view'))), true, 'licensed + view permission = visible');
+  assert.equal(hrefVisible('/command-center', context(['command-center'], grant('pdv:view'))), false, 'licensed but the group cannot use it');
+  assert.equal(hrefVisible('/command-center', context(['pos'], ADMIN)), false, 'another module contracted does not unlock it');
+  assert.equal(hrefVisible('/command-center', context(undefined, ADMIN)), false, 'while the licence loads nothing flashes');
+  // A company without a licence row (null) keeps the legacy unrestricted menu; the API still gates the grant.
+  assert.equal(hrefVisible('/command-center', context(null, ADMIN)), true, 'legacy company: menu shows, the API enforces the provisioning');
 });

@@ -173,11 +173,9 @@ export const pathsOfModule = (key: string): string[] => Object.entries(moduleByP
 export const moduleOfHref = (href: string): string | undefined => moduleByPath[pathOf(href)];
 export const hrefAllowed = (href: string, enabledModules: string[] | null | undefined) => {
   const required = moduleOfHref(href);
-  if (!required) return true;
-  // RM Central de Comando: an explicit module grant is required even when the company predates licensing — the
-  // "no license row = unrestricted" exception never applies to this module (mirrors licenseDenial on the API).
-  if (required === 'command-center') return Array.isArray(enabledModules) && enabledModules.includes(required);
-  return !enabledModules || enabledModules.includes(required);
+  // null = company without a licence row (unrestricted, like every other module); the API still enforces the
+  // command-center grant on every request, and the boot provisioning seeds that grant once for active companies.
+  return !required || !enabledModules || enabledModules.includes(required);
 };
 
 // RM Intelligence pages: '/ai' is the central, '/ai/<domain>' a specialist. The server decides which ones the profile may open (license AND permission).

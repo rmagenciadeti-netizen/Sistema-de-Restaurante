@@ -48,9 +48,52 @@ export const MODULE_DEFAULTS: Record<ModuleKey, { description: string; category:
 export async function ensureModuleCatalog(): Promise<number> {
   const existing = new Set((await prisma.saaSModule.findMany({ select: { key: true } })).map(row => row.key));
   const missing = MODULE_CATALOG.filter(item => !existing.has(item.key));
-  if (missing.length === 0) return 0;
-  const result = await prisma.saaSModule.createMany({ data: missing.map(item => ({ key: item.key, name: item.name, ...MODULE_DEFAULTS[item.key], ...(item.key === 'command-center' ? { status: 'DRAFT' as const } : {}) })), skipDuplicates: true });
+  if (missing.length === 0) {
+    await publishCommandCenterIfDrafted();
+    return 0;
+  }
+  const result = await prisma.saaSModule.createMany({ data: missing.map(item => ({ key: item.key, name: item.name, ...MODULE_DEFAULTS[item.key] })), skipDuplicates: true });
+  await publishCommandCenterIfDrafted();
   return result.count;
+}
+
+// The RM Central de Comando shipped already published: a catalog row left in DRAFT (from an earlier seed) would make
+// the module uncontractable right after the deploy. This only lifts the DRAFT status; prices and blocks stay as edited.
+async function publishCommandCenterIfDrafted(): Promise<void> {
+  await prisma.saaSModule.updateMany({ where: { key: 'command-center', status: 'DRAFT' }, data: { status: 'ACTIVE' } }).catch(() => undefined);
+}
+
+// Provisioning of the RM Central de Comando: every active company receives the module grant once (aditive and
+// reversible — the MASTER_ADMIN suspends it per company on the licences screen, and the API keeps enforcing it).
+// This fixes the post-deploy absence of the module: it existed in code but no company held the grant, so both the
+// menu and the API hid it.
+// Guard-rails required by the owner:
+//  1. Companies whose licence the MASTER_ADMIN suspended/revoked/cancelled are never touched (the grant does not
+//     reactivate a suspended licence — only ACTIVE/TRIAL licences and licence-less legacy tenants are eligible).
+//  2. The automatic grant is recorded in the audit log and never repeats: if the MASTER_ADMIN later removes the
+//     module from a company, the boot will not grant it back.
+export async function ensureCommandCenterGrants(): Promise<number> {
+  const tenants = await prisma.tenant.findMany({
+    where: {
+      status: { in: ['ACTIVE', 'TRIAL'] },
+      OR: [{ license: null }, { license: { status: { in: ['ACTIVE'] } } }],
+    },
+    select: { id: true, modules: { select: { moduleKey: true } } },
+  });
+  const missing = tenants.filter(tenant => !tenant.modules.some(module => module.moduleKey === 'command-center'));
+  if (missing.length === 0) return 0;
+  // Idempotency: a tenant already auto-granted once (and from which the module was later withdrawn) is skipped.
+  const alreadyGranted = new Set(
+    (await prisma.auditLog.findMany({ where: { action: 'COMMAND_CENTER_AUTO_GRANT', tenantId: { in: missing.map(tenant => tenant.id) } }, select: { tenantId: true } })).map(row => row.tenantId),
+  );
+  const pending = missing.filter(tenant => !alreadyGranted.has(tenant.id));
+  if (pending.length === 0) return 0;
+  const now = new Date();
+  await prisma.$transaction([
+    prisma.tenantModule.createMany({ data: pending.map(tenant => ({ tenantId: tenant.id, moduleKey: 'command-center', source: 'PLAN', free: true })) }),
+    prisma.auditLog.createMany({ data: pending.map(tenant => ({ tenantId: tenant.id, action: 'COMMAND_CENTER_AUTO_GRANT', entityType: 'TenantModule', entityId: 'command-center', metadata: { moduleKey: 'command-center', reason: 'provisioning' } })) }),
+  ]);
+  return pending.length;
 }
 
 let ensured: Promise<number> | null = null;
