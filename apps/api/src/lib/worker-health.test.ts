@@ -4,7 +4,7 @@ import { WorkerMonitor, describeError, evaluateWorkerHealth, summarizeSessions, 
 
 const t0 = new Date('2026-11-21T12:00:00.000Z');
 const at = (seconds: number) => new Date(t0.getTime() + seconds * 1000);
-const config: MonitorConfig = { instance: 'srv-1:10', commit: 'abc1234', beatMs: 10_000, intervalMs: 10_000, automationsEveryMs: 900_000, outboxEnabled: false, sessionsMode: 'auto' };
+const config: MonitorConfig = { instance: 'srv-1:10', commit: 'abc1234', beatMs: 10_000, intervalMs: 10_000, automationsEveryMs: 900_000, outboxEnabled: false, sessionsMode: 'auto', ifoodEveryMs: 60_000, ifoodEnabled: true };
 const rowFrom = (monitor: WorkerMonitor, heartbeatAt: Date, stoppedAt: Date | null = null) => ({ commit: monitor.commit, startedAt: monitor.startedAt, heartbeatAt, stoppedAt, details: JSON.parse(JSON.stringify(monitor.details())) });
 
 test('no heartbeat ever recorded: the worker is reported as absent', () => {

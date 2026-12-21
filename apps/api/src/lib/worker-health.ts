@@ -4,7 +4,7 @@ import type { SessionDiagnostics } from './whatsapp-sessions';
 // "Live" on the host only says the worker process exists. The worker records what it actually does (per-task runs, items processed, failures) in the
 // WorkerHeartbeat row and the API serves a sanitized view at GET /api/v1/health/worker, so a worker that is up but not processing is visible.
 export const WORKER_ROW_ID = 'main';
-export type TaskName = 'scheduling' | 'automations' | 'outbox';
+export type TaskName = 'scheduling' | 'automations' | 'outbox' | 'ifood';
 export type TaskReport = { enabled: boolean; everyMs: number; runs: number; processed: number; failures: number; lastRunAt: string | null; lastSuccessAt: string | null; lastError: string | null };
 // What the WhatsApp sockets of every restaurant have really done, added up (no restaurant, phone or message is named): the proof that a "connected" number also receives and answers.
 export type SessionsSummary = {
@@ -20,9 +20,9 @@ export function runtimeInfo(): RuntimeInfo {
   try { whatsappLibrary = String(require('@whiskeysockets/baileys/package.json').version).slice(0, 30); } catch { /* not installed here */ }
   return { node: process.version, whatsappLibrary };
 }
-export type MonitorConfig = { instance: string; commit: string | null; beatMs: number; intervalMs: number; automationsEveryMs: number; outboxEnabled: boolean; sessionsMode: string; embedded?: boolean };
+export type MonitorConfig = { instance: string; commit: string | null; beatMs: number; intervalMs: number; automationsEveryMs: number; outboxEnabled: boolean; sessionsMode: string; embedded?: boolean; ifoodEveryMs: number; ifoodEnabled: boolean };
 
-const TASKS: TaskName[] = ['scheduling', 'automations', 'outbox'];
+const TASKS: TaskName[] = ['scheduling', 'automations', 'outbox', 'ifood'];
 
 const ageSeconds = (at: number | null, now: number) => (at === null ? null : Math.max(0, Math.round((now - at) / 1000)));
 const youngest = (values: (number | null)[]) => values.reduce<number | null>((best, value) => (value !== null && (best === null || value > best) ? value : best), null);
@@ -66,13 +66,13 @@ export class WorkerMonitor {
   whatsapp: { mode: string; leader: boolean; sessions: SessionsSummary | null };
   private readonly beatMs: number;
   private readonly tasks: Record<TaskName, TaskReport>;
-  private readonly streak: Record<TaskName, number> = { scheduling: 0, automations: 0, outbox: 0 };
+  private readonly streak: Record<TaskName, number> = { scheduling: 0, automations: 0, outbox: 0, ifood: 0 };
 
   constructor(config: MonitorConfig, now = new Date()) {
     this.startedAt = now; this.instance = config.instance; this.commit = config.commit; this.beatMs = config.beatMs; this.embedded = config.embedded === true;
     this.whatsapp = { mode: config.sessionsMode, leader: false, sessions: null };
     const task = (enabled: boolean, everyMs: number): TaskReport => ({ enabled, everyMs, runs: 0, processed: 0, failures: 0, lastRunAt: null, lastSuccessAt: null, lastError: null });
-    this.tasks = { scheduling: task(true, config.intervalMs), automations: task(true, config.automationsEveryMs), outbox: task(config.outboxEnabled, config.intervalMs) };
+    this.tasks = { scheduling: task(true, config.intervalMs), automations: task(true, config.automationsEveryMs), outbox: task(config.outboxEnabled, config.intervalMs), ifood: task(config.ifoodEnabled, config.ifoodEveryMs) };
   }
 
   // Returns how many failures in a row the task had before this success (0 = it was healthy), so the caller can log the recovery.

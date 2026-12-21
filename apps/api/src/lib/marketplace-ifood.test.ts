@@ -117,6 +117,47 @@ test('iFood catalog sync: official Catalog v2.0 batch endpoints by externalCode,
   assert.equal(calls[0].method, 'PATCH');
   assert.deepEqual(JSON.parse(calls[0].body!), [{ externalCode: 'BURGER_001', price: { value: 27.9 }, resources: ['ITEM'] }]);
   assert.deepEqual(JSON.parse(calls[1].body!), [{ externalCode: 'BURGER_001', status: 'AVAILABLE', resources: ['ITEM'] }]);
+test('iFood polling: official polling endpoint, event normalization and acknowledgment of exactly the processed ids', async () => {
+  const stub = stubFetch(call => {
+    if (call.url.includes('/authentication/')) return tokenResponse();
+    if (call.url.includes('/events/acknowledgment')) return jsonResponse(202, { status: 'ACCEPTED' });
+    if (call.url.includes(':polling')) return jsonResponse(200, [
+      { id: 'evt-1', code: 'PLC', orderId: 'order-a', fullCode: 'PLACED', merchantId: 'merchant-1', salesChannel: 'IFOOD', createdAt: '2026-12-20T12:00:00Z' },
+      { id: 'evt-2', code: 'CFM', orderId: 'order-b', fullCode: 'CONFIRMED', merchantId: 'merchant-1' },
+      { id: 'evt-3', code: 'CAN', orderId: 'order-c', fullCode: 'CANCELLED' },
+      { id: 'evt-bad' },
+    ]);
+    return jsonResponse(202, {});
+  });
+  const provider = new IfoodProvider(stub.fetch, loader(creds));
+  const events = await provider.pollEvents('t1', ifoodCredentialsOf(creds)!);
+  assert.equal(events.length, 3, 'malformed events are dropped, not invented');
+  assert.deepEqual(events.map(event => event.id), ['evt-1', 'evt-2', 'evt-3']);
+  assert.equal(stub.calls.find(call => call.url.includes(':polling'))!.url, `${IFOOD_API_BASE}/order/v1.0/orders:polling`, 'official polling path');
+  await provider.acknowledgeEvents('t1', ifoodCredentialsOf(creds)!, ['evt-1', 'evt-3']);
+  const ack = stub.calls.find(call => call.url.includes('/events/acknowledgment'))!;
+  assert.equal(ack.method, 'POST');
+  assert.deepEqual(JSON.parse(ack.body!).eventIds, ['evt-1', 'evt-3'], 'only the processed events are acknowledged');
+  await provider.acknowledgeEvents('t1', ifoodCredentialsOf(creds)!, []);
+  assert.equal(stub.calls.filter(call => call.url.includes('/events/acknowledgment')).length, 1, 'nothing to acknowledge: no call');
+});
+
+test('iFood polling: an empty poll (204) means zero events, and a provider failure throws for the caller to log', async () => {
+  const empty = stubFetch(call => call.url.includes('/authentication/') ? tokenResponse() : new Response(null, { status: 204 }));
+  assert.deepEqual(await new IfoodProvider(empty.fetch, loader(creds)).pollEvents('t1', ifoodCredentialsOf(creds)!), []);
+  const failing = stubFetch(call => call.url.includes('/authentication/') ? tokenResponse() : new Response('boom', { status: 500 }));
+  await assert.rejects(() => new IfoodProvider(failing.fetch, loader(creds)).pollEvents('t1', ifoodCredentialsOf(creds)!), /polling falhou \(500\)/);
+});
+
+test('iFood order details: official details endpoint by orderId', async () => {
+  const stub = stubFetch(call => {
+    if (call.url.includes('/authentication/')) return tokenResponse();
+    return jsonResponse(200, { id: 'order-a', displayId: '7842', status: 'CONFIRMED' });
+  });
+  const details = await new IfoodProvider(stub.fetch, loader(creds)).orderDetails('t1', ifoodCredentialsOf(creds)!, 'order-a');
+  assert.equal(details.displayId, '7842');
+  assert.equal(stub.calls.find(call => call.url.includes('/order/v1.0/orders/order-a'))!.method, 'GET');
+});
   const provider2 = new IfoodProvider(stub.fetch, loader({ ...creds, merchantId: 'merchant-1' }));
   await provider2.syncProduct({ code: 'BURGER_001', price: '27.90', active: false }, { tenantId: 't1' });
   const last = stub.calls.filter(call => call.url.includes('/products/status')).at(-1)!;

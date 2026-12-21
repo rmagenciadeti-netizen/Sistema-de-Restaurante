@@ -1,0 +1,83 @@
+// Pure helpers for the marketplace outbound credentials screen (Integrações › Marketplaces).
+// The API never returns secret values: inputs always start empty and placeholders only say that a value exists.
+
+export type MarketplaceCredentialField = { key: string; label: string; secret?: boolean; required?: boolean; hint?: string };
+export type MarketplaceProviderInfo = {
+  provider: string;
+  label: string;
+  fields: MarketplaceCredentialField[];
+  active: boolean;
+  credentialsUpdatedAt: string | null;
+  configuredKeys: string[];
+  missingRequired: string[];
+};
+
+// Brand identity per provider (no external assets): accent colour and monogram, used on cards and panels.
+export const PROVIDER_BRAND: Record<string, { accent: string; monogram: string }> = {
+  ifood: { accent: 'bg-[#EA1D2C]', monogram: 'iF' },
+  rappi: { accent: 'bg-[#FF441F]', monogram: 'R' },
+  'delivery-much': { accent: 'bg-[#00A868]', monogram: 'DM' },
+};
+
+export const providerBrand = (provider: string): { accent: string; monogram: string } =>
+  PROVIDER_BRAND[provider] ?? { accent: 'bg-slate-600', monogram: provider.slice(0, 2).toUpperCase() };
+
+// Official brand identity for the integrations screen. Logos come from brand files shipped in /public/brands
+// (Simple Icons brand assets — the providers' official symbol and colour). Providers whose official asset was
+// NOT reachable during implementation get an honest typographic wordmark on a neutral tile — never an invented
+// symbol or a generic placeholder pretending to be the brand. Colours marked "official" come from the brand
+// files themselves; unconfirmed colours stay neutral (null) instead of guessing.
+export type ProviderBrandIdentity = { label: string; accent: string | null; logo: string | null; wordmark: string };
+
+export const PROVIDER_BRAND_IDENTITY: Record<string, ProviderBrandIdentity> = {
+  ifood: { label: 'iFood', accent: '#EA1D2C', logo: '/brands/ifood.svg', wordmark: 'iFood' },
+  mercadopago: { label: 'Mercado Pago', accent: '#00B1EA', logo: '/brands/mercadopago.svg', wordmark: 'Mercado Pago' },
+  sumup: { label: 'SumUp', accent: '#1E1C1C', logo: '/brands/sumup.svg', wordmark: 'SumUp' },
+  pagseguro: { label: 'PagSeguro', accent: '#FFC801', logo: '/brands/pagseguro.svg', wordmark: 'PagSeguro' },
+  nubank: { label: 'Nubank', accent: '#820AD1', logo: '/brands/nubank.svg', wordmark: 'Nubank' },
+  picpay: { label: 'PicPay', accent: '#21C25E', logo: '/brands/picpay.svg', wordmark: 'PicPay' },
+  rappi: { label: 'Rappi', accent: '#FF441F', logo: null, wordmark: 'Rappi' },
+  'delivery-much': { label: 'Delivery Much', accent: '#00A868', logo: null, wordmark: 'Delivery Much' },
+  '99': { label: '99Food', accent: '#FFB100', logo: null, wordmark: '99Food' },
+  getnet: { label: 'Getnet', accent: '#FFCC00', logo: null, wordmark: 'Getnet' },
+  stone: { label: 'Stone', accent: '#111111', logo: null, wordmark: 'Stone' },
+  cielo: { label: 'Cielo', accent: null, logo: null, wordmark: 'Cielo' },
+  rede: { label: 'Rede', accent: null, logo: null, wordmark: 'Rede' },
+  pagbank: { label: 'PagBank', accent: null, logo: null, wordmark: 'PagBank' },
+  infinitepay: { label: 'InfinitePay', accent: null, logo: null, wordmark: 'InfinitePay' },
+};
+
+export const providerBrandFull = (provider: string): ProviderBrandIdentity =>
+  PROVIDER_BRAND_IDENTITY[provider] ?? { label: provider, accent: null, logo: null, wordmark: provider.slice(0, 2).toUpperCase() };
+
+// Builds the PUT payload from what the user typed. Only non-empty values of known field keys are sent (the API
+// refuses unknown keys), and keys explicitly cleared by the user go to clearCredentials so stored values are removed.
+export function buildCredentialPayload(fields: MarketplaceCredentialField[], inputs: Record<string, string>, cleared: string[]): { credentials: Record<string, string>; clearCredentials: string[] } {
+  const known = new Set(fields.map(field => field.key));
+  const credentials: Record<string, string> = {};
+  for (const [key, value] of Object.entries(inputs)) {
+    if (!known.has(key)) continue;
+    if (typeof value === 'string' && value.trim() !== '') credentials[key] = value.trim();
+  }
+  const clearCredentials = [...new Set(cleared)].filter(key => known.has(key) && !(key in credentials));
+  return { credentials, clearCredentials };
+}
+
+// Human status of one provider: what is configured (never the values), what is missing and when it was last saved.
+export function credentialSummary(item: MarketplaceProviderInfo, formatDateTime: (value?: string | null) => string): { tone: 'green' | 'amber' | 'slate'; text: string } {
+  if (item.configuredKeys.length === 0) return { tone: 'slate', text: 'Sem credenciais cadastradas' };
+  const missing = item.missingRequired.length > 0 ? ` · faltam: ${item.missingRequired.join(', ')}` : '';
+  const saved = item.credentialsUpdatedAt ? ` · atualizado em ${formatDateTime(item.credentialsUpdatedAt)}` : '';
+  return { tone: item.missingRequired.length > 0 ? 'amber' : 'green', text: `${item.configuredKeys.length} campo(s) cadastrado(s)${missing}${saved}` };
+}
+
+// Whether the screen should offer saving: providers without a real adapter never accept credentials.
+export const credentialFieldsFilled = (fields: MarketplaceCredentialField[], inputs: Record<string, string>): boolean =>
+  fields.some(field => (inputs[field.key] ?? '').trim() !== '');
+
+// Homologation is ALWAYS an external fact (the provider certifies the app): until evidence is attached, the
+// status is honestly "pendente" — never "homologado" by configuration alone.
+export const homologationLabel = (item: MarketplaceProviderInfo): { tone: 'amber'; text: string } => ({
+  tone: 'amber',
+  text: item.credentialsUpdatedAt ? 'Homologação: pendente no portal do parceiro' : 'Homologação: inicia após o credenciamento',
+});

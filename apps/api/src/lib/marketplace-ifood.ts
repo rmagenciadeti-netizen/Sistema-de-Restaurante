@@ -103,6 +103,32 @@ export class IfoodProvider implements MarketplaceProvider {
     }
   }
 
+  // Official polling: GET /order/v1.0/orders:polling returns the pending events (PLC/PLACED, CFM/CONFIRMED, CAN/CANCELLED…).
+  // Per the official docs, only events successfully processed may be acknowledged — failures come back on the next poll.
+  async pollEvents(tenantId: string, credentials: IfoodCredentials): Promise<Array<{ id: string; code: string; orderId: string; fullCode: string; merchantId?: string }>> {
+    const token = await this.accessToken(tenantId, credentials);
+    const response = await this.http(`${IFOOD_API_BASE}/order/v1.0/orders:polling`, { method: 'GET', headers: { Authorization: `Bearer ${token}` } });
+    if (response.status === 204) return [];
+    if (!response.ok) throw new Error(`iFood polling falhou (${response.status}).`);
+    const payload = await response.json() as unknown;
+    if (!Array.isArray(payload)) throw new Error('iFood polling devolveu um formato inesperado.');
+    return (payload as Array<Record<string, unknown>>)
+      .filter(event => typeof event.id === 'string' && typeof event.orderId === 'string')
+      .map(event => ({ id: String(event.id), code: String(event.code ?? ''), orderId: String(event.orderId), fullCode: String(event.fullCode ?? event.code ?? ''), merchantId: typeof event.merchantId === 'string' ? event.merchantId : undefined }));
+  }
+
+  async acknowledgeEvents(tenantId: string, credentials: IfoodCredentials, eventIds: string[]): Promise<void> {
+    if (eventIds.length === 0) return;
+    await this.call(tenantId, credentials, '/order/v1.0/events/acknowledgment', { method: 'POST', body: { eventIds } });
+  }
+
+  async orderDetails(tenantId: string, credentials: IfoodCredentials, orderId: string): Promise<Record<string, unknown>> {
+    const result = await this.call(tenantId, credentials, `/order/v1.0/orders/${encodeURIComponent(orderId)}`, { method: 'GET' });
+    if (!result.ok) throw new Error(`Detalhes do pedido iFood ${orderId} falharam (${result.status}).`);
+    try { return JSON.parse(result.body) as Record<string, unknown>; }
+    catch { throw new Error(`Detalhes do pedido iFood ${orderId} vieram ilegíveis.`); }
+  }
+
   private async confirmAndPrepare(tenantId: string, credentials: IfoodCredentials, externalId: string): Promise<void> {
     // Official flow: confirm first (8-minute SLA from PLACED), then startPreparation. A 409/400 here usually means
     // the order was already confirmed (or is past the confirm window): logged, never retried blindly.

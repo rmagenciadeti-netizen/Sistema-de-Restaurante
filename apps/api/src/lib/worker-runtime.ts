@@ -1,6 +1,7 @@
 import os from 'node:os';
 import type { PrismaClient } from '@prisma/client';
 import { runAutomationsForAllTenants } from './automations';
+import { ifoodPollTargets, runIfoodPollCycle } from './ifood-poll';
 import { releaseDueOrders } from './scheduling';
 import { whatsappProviderFromEnv } from './whatsapp-cloud';
 import { whatsappSessionsMode } from './whatsapp-sessions';
@@ -15,16 +16,18 @@ export type SessionManagerView = { isLeader(): boolean; loopAlive?(): boolean; d
 export type WorkerRuntimeOptions = {
   prisma: PrismaClient; monitor: WorkerMonitor; manager: SessionManagerView | null; cloud: ReturnType<typeof whatsappProviderFromEnv>;
   intervalMs: number; automationsEveryMs: number; summaryEveryMs: number; beatMs: number; log: (message: string) => void;
+  ifoodEveryMs: number; ifoodEnabled: boolean;
   // Embedded runtimes only work while nobody else has a fresh heartbeat; a heartbeat older than this means its owner is gone.
   staleMs?: number;
 };
 
 export function createWorkerRuntime(options: WorkerRuntimeOptions) {
-  const { prisma, monitor, manager, cloud, intervalMs, automationsEveryMs, summaryEveryMs, beatMs, log } = options;
+  const { prisma, monitor, manager, cloud, intervalMs, automationsEveryMs, summaryEveryMs, beatMs, log, ifoodEveryMs, ifoodEnabled } = options;
   const embedded = monitor.embedded;
   const staleMs = options.staleMs ?? Math.max(45_000, 4 * beatMs);
   let stopping = false; let leading = !embedded; let beating = false; let beatFailures = 0;
   let lastAutomations = 0; let lastSummary = Date.now(); let automationsPass: Promise<void> = Promise.resolve(); let automationsRunning = false;
+  let lastIfood = 0; let ifoodPass: Promise<void> = Promise.resolve(); let ifoodRunning = false;
   const wake = new AbortController();
   const sleep = (ms: number) => new Promise<void>(resolve => {
     const timer = setTimeout(resolve, ms);
@@ -81,6 +84,28 @@ export function createWorkerRuntime(options: WorkerRuntimeOptions) {
         return created;
       }).finally(() => { automationsRunning = false; });
     }
+    // iFood polling, every IFOOD_POLL_INTERVAL_MS: one cycle per eligible company+unit. The lease in IfoodSyncRun
+    // guarantees a single active run per tenant+unit even when the management route runs at the same time, and the
+    // per-run backoff skips tenants whose last attempts failed (see lib/ifood-poll.ts).
+    if (ifoodEnabled && !ifoodRunning && Date.now() - lastIfood >= ifoodEveryMs) {
+      lastIfood = Date.now(); ifoodRunning = true;
+      ifoodPass = task('ifood', async () => {
+        const targets = await ifoodPollTargets(prisma);
+        if (targets.length === 0) return 0;
+        let processed = 0;
+        for (const target of targets) {
+          if (stopping) break;
+          const result = await runIfoodPollCycle(prisma, { tenantId: target.tenantId, unitId: target.unitId, integrationId: target.integrationId, storedCredentials: target.credentials, source: 'worker' });
+          if (result.kind === 'ran') {
+            processed += result.received;
+            const line = `ifood poll tenant=${target.tenantId.slice(0, 8)} status=${result.status} received=${result.received} created=${result.created.length} duplicates=${result.duplicates.length} failed=${result.failed.length} acknowledged=${result.acknowledged}`;
+            if (result.status === 'FAILED' || result.status === 'PARTIAL') console.error(`[worker] ${line}${result.error ? ` error=${result.error}` : ''}`);
+            else log(line);
+          }
+        }
+        return processed;
+      }).finally(() => { ifoodRunning = false; });
+    }
     if (cloud) {
       await task('outbox', async () => {
         const qrTenants = (await prisma.whatsappSession.findMany({ where: { desired: 'CONNECTED' }, select: { tenantId: true } })).map(row => row.tenantId);
@@ -106,6 +131,7 @@ export function createWorkerRuntime(options: WorkerRuntimeOptions) {
       if (beatTimer) clearInterval(beatTimer);
       await loopDone;
       await Promise.race([automationsPass, new Promise(resolve => setTimeout(resolve, 8_000))]);
+      await Promise.race([ifoodPass, new Promise(resolve => setTimeout(resolve, 8_000))]);
       // Only the instance that owns the row may mark it stopped: during a deploy the old instance exits after the new one already took over.
       if (leading) await writeStopped(prisma, monitor).catch(() => undefined);
     },
@@ -123,12 +149,13 @@ export function embeddedWorkerEnabled(env: NodeJS.ProcessEnv = process.env): boo
 export function startEmbeddedWorker(prisma: PrismaClient, manager: SessionManagerView | null, env: NodeJS.ProcessEnv = process.env) {
   const intervalMs = Math.max(100, Number(env.WORKER_INTERVAL_MS) || 10_000);
   const automationsEveryMs = Number(env.AUTOMATIONS_INTERVAL_MS) || 15 * 60_000;
+  const ifoodEveryMs = Number(env.IFOOD_POLL_INTERVAL_MS) || 60_000;
   const beatMs = Math.min(intervalMs, 10_000);
   const cloud = whatsappProviderFromEnv();
-  const monitor = new WorkerMonitor({ instance: `${env.RENDER_INSTANCE_ID ?? os.hostname()}:${process.pid}:api`, commit: env.RENDER_GIT_COMMIT?.slice(0, 7) ?? null, beatMs, intervalMs, automationsEveryMs, outboxEnabled: Boolean(cloud), sessionsMode: whatsappSessionsMode(env), embedded: true });
+  const monitor = new WorkerMonitor({ instance: `${env.RENDER_INSTANCE_ID ?? os.hostname()}:${process.pid}:api`, commit: env.RENDER_GIT_COMMIT?.slice(0, 7) ?? null, beatMs, intervalMs, automationsEveryMs, outboxEnabled: Boolean(cloud), sessionsMode: whatsappSessionsMode(env), embedded: true, ifoodEveryMs, ifoodEnabled: true });
   const log = (message: string) => console.log(`[worker:embedded] ${message}`);
-  const runtime = createWorkerRuntime({ prisma, monitor, manager, cloud, intervalMs, automationsEveryMs, summaryEveryMs: Number(env.WORKER_LOG_EVERY_MS) || 5 * 60_000, beatMs, log });
-  log(`starting inside the API process (instance=${monitor.instance} interval=${intervalMs}ms cloudApi=${cloud ? 'on' : 'off'})`);
+  const runtime = createWorkerRuntime({ prisma, monitor, manager, cloud, intervalMs, automationsEveryMs, summaryEveryMs: Number(env.WORKER_LOG_EVERY_MS) || 5 * 60_000, beatMs, log, ifoodEveryMs, ifoodEnabled: true });
+  log(`starting inside the API process (instance=${monitor.instance} interval=${intervalMs}ms cloudApi=${cloud ? 'on' : 'off'} ifood=${monitor.details().tasks.ifood.enabled ? `every ${ifoodEveryMs}ms` : 'off'})`);
   void runtime.start().catch(error => console.error(`[worker:embedded] could not start: ${describeError(error)}`));
   // A free Render web service sleeps after 15 minutes without incoming requests, which would also put the WhatsApp session and every task to sleep.
   // Calling its own public URL (it is awake right now) counts as incoming traffic. Needs RENDER_EXTERNAL_URL (set by Render); KEEP_ALIVE=off disables it.

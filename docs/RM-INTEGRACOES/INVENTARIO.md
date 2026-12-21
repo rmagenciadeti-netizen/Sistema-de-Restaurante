@@ -2,6 +2,23 @@
 
 > Levantamento real em 20/12/2026. "Adaptador" significa código no repositório que chama a API oficial. Nada aqui implica homologação.
 
+## Identidade visual dos parceiros (rodada 6)
+
+Arquivos de marca em `apps/web/public/brands/`, usados pelo `BrandMark` (`apps/web/components/integrations/brand-mark.tsx`) e mapeados em `PROVIDER_BRAND_IDENTITY` (`apps/web/lib/marketplace-credentials.ts`):
+
+| Marca | Asset usado | Origem |
+| --- | --- | --- |
+| iFood | `ifood.svg` (símbolo oficial, vermelho #EA1D2C) | Simple Icons (forma e cor oficiais extraídas do brand guide) |
+| Mercado Pago | `mercadopago.svg` (azul #00B1EA) | idem |
+| SumUp | `sumup.svg` (preto #1E1C1C) | idem |
+| PagSeguro | `pagseguro.svg` (amarelo #FFC801) | idem |
+| Nubank | `nubank.svg` (roxo #820AD1) | idem |
+| PicPay | `picpay.svg` (verde #21C25E) | idem |
+| Rappi, Delivery Much, 99Food, Getnet, Stone | wordmark tipográfico sobre tile neutro (cor de marca confirmada usada apenas como faixa/acento) | assets oficiais INACESSÍVEIS na sessão (rappi.com.br 403, 99app.com 429, stone.co SPA sem assets estáticos) — substituir pelo arquivo oficial quando o press kit for acessível |
+| Cielo, Rede, PagBank, InfinitePay | wordmark tipográfico neutro (sem cor/shape) | assets oficiais inacessíveis na sessão — nenhuma cor ou símbolo inventado |
+
+Regras aplicadas: nenhum logo inventado; nenhuma distorção (SVG oficial com `object-contain` em tile branco); parceiro sem API confirmada aparece como "A validar", nunca "Conectado". Os logos NÃO são prova de integração — o status real vem sempre da API (`/integrations`, `/payments/providers`).
+
 ## Marketplaces / delivery
 
 | Fornecedor | Estado no código | Fonte oficial consultada | Pendência externa |

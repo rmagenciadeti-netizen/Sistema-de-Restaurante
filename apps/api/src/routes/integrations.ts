@@ -1,15 +1,16 @@
 import { Router } from 'express';
 import { createHash, randomBytes } from 'node:crypto';
-import { OrderChannel, Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { serializable } from '../lib/serializable';
 import { requireAuth, requireTenant } from '../middleware/auth';
 import { MANAGEMENT_ROLES, requireRoles } from '../lib/permissions';
-import { createOrder, OrderEngineError } from '../lib/order-engine';
+import { OrderEngineError } from '../lib/order-engine';
 import { applyStatusSideEffects } from '../lib/order-effects';
-import { moneySchema, positiveQuantitySchema } from '../lib/money';
 import { emailProviders, fiscalProviders, paymentProviders } from '../lib/providers';
+import { runIfoodPollCycle } from '../lib/ifood-poll';
+import { createInboundMarketplaceOrder, mapIfoodOrderPayload } from '../lib/inbound-orders';
 import { MARKETPLACE_PROVIDER_FIELDS, SUPPORTED_MARKETPLACE_PROVIDERS, listMarketplaceProviderConfigs, loadMarketplaceProviderCredentials, marketplaceFieldKeys, upsertMarketplaceProviderCredentials, type SupportedMarketplaceProvider } from '../lib/marketplace-provider-config';
 
 const hashKey = (key: string) => createHash('sha256').update(key).digest('hex');
@@ -150,14 +151,34 @@ integrationRoutes.delete('/marketplace/:provider/credentials', async (req, res, 
     return res.json({ provider, configuredKeys: Object.keys(stored) });
   } catch (error) { return next(error); }
 });
-export const inboundRoutes = Router();
-const inboundSchema = z.object({
-  externalId: z.string().min(1).max(100),
-  customer: z.object({ name: z.string().min(1).max(160), phone: z.string().max(30).optional() }),
-  address: z.string().max(500).optional(),
-  deliveryFee: moneySchema.optional(),
-  items: z.array(z.object({ code: z.string().min(1).max(50), quantity: positiveQuantitySchema(999), notes: z.string().max(500).optional() })).min(1).max(100),
+
+// One polling cycle for the iFood events. The whole flow (lease, credential checks, merchant filter, order
+// creation, acknowledgment of the processed events, history and backoff) lives in lib/ifood-poll.ts so the
+// worker and this management route execute exactly the same code.
+integrationRoutes.post('/marketplace/ifood/poll', async (req, res, next) => {
+  try {
+    const tenantId = req.auth!.tenantId!;
+    const stored = await loadMarketplaceProviderCredentials(tenantId, 'ifood');
+    if (!stored) return res.status(409).json({ message: 'Cadastre as credenciais do iFood antes de consultar os eventos (Integrações › Marketplaces).' });
+    const integration = await prisma.integration.findFirst({ where: { tenantId, provider: 'ifood', active: true }, select: { id: true, unitId: true }, orderBy: { createdAt: 'desc' } });
+    if (!integration?.unitId) return res.status(409).json({ message: 'Crie a integração de entrada do iFood (Integrações › Marketplaces e API) para definir a unidade que recebe os pedidos.' });
+    const result = await runIfoodPollCycle(prisma, { tenantId, unitId: integration.unitId, integrationId: integration.id, storedCredentials: stored, source: 'manual', actorUserId: req.auth!.userId });
+    if (result.kind === 'skipped-lease') return res.status(409).json({ message: result.message });
+    await prisma.auditLog.create({ data: { tenantId, actorUserId: req.auth!.userId, action: 'IFOOD_POLL', entityType: 'IfoodSyncRun', entityId: integration.id, metadata: result.kind === 'ran' ? { status: result.status, received: result.received, created: result.created.length, duplicates: result.duplicates.length, failed: result.failed.length, acknowledged: result.acknowledged } : { skipped: result.kind } } });
+    return res.json(result);
+  } catch (error) { return next(error); }
 });
+
+// History of the scheduled/manual iFood polling cycles of this company (outcome, counters, backoff) — the data
+// behind the Integrações screen. Counters only: no payload content ever leaves the database.
+integrationRoutes.get('/marketplace/ifood/runs', async (req, res, next) => {
+  try {
+    const tenantId = req.auth!.tenantId!;
+    const rows = await prisma.ifoodSyncRun.findMany({ where: { tenantId }, orderBy: { updatedAt: 'desc' }, take: 50, select: { id: true, unitId: true, running: true, lastStartedAt: true, lastFinishedAt: true, lastStatus: true, lastError: true, eventsReceived: true, ordersCreated: true, duplicates: true, failed: true, ignored: true, acknowledged: true, runs: true, totalCreated: true, consecutiveFailures: true, nextAttemptAt: true, updatedAt: true } });
+    return res.json({ items: rows, total: rows.length });
+  } catch (error) { return next(error); }
+});
+export const inboundRoutes = Router();
 
 inboundRoutes.post('/:source/orders', async (req, res, next) => {
   const startTime = Date.now();
@@ -177,58 +198,13 @@ inboundRoutes.post('/:source/orders', async (req, res, next) => {
 
     let payload = req.body;
     if (integration.provider === 'ifood' && payload.displayId) {
-      payload = {
-        externalId: payload.id || payload.displayId,
-        customer: { name: payload.customer?.name || 'Cliente iFood', phone: payload.customer?.phone?.number },
-        address: payload.delivery?.deliveryAddress?.formattedAddress || 'Retirada no Balcão',
-        deliveryFee: payload.total?.deliveryFee || 0,
-        items: payload.items?.map((item: any) => ({ code: item.externalCode || item.name, quantity: item.quantity, notes: item.observations }))
-      };
+      payload = mapIfoodOrderPayload(payload);
     }
 
-    const parsed = inboundSchema.safeParse(payload);
-    if (!parsed.success) {
-      const errorRes = { message: 'Validation failed', errors: parsed.error.flatten() };
-      await prisma.webhookLog.create({ data: { tenantId, integrationId, source: req.params.source, event: 'order.inbound.error', payload: req.body as Prisma.InputJsonObject, response: errorRes as any, status: 400, duration: Date.now() - startTime } });
-      return res.status(400).json(errorRes);
-    }
-    await prisma.integration.update({ where: { id: integration.id }, data: { lastUsedAt: new Date() } });
-
-    const duplicate = await prisma.externalOrder.findUnique({ where: { tenantId_source_externalId: { tenantId, source: integration.provider, externalId: parsed.data.externalId } } });
-    if (duplicate) return res.status(200).json({ orderId: duplicate.orderId, duplicate: true });
-
-    const codes = [...new Set(parsed.data.items.map(item => item.code))];
-    const products = await prisma.product.findMany({ where: { tenantId, active: true, code: { in: codes }, OR: [{ unitId }, { unitId: null }] }, select: { id: true, code: true } });
-    const byCode = new Map(products.map(product => [product.code, product.id]));
-    const unknown = codes.filter(code => !byCode.has(code));
-    if (unknown.length > 0) {
-      const errorRes = { message: 'Unknown product codes', codes: unknown };
-      await prisma.webhookLog.create({ data: { tenantId, integrationId, source: req.params.source, event: 'order.inbound.unknown_products', payload: req.body as Prisma.InputJsonObject, response: errorRes as any, status: 422, duration: Date.now() - startTime } });
-      return res.status(422).json(errorRes);
-    }
-
-    try {
-      const order = await serializable(prisma, async tx => {
-        const created = await createOrder(tx, {
-          tenantId, unitId, channel: OrderChannel.DELIVERY, notifyCustomer: false,
-          customer: { name: parsed.data.customer.name, phone: parsed.data.customer.phone, untrusted: true },
-          deliveryFeeOverride: new Prisma.Decimal(parsed.data.deliveryFee ?? 0),
-          items: parsed.data.items.map(item => ({ productId: byCode.get(item.code)!, quantity: item.quantity, notes: item.notes })),
-        });
-        await tx.externalOrder.create({ data: { tenantId, source: integration.provider, externalId: parsed.data.externalId, orderId: created.id, payload: req.body as Prisma.InputJsonObject } });
-        await tx.deliveryJob.create({ data: { tenantId, unitId, orderId: created.id, address: parsed.data.address, provider: integration.provider, externalRef: parsed.data.externalId } });
-        return created;
-      });
-      const successRes = { orderId: order.id, code: order.code, total: order.total };
-      await prisma.webhookLog.create({ data: { tenantId, integrationId, source: req.params.source, event: 'order.inbound.success', payload: req.body as Prisma.InputJsonObject, response: successRes as any, status: 201, duration: Date.now() - startTime } });
-      return res.status(201).json(successRes);
-    } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
-        const raced = await prisma.externalOrder.findUnique({ where: { tenantId_source_externalId: { tenantId, source: integration.provider, externalId: parsed.data.externalId } } });
-        if (raced) return res.status(200).json({ orderId: raced.orderId, duplicate: true });
-      }
-      throw error;
-    }
+    const outcome = await createInboundMarketplaceOrder(prisma, { integrationId, tenantId, unitId, source: integration.provider, payload, rawPayload: req.body, startedAt: startTime });
+    // The usage stamp stays exactly where it was: valid payloads (created, duplicate or unknown products), never a schema refusal.
+    if (outcome.kind !== 'invalid') await prisma.integration.update({ where: { id: integration.id }, data: { lastUsedAt: new Date() } });
+    return res.status(outcome.status).json(outcome.body);
   } catch (error) {
     const status = (error instanceof OrderEngineError) ? (error.httpStatus === 400 ? 422 : error.httpStatus) : 500;
     if (logTenantId) await prisma.webhookLog.create({ data: { tenantId: logTenantId, integrationId, source: req.params.source, event: 'order.inbound.fatal', payload: req.body as Prisma.InputJsonObject, response: { error: error instanceof Error ? error.message : String(error) } as any, status, duration: Date.now() - startTime } }).catch(() => {});
