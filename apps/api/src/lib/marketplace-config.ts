@@ -1,3 +1,4 @@
+import { timingSafeEqual } from 'node:crypto';
 import { prisma } from './prisma';
 
 export type MarketplaceConfig = {
@@ -26,4 +27,17 @@ export async function loadMarketplaceConfig(): Promise<MarketplaceConfig> {
 
 export function clearMarketplaceConfigCache() {
   cachedConfig = null;
+}
+
+// Guard of the RM Connect bridge webhook (POST /inbound/:source/webhook), fail-closed on purpose: without
+// RM_CONNECT_WEBHOOK_TOKEN configured the bridge refuses EVERY event (the header alone never opens it) —
+// `undefined !== undefined` was a fail-open hole and is exactly what this comparison prevents. The comparison is
+// timing-safe and never leaks which side mismatched.
+export function webhookTokenOk(provided: unknown): boolean {
+  const expected = process.env.RM_CONNECT_WEBHOOK_TOKEN;
+  if (!expected || typeof provided !== 'string') return false;
+  const providedBuffer = Buffer.from(provided);
+  const expectedBuffer = Buffer.from(expected);
+  if (providedBuffer.length !== expectedBuffer.length) return false;
+  return timingSafeEqual(providedBuffer, expectedBuffer);
 }

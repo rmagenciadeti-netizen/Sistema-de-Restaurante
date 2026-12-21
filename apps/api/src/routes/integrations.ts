@@ -12,6 +12,7 @@ import { emailProviders, fiscalProviders, paymentProviders } from '../lib/provid
 import { runIfoodPollCycle } from '../lib/ifood-poll';
 import { createInboundMarketplaceOrder, mapIfoodOrderPayload } from '../lib/inbound-orders';
 import { MARKETPLACE_PROVIDER_FIELDS, SUPPORTED_MARKETPLACE_PROVIDERS, listMarketplaceProviderConfigs, loadMarketplaceProviderCredentials, marketplaceFieldKeys, upsertMarketplaceProviderCredentials, type SupportedMarketplaceProvider } from '../lib/marketplace-provider-config';
+import { webhookTokenOk } from '../lib/marketplace-config';
 
 const hashKey = (key: string) => createHash('sha256').update(key).digest('hex');
 
@@ -216,7 +217,7 @@ inboundRoutes.post('/:source/orders', async (req, res, next) => {
 inboundRoutes.post('/:source/webhook', async (req, res, next) => {
   try {
     const { source } = req.params;
-    if (req.headers['x-rm-connect-token'] !== process.env.RM_CONNECT_WEBHOOK_TOKEN) {
+    if (!webhookTokenOk(req.headers['x-rm-connect-token'])) {
       return res.status(401).json({ message: 'Unauthorized webhook' });
     }
 
