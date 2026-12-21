@@ -16,6 +16,8 @@ const emptySource: AlertSource = {
   bankUnreconciled: { count: 0 },
   bankAccounts: { count: 1 },
   ordersStalled: { count: 0, oldestMinutes: null },
+  ddaOverdue: { count: 0, total: 0 },
+  ddaUnidentified: { count: 0 },
 };
 
 test('percentChange computes the growth between periods and refuses to invent a comparison', () => {
@@ -81,6 +83,15 @@ test('pendingGroups counts only categories that have alerts, with their critical
   const stock = groups.find(group => group.category === 'STOCK')!;
   assert.equal(stock.total, 2, 'stock.out and stock.low both belong to the stock group');
   assert.equal(stock.critical, 1, 'only the stock.out alert is critical');
+});
+
+test('dda problems surface as banking alerts with the right actions', () => {
+  const alerts = buildAlerts({ ...emptySource, ddaOverdue: { count: 2, total: 450.9 }, ddaUnidentified: { count: 3 } });
+  const byKey = new Map(alerts.map(alert => [alert.key, alert]));
+  assert.equal(byKey.get('dda.overdue')?.severity, 'HIGH');
+  assert.ok((byKey.get('dda.overdue')?.description ?? '').includes('450.90'));
+  assert.equal(byKey.get('dda.overdue')?.href, '/banking');
+  assert.equal(byKey.get('dda.unidentified')?.severity, 'MEDIUM');
 });
 
 test('sortAlerts orders by severity rank (critical first, informational last)', () => {

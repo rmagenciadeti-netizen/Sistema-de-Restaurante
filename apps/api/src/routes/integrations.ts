@@ -222,6 +222,35 @@ inboundRoutes.post('/:source/webhook', async (req, res, next) => {
 
     const { event, externalId, reason } = req.body;
 
+    // DDA ingestion through the RM Connect bridge: a boleto captured by the institution/provider reaches the
+    // banking module here. The typeable line dedupes; supplier identification runs when the document is informed.
+    if (event === 'dda.boleto.registered') {
+      const { tenantId, typeableLine, barcode, originalAmount, currentAmount, interestAmount, penaltyAmount, discountAmount,
+        dueAt, issuedAt, beneficiaryName, beneficiaryDocument, payerName, payerDocument, ourNumber, titleId, issuerBank, instructions } = req.body.payload ?? {};
+      if (!tenantId || !typeableLine || typeof originalAmount !== 'number') return res.status(400).json({ message: 'Payload DDA incompleto (tenantId, typeableLine, originalAmount).' });
+      const key = typeableLine.replace(/\D/g, '');
+      const boleto = await prisma.ddaBoleto.upsert({
+        where: { tenantId_typeableLine: { tenantId, typeableLine: key } },
+        create: {
+          tenantId, typeableLine: key, source: 'BRIDGE', provider: source,
+          barcode: barcode ?? null, ourNumber: ourNumber ?? null, titleId: titleId ?? null,
+          originalAmount, currentAmount: currentAmount ?? null, interestAmount: interestAmount ?? 0,
+          penaltyAmount: penaltyAmount ?? 0, discountAmount: discountAmount ?? 0,
+          issuedAt: issuedAt ? new Date(issuedAt) : null, dueAt: dueAt ? new Date(dueAt) : null,
+          beneficiaryName: beneficiaryName ?? null, beneficiaryDocument: beneficiaryDocument ?? null,
+          payerName: payerName ?? null, payerDocument: payerDocument ?? null,
+          issuerBank: issuerBank ?? null, instructions: instructions ?? null, status: 'PENDING', lastConsultedAt: new Date(),
+        },
+        update: { currentAmount: currentAmount ?? null, dueAt: dueAt ? new Date(dueAt) : null, lastConsultedAt: new Date() },
+      });
+      if (beneficiaryDocument) {
+        const suppliers = await prisma.supplier.findMany({ where: { tenantId, active: true }, select: { id: true, document: true } });
+        const exact = suppliers.find(supplier => (supplier.document ?? '').replace(/\D/g, '') === beneficiaryDocument.replace(/\D/g, ''));
+        if (exact && boleto.supplierId !== exact.id) await prisma.ddaBoleto.update({ where: { id: boleto.id }, data: { supplierId: exact.id, status: 'IDENTIFIED' } });
+      }
+      return res.status(200).json({ received: true, boletoId: boleto.id });
+    }
+
     if (event === 'order.cancelled') {
       const externalOrder = await prisma.externalOrder.findFirst({
         where: { source, externalId },

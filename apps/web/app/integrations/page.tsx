@@ -15,6 +15,7 @@ import dynamic from 'next/dynamic';
 
 const TefPanel = dynamic(() => import('../../components/tef/tef-panel').then(module => module.TefPanel), { loading: () => <PanelSkeleton lines={5} /> });
 const MarketplaceCredentialsPanel = dynamic(() => import('../../components/integrations/marketplace-credentials').then(module => module.MarketplaceCredentialsPanel), { loading: () => <PanelSkeleton lines={5} /> });
+const RmConnectPartnersPanel = dynamic(() => import('../../components/integrations/rm-connect-partners').then(module => module.RmConnectPartnersPanel), { loading: () => <PanelSkeleton lines={5} /> });
 const ChargesPanel = dynamic(() => import('../../components/integrations/charges-panel').then(module => module.ChargesPanel), { loading: () => <PanelSkeleton lines={5} /> });
 const IfoodPartnerPanel = dynamic(() => import('../../components/integrations/ifood-partner').then(module => module.IfoodPartnerPanel), { loading: () => <PanelSkeleton lines={5} /> });
 
@@ -401,6 +402,7 @@ function IntegrationsContent() {
           </button>
         </div>
       )}
+      {tab === 'marketplaces' && <RmConnectPartnersPanel />}
       {tab === 'marketplaces' && <IfoodPartnerPanel />}
       {tab === 'marketplaces' && <MarketplaceCredentialsPanel />}
 

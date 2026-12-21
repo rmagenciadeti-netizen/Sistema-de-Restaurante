@@ -5,6 +5,7 @@ import { api, errorMessage, formatMoney, ListResponse } from '../../lib/api';
 import { useAutoLoad } from '../../lib/use-auto-load';
 import { AppShell } from '../../components/app-shell';
 import { accountBalance, bankInstitution, BANK_INSTITUTIONS, connectionState, matchBankInstitution } from '../../lib/banking';
+import { DdaPanel, OpenFinancePanel } from '../../components/banking/dda-panel';
 
 // RM Conexão Bancária — own identity (dark + gold, per the approved reference). Everything on this screen is real:
 // accounts are bookkeeping rows (BankAccount), balances are computed from PAID movements, and the reconciliation
@@ -231,6 +232,9 @@ export default function BankingPage() {
         <div className="md:col-span-3"><button type="submit" disabled={busy} className={primaryButton}>{busy ? 'Salvando…' : 'Cadastrar conta'}</button></div>
       </form>
     </section>
+
+    <DdaPanel />
+    <OpenFinancePanel />
     </div>
   </AppShell>;
 }

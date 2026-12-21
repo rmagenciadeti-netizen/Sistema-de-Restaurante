@@ -111,6 +111,9 @@ model Tenant {
   productPricings       ProductPricing[]
   priceHistory          PriceHistory[]
   bankAccounts          BankAccount[]
+  ddaBoletos            DdaBoleto[]
+  partnerSetups         PartnerSetup[]
+  bankConnections       BankConnection[]
   profile               TenantProfile?
   commercialTerms       TenantCommercialTerms?
   contracts             Contract[]
@@ -518,6 +521,7 @@ model Supplier {
   createdAt         DateTime         @default(now())
   tenant            Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   purchaseOrders    PurchaseOrder[]
+  ddaBoletos        DdaBoleto[]
 
   @@unique([tenantId, name])
 }
@@ -1400,6 +1404,11 @@ model MarketplaceProviderConfig {
   provider             String
   credentialsEnc       String?
   credentialsUpdatedAt DateTime?
+  // Result of the last connection test performed by the user (format/completeness for bridge partners, a real
+  // cycle for DIRECT ones). Never claims an authentication that did not run.
+  lastTestAt           DateTime?
+  lastTestOk           Boolean?
+  lastTestMessage      String?
   active               Boolean   @default(true)
   createdAt            DateTime  @default(now())
   updatedAt            DateTime  @updatedAt
@@ -2748,6 +2757,115 @@ model BankAccount {
   financialEntries FinancialEntry[]
 
   @@unique([tenantId, name])
+}
+
+// ---- RM Bancário · DDA (Débito Direto Autorizado) ----
+// Boletos registrados em nome do CNPJ da empresa, capturados pela instituição/provedor (ou digitados/importados
+// enquanto o credenciamento de consulta não existe). The dedupe key is the typeable line: the same boleto never
+// enters twice, whatever the channel. `financialEntryId` points at the accounts-payable entry generated from it.
+model DdaBoleto {
+  id                  String    @id @default(uuid())
+  tenantId            String
+  unitId              String?
+  provider            String?
+  source              String    @default("MANUAL") // API, MANUAL, BRIDGE, OFX
+  beneficiaryName     String?
+  beneficiaryDocument String?
+  payerName           String?
+  payerDocument       String?
+  typeableLine        String
+  barcode             String?
+  ourNumber           String?
+  titleId             String?
+  originalAmount      Decimal   @db.Decimal(12, 2)
+  currentAmount       Decimal?  @db.Decimal(12, 2)
+  interestAmount      Decimal   @default(0) @db.Decimal(12, 2)
+  penaltyAmount       Decimal   @default(0) @db.Decimal(12, 2)
+  discountAmount      Decimal   @default(0) @db.Decimal(12, 2)
+  issuedAt            DateTime?
+  dueAt               DateTime?
+  instructions        String?
+  issuerBank          String?
+  // PENDING (captured, not identified) → IDENTIFIED (supplier matched) → LINKED (payable created) → PAID; or
+  // OVERDUE / CANCELLED / DUPLICATE. `paidAt`+`settledAmount` only after a real bank debit or explicit confirmation.
+  status              String    @default("PENDING")
+  supplierId          String?
+  supplier            Supplier? @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  financialEntryId    String?
+  paidAt              DateTime?
+  settledAmount       Decimal?  @db.Decimal(12, 2)
+  lastConsultedAt     DateTime?
+  notes               String?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+  tenant              Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, typeableLine])
+  @@index([tenantId, status, dueAt])
+  @@index([tenantId, supplierId])
+}
+
+// ---- RM Connect · Partner setup and homologation flow (per partner, per establishment) ----
+// The internal technical homologation lives here; the partner's own commercial approval is recorded separately
+// (`externalStatus`/`externalProtocol`) and never auto-fills the internal one.
+model PartnerSetup {
+  id                String   @id @default(uuid())
+  tenantId          String
+  provider          String
+  // Establishment identification required by every partner flow.
+  cnpj              String?
+  legalName         String?
+  tradeName         String?
+  stateRegistration String?
+  address           String?
+  phone             String?
+  email             String?
+  contactName       String?
+  unitId            String?
+  storeCode         String?
+  // Operational toggles the partner supports (receive orders, send status, sync menu/availability, hours, fees, areas).
+  operations        Json     @default("{}")
+  // Internal technical homologation states (see lib/partner-setup.ts): NOT_CONFIGURED … OPERATIONAL.
+  status            String   @default("NOT_CONFIGURED")
+  protocol          String?
+  requestedAt       DateTime?
+  testedAt          DateTime?
+  // The partner's own approval: recorded as an external fact with its evidence, never simulated.
+  externalStatus    String?  // AWAITING_PARTNER, IN_ANALYSIS, APPROVED, REJECTED
+  externalProtocol  String?
+  externalNote      String?
+  approvedAt        DateTime?
+  suspendedAt       DateTime?
+  notes             String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  tenant            Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, provider])
+  @@index([tenantId, status])
+}
+
+// ---- RM Bancário · Open Finance connections ----
+// One row per institution the company wants to connect. Brazil's Open Finance requires the establishment to be
+// accredited in the directory with a registered client app; until that external accreditation exists the row
+// honestly stays AWAITING_DIRECTORY and nothing pretends to be connected.
+model BankConnection {
+  id           String    @id @default(uuid())
+  tenantId     String
+  institution  String
+  status       String    @default("AWAITING_DIRECTORY") // AWAITING_DIRECTORY, CONSENT_PENDING, ACTIVE, EXPIRED, REVOKED
+  consentId    String?
+  accounts     Json?
+  expiresAt    DateTime?
+  lastSyncAt   DateTime?
+  lastError    String?
+  notes        String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  tenant       Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, institution])
+  @@index([tenantId, status])
 }
 
 // Cost and price-formation inputs per product. A null percentage/amount inherits the company default (Settings: products, profit and pricing sections).

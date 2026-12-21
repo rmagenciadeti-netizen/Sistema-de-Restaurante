@@ -38,7 +38,7 @@ export async function collectAlerts(req: { auth?: { tenantId?: string | null; un
   const mayIntegrations = can(req as never, 'integrations.api:query');
   const blocked = [!mayFinance && 'FINANCE', !mayBanking && 'BANKING', !mayStock && 'STOCK', !mayFiscal && 'FISCAL', !mayIntegrations && 'INTEGRATIONS'].filter(Boolean) as string[];
 
-  const [overdue, overdueNearest, dueSoon, worker, ifoodRun, bankAccounts, unreconciled, products, rejected, fiscalByStatus, contingency, stalledCount, stalledOldest] = await Promise.all([
+  const [overdue, overdueNearest, dueSoon, worker, ifoodRun, bankAccounts, unreconciled, products, rejected, fiscalByStatus, contingency, stalledCount, stalledOldest, ddaGroups] = await Promise.all([
     mayFinance ? prisma.financialEntry.aggregate({ where: { ...ctx.scope, type: FinancialEntryType.EXPENSE, status: FinancialEntryStatus.OPEN, dueAt: { lt: now } }, _sum: { amount: true }, _count: { _all: true } }) : null,
     mayFinance ? prisma.financialEntry.findFirst({ where: { ...ctx.scope, type: FinancialEntryType.EXPENSE, status: FinancialEntryStatus.OPEN, dueAt: { lt: now } }, orderBy: { dueAt: 'asc' }, select: { dueAt: true } }) : null,
     mayFinance ? prisma.financialEntry.aggregate({ where: { ...ctx.scope, type: FinancialEntryType.EXPENSE, status: FinancialEntryStatus.OPEN, dueAt: { gte: now, lte: weekAhead } }, _sum: { amount: true }, _count: { _all: true } }) : null,
@@ -52,12 +52,15 @@ export async function collectAlerts(req: { auth?: { tenantId?: string | null; un
     mayFiscal ? prisma.fiscalDocument.count({ where: { tenantId: ctx.tenantId, status: 'CONTINGENCY', createdAt: { gte: monthAgo } } }) : 0,
     prisma.order.count({ where: { ...ctx.scope, status: { in: [OrderStatus.OPEN, OrderStatus.PREPARING, OrderStatus.READY] }, createdAt: { lt: twoHoursAgo } } }),
     prisma.order.findFirst({ where: { ...ctx.scope, status: { in: [OrderStatus.OPEN, OrderStatus.PREPARING, OrderStatus.READY] } }, orderBy: { createdAt: 'asc' }, select: { createdAt: true } }),
+    mayBanking ? prisma.ddaBoleto.groupBy({ by: ['status'], where: { tenantId: ctx.tenantId, status: { in: ['OVERDUE', 'PENDING'] } }, _count: { _all: true }, _sum: { originalAmount: true } }) : [],
   ]);
 
   const stockLowItems = products
     .filter(product => product.stockMin !== null && Number(product.stockQuantity) <= Number(product.stockMin))
     .map(product => ({ name: product.name, stock: Number(product.stockQuantity), minimum: Number(product.stockMin ?? 0) }));
   const statusCount = (status: string) => fiscalByStatus.find(row => row.status === status)?._count._all ?? 0;
+  const ddaCount = (status: string) => ddaGroups.find(row => row.status === status)?._count._all ?? 0;
+  const ddaTotal = (status: string) => Number(ddaGroups.find(row => row.status === status)?._sum.originalAmount ?? 0);
   const whatsappLive = worker?.whatsappSessions?.sessions ? worker.whatsappSessions.sessions.live : null;
 
   const source = {
@@ -74,6 +77,8 @@ export async function collectAlerts(req: { auth?: { tenantId?: string | null; un
     bankUnreconciled: { count: unreconciled },
     bankAccounts: { count: bankAccounts },
     ordersStalled: { count: stalledCount, oldestMinutes: stalledOldest ? Math.round((now.getTime() - stalledOldest.createdAt.getTime()) / 60_000) : null },
+    ddaOverdue: { count: ddaCount('OVERDUE'), total: ddaTotal('OVERDUE') },
+    ddaUnidentified: { count: ddaCount('PENDING') },
   };
   return { alerts: sortAlerts(buildAlerts(source)), blocked };
 }

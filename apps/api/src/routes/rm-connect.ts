@@ -1,0 +1,495 @@
+import { Router } from 'express';
+import { Prisma } from '@prisma/client';
+import { z } from 'zod';
+import { prisma } from '../lib/prisma';
+import { requireAuth, requireTenant } from '../middleware/auth';
+import { MANAGEMENT_ROLES, requireRoles } from '../lib/permissions';
+import { can } from '../lib/access/can';
+import { MARKETPLACE_PROVIDER_FIELDS, RM_CONNECT_PARTNERS, SUPPORTED_MARKETPLACE_PROVIDERS, loadMarketplaceProviderCredentials, upsertMarketplaceProviderCredentials, type SupportedMarketplaceProvider } from '../lib/marketplace-provider-config';
+import { establishmentComplete, derivePartnerStatus, homologationProtocol, type ExternalStatus, type PartnerStatusInput } from '../lib/partner-setup';
+import { DDA_STATUS_LABEL, boletoToInput, dedupeKeyOf, duplicateProblem, payableAlreadyExists, payableDraft, rankSuppliers, settledValue, type DdaBoletoInput } from '../lib/dda';
+import { runIfoodPollCycle } from '../lib/ifood-poll';
+
+// RM Connect — the single management surface of every partner: catalog, per-partner credentials (in
+// integrations.ts), connection tests, the establishment setup + homologation flow and the DDA of the banking
+// module. Nothing here invents an integration: the catalog states for each partner how it can be used today.
+
+export const rmConnectRoutes = Router();
+rmConnectRoutes.use(requireAuth, requireTenant, requireRoles(...MANAGEMENT_ROLES));
+
+const isSupported = (provider: string): provider is SupportedMarketplaceProvider =>
+  (SUPPORTED_MARKETPLACE_PROVIDERS as readonly string[]).includes(provider);
+
+// Status derived per partner, combining the stored setup row, the credential state and (for the iFood) the live
+// polling history. The raw inputs stay honest: no field is assumed.
+async function deriveForProvider(tenantId: string, provider: SupportedMarketplaceProvider) {
+  const [setup, credentials, config] = await Promise.all([
+    prisma.partnerSetup.findUnique({ where: { tenantId_provider: { tenantId, provider } } }),
+    loadMarketplaceProviderCredentials(tenantId, provider),
+    prisma.marketplaceProviderConfig.findUnique({ where: { tenantId_provider: { tenantId, provider } }, select: { lastTestAt: true, lastTestOk: true, lastTestMessage: true, credentialsUpdatedAt: true } }),
+  ]);
+  const fields = MARKETPLACE_PROVIDER_FIELDS[provider].fields;
+  const missingRequired = fields.filter(field => field.required && !credentials?.[field.key]);
+  const ifoodRun = provider === 'ifood'
+    ? await prisma.ifoodSyncRun.findFirst({ where: { tenantId }, orderBy: { updatedAt: 'desc' }, select: { consecutiveFailures: true, totalCreated: true, lastStatus: true } })
+    : null;
+  const credentialsConfigured = missingRequired.length === 0 && Boolean(credentials);
+  const input: PartnerStatusInput = {
+    establishmentComplete: establishmentComplete(setup ?? {}),
+    credentialsConfigured,
+    missingRequiredCredentials: missingRequired.length,
+    lastTestOk: config?.lastTestOk ?? (credentialsConfigured ? null : false),
+    protocol: setup?.protocol ?? null,
+    externalStatus: (setup?.externalStatus as ExternalStatus | null) ?? null,
+    suspended: false,
+    lastCycleFailed: ifoodRun ? ifoodRun.consecutiveFailures > 0 : false,
+    ordersFlowing: ifoodRun ? ifoodRun.totalCreated > 0 : Boolean((setup?.operations as { ordersReceived?: number } | null)?.ordersReceived),
+  };
+  return { setup, credentials, config, missingRequired, ifoodRun, derived: derivePartnerStatus(input) };
+}
+
+// GET /rm-connect/catalog — every partner with its category, honest integration mode, capabilities and the
+// derived homologation status for this company.
+rmConnectRoutes.get('/catalog', async (req, res, next) => {
+  try {
+    const tenantId = req.auth!.tenantId!;
+    const items = await Promise.all(SUPPORTED_MARKETPLACE_PROVIDERS.map(async provider => {
+      const entry = RM_CONNECT_PARTNERS[provider];
+      const { config, derived, missingRequired } = await deriveForProvider(tenantId, provider);
+      return {
+        provider, ...entry,
+        status: derived.status, statusLabel: derived.status.replace(/_/g, ' '), missing: derived.missing,
+        credentialsUpdatedAt: config?.credentialsUpdatedAt ?? null, lastTestAt: config?.lastTestAt ?? null,
+        lastTestOk: config?.lastTestOk ?? null, lastTestMessage: config?.lastTestMessage ?? null,
+        missingRequiredCount: missingRequired.length,
+      };
+    }));
+    return res.json({ items });
+  } catch (error) { return next(error); }
+});
+
+// POST /rm-connect/:provider/test — the connection test. DIRECT partners run a real cycle; BRIDGE/PENDING_PARTNER
+// partners get a format/completeness validation that says exactly what still depends on the partner. The result is
+// stored (lastTest*) so the screen shows when it ran and what it proved — never a claimed authentication.
+rmConnectRoutes.post('/:provider/test', async (req, res, next) => {
+  try {
+    const provider = req.params.provider;
+    if (!isSupported(provider)) return res.status(404).json({ message: 'Parceiro não cadastrado no catálogo do RM Connect.' });
+    const tenantId = req.auth!.tenantId!;
+    const credentials = await loadMarketplaceProviderCredentials(tenantId, provider);
+    if (!credentials) return res.status(409).json({ message: 'Cadastre as credenciais antes de testar a conexão.' });
+    const fields = MARKETPLACE_PROVIDER_FIELDS[provider];
+    const missing = fields.fields.filter(field => field.required && !credentials[field.key]).map(field => field.label);
+
+    let ok = false;
+    let message: string;
+    if (provider === 'ifood') {
+      const integration = await prisma.integration.findFirst({ where: { tenantId, provider: 'ifood', active: true }, select: { id: true, unitId: true }, orderBy: { createdAt: 'desc' } });
+      if (!integration?.unitId) return res.status(409).json({ message: 'Crie a integração de entrada do iFood (Integrações › Marketplaces e API) para definir a unidade que recebe os pedidos.' });
+      const result = await runIfoodPollCycle(prisma, { tenantId, unitId: integration.unitId, integrationId: integration.id, storedCredentials: credentials, source: 'manual', actorUserId: req.auth!.userId });
+      if (result.kind === 'skipped-lease') return res.status(409).json({ message: result.message });
+      ok = result.kind === 'ran' && result.status === 'SUCCESS';
+      message = ok ? 'Ciclo real executado: autenticação e leitura de eventos validadas junto ao iFood.' : `Ciclo real executado com status ${result.kind === 'ran' ? result.status : result.kind} — confira o diagnóstico do iFood.`;
+    } else {
+      const invalidUrl = typeof credentials.apiUrl === 'string' && !/^https?:\/\//i.test(credentials.apiUrl);
+      if (missing.length > 0 || invalidUrl) { ok = false; message = `Validação falhou: ${[...missing, ...(invalidUrl ? ['URL base inválida'] : [])].join('; ')}.`; }
+      else {
+        ok = true;
+        message = RM_CONNECT_PARTNERS[provider].mode === 'PENDING_PARTNER'
+          ? 'Credenciais válidas em formato e completude. A autenticação real depende do fornecedor liberar o ambiente de homologação (dependência externa registrada no fluxo).'
+          : 'Credenciais válidas em formato e completude. A autenticação real acontece no primeiro ciclo do RM Connect Bridge — o status do parceiro acompanha o fluxo de homologação.';
+      }
+    }
+    await prisma.marketplaceProviderConfig.upsert({
+      where: { tenantId_provider: { tenantId, provider } },
+      create: { tenantId, provider, lastTestAt: new Date(), lastTestOk: ok, lastTestMessage: message },
+      update: { lastTestAt: new Date(), lastTestOk: ok, lastTestMessage: message },
+    });
+    return res.json({ provider, ok, message, missing });
+  } catch (error) { return next(error); }
+});
+
+const establishmentSchema = z.object({
+  cnpj: z.string().trim().max(20).nullish(), legalName: z.string().trim().max(200).nullish(), tradeName: z.string().trim().max(200).nullish(),
+  stateRegistration: z.string().trim().max(40).nullish(), address: z.string().trim().max(300).nullish(), phone: z.string().trim().max(30).nullish(),
+  email: z.string().trim().max(160).nullish(), contactName: z.string().trim().max(120).nullish(), unitId: z.string().uuid().nullish(),
+  storeCode: z.string().trim().max(80).nullish(), operations: z.record(z.string(), z.boolean()).default({}), notes: z.string().trim().max(1000).nullish(),
+});
+
+// GET/PUT /rm-connect/:provider/setup — the establishment registration of the partner flow (identification,
+// establishment data, operational toggles). Everything is validated and stored; nothing is optional-by-magic.
+rmConnectRoutes.get('/:provider/setup', async (req, res, next) => {
+  try {
+    const provider = req.params.provider;
+    if (!isSupported(provider)) return res.status(404).json({ message: 'Parceiro não cadastrado no catálogo do RM Connect.' });
+    const { setup, config, derived } = await deriveForProvider(req.auth!.tenantId!, provider);
+    return res.json({ item: setup, catalog: RM_CONNECT_PARTNERS[provider], status: derived, credentialsUpdatedAt: config?.credentialsUpdatedAt ?? null, lastTest: { at: config?.lastTestAt ?? null, ok: config?.lastTestOk ?? null, message: config?.lastTestMessage ?? null } });
+  } catch (error) { return next(error); }
+});
+
+rmConnectRoutes.put('/:provider/setup', async (req, res, next) => {
+  try {
+    const provider = req.params.provider;
+    if (!isSupported(provider)) return res.status(404).json({ message: 'Parceiro não cadastrado no catálogo do RM Connect.' });
+    const parsed = establishmentSchema.safeParse(req.body); if (!parsed.success) return res.status(400).json({ message: 'Validation failed', errors: parsed.error.flatten() });
+    if (parsed.data.unitId && !await prisma.unit.findFirst({ where: { id: parsed.data.unitId, tenantId: req.auth!.tenantId! }, select: { id: true } })) return res.status(400).json({ message: 'Unit does not belong to this tenant' });
+    const data = { ...parsed.data, unitId: parsed.data.unitId ?? null };
+    const setup = await prisma.partnerSetup.upsert({
+      where: { tenantId_provider: { tenantId: req.auth!.tenantId!, provider } },
+      create: { tenantId: req.auth!.tenantId!, provider, ...data },
+      update: data,
+    });
+    const { derived } = await deriveForProvider(req.auth!.tenantId!, provider);
+    return res.json({ item: setup, status: derived });
+  } catch (error) { return next(error); }
+});
+
+// POST /rm-connect/:provider/setup/request-homologation — registers the internal request with a protocol. The
+// partner's own approval is a separate external fact recorded afterwards.
+rmConnectRoutes.post('/:provider/setup/request-homologation', async (req, res, next) => {
+  try {
+    const provider = req.params.provider;
+    if (!isSupported(provider)) return res.status(404).json({ message: 'Parceiro não cadastrado no catálogo do RM Connect.' });
+    const tenantId = req.auth!.tenantId!;
+    const { derived, credentials } = await deriveForProvider(tenantId, provider);
+    if (!['CONNECTION_VALIDATED', 'CONFIGURED'].includes(derived.status)) return res.status(409).json({ message: `Complete o fluxo antes de solicitar a homologação (estado atual: ${derived.status.replace(/_/g, ' ').toLowerCase()}).`, missing: derived.missing });
+    if (provider !== 'ifood' && !credentials) return res.status(409).json({ message: 'Cadastre as credenciais do parceiro antes de solicitar a homologação.' });
+    const protocol = homologationProtocol();
+    const setup = await prisma.partnerSetup.upsert({
+      where: { tenantId_provider: { tenantId, provider } },
+      create: { tenantId, provider, protocol, requestedAt: new Date(), externalStatus: 'AWAITING_PARTNER' },
+      update: { protocol, requestedAt: new Date(), externalStatus: 'AWAITING_PARTNER' },
+    });
+    await prisma.auditLog.create({ data: { tenantId, actorUserId: req.auth!.userId, action: 'PARTNER_HOMOLOGATION_REQUESTED', entityType: 'PartnerSetup', entityId: setup.id, metadata: { provider, protocol } } });
+    const { derived: after } = await deriveForProvider(tenantId, provider);
+    return res.json({ item: setup, protocol, status: after });
+  } catch (error) { return next(error); }
+});
+
+// POST /rm-connect/:provider/setup/external — records the partner's own decision as an external FACT (protocol,
+// evidence note). The RM never fills this by itself.
+rmConnectRoutes.post('/:provider/setup/external', async (req, res, next) => {
+  try {
+    const provider = req.params.provider;
+    if (!isSupported(provider)) return res.status(404).json({ message: 'Parceiro não cadastrado no catálogo do RM Connect.' });
+    const parsed = z.object({ externalStatus: z.enum(['AWAITING_PARTNER', 'IN_ANALYSIS', 'APPROVED', 'REJECTED']), externalProtocol: z.string().trim().max(120).optional(), externalNote: z.string().trim().max(1000).optional() }).safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ message: 'Validation failed', errors: parsed.error.flatten() });
+    const tenantId = req.auth!.tenantId!;
+    const setup = await prisma.partnerSetup.upsert({
+      where: { tenantId_provider: { tenantId, provider } },
+      create: { tenantId, provider, ...parsed.data, ...(parsed.data.externalStatus === 'APPROVED' ? { approvedAt: new Date() } : {}) },
+      update: { ...parsed.data, ...(parsed.data.externalStatus === 'APPROVED' ? { approvedAt: new Date() } : {}) },
+    });
+    await prisma.auditLog.create({ data: { tenantId, actorUserId: req.auth!.userId, action: 'PARTNER_EXTERNAL_STATUS_RECORDED', entityType: 'PartnerSetup', entityId: setup.id, metadata: { provider, ...parsed.data } } });
+    const { derived } = await deriveForProvider(tenantId, provider);
+    return res.json({ item: setup, status: derived });
+  } catch (error) { return next(error); }
+});
+
+// POST /rm-connect/:provider/setup/suspend — pauses the partner flow for this establishment (recorded with reason).
+rmConnectRoutes.post('/:provider/setup/suspend', async (req, res, next) => {
+  try {
+    const provider = req.params.provider;
+    if (!isSupported(provider)) return res.status(404).json({ message: 'Parceiro não cadastrado no catálogo do RM Connect.' });
+    const parsed = z.object({ reason: z.string().trim().min(3).max(1000) }).safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ message: 'Informe o motivo da suspensão.' });
+    const setup = await prisma.partnerSetup.upsert({
+      where: { tenantId_provider: { tenantId: req.auth!.tenantId!, provider } },
+      create: { tenantId: req.auth!.tenantId!, provider, notes: parsed.data.reason, suspendedAt: new Date() },
+      update: { notes: parsed.data.reason, suspendedAt: new Date() },
+    });
+    await prisma.auditLog.create({ data: { tenantId: req.auth!.tenantId!, actorUserId: req.auth!.userId, action: 'PARTNER_SETUP_SUSPENDED', entityType: 'PartnerSetup', entityId: setup.id, metadata: { provider, reason: parsed.data.reason } } });
+    return res.json({ item: setup });
+  } catch (error) { return next(error); }
+});
+
+// ===================== DDA — Débito Direto Autorizado =====================
+// Boletos registrados no CNPJ da empresa. Ingestion today: manual/typed entry and the RM Connect bridge webhook
+// (event dda.boleto.registered); the institution API joins through the Open Finance accreditation. The dedupe key
+// is the typeable line, so the same boleto never enters twice whatever the channel. Reading requires the banking
+// permission; generating payables and settling require the financial one.
+
+const boletoInput = z.object({
+  typeableLine: z.string().trim().min(36).max(60), barcode: z.string().trim().max(60).nullish(),
+  ourNumber: z.string().trim().max(60).nullish(), titleId: z.string().trim().max(60).nullish(),
+  originalAmount: z.number().positive().max(9999999.99), currentAmount: z.number().max(9999999.99).nullish(),
+  interestAmount: z.number().min(0).max(999999.99).default(0), penaltyAmount: z.number().min(0).max(999999.99).default(0),
+  discountAmount: z.number().min(0).max(999999.99).default(0),
+  issuedAt: z.string().datetime().nullish(), dueAt: z.string().datetime().nullish(),
+  beneficiaryName: z.string().trim().max(200).nullish(), beneficiaryDocument: z.string().trim().max(20).nullish(),
+  payerName: z.string().trim().max(200).nullish(), payerDocument: z.string().trim().max(20).nullish(),
+  instructions: z.string().trim().max(500).nullish(), issuerBank: z.string().trim().max(80).nullish(),
+  provider: z.string().trim().max(40).nullish(), unitId: z.string().uuid().nullish(), source: z.enum(['MANUAL', 'API', 'BRIDGE', 'OFX']).default('MANUAL'),
+});
+
+rmConnectRoutes.get('/dda/boletos', async (req, res, next) => {
+  try {
+    if (!can(req, 'banking.connections:query')) return res.status(403).json({ message: 'Perfil sem permissão para consultar informações bancárias.' });
+    const tenantId = req.auth!.tenantId!;
+    const status = typeof req.query.status === 'string' && req.query.status ? req.query.status : undefined;
+    const supplierId = typeof req.query.supplierId === 'string' && req.query.supplierId ? req.query.supplierId : undefined;
+    await prisma.ddaBoleto.updateMany({ where: { tenantId, status: { in: ['PENDING', 'IDENTIFIED', 'LINKED'] }, dueAt: { lt: new Date() } }, data: { status: 'OVERDUE' } });
+    const items = await prisma.ddaBoleto.findMany({
+      where: { tenantId, ...(status ? { status } : {}), ...(supplierId ? { supplierId } : {}) },
+      orderBy: [{ dueAt: 'asc' }, { createdAt: 'desc' }], take: 200,
+      include: { supplier: { select: { id: true, name: true, document: true } } },
+    });
+    return res.json({
+      items: items.map(boleto => ({ ...boleto, statusLabel: DDA_STATUS_LABEL[boleto.status as keyof typeof DDA_STATUS_LABEL] ?? boleto.status, settled: settledValue(boletoToInput(boleto)) })),
+      total: items.length,
+    });
+  } catch (error) { return next(error); }
+});
+
+// GET /dda/summary — the DDA panel indicators (§15.6), computed from real rows only.
+rmConnectRoutes.get('/dda/summary', async (req, res, next) => {
+  try {
+    if (!can(req, 'banking.connections:query')) return res.status(403).json({ message: 'Perfil sem permissão para consultar informações bancárias.' });
+    const tenantId = req.auth!.tenantId!;
+    const now = new Date();
+    const inSevenDays = new Date(now.getTime() + 7 * 86_400_000);
+    const rows = await prisma.ddaBoleto.findMany({ where: { tenantId, status: { not: 'CANCELLED' } }, select: { status: true, originalAmount: true, currentAmount: true, interestAmount: true, penaltyAmount: true, discountAmount: true, dueAt: true, supplierId: true, typeableLine: true } });
+    const live = rows.filter(row => row.status !== 'DUPLICATE');
+    const totalOf = (list: typeof rows) => list.reduce((sum, row) => sum + settledValue({ originalAmount: Number(row.originalAmount), currentAmount: row.currentAmount == null ? null : Number(row.currentAmount), interestAmount: Number(row.interestAmount), penaltyAmount: Number(row.penaltyAmount), discountAmount: Number(row.discountAmount) }), 0);
+    const open = live.filter(row => row.status === 'PENDING' || row.status === 'IDENTIFIED' || row.status === 'LINKED');
+    return res.json({
+      received: live.length,
+      pending: open.length,
+      overdue: live.filter(row => row.status === 'OVERDUE').length,
+      dueSoon: open.filter(row => row.dueAt && row.dueAt >= now && row.dueAt <= inSevenDays).length,
+      reconciled: live.filter(row => row.status === 'PAID').length,
+      unidentified: live.filter(row => row.status === 'PENDING').length,
+      duplicates: rows.filter(row => row.status === 'DUPLICATE').length,
+      totalPayable: totalOf([...open, ...live.filter(row => row.status === 'OVERDUE')]),
+      totalOverdue: totalOf(live.filter(row => row.status === 'OVERDUE')),
+      totalForecast: totalOf(open),
+    });
+  } catch (error) { return next(error); }
+});
+
+// POST /dda/boletos — ingestion (manual/typed today; API/bridge channels reuse this). The unique typeable line is
+// the dedupe: an already-stored boleto returns the existing row instead of creating a second one.
+rmConnectRoutes.post('/dda/boletos', async (req, res, next) => {
+  try {
+    if (!can(req, 'banking.connections:query')) return res.status(403).json({ message: 'Perfil sem permissão para consultar informações bancárias.' });
+    const parsed = boletoInput.safeParse(req.body); if (!parsed.success) return res.status(400).json({ message: 'Validation failed', errors: parsed.error.flatten() });
+    const tenantId = req.auth!.tenantId!;
+    const input = parsed.data as z.infer<typeof boletoInput> & DdaBoletoInput;
+    const key = dedupeKeyOf(input);
+    if (!key) return res.status(400).json({ message: 'Linha digitável ou código de barras inválido (mínimo 36 dígitos).' });
+    const stored = await prisma.ddaBoleto.findMany({ where: { tenantId }, select: { typeableLine: true } });
+    if (duplicateProblem(stored.map(row => row.typeableLine), input)) {
+      const existing = await prisma.ddaBoleto.findUnique({ where: { tenantId_typeableLine: { tenantId, typeableLine: key } } });
+      return res.status(409).json({ message: 'Boleto já registrado no DDA (mesma linha digitável).', item: existing });
+    }
+    const created = await prisma.ddaBoleto.create({
+      data: {
+        tenantId, unitId: input.unitId ?? req.auth!.unitId ?? null, provider: input.provider ?? null, source: input.source,
+        beneficiaryName: input.beneficiaryName ?? null, beneficiaryDocument: input.beneficiaryDocument ?? null,
+        payerName: input.payerName ?? null, payerDocument: input.payerDocument ?? null,
+        typeableLine: key, barcode: input.barcode ?? null, ourNumber: input.ourNumber ?? null, titleId: input.titleId ?? null,
+        originalAmount: input.originalAmount, currentAmount: input.currentAmount ?? null,
+        interestAmount: input.interestAmount, penaltyAmount: input.penaltyAmount, discountAmount: input.discountAmount,
+        issuedAt: input.issuedAt ? new Date(input.issuedAt) : null, dueAt: input.dueAt ? new Date(input.dueAt) : null,
+        instructions: input.instructions ?? null, issuerBank: input.issuerBank ?? null,
+        status: 'PENDING', lastConsultedAt: new Date(),
+      },
+    });
+    // Automatic supplier identification: document match only, never a name guess.
+    if (input.beneficiaryDocument) {
+      const suppliers = await prisma.supplier.findMany({ where: { tenantId, active: true }, select: { id: true, name: true, document: true } });
+      const { exact } = rankSuppliers(suppliers, input.beneficiaryDocument);
+      if (exact) await prisma.ddaBoleto.update({ where: { id: created.id }, data: { supplierId: exact.id, status: 'IDENTIFIED' } });
+    }
+    const final = await prisma.ddaBoleto.findUnique({ where: { id: created.id }, include: { supplier: { select: { id: true, name: true } } } });
+    await prisma.auditLog.create({ data: { tenantId, actorUserId: req.auth!.userId, action: 'DDA_BOLETO_REGISTERED', entityType: 'DdaBoleto', entityId: created.id, metadata: { source: input.source, key } } });
+    return res.status(201).json({ item: final, dedupeKey: key });
+  } catch (error) { return next(error); }
+});
+
+// POST /dda/boletos/:id/identify — the supplier candidates for this boleto (exact document match + same CNPJ root
+// flagged for confirmation). Ambiguous matches are never linked automatically.
+rmConnectRoutes.post('/dda/boletos/:id/identify', async (req, res, next) => {
+  try {
+    if (!can(req, 'banking.connections:query')) return res.status(403).json({ message: 'Perfil sem permissão para consultar informações bancárias.' });
+    const boleto = await prisma.ddaBoleto.findFirst({ where: { id: req.params.id, tenantId: req.auth!.tenantId! } });
+    if (!boleto) return res.status(404).json({ message: 'Boleto não encontrado.' });
+    const suppliers = await prisma.supplier.findMany({ where: { tenantId: req.auth!.tenantId!, active: true }, select: { id: true, name: true, document: true, tradeName: true } });
+    const { exact, sameRoot } = rankSuppliers(suppliers, boleto.beneficiaryDocument);
+    return res.json({ exact, sameRoot, beneficiaryDocument: boleto.beneficiaryDocument });
+  } catch (error) { return next(error); }
+});
+
+// POST /dda/boletos/:id/link-supplier — links an existing supplier or creates one from the boleto data (reviewed
+// by the user: the payload must carry the reviewed fields).
+rmConnectRoutes.post('/dda/boletos/:id/link-supplier', async (req, res, next) => {
+  try {
+    if (!can(req, 'banking.connections:query')) return res.status(403).json({ message: 'Perfil sem permissão para consultar informações bancárias.' });
+    const parsed = z.object({
+      supplierId: z.string().uuid().optional(),
+      supplier: z.object({
+        name: z.string().trim().min(2).max(200), document: z.string().trim().max(20), tradeName: z.string().trim().max(200).nullish(),
+        phone: z.string().trim().max(30).nullish(), email: z.string().trim().max(160).nullish(), address: z.string().trim().max(300).nullish(),
+      }).optional(),
+    }).safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ message: 'Validation failed', errors: parsed.error.flatten() });
+    const tenantId = req.auth!.tenantId!;
+    const boleto = await prisma.ddaBoleto.findFirst({ where: { id: req.params.id, tenantId } });
+    if (!boleto) return res.status(404).json({ message: 'Boleto não encontrado.' });
+
+    let supplierId = parsed.data.supplierId ?? null;
+    if (!supplierId && parsed.data.supplier) {
+      const { name, document, ...rest } = parsed.data.supplier;
+      const existing = await prisma.supplier.findFirst({ where: { tenantId, name }, select: { id: true } });
+      const supplier = existing
+        ? await prisma.supplier.update({ where: { id: existing.id }, data: { document: document || null, ...rest } })
+        : await prisma.supplier.create({ data: { tenantId, name, document: document || null, ...rest } });
+      supplierId = supplier.id;
+      await prisma.auditLog.create({ data: { tenantId, actorUserId: req.auth!.userId, action: 'SUPPLIER_CREATED_FROM_DDA', entityType: 'Supplier', entityId: supplier.id, metadata: { boletoId: boleto.id, name, document } } });
+    }
+    if (!supplierId) return res.status(400).json({ message: 'Informe o fornecedor existente ou os dados revisados para o cadastro.' });
+    const updated = await prisma.ddaBoleto.update({ where: { id: boleto.id }, data: { supplierId, status: 'IDENTIFIED' } });
+    return res.json({ item: updated });
+  } catch (error) { return next(error); }
+});
+
+// POST /dda/boletos/:id/payable — generates (or finds) the accounts-payable entry of the boleto. Duplicates are
+// refused with the existing entry in the answer, never silently skipped.
+rmConnectRoutes.post('/dda/boletos/:id/payable', async (req, res, next) => {
+  try {
+    if (!can(req, 'financial:create')) return res.status(403).json({ message: 'Perfil sem permissão para lançar contas a pagar.' });
+    const parsed = z.object({ unitId: z.string().uuid().nullish(), bankAccountId: z.string().uuid().nullish(), category: z.string().trim().max(80).nullish() }).safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ message: 'Validation failed', errors: parsed.error.flatten() });
+    const tenantId = req.auth!.tenantId!;
+    const boleto = await prisma.ddaBoleto.findFirst({ where: { id: req.params.id, tenantId }, include: { supplier: { select: { id: true, name: true } } } });
+    if (!boleto) return res.status(404).json({ message: 'Boleto não encontrado.' });
+    if (!boleto.supplierId) return res.status(409).json({ message: 'Identifique/vincule o fornecedor antes de gerar a conta a pagar.' });
+
+    const reference = boleto.titleId ?? boleto.ourNumber ?? null;
+    const existing = reference
+      ? await prisma.financialEntry.findFirst({ where: { tenantId, type: 'EXPENSE', documentNumber: reference, status: { not: 'CANCELLED' } }, select: { id: true, documentNumber: true, supplierId: true, description: true } })
+      : null;
+    const matched = existing ?? await prisma.financialEntry.findFirst({ where: { tenantId, type: 'EXPENSE', supplierId: boleto.supplierId, description: { startsWith: 'DDA · ' }, status: { not: 'CANCELLED' } }, select: { id: true, documentNumber: true, supplierId: true, description: true } });
+    if (payableAlreadyExists(matched, boletoToInput(boleto), boleto.supplierId)) return res.status(409).json({ message: 'Este boleto já gerou uma conta a pagar.', entryId: matched!.id });
+
+    const draft = payableDraft(boletoToInput(boleto), boleto.supplierId);
+    const entry = await prisma.financialEntry.create({
+      data: {
+        tenantId, unitId: parsed.data.unitId ?? boleto.unitId ?? req.auth!.unitId ?? null,
+        description: draft.description, type: 'EXPENSE', category: parsed.data.category ?? 'Fornecedores',
+        amount: draft.amount, dueAt: draft.dueAt ? new Date(draft.dueAt) : null, status: 'OPEN',
+        supplierId: draft.supplierId, documentNumber: draft.documentNumber, notes: draft.notes,
+        bankAccountId: parsed.data.bankAccountId ?? null, issuedAt: new Date(),
+      },
+    });
+    const updated = await prisma.ddaBoleto.update({ where: { id: boleto.id }, data: { financialEntryId: entry.id, status: 'LINKED' } });
+    await prisma.auditLog.create({ data: { tenantId, actorUserId: req.auth!.userId, action: 'DDA_PAYABLE_CREATED', entityType: 'FinancialEntry', entityId: entry.id, metadata: { boletoId: boleto.id, amount: draft.amount } } });
+    return res.status(201).json({ item: updated, entry });
+  } catch (error) { return next(error); }
+});
+
+// POST /dda/boletos/:id/settle — records the payment confirmation (bank debit already matched by the bank
+// reconciliation, or an explicit user confirmation). The payable entry is settled in the same transaction.
+rmConnectRoutes.post('/dda/boletos/:id/settle', async (req, res, next) => {
+  try {
+    if (!can(req, 'financial:create')) return res.status(403).json({ message: 'Perfil sem permissão para baixar contas a pagar.' });
+    const parsed = z.object({ paidAt: z.string().datetime().optional(), settledAmount: z.number().positive().max(9999999.99).optional(), bankAccountId: z.string().uuid().nullish() }).safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ message: 'Validation failed', errors: parsed.error.flatten() });
+    const tenantId = req.auth!.tenantId!;
+    const boleto = await prisma.ddaBoleto.findFirst({ where: { id: req.params.id, tenantId } });
+    if (!boleto) return res.status(404).json({ message: 'Boleto não encontrado.' });
+    if (boleto.status === 'CANCELLED') return res.status(409).json({ message: 'Boleto cancelado não pode ser baixado.' });
+    const paidAt = parsed.data.paidAt ? new Date(parsed.data.paidAt) : new Date();
+    const settledAmount = parsed.data.settledAmount ?? settledValue(boletoToInput(boleto));
+    const updated = await prisma.$transaction(async tx => {
+      const row = await tx.ddaBoleto.update({ where: { id: boleto.id }, data: { status: 'PAID', paidAt, settledAmount } });
+      if (boleto.financialEntryId) {
+        const entry = await tx.financialEntry.findUnique({ where: { id: boleto.financialEntryId }, select: { id: true, status: true } });
+        if (entry && entry.status !== 'PAID') await tx.financialEntry.update({ where: { id: entry.id }, data: { status: 'PAID', paidAmount: settledAmount, settledAt: paidAt, bankAccountId: parsed.data.bankAccountId ?? null } });
+      }
+      return row;
+    });
+    await prisma.auditLog.create({ data: { tenantId, actorUserId: req.auth!.userId, action: 'DDA_BOLETO_SETTLED', entityType: 'DdaBoleto', entityId: boleto.id, metadata: { settledAmount, paidAt: paidAt.toISOString() } } });
+    return res.json({ item: updated });
+  } catch (error) { return next(error); }
+});
+
+// POST /dda/boletos/:id/cancel — a boleto the institution cancelled (or the user confirmed as cancelled) leaves
+// the pipeline with the reason stored.
+rmConnectRoutes.post('/dda/boletos/:id/cancel', async (req, res, next) => {
+  try {
+    if (!can(req, 'banking.connections:query')) return res.status(403).json({ message: 'Perfil sem permissão para consultar informações bancárias.' });
+    const parsed = z.object({ reason: z.string().trim().min(3).max(500) }).safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ message: 'Informe o motivo do cancelamento.' });
+    const updated = await prisma.ddaBoleto.updateMany({ where: { id: req.params.id, tenantId: req.auth!.tenantId!, status: { not: 'PAID' } }, data: { status: 'CANCELLED', notes: parsed.data.reason } });
+    return updated.count === 1 ? res.json({ cancelled: true }) : res.status(409).json({ message: 'Boleto não encontrado ou já pago.' });
+  } catch (error) { return next(error); }
+});
+
+// ===================== RM Bancário · Open Finance =====================
+// The connection flow per institution: select → start authorization → consent → accounts → sync → renew/revoke.
+// Brazil's Open Finance requires the ESTABLISHMENT (not the software) to be accredited in the directory with a
+// registered client app; until that external accreditation exists the row honestly stays AWAITING_DIRECTORY and
+// the operational path remains the existing manual statement import (OFX/CSV). No bank password is ever asked.
+export const OPEN_FINANCE_INSTITUTIONS = ['Sicredi', 'Sicoob', 'Itaú', 'Bradesco', 'Banco do Brasil', 'Inter', 'Nubank', 'PicPay', 'InfinitePay'] as const;
+
+rmConnectRoutes.get('/bank-connections', async (req, res, next) => {
+  try {
+    if (!can(req, 'banking.connections:query')) return res.status(403).json({ message: 'Perfil sem permissão para consultar informações bancárias.' });
+    const items = await prisma.bankConnection.findMany({ where: { tenantId: req.auth!.tenantId! }, orderBy: { updatedAt: 'desc' } });
+    return res.json({ items, institutions: OPEN_FINANCE_INSTITUTIONS });
+  } catch (error) { return next(error); }
+});
+
+rmConnectRoutes.post('/bank-connections', async (req, res, next) => {
+  try {
+    if (!can(req, 'banking.connections:query')) return res.status(403).json({ message: 'Perfil sem permissão para gerenciar conexões bancárias.' });
+    const parsed = z.object({ institution: z.string().trim().min(2).max(60) }).safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ message: 'Validation failed', errors: parsed.error.flatten() });
+    const connection = await prisma.bankConnection.upsert({
+      where: { tenantId_institution: { tenantId: req.auth!.tenantId!, institution: parsed.data.institution } },
+      create: { tenantId: req.auth!.tenantId!, institution: parsed.data.institution, status: 'AWAITING_DIRECTORY', notes: 'Credenciamento do estabelecimento no diretório Open Finance pendente (dependência externa). Enquanto isso, use a importação de extrato (OFX/CSV) no RM Bancário.' },
+      update: {},
+    });
+    return res.status(201).json(connection);
+  } catch (error) { return next(error); }
+});
+
+// Records the external accreditation/consent progression. When the establishment is accredited and the partner
+// signs the consent, the ACTIVE state only exists with a consentId and an expiry — never by configuration alone.
+rmConnectRoutes.patch('/bank-connections/:id', async (req, res, next) => {
+  try {
+    if (!can(req, 'banking.connections:query')) return res.status(403).json({ message: 'Perfil sem permissão para gerenciar conexões bancárias.' });
+    const parsed = z.object({
+      status: z.enum(['AWAITING_DIRECTORY', 'CONSENT_PENDING', 'ACTIVE', 'EXPIRED', 'REVOKED']),
+      consentId: z.string().trim().max(200).nullish(), expiresAt: z.string().datetime().nullish(),
+      accounts: z.array(z.object({ id: z.string().trim().max(120), name: z.string().trim().max(120), number: z.string().trim().max(40).nullish() })).max(20).nullish(),
+      notes: z.string().trim().max(1000).nullish(),
+    }).safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ message: 'Validation failed', errors: parsed.error.flatten() });
+    if (parsed.data.status === 'ACTIVE' && !parsed.data.consentId) return res.status(400).json({ message: 'Uma conexão ativa exige o consentId da autorização Open Finance.' });
+    const current = await prisma.bankConnection.findFirst({ where: { id: req.params.id, tenantId: req.auth!.tenantId! } });
+    if (!current) return res.status(404).json({ message: 'Conexão não encontrada.' });
+    const updated = await prisma.bankConnection.update({
+      where: { id: current.id },
+      data: {
+        status: parsed.data.status, consentId: parsed.data.consentId ?? null, accounts: parsed.data.accounts ? parsed.data.accounts : Prisma.DbNull,
+        expiresAt: parsed.data.expiresAt ? new Date(parsed.data.expiresAt) : null, notes: parsed.data.notes ?? current.notes,
+        lastSyncAt: parsed.data.status === 'ACTIVE' ? new Date() : current.lastSyncAt,
+      },
+    });
+    await prisma.auditLog.create({ data: { tenantId: req.auth!.tenantId!, actorUserId: req.auth!.userId, action: 'BANK_CONNECTION_UPDATED', entityType: 'BankConnection', entityId: current.id, metadata: { institution: current.institution, status: parsed.data.status } } });
+    return res.json(updated);
+  } catch (error) { return next(error); }
+});
+
+rmConnectRoutes.delete('/bank-connections/:id', async (req, res, next) => {
+  try {
+    if (!can(req, 'banking.connections:query')) return res.status(403).json({ message: 'Perfil sem permissão para gerenciar conexões bancárias.' });
+    const current = await prisma.bankConnection.findFirst({ where: { id: req.params.id, tenantId: req.auth!.tenantId! } });
+    if (!current) return res.status(404).json({ message: 'Conexão não encontrada.' });
+    await prisma.bankConnection.update({ where: { id: current.id }, data: { status: 'REVOKED', consentId: null, accounts: Prisma.DbNull } });
+    await prisma.auditLog.create({ data: { tenantId: req.auth!.tenantId!, actorUserId: req.auth!.userId, action: 'BANK_CONNECTION_REVOKED', entityType: 'BankConnection', entityId: current.id, metadata: { institution: current.institution } } });
+    return res.json({ revoked: true });
+  } catch (error) { return next(error); }
+});
