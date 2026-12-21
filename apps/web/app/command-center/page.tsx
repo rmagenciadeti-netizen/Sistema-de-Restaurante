@@ -36,13 +36,15 @@ type Overview = {
   channels: Channel[];
   fiscal: { authorized: number; pending: number; rejected: number; contingency: number; environment: string; provider: string | null } | null;
   ai: AiDomain[];
+  degraded: DegradedSection[];
 };
 type Severity = 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW' | 'INFO';
 type Category = 'OPERATION' | 'FINANCE' | 'BANKING' | 'FISCAL' | 'STOCK' | 'INTEGRATION' | 'MONITORING' | 'SECURITY';
 type Alert = { key: string; severity: Severity; category: Category; origin: string; title: string; description: string; impact: string; recommendation: string; href: string; actionLabel: string; createdAt: string | null };
-type AlertsResponse = { alerts: Alert[]; blocked: string[]; pending: { category: Category; total: number; critical: number }[]; generatedAt: string };
+type DegradedSection = { section: string; message: string };
+type AlertsResponse = { alerts: Alert[]; blocked: string[]; pending: { category: Category; total: number; critical: number }[]; degraded: DegradedSection[]; generatedAt: string };
 type Service = { key: string; name: string; status: 'ONLINE' | 'DEGRADED' | 'OFFLINE' | 'AWAITING_SETUP'; detail: string; href: string };
-type ServicesResponse = { services: Service[]; generatedAt: string };
+type ServicesResponse = { services: Service[]; degraded: DegradedSection[]; generatedAt: string };
 
 const CATEGORY_LABEL: Record<Category, string> = { OPERATION: 'Operacionais', FINANCE: 'Financeiras', BANKING: 'Bancárias', FISCAL: 'Fiscais', STOCK: 'Estoque', INTEGRATION: 'Integrações', MONITORING: 'Monitoramento', SECURITY: 'Segurança' };
 const SEVERITY_STYLE: Record<Severity, { icon: string; ring: string; text: string }> = {
@@ -151,24 +153,28 @@ export default function CommandCenterPage() {
   const [alertsData, setAlertsData] = useState<AlertsResponse | null>(null);
   const [services, setServices] = useState<ServicesResponse | null>(null);
   const [period, setPeriod] = useState<(typeof PERIODS)[number]['key']>('7d');
-  const [error, setError] = useState<string | null>(null);
+  const [errors, setErrors] = useState<Record<string, string>>({});
   const [refreshedAt, setRefreshedAt] = useState<Date | null>(null);
   const [showAllAlerts, setShowAllAlerts] = useState(false);
   const [clock, setClock] = useState<string>('');
   const periodRef = useRef(period);
   useEffect(() => { periodRef.current = period; }, [period]);
 
+  // Promise.allSettled on purpose: one endpoint failing (a degraded section, a hiccup) must never blank the whole
+  // panel — each block gets its own state and the failures surface with readable, per-endpoint messages.
   const load = useCallback(async (days?: number) => {
-    try {
-      const windowDays = days ?? PERIODS.find(item => item.key === periodRef.current)?.days ?? 7;
-      const [one, two, three] = await Promise.all([
-        api<Overview>(`/command-center/overview?days=${windowDays}`),
-        api<AlertsResponse>('/command-center/alerts'),
-        api<ServicesResponse>('/command-center/services'),
-      ]);
-      setOverview(one); setAlertsData(two); setServices(three);
-      setRefreshedAt(new Date()); setError(null);
-    } catch (caught) { setError(errorMessage(caught, 'Erro ao carregar a Central de Comando')); }
+    const windowDays = days ?? PERIODS.find(item => item.key === periodRef.current)?.days ?? 7;
+    const [one, two, three] = await Promise.allSettled([
+      api<Overview>(`/command-center/overview?days=${windowDays}`),
+      api<AlertsResponse>('/command-center/alerts'),
+      api<ServicesResponse>('/command-center/services'),
+    ]);
+    const failures: Record<string, string> = {};
+    if (one.status === 'fulfilled') setOverview(one.value); else failures['Indicadores'] = errorMessage(one.reason, 'Falha ao carregar os indicadores');
+    if (two.status === 'fulfilled') setAlertsData(two.value); else failures['Alertas'] = errorMessage(two.reason, 'Falha ao carregar os alertas');
+    if (three.status === 'fulfilled') setServices(three.value); else failures['Monitoramento'] = errorMessage(three.reason, 'Falha ao carregar o monitoramento');
+    setErrors(failures);
+    setRefreshedAt(new Date());
   }, []);
 
   useEffect(() => { void load(PERIODS.find(item => item.key === period)?.days ?? 7); }, [load, period]);
@@ -181,6 +187,10 @@ export default function CommandCenterPage() {
   const visibleAlerts = showAllAlerts ? alerts : alerts.slice(0, 4);
   const criticalCount = alerts.filter(alert => alert.severity === 'CRITICAL').length;
   const days = PERIODS.find(item => item.key === period)?.days ?? 7;
+  // Degraded blocks reported by the API (a pending migration, a failed lookup): consolidated once, shown once.
+  const seen = new Set<string>();
+  const degraded = [...(overview?.degraded ?? []), ...(alertsData?.degraded ?? []), ...(services?.degraded ?? [])].filter(item => (seen.has(item.section) ? false : (seen.add(item.section), true)));
+  const failedKeys = Object.keys(errors);
   // The "Sistema Online" pill is proved, not decorative: it follows the real database check of /services.
   const database = services?.services.find(service => service.key === 'database');
   const online: boolean | null = database ? database.status === 'ONLINE' : null;
@@ -206,7 +216,19 @@ export default function CommandCenterPage() {
         </div>
       </header>
 
-      {error && <div className="mb-4 rounded-xl border border-red-400/30 bg-red-400/10 p-3 text-sm text-red-200" role="alert">{error}</div>}
+      {failedKeys.length > 0 && <div className={`mb-4 rounded-xl border p-3 text-sm ${failedKeys.length >= 3 ? 'border-red-400/30 bg-red-400/10 text-red-200' : 'border-amber-400/30 bg-amber-400/10 text-amber-100'}`} role="alert">
+        <p className="text-xs font-black uppercase tracking-wider">Falha ao carregar {failedKeys.length >= 3 ? 'a Central inteira' : 'parte da Central'}</p>
+        <ul className="mt-1 space-y-0.5 text-[13px]">
+          {failedKeys.map(key => <li key={key}><b>{key}:</b> {errors[key]}</li>)}
+        </ul>
+      </div>}
+
+      {degraded.length > 0 && <div className="mb-4 rounded-xl border border-amber-400/30 bg-amber-400/10 p-3" role="status">
+        <p className="text-xs font-black uppercase tracking-wider text-amber-300">Alguns blocos estão degradados (os demais continuam com dados reais)</p>
+        <ul className="mt-1 space-y-1 text-[12px] leading-snug text-amber-100/80">
+          {degraded.map(item => <li key={item.section}><b>{item.section}:</b> {item.message}</li>)}
+        </ul>
+      </div>}
 
       <nav className="mb-5 flex flex-wrap items-center gap-2" aria-label="Período dos indicadores">
         {PERIODS.map(item => <button key={item.key} type="button" onClick={() => setPeriod(item.key)}

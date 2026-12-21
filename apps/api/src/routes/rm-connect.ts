@@ -9,6 +9,7 @@ import { MARKETPLACE_PROVIDER_FIELDS, RM_CONNECT_PARTNERS, SUPPORTED_MARKETPLACE
 import { establishmentComplete, derivePartnerStatus, homologationProtocol, type ExternalStatus, type PartnerStatusInput } from '../lib/partner-setup';
 import { DDA_STATUS_LABEL, boletoToInput, dedupeKeyOf, duplicateProblem, payableAlreadyExists, payableDraft, rankSuppliers, settledValue, type DdaBoletoInput } from '../lib/dda';
 import { runIfoodPollCycle } from '../lib/ifood-poll';
+import { safeSection, type DegradedSection } from '../lib/command-center';
 
 // RM Connect — the single management surface of every partner: catalog, per-partner credentials (in
 // integrations.ts), connection tests, the establishment setup + homologation flow and the DDA of the banking
@@ -21,31 +22,44 @@ const isSupported = (provider: string): provider is SupportedMarketplaceProvider
   (SUPPORTED_MARKETPLACE_PROVIDERS as readonly string[]).includes(provider);
 
 // Status derived per partner, combining the stored setup row, the credential state and (for the iFood) the live
-// polling history. The raw inputs stay honest: no field is assumed.
-async function deriveForProvider(tenantId: string, provider: SupportedMarketplaceProvider) {
+// polling history. The raw inputs stay honest: no field is assumed. Every lookup degrades independently — a
+// pending migration or a connection hiccup never takes the whole catalog down.
+async function deriveForProvider(tenantId: string, provider: SupportedMarketplaceProvider, degraded: DegradedSection[] = []) {
   const [setup, credentials, config] = await Promise.all([
-    prisma.partnerSetup.findUnique({ where: { tenantId_provider: { tenantId, provider } } }),
-    loadMarketplaceProviderCredentials(tenantId, provider),
-    prisma.marketplaceProviderConfig.findUnique({ where: { tenantId_provider: { tenantId, provider } }, select: { lastTestAt: true, lastTestOk: true, lastTestMessage: true, credentialsUpdatedAt: true } }),
+    safeSection('RM Connect · cadastro do parceiro', () => prisma.partnerSetup.findUnique({ where: { tenantId_provider: { tenantId, provider } } }), null, degraded),
+    safeSection('RM Connect · credenciais', () => loadMarketplaceProviderCredentials(tenantId, provider), null, degraded),
+    // The lastTest* columns came with a late migration; when they are missing the state still loads without them
+    // (test fields read as null) instead of failing the whole catalog.
+    safeSection('RM Connect · último teste', async () => {
+      try {
+        return await prisma.marketplaceProviderConfig.findUnique({ where: { tenantId_provider: { tenantId, provider } }, select: { lastTestAt: true, lastTestOk: true, lastTestMessage: true, credentialsUpdatedAt: true } });
+      } catch (error) {
+        if (error instanceof Error && /lastTest(At|Ok|Message).*does not exist/i.test(error.message)) {
+          return await prisma.marketplaceProviderConfig.findUnique({ where: { tenantId_provider: { tenantId, provider } }, select: { credentialsUpdatedAt: true } });
+        }
+        throw error;
+      }
+    }, null, degraded),
   ]);
   const fields = MARKETPLACE_PROVIDER_FIELDS[provider].fields;
   const missingRequired = fields.filter(field => field.required && !credentials?.[field.key]);
   const ifoodRun = provider === 'ifood'
-    ? await prisma.ifoodSyncRun.findFirst({ where: { tenantId }, orderBy: { updatedAt: 'desc' }, select: { consecutiveFailures: true, totalCreated: true, lastStatus: true } })
+    ? await safeSection('RM Connect · ciclo iFood', () => prisma.ifoodSyncRun.findFirst({ where: { tenantId }, orderBy: { updatedAt: 'desc' }, select: { consecutiveFailures: true, totalCreated: true, lastStatus: true } }), null, degraded)
     : null;
   const credentialsConfigured = missingRequired.length === 0 && Boolean(credentials);
+  const lastTestOk = (config as { lastTestOk?: boolean | null } | null)?.lastTestOk;
   const input: PartnerStatusInput = {
     establishmentComplete: establishmentComplete(setup ?? {}),
     credentialsConfigured,
     missingRequiredCredentials: missingRequired.length,
-    lastTestOk: config?.lastTestOk ?? (credentialsConfigured ? null : false),
+    lastTestOk: lastTestOk ?? (credentialsConfigured ? null : false),
     protocol: setup?.protocol ?? null,
     externalStatus: (setup?.externalStatus as ExternalStatus | null) ?? null,
     suspended: false,
     lastCycleFailed: ifoodRun ? ifoodRun.consecutiveFailures > 0 : false,
     ordersFlowing: ifoodRun ? ifoodRun.totalCreated > 0 : Boolean((setup?.operations as { ordersReceived?: number } | null)?.ordersReceived),
   };
-  return { setup, credentials, config, missingRequired, ifoodRun, derived: derivePartnerStatus(input) };
+  return { setup, credentials, config, missingRequired, ifoodRun, derived: derivePartnerStatus(input), degraded };
 }
 
 // GET /rm-connect/catalog — every partner with its category, honest integration mode, capabilities and the
@@ -53,18 +67,20 @@ async function deriveForProvider(tenantId: string, provider: SupportedMarketplac
 rmConnectRoutes.get('/catalog', async (req, res, next) => {
   try {
     const tenantId = req.auth!.tenantId!;
+    const degraded: DegradedSection[] = [];
     const items = await Promise.all(SUPPORTED_MARKETPLACE_PROVIDERS.map(async provider => {
       const entry = RM_CONNECT_PARTNERS[provider];
-      const { config, derived, missingRequired } = await deriveForProvider(tenantId, provider);
+      const { config, derived, missingRequired } = await deriveForProvider(tenantId, provider, degraded);
+      const test = config as { credentialsUpdatedAt?: Date | null; lastTestAt?: Date | null; lastTestOk?: boolean | null; lastTestMessage?: string | null } | null;
       return {
         provider, ...entry,
         status: derived.status, statusLabel: derived.status.replace(/_/g, ' '), missing: derived.missing,
-        credentialsUpdatedAt: config?.credentialsUpdatedAt ?? null, lastTestAt: config?.lastTestAt ?? null,
-        lastTestOk: config?.lastTestOk ?? null, lastTestMessage: config?.lastTestMessage ?? null,
+        credentialsUpdatedAt: test?.credentialsUpdatedAt ?? null, lastTestAt: test?.lastTestAt ?? null,
+        lastTestOk: test?.lastTestOk ?? null, lastTestMessage: test?.lastTestMessage ?? null,
         missingRequiredCount: missingRequired.length,
       };
     }));
-    return res.json({ items });
+    return res.json({ items, degraded });
   } catch (error) { return next(error); }
 });
 
@@ -100,11 +116,18 @@ rmConnectRoutes.post('/:provider/test', async (req, res, next) => {
           : 'Credenciais válidas em formato e completude. A autenticação real acontece no primeiro ciclo do RM Connect Bridge — o status do parceiro acompanha o fluxo de homologação.';
       }
     }
-    await prisma.marketplaceProviderConfig.upsert({
-      where: { tenantId_provider: { tenantId, provider } },
-      create: { tenantId, provider, lastTestAt: new Date(), lastTestOk: ok, lastTestMessage: message },
-      update: { lastTestAt: new Date(), lastTestOk: ok, lastTestMessage: message },
-    });
+    try {
+      await prisma.marketplaceProviderConfig.upsert({
+        where: { tenantId_provider: { tenantId, provider } },
+        create: { tenantId, provider, lastTestAt: new Date(), lastTestOk: ok, lastTestMessage: message },
+        update: { lastTestAt: new Date(), lastTestOk: ok, lastTestMessage: message },
+      });
+    } catch (error) {
+      if (error instanceof Error && /lastTest(At|Ok|Message).*does not exist/i.test(error.message)) {
+        return res.status(503).json({ message: 'O teste foi executado, mas a gravação do resultado falhou: a migration que cria as colunas lastTest* (rm_connect_dda) ainda não foi aplicada no banco. Rode `npm run db:deploy` no Shell do serviço da API (Render).' });
+      }
+      throw error;
+    }
     return res.json({ provider, ok, message, missing });
   } catch (error) { return next(error); }
 });
@@ -123,7 +146,8 @@ rmConnectRoutes.get('/:provider/setup', async (req, res, next) => {
     const provider = req.params.provider;
     if (!isSupported(provider)) return res.status(404).json({ message: 'Parceiro não cadastrado no catálogo do RM Connect.' });
     const { setup, config, derived } = await deriveForProvider(req.auth!.tenantId!, provider);
-    return res.json({ item: setup, catalog: RM_CONNECT_PARTNERS[provider], status: derived, credentialsUpdatedAt: config?.credentialsUpdatedAt ?? null, lastTest: { at: config?.lastTestAt ?? null, ok: config?.lastTestOk ?? null, message: config?.lastTestMessage ?? null } });
+    const test = config as { credentialsUpdatedAt?: Date | null; lastTestAt?: Date | null; lastTestOk?: boolean | null; lastTestMessage?: string | null } | null;
+    return res.json({ item: setup, catalog: RM_CONNECT_PARTNERS[provider], status: derived, credentialsUpdatedAt: test?.credentialsUpdatedAt ?? null, lastTest: { at: test?.lastTestAt ?? null, ok: test?.lastTestOk ?? null, message: test?.lastTestMessage ?? null } });
   } catch (error) { return next(error); }
 });
 

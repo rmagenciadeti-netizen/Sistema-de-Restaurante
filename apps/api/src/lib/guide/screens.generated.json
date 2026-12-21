@@ -66,8 +66,50 @@
    "title": "Acesso negado",
    "subtitle": null,
    "tabs": [],
-   "fields": [],
+   "fields": [
+    {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
+    }
+   ],
    "buttons": [
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
+    "Marcar todas como lidas",
+    "Fechar",
     "Tentar novamente"
    ]
   },
@@ -94,6 +136,42 @@
      "label": "Seções da central"
     },
     {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
+    },
+    {
      "label": "De"
     },
     {
@@ -114,7 +192,12 @@
     }
    ],
    "buttons": [
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
     "Excluir",
+    "Marcar todas como lidas",
+    "Fechar",
     "Estimar consumo",
     "Consultando…",
     "Perguntar"
@@ -145,12 +228,53 @@
     },
     {
      "label": "Até"
+    },
+    {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
     }
    ],
    "buttons": [
     "Filtrar",
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
     "Anterior",
-    "Próxima"
+    "Próxima",
+    "Marcar todas como lidas",
+    "Fechar"
    ]
   },
   {
@@ -181,9 +305,183 @@
     },
     {
      "label": "Lançamentos sem extrato"
+    },
+    {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
     }
    ],
-   "buttons": []
+   "buttons": [
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
+    "Marcar todas como lidas",
+    "Fechar"
+   ]
+  },
+  {
+   "href": "/banking",
+   "menu": [
+    {
+     "label": "RM Conexão Bancária",
+     "group": "Gerenciamento financeiro",
+     "href": "/banking"
+    }
+   ],
+   "module": null,
+   "title": "RM Conexão Bancária",
+   "subtitle": null,
+   "tabs": [],
+   "fields": [
+    {
+     "label": "Instituições financeiras"
+    },
+    {
+     "label": "Adicionar banco"
+    },
+    {
+     "label": "Extrato bancário"
+    },
+    {
+     "label": "Conta"
+    },
+    {
+     "label": "Conciliado"
+    },
+    {
+     "label": "PAID"
+    },
+    {
+     "label": "Pago"
+    },
+    {
+     "label": "Em aberto"
+    },
+    {
+     "label": "Movimentações"
+    },
+    {
+     "label": "Dados reais"
+    },
+    {
+     "label": "Conciliação bancária"
+    },
+    {
+     "label": "Ações rápidas"
+    },
+    {
+     "label": "Status das conexões"
+    },
+    {
+     "label": "Cadastrada"
+    },
+    {
+     "label": "Inativa"
+    },
+    {
+     "label": "Contas cadastradas"
+    },
+    {
+     "label": "Nova conta bancária"
+    },
+    {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
+    },
+    {
+     "label": "DDA — Débito Direto Autorizado"
+    },
+    {
+     "label": "Registrar boleto no DDA"
+    },
+    {
+     "label": "Open Finance"
+    }
+   ],
+   "buttons": [
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
+    "Ver Detalhes →",
+    "Gerenciar →",
+    "Excluir",
+    "Marcar todas como lidas",
+    "Fechar",
+    "Identificar fornecedor",
+    "Gerar conta a pagar",
+    "Confirmar pagamento",
+    "Cancelar",
+    "Revogar",
+    "Salvando…",
+    "Cadastrar conta",
+    "Registrando…",
+    "Registrar boleto no DDA",
+    "Iniciar fluxo de conexão"
+   ]
   },
   {
    "href": "/bulk-adjust",
@@ -219,13 +517,54 @@
     },
     {
      "label": "Conferi a prévia e confirmo a alteração destes produtos."
+    },
+    {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
     }
    ],
    "buttons": [
     "Novo ajuste",
     "Continuar",
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
     "Voltar",
-    "Voltar à prévia"
+    "Voltar à prévia",
+    "Marcar todas como lidas",
+    "Fechar"
    ]
   },
   {
@@ -256,14 +595,55 @@
     },
     {
      "label": "Ativo"
+    },
+    {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
     }
    ],
    "buttons": [
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
     "Cancelar",
     "Buscar",
     "Adicionar",
     "Editar",
     "Excluir",
+    "Marcar todas como lidas",
+    "Fechar",
     "Salvando…",
     "Salvar"
    ]
@@ -298,17 +678,57 @@
      "label": "Forma"
     },
     {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
+    },
+    {
      "label": "Pagamento TEF"
     }
    ],
    "buttons": [
     "Abrir caixa",
     "Fechar caixa",
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
     "Fechar",
     "Estornar",
     "Atualizar",
     "Cancelar cobrança",
     "Copiar código",
+    "Marcar todas como lidas",
     "Desfazer cobrança",
     "Processando...",
     "Registrar pagamento"
@@ -384,17 +804,58 @@
     },
     {
      "label": "Quantidade"
+    },
+    {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
     }
    ],
    "buttons": [
     "Criar grupo",
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
     "Remover",
     "Editar grupo",
     "Salvar grupo",
     "Salvar preço",
     "Adicionar opção",
     "Salvar adicionais",
-    "Salvar combo"
+    "Salvar combo",
+    "Marcar todas como lidas",
+    "Fechar"
    ]
   },
   {
@@ -413,11 +874,52 @@
    "fields": [
     {
      "label": "Nome"
+    },
+    {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
     }
    ],
    "buttons": [
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
     "Cancelar",
     "Editar",
+    "Marcar todas como lidas",
+    "Fechar",
     "Salvar",
     "Adicionar categoria"
    ]
@@ -435,12 +937,54 @@
    "title": "Gestão de exibição das categorias",
    "subtitle": "Defina em quais dias e horários cada categoria aparece no cardápio das mesas. Categoria sem horários fica sempre visível. Os horários seguem o fuso das configurações do restaurante.",
    "tabs": [],
-   "fields": [],
+   "fields": [
+    {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
+    }
+   ],
    "buttons": [
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
     "Limpar (sempre visível)",
     "Remover",
     "Dia todo",
-    "Copiar para todos os dias"
+    "Copiar para todos os dias",
+    "Marcar todas como lidas",
+    "Fechar"
    ]
   },
   {
@@ -459,9 +1003,50 @@
     },
     {
      "label": "Confirme a nova senha"
+    },
+    {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
     }
    ],
    "buttons": [
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
+    "Marcar todas como lidas",
+    "Fechar",
     "Salvando...",
     "Salvar nova senha"
    ]
@@ -498,6 +1083,42 @@
      "label": "Legenda"
     },
     {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
+    },
+    {
      "label": "Operação de balcão"
     },
     {
@@ -506,9 +1127,115 @@
    ],
    "buttons": [
     "Abrir",
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
+    "Marcar todas como lidas",
+    "Fechar",
     "Aceitar e enviar à cozinha",
     "Recusar",
     "Atendido"
+   ]
+  },
+  {
+   "href": "/command-center",
+   "menu": [
+    {
+     "label": "RM Central de Comando",
+     "group": "Início",
+     "href": "/command-center"
+    }
+   ],
+   "module": "command-center",
+   "title": "RM Central de Comando",
+   "subtitle": null,
+   "tabs": [
+    "Hoje",
+    "7 dias",
+    "15 dias",
+    "30 dias",
+    "Trimestre"
+   ],
+   "fields": [
+    {
+     "label": "Vendas dos últimos 7 dias"
+    },
+    {
+     "label": "Período dos indicadores"
+    },
+    {
+     "label": "Indicadores"
+    },
+    {
+     "label": "Ver Detalhes"
+    },
+    {
+     "label": "Integrações, bancos e fiscal"
+    },
+    {
+     "label": "Ver Todas"
+    },
+    {
+     "label": "Financeiro (bancário)"
+    },
+    {
+     "label": "Fiscal"
+    },
+    {
+     "label": "Monitoramento, pendências e inteligência"
+    },
+    {
+     "label": "Diagnóstico"
+    },
+    {
+     "label": "Financeiro"
+    },
+    {
+     "label": "Abrir Central"
+    },
+    {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
+    }
+   ],
+   "buttons": [
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
+    "Marcar todas como lidas",
+    "Fechar"
    ]
   },
   {
@@ -529,6 +1256,42 @@
    "fields": [
     {
      "label": "Gestão comercial"
+    },
+    {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
     },
     {
      "label": "De"
@@ -698,9 +1461,14 @@
     }
    ],
    "buttons": [
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
     "Voltar",
     "Cancelar edição",
     "Confirmar pagamento",
+    "Marcar todas como lidas",
+    "Fechar",
     "Atualizar",
     "Exportar CSV",
     "Editar",
@@ -709,7 +1477,6 @@
     "Arquivar",
     "Utilizações",
     "Encerrar",
-    "Fechar",
     "Calcular prévia",
     "Emitir cobrança",
     "Registrar pagamento",
@@ -768,14 +1535,55 @@
     },
     {
      "label": "Bônus (R$)"
+    },
+    {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
     }
    ],
    "buttons": [
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
     "Calcular",
     "Fechar período",
     "Cancelar",
     "Editar",
     "Excluir",
+    "Marcar todas como lidas",
+    "Fechar",
     "Salvar alterações",
     "Adicionar regra"
    ]
@@ -818,6 +1626,42 @@
     },
     {
      "label": "Unidade inicial"
+    },
+    {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
     },
     {
      "label": "Carregando o cadastro…"
@@ -911,11 +1755,15 @@
     }
    ],
    "buttons": [
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
     "Fechar",
     "Cancelar",
     "Concluir",
     "Editar",
     "Contratos",
+    "Marcar todas como lidas",
     "Adicionar CNAE",
     "Calcular multa",
     "Descartar",
@@ -978,6 +1826,42 @@
      "label": "Número final"
     },
     {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
+    },
+    {
      "label": "Período"
     },
     {
@@ -989,11 +1873,15 @@
    ],
    "buttons": [
     "Inutilizar numeração",
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
     "Fechar",
     "Reenviar todos os pendentes",
     "Consultar selecionados",
     "Consultar todos os pendentes",
     "Exportar XML",
+    "Marcar todas como lidas",
     "Baixar XML",
     "Registrando...",
     "Iniciar contingência"
@@ -1027,6 +1915,42 @@
     },
     {
      "label": "Paginação"
+    },
+    {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
     },
     {
      "label": "Fechar"
@@ -1133,12 +2057,16 @@
    ],
    "buttons": [
     "Cancelar",
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
     "Fechar",
     "Concluir",
     "Remover cláusula",
     "Limpar filtros",
     "Visualizar",
     "Próxima ›",
+    "Marcar todas como lidas",
     "Descartar alterações",
     "Aprovar revisão jurídica",
     "Enviando…",
@@ -1189,10 +2117,51 @@
     },
     {
      "label": "Válido até"
+    },
+    {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
     }
    ],
    "buttons": [
-    "Criar cupom"
+    "Criar cupom",
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
+    "Marcar todas como lidas",
+    "Fechar"
    ]
   },
   {
@@ -1227,9 +2196,48 @@
     {
      "label": "Ativo",
      "hint": "Entregadores inativos não aparecem na escolha de novas entregas."
+    },
+    {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
     }
    ],
    "buttons": [
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
     "Cancelar",
     "Buscar",
     "Adicionar",
@@ -1237,6 +2245,7 @@
     "Relatório",
     "Editar",
     "Excluir",
+    "Marcar todas como lidas",
     "Salvando…",
     "Salvar"
    ]
@@ -1270,14 +2279,55 @@
     {
      "label": "Ativo",
      "hint": "Somente eventos ativos dentro do período são oferecidos no caixa."
+    },
+    {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
     }
    ],
    "buttons": [
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
     "Cancelar",
     "Buscar",
     "Adicionar",
     "Editar",
     "Excluir",
+    "Marcar todas como lidas",
+    "Fechar",
     "Salvando…",
     "Salvar"
    ]
@@ -1305,6 +2355,42 @@
     },
     {
      "label": "Buscar por nome ou telefone"
+    },
+    {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
     },
     {
      "label": "Programa de fidelidade ativo (pontos por compra concluída)"
@@ -1338,11 +2424,16 @@
     }
    ],
    "buttons": [
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
     "Salvar regras",
     "Buscar",
     "Gerar cupom",
     "Ajustar",
     "Voltar",
+    "Marcar todas como lidas",
+    "Fechar",
     "Exportar CSV",
     "Aguarde..."
    ]
@@ -1372,14 +2463,55 @@
     },
     {
      "label": "Ativa"
+    },
+    {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
     }
    ],
    "buttons": [
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
     "Cancelar",
     "Buscar",
     "Adicionar",
     "Editar",
     "Excluir",
+    "Marcar todas como lidas",
+    "Fechar",
     "Salvando…",
     "Salvar"
    ]
@@ -1424,10 +2556,49 @@
     },
     {
      "label": "Buscar por nome ou telefone"
+    },
+    {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
     }
    ],
    "buttons": [
     "Buscar",
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
     "Cancelar edição",
     "Editar",
     "Exportar dados (LGPD)",
@@ -1436,6 +2607,7 @@
     "Detalhes",
     "Anterior",
     "Próxima",
+    "Marcar todas como lidas",
     "Salvar cliente",
     "Adicionar cliente"
    ]
@@ -1530,10 +2702,51 @@
      "label": "Funcionários ativos"
     },
     {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
+    },
+    {
      "label": "Assistente RM"
     }
    ],
    "buttons": [
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
+    "Marcar todas como lidas",
+    "Fechar",
     ":"
    ]
   },
@@ -1584,13 +2797,54 @@
      "label": "Bairros atendidos (separados por vírgula)"
     },
     {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
+    },
+    {
      "label": "Solicitações e pedidos aguardando aceite"
     }
    ],
    "buttons": [
     "Adicionar zona",
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
     "Salvar taxa",
     "Desativar",
+    "Marcar todas como lidas",
+    "Fechar",
     "Aceitar e enviar à cozinha",
     "Recusar",
     "Atendido"
@@ -1634,9 +2888,51 @@
     },
     {
      "label": "Executar pela raiz do projeto"
+    },
+    {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
     }
    ],
-   "buttons": []
+   "buttons": [
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
+    "Marcar todas como lidas",
+    "Fechar"
+   ]
   },
   {
    "href": "/employees",
@@ -1663,10 +2959,51 @@
     },
     {
      "label": "E-mail"
+    },
+    {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
     }
    ],
    "buttons": [
-    "Cadastrar"
+    "Cadastrar",
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
+    "Marcar todas como lidas",
+    "Fechar"
    ]
   },
   {
@@ -1713,13 +3050,54 @@
     },
     {
      "label": "Situação"
+    },
+    {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
     }
    ],
    "buttons": [
     "Registrar conta",
     "Filtrar",
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
     "Anterior",
-    "Próxima"
+    "Próxima",
+    "Marcar todas como lidas",
+    "Fechar"
    ]
   },
   {
@@ -1752,14 +3130,55 @@
     },
     {
      "label": "Ativo"
+    },
+    {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
     }
    ],
    "buttons": [
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
     "Cancelar",
     "Buscar",
     "Adicionar",
     "Editar",
     "Excluir",
+    "Marcar todas como lidas",
+    "Fechar",
     "Salvando…",
     "Salvar"
    ]
@@ -1877,6 +3296,42 @@
      "label": "Próximo número"
     },
     {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
+    },
+    {
      "label": "Período"
     },
     {
@@ -1890,6 +3345,9 @@
     "Filtrar",
     "Voltar à edição",
     "Transmitir",
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
     "Fechar",
     "Buscar",
     "Cadastrar e usar",
@@ -1905,6 +3363,7 @@
     "Registrar correção",
     "XML do evento",
     "Imprimir / salvar PDF",
+    "Marcar todas como lidas",
     "Processando...",
     "Salvando...",
     "Salvar"
@@ -1965,18 +3424,58 @@
      "label": "Selecionar todos com XML"
     },
     {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
+    },
+    {
      "label": "Período"
     }
    ],
    "buttons": [
     "Filtrar",
     "Exportar período (ZIP)",
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
     "Fechar",
     "Baixar XML",
     "XML do dia",
     "XML da semana",
     "XML do mês",
-    "Visualizar"
+    "Visualizar",
+    "Marcar todas como lidas"
    ]
   },
   {
@@ -1989,9 +3488,50 @@
    "fields": [
     {
      "label": "E-mail cadastrado"
+    },
+    {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
     }
    ],
    "buttons": [
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
+    "Marcar todas como lidas",
+    "Fechar",
     "Enviando...",
     "Enviar link de recuperação"
    ]
@@ -2025,15 +3565,144 @@
      "label": "Até"
     },
     {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
+    },
+    {
      "label": "Operação de balcão"
     }
    ],
    "buttons": [
     "Limpar",
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
     "Imprimir",
     "Próxima ›",
+    "Marcar todas como lidas",
+    "Fechar",
     "Buscando…",
     "Filtrar"
+   ]
+  },
+  {
+   "href": "/homologations",
+   "menu": [],
+   "module": null,
+   "title": "Homologação de módulos e produtos",
+   "subtitle": null,
+   "tabs": [],
+   "fields": [
+    {
+     "label": "Fluxos de homologação"
+    },
+    {
+     "label": "Ficha de análise"
+    },
+    {
+     "label": "Justificativa da ação (obrigatória para reprovar, solicitar correções e suspender)"
+    },
+    {
+     "label": "Solicitar homologação"
+    },
+    {
+     "label": "Módulo do catálogo comercial"
+    },
+    {
+     "label": "Identificador (chave técnica)"
+    },
+    {
+     "label": "Aplicação vinculada"
+    },
+    {
+     "label": "Versão"
+    },
+    {
+     "label": "Situação técnica"
+    },
+    {
+     "label": "Documentação (referência)"
+    },
+    {
+     "label": "Descrição"
+    },
+    {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
+    }
+   ],
+   "buttons": [
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
+    "Marcar todas como lidas",
+    "Fechar",
+    "Registrando…",
+    "SOLICITAR HOMOLOGAÇÃO"
    ]
   },
   {
@@ -2056,7 +3725,7 @@
     }
    ],
    "module": "integrations",
-   "title": "Integrações",
+   "title": "RM Connect",
    "subtitle": null,
    "tabs": [
     "Marketplaces e API",
@@ -2069,13 +3738,13 @@
      "label": "Integrações"
     },
     {
-     "label": "Tipo de integração"
+     "label": "Tipo"
     },
     {
-     "label": "Nome do dispositivo"
+     "label": "Dispositivo"
     },
     {
-     "label": "Número de série"
+     "label": "Série"
     },
     {
      "label": "Unidade"
@@ -2088,15 +3757,52 @@
     },
     {
      "label": "Unidade que recebe os pedidos"
+    },
+    {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
     }
    ],
    "buttons": [
-    "Adicionar dispositivo",
+    "Adicionar",
     "Criar integração",
-    "Excluir",
-    "Copiar chave",
-    "Copiar URL",
-    "Já guardei a chave"
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
+    "Marcar todas como lidas",
+    "Fechar"
    ]
   },
   {
@@ -2198,6 +3904,42 @@
      "label": "Margem mínima desejada (%)"
     },
     {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
+    },
+    {
      "label": "Insumos críticos"
     },
     {
@@ -2223,7 +3965,10 @@
     "Nova conversa",
     "Enviar",
     "Salvar preferências",
+    "Sair da conta",
     "Salvar automações",
+    "Marcar todas como lidas",
+    "Fechar",
     "Verificar agora"
    ]
   },
@@ -2297,6 +4042,42 @@
      "label": "Destino"
     },
     {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
+    },
+    {
      "label": "Vencem em até (dias)"
     },
     {
@@ -2316,9 +4097,14 @@
     "Cadastrar ingrediente",
     "Registrar movimentação",
     "Salvar ficha técnica",
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
     "Iniciar inventário",
     "Remover",
     "Adicionar ingrediente",
+    "Marcar todas como lidas",
+    "Fechar",
     "Salvar contagem",
     "Concluir e ajustar estoque",
     "Cancelar inventário",
@@ -2374,6 +4160,42 @@
      "label": "Histórico de produção"
     },
     {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
+    },
+    {
      "label": "Subir"
     },
     {
@@ -2384,8 +4206,13 @@
     }
    ],
    "buttons": [
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
     "Dispensar",
-    "Atualizar agora"
+    "Atualizar agora",
+    "Marcar todas como lidas",
+    "Fechar"
    ]
   },
   {
@@ -2436,6 +4263,42 @@
      "label": "Observações"
     },
     {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
+    },
+    {
      "label": "Situação da assinatura"
     },
     {
@@ -2465,7 +4328,12 @@
     }
    ],
    "buttons": [
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
     "Voltar",
+    "Marcar todas como lidas",
+    "Fechar",
     "Suspender assinatura",
     "Reativar assinatura",
     "Condições",
@@ -2497,10 +4365,51 @@
     },
     {
      "label": "Código autenticador ou de recuperação"
+    },
+    {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
     }
    ],
    "buttons": [
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
     "Salvei os códigos e continuar",
+    "Marcar todas como lidas",
+    "Fechar",
     "Entrando...",
     "Entrar",
     "Verificando...",
@@ -2542,12 +4451,53 @@
     },
     {
      "label": "Etapas da migração"
+    },
+    {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
     }
    ],
    "buttons": [
     "Criar sessão",
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
     "Abrir",
-    "Próximas ›"
+    "Próximas ›",
+    "Marcar todas como lidas",
+    "Fechar"
    ]
   },
   {
@@ -2563,12 +4513,53 @@
     },
     {
      "label": "Situação da licença"
+    },
+    {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
     }
    ],
    "buttons": [
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
     "Ajustar",
     "Marcar todos",
-    "Desfazer"
+    "Desfazer",
+    "Marcar todas como lidas",
+    "Fechar"
    ]
   },
   {
@@ -2599,6 +4590,39 @@
      "label": "Filtrar pedidos"
     },
     {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
+    },
+    {
      "label": "Operação de balcão"
     },
     {
@@ -2624,6 +4648,9 @@
     }
    ],
    "buttons": [
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
     "+ Adicionar item",
     "Cancelar",
     "Confirmar entrega",
@@ -2631,6 +4658,8 @@
     "Finalizar",
     "Gerar NFC-e",
     "Ticket de retirada",
+    "Marcar todas como lidas",
+    "Fechar",
     "Remover",
     "Aceitar e enviar à cozinha",
     "Recusar",
@@ -2691,14 +4720,55 @@
     {
      "label": "Ativa",
      "hint": "Naturezas inativas não aparecem na entrada de notas."
+    },
+    {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
     }
    ],
    "buttons": [
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
     "Cancelar",
     "Buscar",
     "Adicionar",
     "Editar",
     "Excluir",
+    "Marcar todas como lidas",
+    "Fechar",
     "Salvando…",
     "Salvar"
    ]
@@ -2737,11 +4807,52 @@
     },
     {
      "label": "Produto"
+    },
+    {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
     }
    ],
    "buttons": [
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
     "Comparar",
-    "Salvar"
+    "Salvar",
+    "Marcar todas como lidas",
+    "Fechar"
    ]
   },
   {
@@ -2958,16 +5069,57 @@
     },
     {
      "label": "Rodapé dos comprovantes"
+    },
+    {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
     }
    ],
    "buttons": [
     "Exportar layout (JSON)",
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
     "Copiar",
     "Importar layout",
     "Mostrar todos",
     "Remover",
     "Gerar outra",
-    "Remover senha"
+    "Remover senha",
+    "Marcar todas como lidas",
+    "Fechar"
    ]
   },
   {
@@ -3027,15 +5179,55 @@
      "label": "Promissória gerada"
     },
     {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
+    },
+    {
      "label": "Solicitações e pedidos aguardando aceite"
     }
    ],
    "buttons": [
     "Imprimir",
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
     "Gerar promissória",
     "Reimprimir produção",
     "Cancelar",
     "Fechar",
+    "Marcar todas como lidas",
     "Aceitar e enviar à cozinha",
     "Recusar",
     "Atendido",
@@ -3101,15 +5293,56 @@
     },
     {
      "label": "Mensagem ao cliente (opcional)"
+    },
+    {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
     }
    ],
    "buttons": [
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
     "Cancelar",
     "Buscar",
     "Adicionar",
     "Cadastrar formas padrão",
     "Editar",
     "Excluir",
+    "Marcar todas como lidas",
+    "Fechar",
     "Salvando…",
     "Salvar"
    ]
@@ -3222,6 +5455,42 @@
      "label": "Cobrança PIX no terminal"
     },
     {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
+    },
+    {
      "label": "Operação de balcão"
     },
     {
@@ -3251,12 +5520,19 @@
     "Adicionar",
     "Imprimir ticket de retirada",
     "Adicionar ao carrinho",
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
     "Fechar",
     "Cancelar",
     "Limpar",
     "Trocar",
     "Gerar venda",
     "Voltar",
+    "Sincronizar agora",
+    "Tentar de novo",
+    "Descartar",
+    "Marcar todas como lidas",
     "Atualizar",
     "Cancelar cobrança",
     "Copiar código",
@@ -3321,9 +5597,48 @@
     },
     {
      "label": "Prévia do plano"
+    },
+    {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
     }
    ],
    "buttons": [
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
     "Voltar",
     "Cancelar edição",
     "Salvar como rascunho",
@@ -3336,6 +5651,7 @@
     "Desativar",
     "Arquivar",
     "Fechar",
+    "Marcar todas como lidas",
     "Aguarde..."
    ]
   },
@@ -3379,12 +5695,53 @@
     },
     {
      "label": "Com problema"
+    },
+    {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
     }
    ],
    "buttons": [
     "Salvar",
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
     "Testar conexão",
-    "Remover do painel"
+    "Remover do painel",
+    "Marcar todas como lidas",
+    "Fechar"
    ]
   },
   {
@@ -3453,11 +5810,52 @@
     },
     {
      "label": "Apenas aumentar preços"
+    },
+    {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
     }
    ],
    "buttons": [
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
     "Salvar padrões",
-    "Simular"
+    "Simular",
+    "Marcar todas como lidas",
+    "Fechar"
    ]
   },
   {
@@ -3544,10 +5942,49 @@
     },
     {
      "label": "Status"
+    },
+    {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
     }
    ],
    "buttons": [
     "Criar agente",
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
     "Atualizar lista",
     "Cancelar edição",
     "Editar",
@@ -3556,6 +5993,8 @@
     "Já guardei o token",
     "Atualizar",
     "Tentar novamente",
+    "Marcar todas como lidas",
+    "Fechar",
     "Salvar setor",
     "Adicionar setor",
     "Salvar impressora",
@@ -3722,6 +6161,42 @@
      "label": "Percentual (%)"
     },
     {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
+    },
+    {
      "label": "Custo de aquisição (R$)"
     },
     {
@@ -3773,11 +6248,16 @@
    "buttons": [
     "Cancelar edição",
     "Calcular prévia",
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
     "Remover foto",
     "Editar",
     "Anterior",
     "Próxima",
     "Atualizar lista",
+    "Marcar todas como lidas",
+    "Fechar",
     "Salvar custos e margens",
     "Adicionar ingrediente",
     "Salvar alterações",
@@ -3878,15 +6358,56 @@
     },
     {
      "label": "Descontar comissões de garçom (parte da taxa de serviço)"
+    },
+    {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
     }
    ],
    "buttons": [
     "Salvar método",
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
     "Voltar",
     "Exportar CSV",
     "Atualizar",
     "Simular",
     "Aplicar custo ao produto",
+    "Marcar todas como lidas",
+    "Fechar",
     "Aguarde..."
    ]
   },
@@ -3944,14 +6465,55 @@
     },
     {
      "label": "Buscar por nome"
+    },
+    {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
     }
    ],
    "buttons": [
     "Nova promoção",
     "Buscar",
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
     "Cancelar",
     "Editar",
     "Excluir",
+    "Marcar todas como lidas",
+    "Fechar",
     "Salvando...",
     "Salvar promoção"
    ]
@@ -3963,9 +6525,51 @@
    "title": "Monitor de provisionamento",
    "subtitle": null,
    "tabs": [],
-   "fields": [],
+   "fields": [
+    {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
+    }
+   ],
    "buttons": [
-    "Atualizar"
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
+    "Atualizar",
+    "Marcar todas como lidas",
+    "Fechar"
    ]
   },
   {
@@ -4019,6 +6623,42 @@
      "label": "Observação do inventário"
     },
     {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
+    },
+    {
      "label": "Nota do fornecedor (XML importado, opcional)"
     },
     {
@@ -4028,10 +6668,15 @@
    "buttons": [
     "Adicionar",
     "Criar pedido de compra",
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
     "Voltar",
     "Remover",
     "Receber",
     "Cancelar",
+    "Marcar todas como lidas",
+    "Fechar",
     "Concluir",
     "Recebendo…",
     "Confirmar recebimento"
@@ -4096,15 +6741,56 @@
     },
     {
      "label": "Situação"
+    },
+    {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
     }
    ],
    "buttons": [
     "Limpar",
     "Buscar",
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
     "Registrar nota",
     "XML",
     "Lançar entrada",
     "Cancelar",
+    "Marcar todas como lidas",
+    "Fechar",
     "Registrando..."
    ]
   },
@@ -4139,10 +6825,51 @@
     },
     {
      "label": "Documentos no período"
+    },
+    {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
     }
    ],
    "buttons": [
-    "Conciliar"
+    "Conciliar",
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
+    "Marcar todas como lidas",
+    "Fechar"
    ]
   },
   {
@@ -4164,12 +6891,53 @@
     },
     {
      "label": "Até"
+    },
+    {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
     }
    ],
    "buttons": [
     "Filtrar",
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
     "Limpar",
-    "Próxima ›"
+    "Próxima ›",
+    "Marcar todas como lidas",
+    "Fechar"
    ]
   },
   {
@@ -4293,9 +7061,50 @@
     },
     {
      "label": "Relatórios"
+    },
+    {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
     }
    ],
    "buttons": [
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
+    "Marcar todas como lidas",
+    "Fechar",
     "Carregando…",
     "Atualizar",
     "Aplicar período"
@@ -4338,11 +7147,52 @@
     },
     {
      "label": "Data"
+    },
+    {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
     }
    ],
    "buttons": [
     "Reservar",
-    "Limpar filtro"
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
+    "Limpar filtro",
+    "Marcar todas como lidas",
+    "Fechar"
    ]
   },
   {
@@ -4358,9 +7208,50 @@
     },
     {
      "label": "Confirmar nova senha"
+    },
+    {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
     }
    ],
    "buttons": [
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
+    "Marcar todas como lidas",
+    "Fechar",
     "Salvando...",
     "Redefinir senha"
    ]
@@ -4381,9 +7272,51 @@
    "fields": [
     {
      "label": "Marca da balança"
+    },
+    {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
     }
    ],
-   "buttons": []
+   "buttons": [
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
+    "Marcar todas como lidas",
+    "Fechar"
+   ]
   },
   {
    "href": "/schedule-settings",
@@ -4425,6 +7358,42 @@
     },
     {
      "label": "Horários disponíveis"
+    },
+    {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
     },
     {
      "label": "Layout do menu lateral"
@@ -4625,7 +7594,12 @@
     }
    ],
    "buttons": [
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
     "Exportar layout (JSON)",
+    "Marcar todas como lidas",
+    "Fechar",
     "Copiar",
     "Importar layout",
     "Mostrar todos",
@@ -4658,17 +7632,58 @@
      "label": "Até"
     },
     {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
+    },
+    {
      "label": "Operação de balcão"
     }
    ],
    "buttons": [
     "Filtrar",
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
     "Cancelar",
     "Liberar agora",
     "Salvar",
     "Voltar",
     "Reagendar",
     "Próxima ›",
+    "Marcar todas como lidas",
+    "Fechar",
     "Validando…",
     "Liberar"
    ]
@@ -4743,6 +7758,42 @@
     "Produtos vinculados"
    ],
    "fields": [
+    {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
+    },
     {
      "label": "Layout do menu lateral"
     },
@@ -5147,9 +8198,14 @@
     }
    ],
    "buttons": [
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
     "Exportar layout (JSON)",
     "Cancelar",
     "Buscar",
+    "Marcar todas como lidas",
+    "Fechar",
     "Copiar",
     "Importar layout",
     "Mostrar todos",
@@ -5198,14 +8254,55 @@
     },
     {
      "label": "Observações"
+    },
+    {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
     }
    ],
    "buttons": [
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
     "Cancelar",
     "Esta semana",
     "Próxima →",
     "Editar",
     "Excluir",
+    "Marcar todas como lidas",
+    "Fechar",
     "Salvar escala",
     "Criar escala"
    ]
@@ -5277,6 +8374,42 @@
      "label": "Paginação"
     },
     {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
+    },
+    {
      "label": "Fechar"
     },
     {
@@ -5299,11 +8432,15 @@
     "Filtrar",
     "Limpar filtros",
     "Tentar novamente",
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
     "Voltar",
     "Fechar",
     "Cancelar",
     "Concluir",
     "Próxima ›",
+    "Marcar todas como lidas",
     "Atualizando…",
     "↻ Atualizar",
     "Aguarde...",
@@ -5338,12 +8475,53 @@
     },
     {
      "label": "QR Code da loja"
+    },
+    {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
     }
    ],
    "buttons": [
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
     "Abrir loja",
     "Fechar loja",
-    "Seguir horário de funcionamento"
+    "Seguir horário de funcionamento",
+    "Marcar todas como lidas",
+    "Fechar"
    ]
   },
   {
@@ -5398,14 +8576,53 @@
     },
     {
      "label": "Observações"
+    },
+    {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
     }
    ],
    "buttons": [
     "Enviar",
     "Abrir chamado",
+    "Sair da conta",
+    "Nova conversa",
     "Voltar",
     "Fechar",
     "Abrir",
+    "Marcar todas como lidas",
     "Aguarde..."
    ]
   },
@@ -5447,10 +8664,49 @@
      "label": "Cartões das mesas"
     },
     {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
+    },
+    {
      "label": "Solicitações e pedidos aguardando aceite"
     }
    ],
    "buttons": [
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
     "Cancelar",
     "Imprimir cartão",
     "Fechar",
@@ -5459,6 +8715,7 @@
     "Ver QR Code",
     "Editar",
     "Girar QR",
+    "Marcar todas como lidas",
     "Aceitar e enviar à cozinha",
     "Recusar",
     "Atendido",
@@ -5562,9 +8819,48 @@
     },
     {
      "label": "Filtrar produtos"
+    },
+    {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
     }
    ],
    "buttons": [
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
     "Cancelar",
     "Buscar",
     "Editar",
@@ -5572,6 +8868,8 @@
     "Adicionar",
     "Desvincular",
     "Limpar",
+    "Marcar todas como lidas",
+    "Fechar",
     "Salvando…",
     "Salvar"
    ]
@@ -5600,6 +8898,42 @@
      "label": "Endereço"
     },
     {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
+    },
+    {
      "label": "De"
     },
     {
@@ -5621,7 +8955,12 @@
    ],
    "buttons": [
     "Adicionar unidade",
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
     "Salvar taxas",
+    "Marcar todas como lidas",
+    "Fechar",
     "Atualizar"
    ]
   },
@@ -5652,6 +8991,42 @@
    "fields": [
     {
      "label": "Seções de usuários e permissões"
+    },
+    {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
     },
     {
      "label": "Grupos de permissões"
@@ -5760,6 +9135,9 @@
     }
    ],
    "buttons": [
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
     "+ Novo grupo",
     "‹ Voltar aos grupos",
     "Restaurar padrão",
@@ -5768,6 +9146,8 @@
     "Filtrar",
     "Limpar filtros",
     "+ Novo usuário",
+    "Marcar todas como lidas",
+    "Fechar",
     "Recarregar o grupo",
     "Duplicar",
     "Excluir",
@@ -5842,9 +9222,51 @@
     },
     {
      "label": "Seções do WhatsApp"
+    },
+    {
+     "label": "Fechar menu"
+    },
+    {
+     "label": "Abrir menu"
+    },
+    {
+     "label": "Expandir menu"
+    },
+    {
+     "label": "Recolher menu"
+    },
+    {
+     "label": "Acesso rápido"
+    },
+    {
+     "label": "Menu principal"
+    },
+    {
+     "label": "Carregando menu"
+    },
+    {
+     "label": "RM Restaurant"
+    },
+    {
+     "label": "Ajuda: aprender a usar esta tela"
+    },
+    {
+     "label": "RM Assistente — ajuda"
+    },
+    {
+     "label": "Mensagem para o RM Assistente"
+    },
+    {
+     "label": "Unidade de trabalho"
     }
    ],
-   "buttons": []
+   "buttons": [
+    "Sair da conta",
+    "Nova conversa",
+    "Enviar",
+    "Marcar todas como lidas",
+    "Fechar"
+   ]
   }
  ],
  "reports": [

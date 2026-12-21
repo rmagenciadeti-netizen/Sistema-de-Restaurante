@@ -163,3 +163,25 @@ export function pendingGroups(alerts: CCAlert[]): { category: AlertCategory; tot
 export const severityRank: Record<AlertSeverity, number> = { CRITICAL: 0, HIGH: 1, MEDIUM: 2, LOW: 3, INFO: 4 };
 export const sortAlerts = (alerts: CCAlert[]) => [...alerts].sort((a, b) => severityRank[a.severity] - severityRank[b.severity]);
 
+// ---- Degradation helper of the Central ----
+// One broken section (a pending migration, a hiccup of connection, anything unexpected) degrades to `null` plus a
+// readable reason instead of taking the whole dashboard down. Stacks stay in the server logs; the panel shows the
+// section as degraded with the action that fixes it.
+export type DegradedSection = { section: string; message: string };
+export async function safeSection<T>(section: string, fn: () => Promise<T>, fallback: T, degraded: DegradedSection[]): Promise<T> {
+  try {
+    return await fn();
+  } catch (error) {
+    const reason = error instanceof Error ? error.message.split('\n')[0].slice(0, 200) : 'falha inesperada';
+    const pendingMigration = /does not exist in the (current )?database|relation .* does not exist|column .* does not exist/i.test(reason);
+    degraded.push({
+      section,
+      message: pendingMigration
+        ? 'Estrutura do banco pendente: aplique as migrations (`npm run db:deploy` no Shell do serviço da API na Render, ou pelo pipeline). Este bloco volta a carregar logo após a migration.'
+        : reason,
+    });
+    console.error(`[command-center] seção ${section} degradada:`, error instanceof Error ? error.stack : error);
+    return fallback;
+  }
+}
+

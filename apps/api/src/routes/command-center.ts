@@ -5,7 +5,7 @@ import { requireAuth, requireTenant } from '../middleware/auth';
 import { can } from '../lib/access/can';
 import { readWorkerHealth } from '../lib/worker-health';
 import { DOMAINS, domainPermission } from '../lib/ai/domains';
-import { buildAlerts, completeTrend, pendingGroups, percentChange, sortAlerts, type CCAlert } from '../lib/command-center';
+import { buildAlerts, completeTrend, pendingGroups, percentChange, sortAlerts, safeSection, type DegradedSection, type CCAlert } from '../lib/command-center';
 
 // RM Central de Comando — the consolidation endpoints of the mega dashboard. Every number comes from the module
 // that owns the data (orders, financial, banking, inventory, fiscal, integrations, worker) — this router only
@@ -24,7 +24,7 @@ const ctxOf = (req: Parameters<typeof can>[0] & { auth?: { tenantId?: string | n
 
 // Gathers every alert source of the tenant, honoring the module permissions: a source the user cannot see is
 // reported as blocked (the panel shows a locked card) instead of silently hiding real problems.
-export async function collectAlerts(req: { auth?: { tenantId?: string | null; unitId?: string | null; access?: { has: (key: string) => boolean } } }): Promise<{ alerts: CCAlert[]; blocked: string[] }> {
+export async function collectAlerts(req: { auth?: { tenantId?: string | null; unitId?: string | null; access?: { has: (key: string) => boolean } } }): Promise<{ alerts: CCAlert[]; blocked: string[]; degraded: DegradedSection[] }> {
   const ctx = ctxOf(req as never);
   const now = new Date();
   const weekAhead = new Date(now.getTime() + 7 * 86_400_000);
@@ -38,21 +38,22 @@ export async function collectAlerts(req: { auth?: { tenantId?: string | null; un
   const mayIntegrations = can(req as never, 'integrations.api:query');
   const blocked = [!mayFinance && 'FINANCE', !mayBanking && 'BANKING', !mayStock && 'STOCK', !mayFiscal && 'FISCAL', !mayIntegrations && 'INTEGRATIONS'].filter(Boolean) as string[];
 
+  const degraded: DegradedSection[] = [];
   const [overdue, overdueNearest, dueSoon, worker, ifoodRun, bankAccounts, unreconciled, products, rejected, fiscalByStatus, contingency, stalledCount, stalledOldest, ddaGroups] = await Promise.all([
-    mayFinance ? prisma.financialEntry.aggregate({ where: { ...ctx.scope, type: FinancialEntryType.EXPENSE, status: FinancialEntryStatus.OPEN, dueAt: { lt: now } }, _sum: { amount: true }, _count: { _all: true } }) : null,
-    mayFinance ? prisma.financialEntry.findFirst({ where: { ...ctx.scope, type: FinancialEntryType.EXPENSE, status: FinancialEntryStatus.OPEN, dueAt: { lt: now } }, orderBy: { dueAt: 'asc' }, select: { dueAt: true } }) : null,
-    mayFinance ? prisma.financialEntry.aggregate({ where: { ...ctx.scope, type: FinancialEntryType.EXPENSE, status: FinancialEntryStatus.OPEN, dueAt: { gte: now, lte: weekAhead } }, _sum: { amount: true }, _count: { _all: true } }) : null,
+    mayFinance ? safeSection('Financeiro · contas vencidas', () => prisma.financialEntry.aggregate({ where: { ...ctx.scope, type: FinancialEntryType.EXPENSE, status: FinancialEntryStatus.OPEN, dueAt: { lt: now } }, _sum: { amount: true }, _count: { _all: true } }), null, degraded) : null,
+    mayFinance ? safeSection('Financeiro · vencimento mais próximo', () => prisma.financialEntry.findFirst({ where: { ...ctx.scope, type: FinancialEntryType.EXPENSE, status: FinancialEntryStatus.OPEN, dueAt: { lt: now } }, orderBy: { dueAt: 'asc' }, select: { dueAt: true } }), null, degraded) : null,
+    mayFinance ? safeSection('Financeiro · contas a vencer', () => prisma.financialEntry.aggregate({ where: { ...ctx.scope, type: FinancialEntryType.EXPENSE, status: FinancialEntryStatus.OPEN, dueAt: { gte: now, lte: weekAhead } }, _sum: { amount: true }, _count: { _all: true } }), null, degraded) : null,
     readWorkerHealth(prisma).catch(() => null),
-    mayIntegrations ? prisma.ifoodSyncRun.findFirst({ where: { tenantId: ctx.tenantId }, orderBy: { updatedAt: 'desc' } }) : null,
-    mayBanking ? prisma.bankAccount.count({ where: { tenantId: ctx.tenantId } }) : 0,
-    mayBanking ? prisma.financialEntry.count({ where: { tenantId: ctx.tenantId, status: FinancialEntryStatus.PAID, reconciledAt: null, bankAccountId: { not: null } } }) : 0,
-    mayStock ? prisma.product.findMany({ where: { ...ctx.scope, active: true, stockControlled: true }, select: { name: true, stockQuantity: true, stockMin: true }, take: 5000 }) : [],
-    mayFiscal ? prisma.fiscalDocument.findMany({ where: { tenantId: ctx.tenantId, status: 'REJECTED', createdAt: { gte: monthAgo } }, select: { number: true, kind: true, error: true, createdAt: true }, orderBy: { createdAt: 'desc' }, take: 5 }) : [],
-    mayFiscal ? prisma.fiscalDocument.groupBy({ by: ['status'], where: { tenantId: ctx.tenantId, createdAt: { gte: monthAgo } }, _count: { _all: true } }) : [],
-    mayFiscal ? prisma.fiscalDocument.count({ where: { tenantId: ctx.tenantId, status: 'CONTINGENCY', createdAt: { gte: monthAgo } } }) : 0,
-    prisma.order.count({ where: { ...ctx.scope, status: { in: [OrderStatus.OPEN, OrderStatus.PREPARING, OrderStatus.READY] }, createdAt: { lt: twoHoursAgo } } }),
-    prisma.order.findFirst({ where: { ...ctx.scope, status: { in: [OrderStatus.OPEN, OrderStatus.PREPARING, OrderStatus.READY] } }, orderBy: { createdAt: 'asc' }, select: { createdAt: true } }),
-    mayBanking ? prisma.ddaBoleto.groupBy({ by: ['status'], where: { tenantId: ctx.tenantId, status: { in: ['OVERDUE', 'PENDING'] } }, _count: { _all: true }, _sum: { originalAmount: true } }) : [],
+    mayIntegrations ? safeSection('Integrações · iFood', () => prisma.ifoodSyncRun.findFirst({ where: { tenantId: ctx.tenantId }, orderBy: { updatedAt: 'desc' } }), null, degraded) : null,
+    mayBanking ? safeSection('RM Bancário · contas', () => prisma.bankAccount.count({ where: { tenantId: ctx.tenantId } }), 0, degraded) : 0,
+    mayBanking ? safeSection('RM Bancário · conciliação', () => prisma.financialEntry.count({ where: { tenantId: ctx.tenantId, status: FinancialEntryStatus.PAID, reconciledAt: null, bankAccountId: { not: null } } }), 0, degraded) : 0,
+    mayStock ? safeSection('Estoque · produtos controlados', () => prisma.product.findMany({ where: { ...ctx.scope, active: true, stockControlled: true }, select: { name: true, stockQuantity: true, stockMin: true }, take: 5000 }), [] as Array<{ name: string; stockQuantity: Prisma.Decimal; stockMin: Prisma.Decimal | null }>, degraded) : [],
+    mayFiscal ? safeSection('Fiscal · rejeitados', () => prisma.fiscalDocument.findMany({ where: { tenantId: ctx.tenantId, status: 'REJECTED', createdAt: { gte: monthAgo } }, select: { number: true, kind: true, error: true, createdAt: true }, orderBy: { createdAt: 'desc' }, take: 5 }), [], degraded) : [],
+    mayFiscal ? safeSection('Fiscal · situação', () => prisma.fiscalDocument.groupBy({ by: ['status'], where: { tenantId: ctx.tenantId, createdAt: { gte: monthAgo } }, _count: { _all: true } }), [], degraded) : [],
+    mayFiscal ? safeSection('Fiscal · contingência', () => prisma.fiscalDocument.count({ where: { tenantId: ctx.tenantId, status: 'CONTINGENCY', createdAt: { gte: monthAgo } } }), 0, degraded) : 0,
+    safeSection('Operação · pedidos parados', () => prisma.order.count({ where: { ...ctx.scope, status: { in: [OrderStatus.OPEN, OrderStatus.PREPARING, OrderStatus.READY] }, createdAt: { lt: twoHoursAgo } } }), 0, degraded),
+    safeSection('Operação · pedido mais antigo', () => prisma.order.findFirst({ where: { ...ctx.scope, status: { in: [OrderStatus.OPEN, OrderStatus.PREPARING, OrderStatus.READY] } }, orderBy: { createdAt: 'asc' }, select: { createdAt: true } }), null, degraded),
+    mayBanking ? safeSection('DDA · boletos', () => prisma.ddaBoleto.groupBy({ by: ['status'], where: { tenantId: ctx.tenantId, status: { in: ['OVERDUE', 'PENDING'] } }, _count: { _all: true }, _sum: { originalAmount: true } }), [], degraded) : [],
   ]);
 
   const stockLowItems = products
@@ -80,7 +81,7 @@ export async function collectAlerts(req: { auth?: { tenantId?: string | null; un
     ddaOverdue: { count: ddaCount('OVERDUE'), total: ddaTotal('OVERDUE') },
     ddaUnidentified: { count: ddaCount('PENDING') },
   };
-  return { alerts: sortAlerts(buildAlerts(source)), blocked };
+  return { alerts: sortAlerts(buildAlerts(source)), blocked, degraded };
 }
 
 const clampDays = (raw: unknown) => { const value = Number(raw); return Number.isFinite(value) ? Math.min(90, Math.max(1, Math.round(value))) : 7; };
@@ -104,6 +105,7 @@ commandCenterRoutes.get('/overview', async (req, res, next) => {
     const mayBanking = can(req, 'banking.connections:query');
     const mayStock = can(req, 'inventory:query');
     const mayFiscal = can(req, 'fiscal.documents:query');
+    const degraded: DegradedSection[] = [];
 
     const [todaySales, todayCount, monthSales, periodSales, prevSales, openOrders, channelRows, trendRows, customerTotal, customerNew, customerActiveRows, tablesActive, tablesOccupiedRows] = await Promise.all([
       prisma.order.aggregate({ where: { ...ctx.scope, ...completed, createdAt: { gte: dayStart, lte: now } }, _sum: { total: true }, _count: true }),
@@ -131,18 +133,18 @@ commandCenterRoutes.get('/overview', async (req, res, next) => {
     ]);
 
     const [incomePaid, expensePaid, openReceivables, openPayables, overdue, dueSoon, accounts, bankMovements, unreconciled, products, fiscalByStatus, fiscalSettings] = await Promise.all([
-      mayFinance ? prisma.financialEntry.aggregate({ where: { ...ctx.scope, type: FinancialEntryType.INCOME, status: FinancialEntryStatus.PAID, settledAt: { gte: from, lte: now } }, _sum: { paidAmount: true } }) : null,
-      mayFinance ? prisma.financialEntry.aggregate({ where: { ...ctx.scope, type: FinancialEntryType.EXPENSE, status: FinancialEntryStatus.PAID, settledAt: { gte: from, lte: now } }, _sum: { paidAmount: true } }) : null,
-      mayFinance ? prisma.financialEntry.aggregate({ where: { ...ctx.scope, type: FinancialEntryType.INCOME, status: FinancialEntryStatus.OPEN }, _sum: { amount: true } }) : null,
-      mayFinance ? prisma.financialEntry.aggregate({ where: { ...ctx.scope, type: FinancialEntryType.EXPENSE, status: FinancialEntryStatus.OPEN }, _sum: { amount: true } }) : null,
-      mayFinance ? prisma.financialEntry.aggregate({ where: { ...ctx.scope, type: FinancialEntryType.EXPENSE, status: FinancialEntryStatus.OPEN, dueAt: { lt: now } }, _sum: { amount: true }, _count: { _all: true } }) : null,
-      mayFinance ? prisma.financialEntry.aggregate({ where: { ...ctx.scope, type: FinancialEntryType.EXPENSE, status: FinancialEntryStatus.OPEN, dueAt: { gte: now, lte: new Date(now.getTime() + 7 * 86_400_000) } }, _sum: { amount: true }, _count: { _all: true } }) : null,
-      mayBanking ? prisma.bankAccount.findMany({ where: { tenantId: ctx.tenantId }, orderBy: { name: 'asc' } }) : [],
-      mayBanking ? prisma.financialEntry.groupBy({ by: ['bankAccountId', 'type'], where: { tenantId: ctx.tenantId, status: FinancialEntryStatus.PAID, bankAccountId: { not: null } }, _sum: { paidAmount: true }, _count: { _all: true } }) : [],
-      mayBanking ? prisma.financialEntry.count({ where: { tenantId: ctx.tenantId, status: FinancialEntryStatus.PAID, reconciledAt: null, bankAccountId: { not: null } } }) : 0,
-      mayStock ? prisma.product.findMany({ where: { ...ctx.scope, active: true, stockControlled: true }, select: { name: true, stockQuantity: true, stockMin: true }, take: 5000 }) : [],
-      mayFiscal ? prisma.fiscalDocument.groupBy({ by: ['status'], where: { tenantId: ctx.tenantId, createdAt: { gte: new Date(now.getTime() - 30 * 86_400_000) } }, _count: { _all: true } }) : [],
-      mayFiscal ? prisma.fiscalSettings.findUnique({ where: { tenantId: ctx.tenantId }, select: { environment: true, provider: true } }) : null,
+      mayFinance ? safeSection('Financeiro · recebido no período', () => prisma.financialEntry.aggregate({ where: { ...ctx.scope, type: FinancialEntryType.INCOME, status: FinancialEntryStatus.PAID, settledAt: { gte: from, lte: now } }, _sum: { paidAmount: true } }), null, degraded) : null,
+      mayFinance ? safeSection('Financeiro · pago no período', () => prisma.financialEntry.aggregate({ where: { ...ctx.scope, type: FinancialEntryType.EXPENSE, status: FinancialEntryStatus.PAID, settledAt: { gte: from, lte: now } }, _sum: { paidAmount: true } }), null, degraded) : null,
+      mayFinance ? safeSection('Financeiro · a receber', () => prisma.financialEntry.aggregate({ where: { ...ctx.scope, type: FinancialEntryType.INCOME, status: FinancialEntryStatus.OPEN }, _sum: { amount: true } }), null, degraded) : null,
+      mayFinance ? safeSection('Financeiro · a pagar', () => prisma.financialEntry.aggregate({ where: { ...ctx.scope, type: FinancialEntryType.EXPENSE, status: FinancialEntryStatus.OPEN }, _sum: { amount: true } }), null, degraded) : null,
+      mayFinance ? safeSection('Financeiro · vencidas', () => prisma.financialEntry.aggregate({ where: { ...ctx.scope, type: FinancialEntryType.EXPENSE, status: FinancialEntryStatus.OPEN, dueAt: { lt: now } }, _sum: { amount: true }, _count: { _all: true } }), null, degraded) : null,
+      mayFinance ? safeSection('Financeiro · vencem em 7 dias', () => prisma.financialEntry.aggregate({ where: { ...ctx.scope, type: FinancialEntryType.EXPENSE, status: FinancialEntryStatus.OPEN, dueAt: { gte: now, lte: new Date(now.getTime() + 7 * 86_400_000) } }, _sum: { amount: true }, _count: { _all: true } }), null, degraded) : null,
+      mayBanking ? safeSection('RM Bancário · contas', () => prisma.bankAccount.findMany({ where: { tenantId: ctx.tenantId }, orderBy: { name: 'asc' } }), [], degraded) : [],
+      mayBanking ? safeSection('RM Bancário · movimentos', () => prisma.financialEntry.groupBy({ by: ['bankAccountId', 'type'], where: { tenantId: ctx.tenantId, status: FinancialEntryStatus.PAID, bankAccountId: { not: null } }, _sum: { paidAmount: true }, _count: { _all: true } }), [], degraded) : [],
+      mayBanking ? safeSection('RM Bancário · conciliação', () => prisma.financialEntry.count({ where: { tenantId: ctx.tenantId, status: FinancialEntryStatus.PAID, reconciledAt: null, bankAccountId: { not: null } } }), 0, degraded) : 0,
+      mayStock ? safeSection('Estoque · produtos controlados', () => prisma.product.findMany({ where: { ...ctx.scope, active: true, stockControlled: true }, select: { name: true, stockQuantity: true, stockMin: true }, take: 5000 }), [] as Array<{ name: string; stockQuantity: Prisma.Decimal; stockMin: Prisma.Decimal | null }>, degraded) : [],
+      mayFiscal ? safeSection('Fiscal · situação', () => prisma.fiscalDocument.groupBy({ by: ['status'], where: { tenantId: ctx.tenantId, createdAt: { gte: new Date(now.getTime() - 30 * 86_400_000) } }, _count: { _all: true } }), [], degraded) : [],
+      mayFiscal ? safeSection('Fiscal · emitente', () => prisma.fiscalSettings.findUnique({ where: { tenantId: ctx.tenantId }, select: { environment: true, provider: true } }), null, degraded) : null,
     ]);
 
     // Bank balances with the exact same formula as RM Conexão Bancária (opening balance + PAID movements).
@@ -197,6 +199,7 @@ commandCenterRoutes.get('/overview', async (req, res, next) => {
         environment: fiscalSettings?.environment ?? 'HOMOLOGATION', provider: fiscalSettings?.provider ?? null,
       } : null,
       ai: DOMAINS.map(domain => ({ key: domain.key, name: domain.name, icon: domain.icon, description: domain.description, href: `/ai?domain=${domain.key}`, mayOpen: can(req, domainPermission(domain.key)) })),
+      degraded,
     });
   } catch (error) { return next(error); }
 });
@@ -204,34 +207,53 @@ commandCenterRoutes.get('/overview', async (req, res, next) => {
 // GET /command-center/alerts — every alert derived from real sources, plus the pending-work groups.
 commandCenterRoutes.get('/alerts', async (req, res, next) => {
   try {
-    const { alerts, blocked } = await collectAlerts(req);
-    return res.json({ alerts, blocked, pending: pendingGroups(alerts), generatedAt: new Date().toISOString() });
+    const { alerts, blocked, degraded } = await collectAlerts(req);
+    return res.json({ alerts, blocked, pending: pendingGroups(alerts), degraded, generatedAt: new Date().toISOString() });
   } catch (error) { return next(error); }
 });
 
 type ServiceStatus = 'ONLINE' | 'DEGRADED' | 'OFFLINE' | 'AWAITING_SETUP';
 type Service = { key: string; name: string; status: ServiceStatus; detail: string; href: string };
 
-// GET /command-center/services — monitoring of the infrastructure the Central depends on (database, worker,
-// WhatsApp, fiscal provider, marketplaces). Each status is proved, never assumed.
+// GET /command-center/services — monitoring of the infrastructure the Central depends on (database, pending
+// migrations, worker, WhatsApp, fiscal provider, marketplaces). Each status is proved, never assumed; every
+// lookup is independent, so one broken service degrades itself instead of breaking the panel.
 commandCenterRoutes.get('/services', async (req, res, next) => {
   try {
     const tenantId = req.auth!.tenantId!;
+    const degraded: DegradedSection[] = [];
     const services: Service[] = [{ key: 'api', name: 'API RM Restaurant', status: 'ONLINE', detail: 'Esta instância respondeu a esta consulta.', href: '/integrations' }];
     const started = Date.now();
     try { await prisma.$queryRaw`SELECT 1`; services.push({ key: 'database', name: 'Banco de dados', status: 'ONLINE', detail: `Resposta em ${Date.now() - started} ms`, href: '/integrations' }); }
     catch { services.push({ key: 'database', name: 'Banco de dados', status: 'OFFLINE', detail: 'Sem resposta à consulta de verificação.', href: '/integrations' }); }
 
+    // Pending-migration diagnosis: this lookup never throws (to_regclass returns null for a missing table), so the
+    // panel can tell the exact action instead of a blind 500.
+    try {
+      const structures = await prisma.$queryRaw<Array<{ dda: boolean; partner: boolean; connection: boolean; lastTest: boolean }>>`
+        SELECT
+          to_regclass('public."DdaBoleto"') IS NOT NULL AS "dda",
+          to_regclass('public."PartnerSetup"') IS NOT NULL AS "partner",
+          to_regclass('public."BankConnection"') IS NOT NULL AS "connection",
+          EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'MarketplaceProviderConfig' AND column_name = 'lastTestAt') AS "lastTest"`;
+      const state = structures[0];
+      const missing = [!state.dda && 'DdaBoleto (DDA)', !state.partner && 'PartnerSetup (homologação de parceiros)', !state.connection && 'BankConnection (Open Finance)', !state.lastTest && 'MarketplaceProviderConfig.lastTestAt (teste de conexão)'].filter(Boolean) as string[];
+      services.push(missing.length === 0
+        ? { key: 'migrations', name: 'Estrutura do banco (migrations)', status: 'ONLINE', detail: 'Todas as estruturas dos módulos recentes estão aplicadas.', href: '/integrations' }
+        : { key: 'migrations', name: 'Estrutura do banco (migrations)', status: 'AWAITING_SETUP', detail: `Migrations pendentes no banco de produção: ${missing.join(', ')}. Ação: rode \`npm run db:deploy\` no Shell do serviço da API (Render) com a DATABASE_DIRECT_URL, ou aplique pelo pipeline. Os blocos dependentes ficam degradados até lá.`, href: '/integrations' });
+    } catch (error) {
+      services.push({ key: 'migrations', name: 'Estrutura do banco (migrations)', status: 'DEGRADED', detail: 'Não foi possível verificar as estruturas do banco.', href: '/integrations' });
+      console.error('[command-center] migration diagnosis failed:', error instanceof Error ? error.stack : error);
+    }
+
     const worker = await readWorkerHealth(prisma).catch(() => null);
     if (worker) services.push({ key: 'worker', name: worker.mode === 'embedded' ? 'Worker (embutido na API)' : 'Worker dedicado', status: worker.status === 'up' ? 'ONLINE' : worker.status === 'degraded' ? 'DEGRADED' : worker.status === 'absent' ? 'AWAITING_SETUP' : 'OFFLINE', detail: worker.reason ?? `Tarefas ativas, último batimento ${worker.heartbeatAgeSeconds ?? '?'} s atrás`, href: '/settings' });
     else services.push({ key: 'worker', name: 'Worker', status: 'OFFLINE', detail: 'Não foi possível ler o estado do worker.', href: '/settings' });
 
-    const [whatsapp, fiscalSettings, ifoodRun, marketplaces] = await Promise.all([
-      prisma.whatsappSession.findUnique({ where: { tenantId }, select: { status: true, desired: true, phone: true, lastError: true } }),
-      prisma.fiscalSettings.findUnique({ where: { tenantId }, select: { environment: true, provider: true } }),
-      prisma.ifoodSyncRun.findFirst({ where: { tenantId }, orderBy: { updatedAt: 'desc' } }),
-      can(req, 'integrations.api:query') ? prisma.marketplaceProviderConfig.findMany({ where: { tenantId }, select: { provider: true, active: true } }) : null,
-    ]);
+    const whatsapp = await safeSection('WhatsApp · sessão', () => prisma.whatsappSession.findUnique({ where: { tenantId }, select: { status: true, desired: true, phone: true, lastError: true } }), null, degraded);
+    const fiscalSettings = await safeSection('Fiscal · emitente', () => prisma.fiscalSettings.findUnique({ where: { tenantId }, select: { environment: true, provider: true } }), null, degraded);
+    const ifoodRun = await safeSection('Integrações · iFood', () => prisma.ifoodSyncRun.findFirst({ where: { tenantId }, orderBy: { updatedAt: 'desc' } }), null, degraded);
+    const marketplaces = can(req, 'integrations.api:query') ? await safeSection('Integrações · marketplaces', () => prisma.marketplaceProviderConfig.findMany({ where: { tenantId }, select: { provider: true, active: true } }), null, degraded) : null;
     services.push(whatsapp?.status === 'CONNECTED'
       ? { key: 'whatsapp', name: 'WhatsApp', status: 'ONLINE', detail: `Sessão conectada (${whatsapp.phone ?? 'sem número exibido'}).`, href: '/whatsapp' }
       : whatsapp?.status === 'CONNECTING' ? { key: 'whatsapp', name: 'WhatsApp', status: 'DEGRADED', detail: `Conectando (desejado: ${whatsapp.desired}).`, href: '/whatsapp' }
@@ -252,6 +274,6 @@ commandCenterRoutes.get('/services', async (req, res, next) => {
         : { key: 'ifood', name: 'iFood', status: 'DEGRADED', detail: `Último ciclo ${ifoodRun?.lastStatus?.toLowerCase() ?? 'sem execução'}${ifoodRun?.consecutiveFailures ? ` com ${ifoodRun.consecutiveFailures} falha(s) seguida(s)` : ''}.`, href: '/integrations' });
     services.push({ key: 'marketplaces', name: 'Marketplaces e PIX', status: activeMarkets.length > 0 ? 'ONLINE' : 'AWAITING_SETUP', detail: activeMarkets.length > 0 ? `${activeMarkets.length} integração(ões) ativa(s): ${activeMarkets.map(item => item.provider).join(', ')}.` : 'Nenhum marketplace ativo — cadastre as credenciais.', href: '/integrations' });
 
-    return res.json({ services, generatedAt: new Date().toISOString() });
+    return res.json({ services, degraded, generatedAt: new Date().toISOString() });
   } catch (error) { return next(error); }
 });
