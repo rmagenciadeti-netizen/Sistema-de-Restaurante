@@ -1,0 +1,16 @@
+✔ marketplace credentials: the payload sends only known, non-empty values and explicit clearances (2.4992ms)
+✔ marketplace credentials: re-saving the same key removes it from the clearance list (merge wins) (0.2345ms)
+✔ marketplace credentials: the summary never shows values, only what is configured and what is missing (0.497ms)
+✔ marketplace credentials: brand identity per provider (colour + monogram) with a neutral fallback (0.1969ms)
+✔ marketplace credentials: official logos only for brands whose asset was reachable; the rest get an honest wordmark (0.4157ms)
+✔ marketplace credentials: homologation is honestly pending until the provider certifies the app (0.2578ms)
+✔ marketplace credentials: the save button only lights up when something was typed (0.2734ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 7
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 317.5091
+EXIT=0  
