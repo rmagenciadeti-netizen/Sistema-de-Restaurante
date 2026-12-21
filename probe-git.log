@@ -1,0 +1,19 @@
+2807965 security(rm-connect-bridge): webhook guard fail-closed - sem RM_CONNECT_WEBHOOK_TOKEN configurado a ponte recusa todo evento (header jamais abre sozinho); comparacao timing-safe + testes
+f987b15 Create web-tests.log
+2bb2b89 ok
+a7a65f4 fix(command-center): secoes degradam sem derrubar o painel; /services diagnostica migrations pendentes; web usa allSettled e mostra blocos degradados; guia: extrator segue componentes no Windows e licoes citam campos reais
+f95b237 blueprint: declara RM_CONNECT_WEBHOOK_TOKEN (valor gerido no painel Render)
+4d91adf ok
+3e4176f auditoria pos-publicacao: provisioning do RM Central de Comando (grant idempotente por auditoria, licencas ativas/legado), catalogo ACTIVE, menu e permissoes das rotas RM Connect
+e493ba3 comand
+e56be62 ok
+312b7e7 ok
+9ffb346 certo
+ad228a3 correcao
+ M api-dev.log
+ M apps/api/src/lib/access/catalog/admin.ts
+ M docs/RM-INTEGRACOES/BLOQUEIOS-EXTERNOS.md
+ M docs/RM-INTEGRACOES/HOMOLOGACOES.md
+ M docs/RM-INTEGRACOES/PROGRESSO.md
+ D tsc-api.log
+?? probe-git.log
