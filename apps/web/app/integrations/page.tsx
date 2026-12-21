@@ -318,8 +318,15 @@ function IntegrationsContent() {
                 provider="99"
                 name="99Food"
                 status="validating"
-                note={'Marketplace descontinuado pelo parceiro; mantido como "A validar" na arquitetura.'}
-                onPrimary={() => window.alert('99Food: marketplace descontinuado pelo parceiro. Sem API ativa, nada é simulado — o card permanece "A validar".')}
+                note={'Plataforma aberta do 99Food/DiDi (aderente ao Open Delivery); credenciamento pendente.'}
+                onPrimary={() => window.alert('99Food: plataforma aberta documentada (developer-food.99app.com) e aderente ao Open Delivery. Sem credenciamento/credenciais, nada é simulado — o card permanece "A validar".')}
+              />
+              <MarketplaceCard
+                provider="keeta"
+                name="KEETA"
+                status="validating"
+                note={'API Open Delivery documentada (api-docs.mykeeta.com); credenciamento via developers.mykeeta.com pendente.'}
+                onPrimary={() => window.alert('KEETA (grupo Meituan): API Open Delivery oficial documentada e aderente ao padrão Open Delivery. O credenciamento segue o fluxo oficial (signup, NDA, loja de teste, SIT/UAT) — até lá o parceiro entra como "A validar".')}
               />
             </div>
 

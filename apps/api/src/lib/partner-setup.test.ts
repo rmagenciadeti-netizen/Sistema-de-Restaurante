@@ -43,8 +43,14 @@ test('establishment completeness requires CNPJ, legal name and the partner store
 });
 
 test('the RM Connect catalog carries every partner the owner required, each with its own credential model', () => {
-  const required = ['ifood', '99food', 'rappi', 'delivery-much', 'aiqfome', 'delivery-direto', 'anota-ai', 'qita', 'delivery-manager', 'helpness', 'primavera', 'mt-entregas', 'nova', 'happy'];
+  // Marketplaces/canais de pedido: iFood, 99Food, Rappi, Delivery Much, KEETA, Aiqfome, Delivery Direto, Anota AI.
+  // Hubs e gerenciadores de entrega: Delivery Manager, Helpness, Primavera, MT Entregas, Nova, Happy.
+  const required = ['ifood', '99food', 'rappi', 'delivery-much', 'keeta', 'aiqfome', 'delivery-direto', 'anota-ai', 'delivery-manager', 'helpness', 'primavera', 'mt-entregas', 'nova', 'happy'];
   for (const provider of required) assert.ok((SUPPORTED_MARKETPLACE_PROVIDERS as readonly string[]).includes(provider), `missing partner ${provider}`);
+  // QITA was a wrong name for the KEETA marketplace: the correction keeps the provider list free of it.
+  assert.ok(!(SUPPORTED_MARKETPLACE_PROVIDERS as readonly string[]).includes('qita'), 'qita must not remain in the catalog (corrected to keeta)');
+  assert.equal(RM_CONNECT_PARTNERS.keeta.category, 'MARKETPLACE');
+  assert.match(RM_CONNECT_PARTNERS.keeta.label, /KEETA/);
   // Each partner has its own field model; only honest modes appear.
   for (const provider of SUPPORTED_MARKETPLACE_PROVIDERS) {
     const entry = RM_CONNECT_PARTNERS[provider];
@@ -53,10 +59,11 @@ test('the RM Connect catalog carries every partner the owner required, each with
     assert.ok(MARKETPLACE_PROVIDER_FIELDS[provider].fields.length >= 3, `${provider} needs its own credential fields`);
     assert.ok(MARKETPLACE_PROVIDER_FIELDS[provider].fields.some(field => field.required), `${provider} needs required fields`);
     assert.ok(typeof entry.note === 'string' && entry.note.length > 10, `${provider} must say what is pending`);
+    assert.ok(Array.isArray(entry.requestChannel.requirements) && entry.requestChannel.requirements.length > 0, `${provider} must state how to request the integration`);
   }
   // The only DIRECT adapter is the one really implemented; everything else states how it works today.
   assert.equal(RM_CONNECT_PARTNERS.ifood.mode, 'DIRECT');
-  assert.ok(RM_CONNECT_PARTNERS.qita.mode !== 'DIRECT');
+  assert.ok(RM_CONNECT_PARTNERS.keeta.mode !== 'DIRECT');
   assert.ok(RM_CONNECT_PARTNERS.helpness.mode === 'PENDING_PARTNER');
   assert.ok(RM_CONNECT_PARTNERS.primavera.mode === 'PENDING_PARTNER');
   // No partner shares the iFood field model (each authentication is its own).

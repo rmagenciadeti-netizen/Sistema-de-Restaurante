@@ -84,9 +84,49 @@ rmConnectRoutes.get('/catalog', async (req, res, next) => {
   } catch (error) { return next(error); }
 });
 
-// POST /rm-connect/:provider/test — the connection test. DIRECT partners run a real cycle; BRIDGE/PENDING_PARTNER
-// partners get a format/completeness validation that says exactly what still depends on the partner. The result is
-// stored (lastTest*) so the screen shows when it ran and what it proved — never a claimed authentication.
+// The connection test itself, shared by POST /:provider/test and the structured test suite. DIRECT partners run a
+// real cycle; BRIDGE/PENDING_PARTNER partners get a format/completeness validation that says exactly what still
+// depends on the partner — never a claimed authentication.
+async function executeConnectionTest(tenantId: string, provider: SupportedMarketplaceProvider, credentials: Record<string, string>, actorUserId: string | null): Promise<{ ok: boolean; message: string; missing: string[] }> {
+  const fields = MARKETPLACE_PROVIDER_FIELDS[provider];
+  const missing = fields.fields.filter(field => field.required && !credentials[field.key]).map(field => field.label);
+  if (provider === 'ifood') {
+    const integration = await prisma.integration.findFirst({ where: { tenantId, provider: 'ifood', active: true }, select: { id: true, unitId: true }, orderBy: { createdAt: 'desc' } });
+    if (!integration?.unitId) return { ok: false, message: 'Crie a integração de entrada do iFood (Integrações › Marketplaces e API) para definir a unidade que recebe os pedidos.', missing };
+    const result = await runIfoodPollCycle(prisma, { tenantId, unitId: integration.unitId, integrationId: integration.id, storedCredentials: credentials, source: 'manual', actorUserId });
+    if (result.kind === 'skipped-lease') return { ok: false, message: result.message, missing };
+    const ok = result.kind === 'ran' && result.status === 'SUCCESS';
+    return { ok, message: ok ? 'Ciclo real executado: autenticação e leitura de eventos validadas junto ao iFood.' : `Ciclo real executado com status ${result.kind === 'ran' ? result.status : result.kind} — confira o diagnóstico do iFood.`, missing };
+  }
+  const invalidUrl = typeof credentials.apiUrl === 'string' && !/^https?:\/\//i.test(credentials.apiUrl);
+  if (missing.length > 0 || invalidUrl) {
+    return { ok: false, message: `Validação falhou: ${[...missing, ...(invalidUrl ? ['URL base inválida'] : [])].join('; ')}.`, missing };
+  }
+  return {
+    ok: true,
+    message: RM_CONNECT_PARTNERS[provider].mode === 'PENDING_PARTNER'
+      ? 'Credenciais válidas em formato e completude. A autenticação real depende do fornecedor liberar o ambiente de homologação (dependência externa registrada no fluxo).'
+      : 'Credenciais válidas em formato e completude. A autenticação real acontece no primeiro ciclo do RM Connect Bridge — o status do parceiro acompanha o fluxo de homologação.',
+    missing,
+  };
+}
+
+async function storeConnectionTestResult(tenantId: string, provider: SupportedMarketplaceProvider, ok: boolean, message: string): Promise<boolean> {
+  try {
+    await prisma.marketplaceProviderConfig.upsert({
+      where: { tenantId_provider: { tenantId, provider } },
+      create: { tenantId, provider, lastTestAt: new Date(), lastTestOk: ok, lastTestMessage: message },
+      update: { lastTestAt: new Date(), lastTestOk: ok, lastTestMessage: message },
+    });
+    return true;
+  } catch (error) {
+    if (error instanceof Error && /lastTest(At|Ok|Message).*does not exist/i.test(error.message)) return false;
+    throw error;
+  }
+}
+
+// POST /rm-connect/:provider/test — the connection test. The result is stored (lastTest*) so the screen shows when
+// it ran and what it proved — never a claimed authentication.
 rmConnectRoutes.post('/:provider/test', async (req, res, next) => {
   try {
     const provider = req.params.provider;
@@ -94,41 +134,84 @@ rmConnectRoutes.post('/:provider/test', async (req, res, next) => {
     const tenantId = req.auth!.tenantId!;
     const credentials = await loadMarketplaceProviderCredentials(tenantId, provider);
     if (!credentials) return res.status(409).json({ message: 'Cadastre as credenciais antes de testar a conexão.' });
-    const fields = MARKETPLACE_PROVIDER_FIELDS[provider];
-    const missing = fields.fields.filter(field => field.required && !credentials[field.key]).map(field => field.label);
+    const result = await executeConnectionTest(tenantId, provider, credentials, req.auth!.userId);
+    const stored = await storeConnectionTestResult(tenantId, provider, result.ok, result.message);
+    if (!stored) return res.status(503).json({ message: 'O teste foi executado, mas a gravação do resultado falhou: a migration que cria as colunas lastTest* (rm_connect_dda) ainda não foi aplicada no banco. Rode `npm run db:deploy` no Shell do serviço da API (Render).' });
+    return res.json({ provider, ok: result.ok, message: result.message, missing: result.missing });
+  } catch (error) { return next(error); }
+});
 
-    let ok = false;
-    let message: string;
-    if (provider === 'ifood') {
-      const integration = await prisma.integration.findFirst({ where: { tenantId, provider: 'ifood', active: true }, select: { id: true, unitId: true }, orderBy: { createdAt: 'desc' } });
-      if (!integration?.unitId) return res.status(409).json({ message: 'Crie a integração de entrada do iFood (Integrações › Marketplaces e API) para definir a unidade que recebe os pedidos.' });
-      const result = await runIfoodPollCycle(prisma, { tenantId, unitId: integration.unitId, integrationId: integration.id, storedCredentials: credentials, source: 'manual', actorUserId: req.auth!.userId });
-      if (result.kind === 'skipped-lease') return res.status(409).json({ message: result.message });
-      ok = result.kind === 'ran' && result.status === 'SUCCESS';
-      message = ok ? 'Ciclo real executado: autenticação e leitura de eventos validadas junto ao iFood.' : `Ciclo real executado com status ${result.kind === 'ran' ? result.status : result.kind} — confira o diagnóstico do iFood.`;
+type SuiteCheck = { key: string; label: string; ok: boolean | null; detail: string };
+
+// POST /rm-connect/:provider/test-suite — the structured integration test per partner. Each applicable step runs in
+// order with an honest verdict (ok / not applicable) and the evidence is stored on the setup row: what ran, when
+// and what it proved. Sandbox/test orders are never faked here: only the iFood cycle really contacts the partner;
+// the other steps validate local state and declare the external dependency in the details.
+rmConnectRoutes.post('/:provider/test-suite', async (req, res, next) => {
+  try {
+    const provider = req.params.provider;
+    if (!isSupported(provider)) return res.status(404).json({ message: 'Parceiro não cadastrado no catálogo do RM Connect.' });
+    const tenantId = req.auth!.tenantId!;
+    const entry = RM_CONNECT_PARTNERS[provider];
+    const setup = await prisma.partnerSetup.findUnique({ where: { tenantId_provider: { tenantId, provider } } });
+    const credentials = await loadMarketplaceProviderCredentials(tenantId, provider);
+    const fields = MARKETPLACE_PROVIDER_FIELDS[provider].fields;
+    const checks: SuiteCheck[] = [];
+
+    // 1. Establishment registration.
+    const establishmentOk = establishmentComplete(setup ?? {});
+    checks.push({ key: 'establishment', label: 'Cadastro do estabelecimento', ok: establishmentOk, detail: establishmentOk ? 'CNPJ, razão social e código da loja preenchidos.' : 'Complete CNPJ, razão social e código da loja no painel do parceiro.' });
+
+    // 2. Required credentials.
+    const missingRequired = fields.filter(field => field.required && !credentials?.[field.key]);
+    checks.push({ key: 'credentials', label: 'Credenciais obrigatórias', ok: credentials !== null && missingRequired.length === 0, detail: credentials ? (missingRequired.length === 0 ? `${fields.length} campo(s) do modelo ${entry.label} cadastrado(s).` : `Faltando: ${missingRequired.map(field => field.label).join('; ')}.`) : 'Nenhuma credencial cadastrada.' });
+
+    // 3. Value formats (complete URL, non-empty secrets).
+    if (credentials) {
+      const invalidUrl = typeof credentials.apiUrl === 'string' && credentials.apiUrl.length > 0 && !/^https?:\/\//i.test(credentials.apiUrl);
+      const emptySecrets = fields.filter(field => field.secret === true && credentials[field.key] !== undefined && credentials[field.key].trim() === '').map(field => field.label);
+      checks.push({ key: 'format', label: 'Formato dos valores', ok: !invalidUrl && emptySecrets.length === 0, detail: invalidUrl ? 'URL base inválida (use http/https completo).' : emptySecrets.length > 0 ? `Segredos vazios: ${emptySecrets.join('; ')}.` : 'Valores com o formato esperado (URL completa; segredos não vazios).' });
     } else {
-      const invalidUrl = typeof credentials.apiUrl === 'string' && !/^https?:\/\//i.test(credentials.apiUrl);
-      if (missing.length > 0 || invalidUrl) { ok = false; message = `Validação falhou: ${[...missing, ...(invalidUrl ? ['URL base inválida'] : [])].join('; ')}.`; }
-      else {
-        ok = true;
-        message = RM_CONNECT_PARTNERS[provider].mode === 'PENDING_PARTNER'
-          ? 'Credenciais válidas em formato e completude. A autenticação real depende do fornecedor liberar o ambiente de homologação (dependência externa registrada no fluxo).'
-          : 'Credenciais válidas em formato e completude. A autenticação real acontece no primeiro ciclo do RM Connect Bridge — o status do parceiro acompanha o fluxo de homologação.';
-      }
+      checks.push({ key: 'format', label: 'Formato dos valores', ok: null, detail: 'Não aplicável: nenhuma credencial cadastrada.' });
     }
-    try {
-      await prisma.marketplaceProviderConfig.upsert({
-        where: { tenantId_provider: { tenantId, provider } },
-        create: { tenantId, provider, lastTestAt: new Date(), lastTestOk: ok, lastTestMessage: message },
-        update: { lastTestAt: new Date(), lastTestOk: ok, lastTestMessage: message },
-      });
-    } catch (error) {
-      if (error instanceof Error && /lastTest(At|Ok|Message).*does not exist/i.test(error.message)) {
-        return res.status(503).json({ message: 'O teste foi executado, mas a gravação do resultado falhou: a migration que cria as colunas lastTest* (rm_connect_dda) ainda não foi aplicada no banco. Rode `npm run db:deploy` no Shell do serviço da API (Render).' });
-      }
-      throw error;
+
+    // 4. Inbound channel (the integration key that receives orders from the partner/bridge).
+    const integration = await prisma.integration.findFirst({ where: { tenantId, provider, active: true }, select: { id: true, unitId: true } });
+    checks.push({ key: 'inbound', label: 'Canal de entrada de pedidos', ok: Boolean(integration?.unitId), detail: integration?.unitId ? `Integração ativa apontando para uma unidade — pedidos entram por POST /inbound/${provider}/orders.` : `Crie a integração de entrada (${entry.label}) em Integrações › Marketplaces e API para definir a unidade que recebe os pedidos.` });
+
+    // 5. Connection/authentication (the same code path of the manual connection test).
+    if (credentials) {
+      const connection = await executeConnectionTest(tenantId, provider, credentials, req.auth!.userId);
+      checks.push({ key: 'connection', label: 'Conexão/autenticação', ok: connection.ok, detail: connection.message });
+      await storeConnectionTestResult(tenantId, provider, connection.ok, connection.message);
+    } else {
+      checks.push({ key: 'connection', label: 'Conexão/autenticação', ok: null, detail: 'Bloqueado até cadastrar as credenciais do parceiro.' });
     }
-    return res.json({ provider, ok, message, missing });
+
+    // 6. Bridge webhook token (the shared secret of the RM Connect bridge inbound webhook).
+    if (entry.mode === 'BRIDGE') {
+      const webhookTokenConfigured = Boolean(process.env.RM_CONNECT_WEBHOOK_TOKEN);
+      checks.push({ key: 'webhook', label: 'Webhook da ponte (RM Connect Bridge)', ok: webhookTokenConfigured, detail: webhookTokenConfigured ? 'Token do webhook configurado no ambiente (RM_CONNECT_WEBHOOK_TOKEN) — eventos de cancelamento e DDA podem ser validados.' : 'Defina RM_CONNECT_WEBHOOK_TOKEN no ambiente da API para validar os eventos recebidos pela ponte.' });
+    }
+
+    // 7. Logistics — only when the partner really offers it through an implemented API. No delivery hub has a
+    // reachable contract today, so the step answers honestly that it depends on the provider.
+    if (entry.capabilities.includes('request-delivery')) {
+      checks.push({ key: 'logistics', label: 'Logística (cotação/despacho)', ok: null, detail: 'A API de logística deste parceiro ainda não foi liberada/documentada — nenhuma cotação ou despacho é simulado. A solicitação fica registrada no fluxo de homologação.' });
+    }
+
+    const ranAt = new Date();
+    if (setup) {
+      const previous = (setup.operations as Record<string, unknown> | null) ?? {};
+      await prisma.partnerSetup.update({ where: { id: setup.id }, data: { operations: { ...previous, testSuite: { ranAt: ranAt.toISOString(), checks } } } });
+    } else {
+      // No setup row yet: create one so the evidence is not lost (all establishment fields stay empty — the status
+      // derivation keeps saying what is missing).
+      await prisma.partnerSetup.create({ data: { tenantId, provider, operations: { testSuite: { ranAt: ranAt.toISOString(), checks } } } });
+    }
+    await prisma.auditLog.create({ data: { tenantId, actorUserId: req.auth!.userId, action: 'PARTNER_TEST_SUITE_RAN', entityType: 'PartnerSetup', entityId: provider, metadata: { provider, ranAt: ranAt.toISOString(), passed: checks.filter(check => check.ok === true).length, failed: checks.filter(check => check.ok === false).length } } });
+    const { derived } = await deriveForProvider(tenantId, provider);
+    return res.json({ provider, ranAt: ranAt.toISOString(), checks, status: derived });
   } catch (error) { return next(error); }
 });
 
@@ -147,7 +230,8 @@ rmConnectRoutes.get('/:provider/setup', async (req, res, next) => {
     if (!isSupported(provider)) return res.status(404).json({ message: 'Parceiro não cadastrado no catálogo do RM Connect.' });
     const { setup, config, derived } = await deriveForProvider(req.auth!.tenantId!, provider);
     const test = config as { credentialsUpdatedAt?: Date | null; lastTestAt?: Date | null; lastTestOk?: boolean | null; lastTestMessage?: string | null } | null;
-    return res.json({ item: setup, catalog: RM_CONNECT_PARTNERS[provider], status: derived, credentialsUpdatedAt: test?.credentialsUpdatedAt ?? null, lastTest: { at: test?.lastTestAt ?? null, ok: test?.lastTestOk ?? null, message: test?.lastTestMessage ?? null } });
+    const operations = (setup?.operations as { testSuite?: { ranAt: string; checks: SuiteCheck[] } } | null) ?? null;
+    return res.json({ item: setup, catalog: RM_CONNECT_PARTNERS[provider], status: derived, credentialsUpdatedAt: test?.credentialsUpdatedAt ?? null, lastTest: { at: test?.lastTestAt ?? null, ok: test?.lastTestOk ?? null, message: test?.lastTestMessage ?? null }, testSuite: operations?.testSuite ?? null });
   } catch (error) { return next(error); }
 });
 

@@ -56,6 +56,8 @@ export type AlertSource = {
   ordersStalled: { count: number; oldestMinutes: number | null };
   ddaOverdue: { count: number; total: number };
   ddaUnidentified: { count: number };
+  // RM Connect partners (real state derived from the stored setup/credential rows — never a claimed connection).
+  partners: { awaitingCredentials: { slug: string; label: string }[]; testFailed: { slug: string; label: string }[]; awaitingHomologation: { slug: string; label: string }[] };
 };
 
 // Derives every alert of the Central from real data sources. An alert only exists when its source says so —
@@ -144,6 +146,28 @@ export function buildAlerts(source: AlertSource): CCAlert[] {
     impact: 'Sem fornecedor, o boleto não vira conta a pagar nem entra na conciliação.',
     recommendation: 'Identifique os beneficiários na aba DDA do RM Bancário.',
     href: '/banking', actionLabel: 'Abrir DDA', createdAt: null });
+
+  // RM Connect partners: only flows the restaurant already started generate alerts (no noise for a fresh catalog).
+  const partnerList = (partners: { slug: string; label: string }[]) => partners.map(partner => partner.label).join(', ') || '';
+  const partnerHref = (partners: { slug: string; label: string }[]) => `/integrations?tab=marketplaces&partner=${encodeURIComponent(partners[0]?.slug ?? '')}`;
+  if (source.partners.testFailed.length > 0) push({ key: 'rm-connect.test-failed', severity: 'HIGH', category: 'INTEGRATION', origin: 'RM Connect',
+    title: `Teste de conexão reprovado: ${partnerList(source.partners.testFailed)}`,
+    description: `O último teste de conexão do(s) parceiro(s) ${partnerList(source.partners.testFailed)} falhou.`,
+    impact: 'Pedidos/credenciais deste canal podem estar com problema.',
+    recommendation: 'Abra o parceiro no RM Connect, corrija as credenciais e rode "Testar integração" novamente.',
+    href: partnerHref(source.partners.testFailed), actionLabel: 'Abrir parceiro', createdAt: null });
+  if (source.partners.awaitingCredentials.length > 0) push({ key: 'rm-connect.awaiting-credentials', severity: 'MEDIUM', category: 'INTEGRATION', origin: 'RM Connect',
+    title: `Credenciais faltantes: ${partnerList(source.partners.awaitingCredentials)}`,
+    description: `O fluxo de integração foi iniciado, mas faltam credenciais do(s) parceiro(s) ${partnerList(source.partners.awaitingCredentials)}.`,
+    impact: 'Nada circula com o parceiro enquanto as credenciais não forem cadastradas.',
+    recommendation: 'Cadastre as credenciais no painel do parceiro (dados fornecidos por eles).',
+    href: partnerHref(source.partners.awaitingCredentials), actionLabel: 'Abrir parceiro', createdAt: null });
+  if (source.partners.awaitingHomologation.length > 0) push({ key: 'rm-connect.awaiting-homologation', severity: 'LOW', category: 'INTEGRATION', origin: 'RM Connect',
+    title: `Homologação aguardando o parceiro: ${partnerList(source.partners.awaitingHomologation)}`,
+    description: `Protocolos entregues ao(s) parceiro(s) ${partnerList(source.partners.awaitingHomologation)} aguardam retorno externo.`,
+    impact: 'O canal só entra em operação após a aprovação externa.',
+    recommendation: 'Cobre o protocolo pelo contato oficial do parceiro e registre o retorno no painel dele.',
+    href: partnerHref(source.partners.awaitingHomologation), actionLabel: 'Abrir parceiro', createdAt: null });
 
   return alerts;
 }

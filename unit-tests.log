@@ -1,0 +1,22 @@
+✔ percentChange computes the growth between periods and refuses to invent a comparison (1.2801ms)
+✔ completeTrend fills the missing days with zeros in order (2.5813ms)
+✔ buildAlerts returns nothing when every source is healthy (0.4758ms)
+✔ buildAlerts derives the right severity and screen for each real source (0.4434ms)
+✔ pendingGroups counts only categories that have alerts, with their critical count (0.3405ms)
+✔ dda problems surface as banking alerts with the right actions (0.2813ms)
+✔ RM Connect partner problems surface as integration alerts deep-linking the partner screen (0.3824ms)
+✔ sortAlerts orders by severity rank (critical first, informational last) (0.2501ms)
+✔ the partner status derives from real facts, in precedence order (4.0438ms)
+✔ every derived status explains what is missing, who provides it and the action (33.5817ms)
+✔ the homologation protocol is stable in shape and unique in practice (1.2608ms)
+✔ establishment completeness requires CNPJ, legal name and the partner store code (0.2281ms)
+✔ the RM Connect catalog carries every partner the owner required, each with its own credential model (0.4845ms)
+ℹ tests 13
+ℹ suites 0
+ℹ pass 13
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 803.4651
+EXIT=0  

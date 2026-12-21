@@ -18,6 +18,7 @@ const emptySource: AlertSource = {
   ordersStalled: { count: 0, oldestMinutes: null },
   ddaOverdue: { count: 0, total: 0 },
   ddaUnidentified: { count: 0 },
+  partners: { awaitingCredentials: [], testFailed: [], awaitingHomologation: [] },
 };
 
 test('percentChange computes the growth between periods and refuses to invent a comparison', () => {
@@ -92,6 +93,25 @@ test('dda problems surface as banking alerts with the right actions', () => {
   assert.ok((byKey.get('dda.overdue')?.description ?? '').includes('450.90'));
   assert.equal(byKey.get('dda.overdue')?.href, '/banking');
   assert.equal(byKey.get('dda.unidentified')?.severity, 'MEDIUM');
+});
+
+test('RM Connect partner problems surface as integration alerts deep-linking the partner screen', () => {
+  const alerts = buildAlerts({
+    ...emptySource,
+    partners: {
+      awaitingCredentials: [{ slug: 'keeta', label: 'KEETA' }],
+      testFailed: [{ slug: 'rappi', label: 'Rappi' }],
+      awaitingHomologation: [{ slug: 'delivery-manager', label: 'Delivery Manager' }],
+    },
+  });
+  const byKey = new Map(alerts.map(alert => [alert.key, alert]));
+  assert.equal(byKey.get('rm-connect.test-failed')?.severity, 'HIGH');
+  assert.ok((byKey.get('rm-connect.test-failed')?.title ?? '').includes('Rappi'), 'the partner label appears in the alert');
+  assert.equal(byKey.get('rm-connect.test-failed')?.href, '/integrations?tab=marketplaces&partner=rappi');
+  assert.equal(byKey.get('rm-connect.awaiting-credentials')?.severity, 'MEDIUM');
+  assert.equal(byKey.get('rm-connect.awaiting-credentials')?.href, '/integrations?tab=marketplaces&partner=keeta');
+  assert.equal(byKey.get('rm-connect.awaiting-homologation')?.severity, 'LOW');
+  assert.equal(byKey.get('rm-connect.awaiting-homologation')?.href, '/integrations?tab=marketplaces&partner=delivery-manager');
 });
 
 test('sortAlerts orders by severity rank (critical first, informational last)', () => {

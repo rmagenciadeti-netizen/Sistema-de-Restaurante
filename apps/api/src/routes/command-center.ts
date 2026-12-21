@@ -6,6 +6,7 @@ import { can } from '../lib/access/can';
 import { readWorkerHealth } from '../lib/worker-health';
 import { DOMAINS, domainPermission } from '../lib/ai/domains';
 import { buildAlerts, completeTrend, pendingGroups, percentChange, sortAlerts, safeSection, type DegradedSection, type CCAlert } from '../lib/command-center';
+import { RM_CONNECT_PARTNERS } from '../lib/marketplace-provider-config';
 
 // RM Central de Comando — the consolidation endpoints of the mega dashboard. Every number comes from the module
 // that owns the data (orders, financial, banking, inventory, fiscal, integrations, worker) — this router only
@@ -39,7 +40,7 @@ export async function collectAlerts(req: { auth?: { tenantId?: string | null; un
   const blocked = [!mayFinance && 'FINANCE', !mayBanking && 'BANKING', !mayStock && 'STOCK', !mayFiscal && 'FISCAL', !mayIntegrations && 'INTEGRATIONS'].filter(Boolean) as string[];
 
   const degraded: DegradedSection[] = [];
-  const [overdue, overdueNearest, dueSoon, worker, ifoodRun, bankAccounts, unreconciled, products, rejected, fiscalByStatus, contingency, stalledCount, stalledOldest, ddaGroups] = await Promise.all([
+  const [overdue, overdueNearest, dueSoon, worker, ifoodRun, bankAccounts, unreconciled, products, rejected, fiscalByStatus, contingency, stalledCount, stalledOldest, ddaGroups, partnerState] = await Promise.all([
     mayFinance ? safeSection('Financeiro · contas vencidas', () => prisma.financialEntry.aggregate({ where: { ...ctx.scope, type: FinancialEntryType.EXPENSE, status: FinancialEntryStatus.OPEN, dueAt: { lt: now } }, _sum: { amount: true }, _count: { _all: true } }), null, degraded) : null,
     mayFinance ? safeSection('Financeiro · vencimento mais próximo', () => prisma.financialEntry.findFirst({ where: { ...ctx.scope, type: FinancialEntryType.EXPENSE, status: FinancialEntryStatus.OPEN, dueAt: { lt: now } }, orderBy: { dueAt: 'asc' }, select: { dueAt: true } }), null, degraded) : null,
     mayFinance ? safeSection('Financeiro · contas a vencer', () => prisma.financialEntry.aggregate({ where: { ...ctx.scope, type: FinancialEntryType.EXPENSE, status: FinancialEntryStatus.OPEN, dueAt: { gte: now, lte: weekAhead } }, _sum: { amount: true }, _count: { _all: true } }), null, degraded) : null,
@@ -54,6 +55,10 @@ export async function collectAlerts(req: { auth?: { tenantId?: string | null; un
     safeSection('Operação · pedidos parados', () => prisma.order.count({ where: { ...ctx.scope, status: { in: [OrderStatus.OPEN, OrderStatus.PREPARING, OrderStatus.READY] }, createdAt: { lt: twoHoursAgo } } }), 0, degraded),
     safeSection('Operação · pedido mais antigo', () => prisma.order.findFirst({ where: { ...ctx.scope, status: { in: [OrderStatus.OPEN, OrderStatus.PREPARING, OrderStatus.READY] } }, orderBy: { createdAt: 'asc' }, select: { createdAt: true } }), null, degraded),
     mayBanking ? safeSection('DDA · boletos', () => prisma.ddaBoleto.groupBy({ by: ['status'], where: { tenantId: ctx.tenantId, status: { in: ['OVERDUE', 'PENDING'] } }, _count: { _all: true }, _sum: { originalAmount: true } }), [], degraded) : [],
+    mayIntegrations ? safeSection('RM Connect · parceiros', async () => ({
+      configs: await prisma.marketplaceProviderConfig.findMany({ where: { tenantId: ctx.tenantId }, select: { provider: true, credentialsUpdatedAt: true, lastTestOk: true } }),
+      setups: await prisma.partnerSetup.findMany({ where: { tenantId: ctx.tenantId }, select: { provider: true, protocol: true, externalStatus: true } }),
+    }), null, degraded) : null,
   ]);
 
   const stockLowItems = products
@@ -63,6 +68,14 @@ export async function collectAlerts(req: { auth?: { tenantId?: string | null; un
   const ddaCount = (status: string) => ddaGroups.find(row => row.status === status)?._count._all ?? 0;
   const ddaTotal = (status: string) => Number(ddaGroups.find(row => row.status === status)?._sum.originalAmount ?? 0);
   const whatsappLive = worker?.whatsappSessions?.sessions ? worker.whatsappSessions.sessions.live : null;
+
+  // RM Connect partner alerts, derived only from rows the restaurant itself created (a flow never started stays
+  // silent). Labels come from the catalog; the alert deep-links straight to the partner screen.
+  const partnerLabel = (provider: string) => RM_CONNECT_PARTNERS[provider as keyof typeof RM_CONNECT_PARTNERS]?.label ?? provider;
+  const partnersConfigured = new Set((partnerState?.configs ?? []).filter(config => config.credentialsUpdatedAt !== null).map(config => config.provider));
+  const partnersTestFailed = (partnerState?.configs ?? []).filter(config => config.lastTestOk === false).map(config => ({ slug: config.provider, label: partnerLabel(config.provider) }));
+  const partnersAwaitingCredentials = (partnerState?.setups ?? []).filter(setup => !partnersConfigured.has(setup.provider)).map(setup => ({ slug: setup.provider, label: partnerLabel(setup.provider) }));
+  const partnersAwaitingHomologation = (partnerState?.setups ?? []).filter(setup => setup.protocol !== null && (setup.externalStatus === null || setup.externalStatus === 'AWAITING_PARTNER' || setup.externalStatus === 'IN_ANALYSIS')).map(setup => ({ slug: setup.provider, label: partnerLabel(setup.provider) }));
 
   const source = {
     accountsOverdue: { count: overdue?._count._all ?? 0, total: Number(overdue?._sum.amount ?? 0), nearestDueAt: overdueNearest?.dueAt?.toISOString() ?? null },
@@ -80,6 +93,7 @@ export async function collectAlerts(req: { auth?: { tenantId?: string | null; un
     ordersStalled: { count: stalledCount, oldestMinutes: stalledOldest ? Math.round((now.getTime() - stalledOldest.createdAt.getTime()) / 60_000) : null },
     ddaOverdue: { count: ddaCount('OVERDUE'), total: ddaTotal('OVERDUE') },
     ddaUnidentified: { count: ddaCount('PENDING') },
+    partners: { awaitingCredentials: partnersAwaitingCredentials, testFailed: partnersTestFailed, awaitingHomologation: partnersAwaitingHomologation },
   };
   return { alerts: sortAlerts(buildAlerts(source)), blocked, degraded };
 }

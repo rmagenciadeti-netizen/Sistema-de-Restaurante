@@ -2,20 +2,40 @@
 
 > Levantamento real em 20/12/2026. "Adaptador" significa código no repositório que chama a API oficial. Nada aqui implica homologação.
 
-## Identidade visual dos parceiros (rodada 6)
+## Rodada 8 — verificação oficial de documentação e correção QITA → KEETA (21/12/2026)
+
+Fontes oficiais consultadas nesta rodada (data da verificação: 21/12/2026). Só entra aqui o que foi verificado de verdade; o que não respondeu fica como pendência declarada.
+
+| Parceiro | Documentação oficial verificada | O que a fonte confirma | Pendência externa |
+| --- | --- | --- | --- |
+| KEETA | `https://api-docs.mykeeta.com/apis/opendelivery` (Keeta Open Delivery API, spec OpenAPI **v1.0.7**, download `opendelivery.json/.yaml`), `https://developers.mykeeta.com/` | Servidor de produção `https://open.mykeeta.com/api/open/opendelivery`; seções: Autenticação Merchant, Pedidos (Polling, Webhook, Order API, Merchant Fulfill), Autorização do Merchant (self-serve), Cálculo de Assinatura, Loja de Teste; fluxo oficial de credenciamento em 7 etapas: Developer Signup (retorno em até 5 dias úteis) → NDA → materiais (conta de desenvolvedor + loja de teste) → desenvolvimento (Basic/Order/Product/Store APIs) → SIT → registro de marca → UAT; aderência ao Open Delivery concluída (blog oficial do Open Delivery, 10/11/2025) | Developer Signup + NDA + SIT/UAT conduzidos pela Keeta (formulário no portal oficial) |
+| 99Food | `https://developer-food.99app.com/pt-BR/home` (portal "DiDi Food · Open platform"), diretório `https://aderentes.opendelivery.com.br/`, blog Open Delivery | Portal aberto oficial existe (SPA — conteúdo técnico exige JS); aderência ao Open Delivery concluída junto com a Keeta (10/11/2025) | Credenciamento do estabelecimento/ERP junto ao 99Food/DiDi |
+| Rappi | `https://dev-portal.rappi.com/pt/` | Portal oficial acessível com: Processo de Autenticação, Self-Onboarding, Administrar Cardápios, Administrar Pedidos, Administrar Disponibilidade, Eventos de Webhook, Referência da API (REST) | Programa de partners Rappi (contato/sponsor comercial + sandbox) |
+| Delivery Much | `https://developer.deliverymuch.com.br/` | Portal de desenvolvedores oficial acessível (SPA) | Credenciamento + token de integração |
+| iFood | `https://developer.ifood.com.br` (já implementado; polling real ativo) | Portal do Desenvolvedor; Merchant API e Catalog v2.0 em uso no adaptador | Webhooks oficiais do iFood (portal retornou 403 nas páginas de webhook nas rodadas 4–7; polling continua o mecanismo ativo) |
+| Aiqfome | `https://developer.aiqfome.com/` → **403** na verificação de 21/12/2026 | Portal existe mas bloqueou o acesso automatizado | Credenciamento + acesso à documentação (canal comercial) |
+| Anota AI | `https://anota.ai/` | Site institucional; sistema de pedidos por WhatsApp/cardápio digital; API pública de integração **não localizada** | Contato comercial + documentação de API |
+| Delivery Direto | `https://deliverydireto.com.br/` | Plataforma própria (LWSA) com módulo pago "Conexão com seu sistema de caixa (Saipos, Colibri, Totvs Chef)"; API pública **não localizada** | Contratação do módulo + credenciais |
+| Delivery Manager / Helpness / Primavera / MT Entregas / Nova / Happy | — | Nenhum portal público de API localizado nas verificações das rodadas 6–8 | Contato comercial + documentação oficial |
+
+**Correção QITA → KEETA:** o catálogo carregava o parceiro `qita` ("QITA") como hub de entregas — nome incorreto. A verificação oficial confirma que a marca é **KEETA** (marketplace internacional do grupo Meituan) e que ela é um **canal de pedido com API própria** (Open Delivery), não um hub logístico. A migração `20261222010000_keeta_rename` renomeia as linhas existentes de `qita` para `keeta` preservando cadastro, credenciais e histórico (quando já existe uma linha `keeta` deliberada, a linha antiga é descartada sem merge cego dos segredos, que são lacrados por provedor).
+
+## Identidade visual dos parceiros (rodadas 6 e 8)
 
 Arquivos de marca em `apps/web/public/brands/`, usados pelo `BrandMark` (`apps/web/components/integrations/brand-mark.tsx`) e mapeados em `PROVIDER_BRAND_IDENTITY` (`apps/web/lib/marketplace-credentials.ts`):
 
 | Marca | Asset usado | Origem |
 | --- | --- | --- |
 | iFood | `ifood.svg` (símbolo oficial, vermelho #EA1D2C) | Simple Icons (forma e cor oficiais extraídas do brand guide) |
+| Aiqfome | `aiqfome.svg` (símbolo oficial, roxo #7A1FA2 — cor oficial confirmada pelo arquivo de marca do Simple Icons em 21/12/2026) | Simple Icons (rodada 8: substitui o wordmark com cor estimada da rodada 6 — a cor anterior #0EA5A0 era estimada e foi corrigida) |
 | Mercado Pago | `mercadopago.svg` (azul #00B1EA) | idem |
 | SumUp | `sumup.svg` (preto #1E1C1C) | idem |
 | PagSeguro | `pagseguro.svg` (amarelo #FFC801) | idem |
 | Nubank | `nubank.svg` (roxo #820AD1) | idem |
 | PicPay | `picpay.svg` (verde #21C25E) | idem |
-| Rappi, Delivery Much, 99Food, Getnet, Stone | wordmark tipográfico sobre tile neutro (cor de marca confirmada usada apenas como faixa/acento) | assets oficiais INACESSÍVEIS na sessão (rappi.com.br 403, 99app.com 429, stone.co SPA sem assets estáticos) — substituir pelo arquivo oficial quando o press kit for acessível |
+| Rappi, Delivery Much, 99Food, Getnet, Stone | wordmark tipográfico sobre tile neutro (cor de marca confirmada usada apenas como faixa/acento) | assets oficiais INACESSÍVEIS na sessão (rappi.com.br 403, 99app.com 429, stone.co SPA sem assets estáticos; Simple Icons: sem entrada para Rappi/99Food — verificado 21/12/2026) — substituir pelo arquivo oficial quando o press kit for acessível |
 | Cielo, Rede, PagBank, InfinitePay | wordmark tipográfico neutro (sem cor/shape) | assets oficiais inacessíveis na sessão — nenhuma cor ou símbolo inventado |
+| KEETA | wordmark tipográfico neutro | sites oficiais (mykeeta.com, developers.mykeeta.com) são SPAs sem asset estático acessível; Simple Icons sem entrada "keeta" (21/12/2026) — pendência: kit de imprensa oficial |
 
 Regras aplicadas: nenhum logo inventado; nenhuma distorção (SVG oficial com `object-contain` em tile branco); parceiro sem API confirmada aparece como "A validar", nunca "Conectado". Os logos NÃO são prova de integração — o status real vem sempre da API (`/integrations`, `/payments/providers`).
 

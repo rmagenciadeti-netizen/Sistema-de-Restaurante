@@ -4,8 +4,8 @@ import { openProviderCredentials, sealProviderCredentials } from './secret-box';
 // RM Connect — partners that can hold per-company credentials (sealed with AES-256-GCM). A provider without a
 // registered adapter must never pretend to be integrated: the catalog records HOW it can be used today.
 export const SUPPORTED_MARKETPLACE_PROVIDERS = [
-  'ifood', '99food', 'rappi', 'delivery-much', 'aiqfome', 'delivery-direto', 'anota-ai',
-  'qita', 'delivery-manager', 'helpness', 'primavera', 'mt-entregas', 'nova', 'happy',
+  'ifood', '99food', 'rappi', 'delivery-much', 'keeta', 'aiqfome', 'delivery-direto', 'anota-ai',
+  'delivery-manager', 'helpness', 'primavera', 'mt-entregas', 'nova', 'happy',
 ] as const;
 export type SupportedMarketplaceProvider = (typeof SUPPORTED_MARKETPLACE_PROVIDERS)[number];
 
@@ -20,6 +20,10 @@ export type PartnerCategory = 'MARKETPLACE' | 'DELIVERY_HUB' | 'ADQUIRER' | 'BAN
 
 export type PartnerCapability = 'receive-orders' | 'send-status' | 'sync-menu' | 'sync-availability' | 'quote-delivery' | 'request-delivery' | 'track-delivery';
 
+// The real steps to request the integration/homologation to the partner: only officially documented requirements,
+// never invented portals or emails. `portal` is the page where the request starts when one is publicly reachable.
+export type PartnerRequestChannel = { portal: string | null; requirements: string[] };
+
 export type PartnerCatalogEntry = {
   label: string;
   category: PartnerCategory;
@@ -28,30 +32,33 @@ export type PartnerCatalogEntry = {
   docs: string | null;
   note: string;
   capabilities: PartnerCapability[];
+  requestChannel: PartnerRequestChannel;
 };
 
 // The catalog itself. Site/doc links only when the official address is known; `note` says exactly what is pending.
 export const RM_CONNECT_PARTNERS: Record<SupportedMarketplaceProvider, PartnerCatalogEntry> = {
-  ifood: { label: 'iFood', category: 'MARKETPLACE', mode: 'DIRECT', site: 'https://portal.ifood.com.br', docs: 'https://developer.ifood.com.br', note: 'Adaptador completo: polling de eventos, criação de pedidos, confirmação e cancelamento.', capabilities: ['receive-orders', 'send-status', 'sync-menu'] },
-  '99food': { label: '99Food', category: 'MARKETPLACE', mode: 'BRIDGE', site: null, docs: null, note: 'Pedidos entram pelo RM Connect Bridge; a API própria do canal exige credenciamento junto ao parceiro.', capabilities: ['receive-orders'] },
-  rappi: { label: 'Rappi', category: 'MARKETPLACE', mode: 'BRIDGE', site: null, docs: null, note: 'Pedidos entram pelo RM Connect Bridge; o client secret Rappi fica cadastrado para o envio de status quando o ambiente do parceiro for liberado.', capabilities: ['receive-orders'] },
-  'delivery-much': { label: 'Delivery Much', category: 'MARKETPLACE', mode: 'BRIDGE', site: null, docs: null, note: 'Pedidos entram pelo RM Connect Bridge; o envio de status aguarda o contrato de API do parceiro.', capabilities: ['receive-orders'] },
-  aiqfome: { label: 'Aiqfome', category: 'MARKETPLACE', mode: 'BRIDGE', site: null, docs: null, note: 'Pedidos entram pelo RM Connect Bridge; integração direta depende do credenciamento Aiqfome.', capabilities: ['receive-orders'] },
-  'delivery-direto': { label: 'Delivery Direto', category: 'MARKETPLACE', mode: 'BRIDGE', site: null, docs: null, note: 'Pedidos entram pelo RM Connect Bridge; API direta pendente de credenciamento.', capabilities: ['receive-orders'] },
-  'anota-ai': { label: 'Anota AI', category: 'MARKETPLACE', mode: 'BRIDGE', site: null, docs: null, note: 'Pedidos entram pelo RM Connect Bridge; API direta pendente de credenciamento.', capabilities: ['receive-orders'] },
-  qita: { label: 'QITA', category: 'DELIVERY_HUB', mode: 'BRIDGE', site: null, docs: null, note: 'Hub de entregas — cadastro e credenciais próprios; cotação e despacho ocorrem quando o hub liberar a API ao estabelecimento.', capabilities: ['request-delivery'] },
-  'delivery-manager': { label: 'Delivery Manager', category: 'DELIVERY_HUB', mode: 'BRIDGE', site: null, docs: null, note: 'Central de gerenciamento de entregas — despacho pelo hub quando o contrato de API do estabelecimento estiver ativo.', capabilities: ['request-delivery', 'track-delivery'] },
-  helpness: { label: 'Helpness Entregas', category: 'DELIVERY_HUB', mode: 'PENDING_PARTNER', site: null, docs: null, note: 'Cadastro e identidade próprios; a homologação técnica depende do fornecedor (não confundir com "Help Entregas").', capabilities: [] },
-  primavera: { label: 'Primavera Delivery', category: 'DELIVERY_HUB', mode: 'PENDING_PARTNER', site: null, docs: null, note: 'Cadastro e identidade próprios; a homologação técnica depende do fornecedor.', capabilities: [] },
-  'mt-entregas': { label: 'MT Entregas', category: 'DELIVERY_HUB', mode: 'PENDING_PARTNER', site: null, docs: null, note: 'Cadastro e identidade próprios; a homologação técnica depende do fornecedor.', capabilities: [] },
-  nova: { label: 'Nova Entregas', category: 'DELIVERY_HUB', mode: 'PENDING_PARTNER', site: null, docs: null, note: 'Cadastro e identidade próprios; produto/fornecedor oficial a confirmar junto ao parceiro.', capabilities: [] },
-  happy: { label: 'Happy Entregas', category: 'DELIVERY_HUB', mode: 'PENDING_PARTNER', site: null, docs: null, note: 'Cadastro e identidade próprios; produto/fornecedor oficial a confirmar junto ao parceiro.', capabilities: [] },
+  ifood: { label: 'iFood', category: 'MARKETPLACE', mode: 'DIRECT', site: 'https://portal.ifood.com.br', docs: 'https://developer.ifood.com.br', note: 'Adaptador completo: polling de eventos, criação de pedidos, confirmação e cancelamento.', capabilities: ['receive-orders', 'send-status', 'sync-menu'], requestChannel: { portal: 'https://developer.ifood.com.br', requirements: ['Conta no Portal do Desenvolvedor iFood', 'Aplicativo com clientId/clientSecret aprovado', 'merchantId da loja (Portal do Parceiro)', 'Aprovação do acesso da loja no Portal do Parceiro'] } },
+  '99food': { label: '99Food', category: 'MARKETPLACE', mode: 'BRIDGE', site: null, docs: 'https://developer-food.99app.com/pt-BR/home', note: 'Plataforma aberta do 99Food/DiDi documentada e aderente ao padrão Open Delivery (integração concluída segundo o Open Delivery, 10/11/2025); pedidos entram pelo RM Connect Bridge até o credenciamento liberar a API direta.', capabilities: ['receive-orders'], requestChannel: { portal: 'https://developer-food.99app.com/pt-BR/home', requirements: ['Credenciamento do estabelecimento/ERP junto ao 99Food (DiDi Food)', 'Diretório Open Delivery: aderência do canal confirmada', 'Credenciais da plataforma aberta fornecidas pelo parceiro'] } },
+  rappi: { label: 'Rappi', category: 'MARKETPLACE', mode: 'BRIDGE', site: null, docs: 'https://dev-portal.rappi.com/pt/', note: 'Portal de desenvolvedores oficial documentado (autenticação, self-onboarding, cardápios, pedidos, disponibilidade, webhooks); a integração direta exige ser partner Rappi e o client secret fica cadastrado para o envio de status quando o ambiente do parceiro for liberado.', capabilities: ['receive-orders'], requestChannel: { portal: 'https://dev-portal.rappi.com/pt/', requirements: ['Contato/sponsor comercial Rappi (programa de partners)', 'Self-onboarding no portal de desenvolvedores', 'Ambiente sandbox liberado pelo parceiro'] } },
+  'delivery-much': { label: 'Delivery Much', category: 'MARKETPLACE', mode: 'BRIDGE', site: null, docs: 'https://developer.deliverymuch.com.br/', note: 'Portal de desenvolvedores oficial acessível; pedidos entram pelo RM Connect Bridge e o envio de status aguarda o contrato de API do parceiro.', capabilities: ['receive-orders'], requestChannel: { portal: 'https://developer.deliverymuch.com.br/', requirements: ['Solicitação de integração pelo portal do desenvolvedor Delivery Much', 'Token de integração fornecido pelo parceiro', 'Merchant ID da loja no canal'] } },
+  keeta: { label: 'KEETA', category: 'MARKETPLACE', mode: 'BRIDGE', site: 'https://www.mykeeta.com/', docs: 'https://api-docs.mykeeta.com/apis/opendelivery', note: 'Marketplace internacional (grupo Meituan) com API Open Delivery documentada (spec OpenAPI v1.0.7; servidor https://open.mykeeta.com/api/open/opendelivery) e aderência ao padrão Open Delivery concluída junto com o 99Food (10/11/2025). O credenciamento segue fluxo oficial: cadastro de desenvolvedor, NDA, conta de desenvolvimento e loja de teste, SIT, registro de marca e UAT. Pedidos entram pelo RM Connect Bridge até a autorização do merchant ser liberada.', capabilities: ['receive-orders'], requestChannel: { portal: 'https://developers.mykeeta.com/', requirements: ['Developer Signup no portal oficial da Keeta (retorno em até 5 dias úteis)', 'Assinatura de NDA com a Keeta', 'Materiais liberados pelo parceiro: conta de desenvolvedor e loja de teste', 'Escopo confirmado com a equipe de integração (Basic/Order/Product/Store APIs)', 'SIT (testes internos) e UAT conduzidos pela Keeta antes do lançamento'] } },
+  aiqfome: { label: 'Aiqfome', category: 'MARKETPLACE', mode: 'BRIDGE', site: null, docs: null, note: 'Pedidos entram pelo RM Connect Bridge; integração direta depende do credenciamento Aiqfome (portal de desenvolvedores inacessível na verificação de 21/12/2026).', capabilities: ['receive-orders'], requestChannel: { portal: null, requirements: ['Credenciamento junto ao Aiqfome (canal comercial/parcerias)', 'API Key e ID do restaurante fornecidos pelo parceiro'] } },
+  'delivery-direto': { label: 'Delivery Direto', category: 'MARKETPLACE', mode: 'BRIDGE', site: 'https://deliverydireto.com.br/', docs: null, note: 'Plataforma própria (LWSA) que oferece conexão com sistemas de caixa por módulo contratado; API direta pendente de credenciamento.', capabilities: ['receive-orders'], requestChannel: { portal: 'https://deliverydireto.com.br/', requirements: ['Contratação do módulo de conexão com sistema de caixa', 'Token da loja fornecido pelo parceiro'] } },
+  'anota-ai': { label: 'Anota AI', category: 'MARKETPLACE', mode: 'BRIDGE', site: 'https://anota.ai/', docs: null, note: 'Sistema de pedidos por WhatsApp/cardápio digital; API pública de integração não localizada na verificação de 21/12/2026 — pedidos entram pelo RM Connect Bridge.', capabilities: ['receive-orders'], requestChannel: { portal: 'https://anota.ai/', requirements: ['Contato comercial Anota AI para credenciamento', 'Token da loja fornecido pelo parceiro'] } },
+  'delivery-manager': { label: 'Delivery Manager', category: 'DELIVERY_HUB', mode: 'BRIDGE', site: null, docs: null, note: 'Central de gerenciamento de entregas — despacho pelo hub quando o contrato de API do estabelecimento estiver ativo.', capabilities: ['request-delivery', 'track-delivery'], requestChannel: { portal: null, requirements: ['Contrato de API junto ao Delivery Manager', 'API Key da central fornecida pelo parceiro'] } },
+  helpness: { label: 'Helpness Entregas', category: 'DELIVERY_HUB', mode: 'PENDING_PARTNER', site: null, docs: null, note: 'Cadastro e identidade próprios; a homologação técnica depende do fornecedor (não confundir com "Help Entregas").', capabilities: [], requestChannel: { portal: null, requirements: ['Contato comercial/comunidade do fornecedor', 'Documentação oficial de API ainda não localizada publicamente'] } },
+  primavera: { label: 'Primavera Delivery', category: 'DELIVERY_HUB', mode: 'PENDING_PARTNER', site: null, docs: null, note: 'Cadastro e identidade próprios; a homologação técnica depende do fornecedor.', capabilities: [], requestChannel: { portal: null, requirements: ['Contato comercial do fornecedor', 'Documentação oficial de API ainda não localizada publicamente'] } },
+  'mt-entregas': { label: 'MT Entregas', category: 'DELIVERY_HUB', mode: 'PENDING_PARTNER', site: null, docs: null, note: 'Cadastro e identidade próprios; a homologação técnica depende do fornecedor.', capabilities: [], requestChannel: { portal: null, requirements: ['Contato comercial do fornecedor', 'Documentação oficial de API ainda não localizada publicamente'] } },
+  nova: { label: 'Nova Entregas', category: 'DELIVERY_HUB', mode: 'PENDING_PARTNER', site: null, docs: null, note: 'Cadastro e identidade próprios; produto/fornecedor oficial a confirmar junto ao parceiro.', capabilities: [], requestChannel: { portal: null, requirements: ['Contato comercial do fornecedor', 'Confirmação do produto/fornecedor oficial e da documentação de API'] } },
+  happy: { label: 'Happy Entregas', category: 'DELIVERY_HUB', mode: 'PENDING_PARTNER', site: null, docs: null, note: 'Cadastro e identidade próprios; produto/fornecedor oficial a confirmar junto ao parceiro.', capabilities: [], requestChannel: { portal: null, requirements: ['Contato comercial do fornecedor', 'Confirmação do produto/fornecedor oficial e da documentação de API'] } },
 };
 
 // Fields the RM Restaurant asks for per provider — each partner has its own authentication model, never a copy of
 // the iFood form. `secret` values are sealed at rest and never returned by the API.
 export type MarketplaceCredentialField = { key: string; label: string; secret?: boolean; required?: boolean; hint?: string };
 const API_BASE: MarketplaceCredentialField = { key: 'apiUrl', label: 'URL base da API do parceiro', hint: 'https://…' };
+// The KEETA production server is published in the official Open Delivery API docs; the hint carries it verbatim.
+const API_BASE_KEETA: MarketplaceCredentialField = { key: 'apiUrl', label: 'URL base da API do parceiro', hint: 'https://open.mykeeta.com/api/open/opendelivery' };
 const WEBHOOK_SECRET: MarketplaceCredentialField = { key: 'webhookSecret', label: 'Segredo do webhook do parceiro', secret: true };
 const STORE_CODE: MarketplaceCredentialField = { key: 'storeId', label: 'Código do estabelecimento no parceiro', required: true };
 const API_KEY_PENDING: MarketplaceCredentialField = { key: 'apiKey', label: 'API Key (quando o fornecedor liberar)', secret: true };
@@ -72,7 +79,7 @@ export const MARKETPLACE_PROVIDER_FIELDS: Record<SupportedMarketplaceProvider, {
   aiqfome: { label: 'Aiqfome', fields: [API_BASE, { key: 'apiKey', label: 'API Key', secret: true, required: true }, { key: 'restaurantId', label: 'ID do restaurante no Aiqfome', required: true }, WEBHOOK_SECRET] },
   'delivery-direto': { label: 'Delivery Direto', fields: [API_BASE, { key: 'token', label: 'Token da loja', secret: true, required: true }, STORE_CODE, WEBHOOK_SECRET] },
   'anota-ai': { label: 'Anota AI', fields: [API_BASE, { key: 'token', label: 'Token da loja', secret: true, required: true }, { key: 'storeSlug', label: 'Identificador da loja', required: true }, WEBHOOK_SECRET] },
-  qita: { label: 'QITA', fields: [API_BASE, { key: 'apiKey', label: 'API Key do hub', secret: true, required: true }, STORE_CODE, WEBHOOK_SECRET] },
+  keeta: { label: 'KEETA', fields: [API_BASE_KEETA, { key: 'clientId', label: 'Client ID do aplicativo (portal de desenvolvedores Keeta)', required: true }, { key: 'clientSecret', label: 'Client Secret do aplicativo', secret: true, required: true }, { key: 'merchantId', label: 'ID do merchant autorizado (autorização self-serve do merchant)' }, WEBHOOK_SECRET] },
   'delivery-manager': { label: 'Delivery Manager', fields: [API_BASE, { key: 'apiKey', label: 'API Key da central', secret: true, required: true }, STORE_CODE, WEBHOOK_SECRET] },
   helpness: { label: 'Helpness Entregas', fields: [API_BASE, API_KEY_PENDING, STORE_CODE, WEBHOOK_SECRET] },
   primavera: { label: 'Primavera Delivery', fields: [API_BASE, API_KEY_PENDING, STORE_CODE, WEBHOOK_SECRET] },

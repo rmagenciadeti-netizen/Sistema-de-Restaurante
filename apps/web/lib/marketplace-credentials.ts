@@ -45,6 +45,8 @@ export const PROVIDER_BRAND_IDENTITY: Record<string, ProviderBrandIdentity> = {
   rede: { label: 'Rede', accent: null, logo: null, wordmark: 'Rede' },
   pagbank: { label: 'PagBank', accent: null, logo: null, wordmark: 'PagBank' },
   infinitepay: { label: 'InfinitePay', accent: null, logo: null, wordmark: 'InfinitePay' },
+  aiqfome: { label: 'Aiqfome', accent: '#7A1FA2', logo: '/brands/aiqfome.svg', wordmark: 'aiqfome' },
+  keeta: { label: 'KEETA', accent: null, logo: null, wordmark: 'KEETA' },
 };
 
 export const providerBrandFull = (provider: string): ProviderBrandIdentity =>
@@ -106,10 +108,10 @@ const BRAND_TILES: Record<string, ProviderTile> = {
   rede: { bg: '#E2E8F0', ring: 'ring-black/10', wordmark: { main: 'Rede', className: 'font-black tracking-tight', color: '#1E293B' } },
   pagbank: { bg: '#E2E8F0', ring: 'ring-black/10', wordmark: { main: 'PagBank', className: 'font-black tracking-tight', color: '#1E293B' } },
   infinitepay: { bg: '#E2E8F0', ring: 'ring-black/10', wordmark: { main: 'InfinitePay', className: 'font-black tracking-tight', color: '#1E293B' } },
-  aiqfome: { bg: '#FFFFFF', ring: 'ring-black/15', wordmark: { main: 'aiqfome', className: 'font-black lowercase tracking-tight', color: '#0EA5A0' } },
+  aiqfome: { bg: '#7A1FA2', ring: 'ring-black/20', logo: '/brands/aiqfome.svg' },
   'delivery-direto': { bg: '#FFFFFF', ring: 'ring-black/15', wordmark: { main: 'Delivery Direto', glyph: { text: 'D', bg: '#F59E0B', color: '#111111' }, className: 'font-black leading-tight', color: '#0F172A' } },
   'anota-ai': { bg: '#0F172A', ring: 'ring-white/25', wordmark: { main: 'Anota AI', className: 'font-black tracking-tight', color: '#FFFFFF' } },
-  qita: { bg: '#111111', ring: 'ring-white/25', wordmark: { main: 'QITA', className: 'font-black tracking-widest', color: '#FFFFFF' } },
+  keeta: { bg: '#E2E8F0', ring: 'ring-black/10', wordmark: { main: 'KEETA', className: 'font-black tracking-widest', color: '#1E293B' } },
   'delivery-manager': { bg: '#E2E8F0', ring: 'ring-black/10', wordmark: { main: 'Delivery Manager', className: 'font-black leading-tight', color: '#1E293B' } },
   helpness: { bg: '#FFFFFF', ring: 'ring-black/15', wordmark: { main: 'Helpness', sub: 'Entregas', className: 'font-black leading-tight', color: '#155E75' } },
   primavera: { bg: '#FFFFFF', ring: 'ring-black/15', wordmark: { main: 'Primavera', sub: 'Delivery', className: 'font-black leading-tight', color: '#15803D' } },

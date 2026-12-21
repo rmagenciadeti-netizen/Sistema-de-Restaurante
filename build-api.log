@@ -1,0 +1,5 @@
+
+> @rm-restaurant/api@1.0.0 build
+> tsc
+
+EXIT=0  

@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { api, errorMessage, formatDateTime } from '../../lib/api';
 import { useAutoLoad } from '../../lib/use-auto-load';
 import { providerBrandTile } from '../../lib/marketplace-credentials';
@@ -8,21 +9,25 @@ import { BrandMark } from './brand-mark';
 import { Badge } from '../ui';
 
 // RM Connect — the partners catalog with categories, filters and a management page per partner: establishment
-// setup, credentials, connection test and the homologation flow with its protocol. The status is derived from
-// real facts by the API; the card always says what is missing, who provides it and what unblocks it.
+// setup, credentials, connection test, the structured integration test suite, the official "request the
+// integration" channel and the homologation flow with its protocol. The status is derived from real facts by the
+// API; the card always says what is missing, who provides it and what unblocks it.
 
 type Status = 'NOT_CONFIGURED' | 'AWAITING_DATA' | 'AWAITING_CREDENTIALS' | 'CONFIGURED' | 'TEST_PENDING' | 'ERROR' | 'CONNECTION_VALIDATED' | 'HOMOLOGATION_REQUESTED' | 'IN_PARTNER_ANALYSIS' | 'AWAITING_EXTERNAL_APPROVAL' | 'HOMOLOGATED' | 'PRODUCTION_RELEASED' | 'OPERATIONAL' | 'DEGRADED' | 'REJECTED' | 'SUSPENDED';
 type CatalogItem = {
   provider: string; label: string; category: 'MARKETPLACE' | 'DELIVERY_HUB'; mode: 'DIRECT' | 'BRIDGE' | 'PENDING_PARTNER';
   site: string | null; docs: string | null; note: string; capabilities: string[];
+  requestChannel: { portal: string | null; requirements: string[] };
   status: Status; statusLabel: string; missing: { what: string; who: string; action: string }[];
   credentialsUpdatedAt: string | null; lastTestAt: string | null; lastTestOk: boolean | null; lastTestMessage: string | null; missingRequiredCount: number;
 };
+type SuiteCheck = { key: string; label: string; ok: boolean | null; detail: string };
 type Setup = {
   item: { id: string; cnpj: string | null; legalName: string | null; tradeName: string | null; stateRegistration: string | null; address: string | null; phone: string | null; email: string | null; contactName: string | null; unitId: string | null; storeCode: string | null; notes: string | null; protocol: string | null; requestedAt: string | null; externalStatus: string | null; externalProtocol: string | null; externalNote: string | null } | null;
   status: { status: Status; statusLabel: string; missing: { what: string; who: string; action: string }[] };
   credentialsUpdatedAt: string | null;
   lastTest: { at: string | null; ok: boolean | null; message: string | null };
+  testSuite: { ranAt: string; checks: SuiteCheck[] } | null;
 };
 
 const STATUS_TONE: Record<Status, 'green' | 'amber' | 'slate' | 'red'> = {
@@ -36,10 +41,13 @@ const CAPABILITY_LABEL: Record<string, string> = { 'receive-orders': 'Receber pe
 const emptyEstablishment = { cnpj: '', legalName: '', tradeName: '', stateRegistration: '', address: '', phone: '', email: '', contactName: '', unitId: '', storeCode: '', notes: '' };
 
 export function RmConnectPartnersPanel() {
+  const partnerParam = useSearchParams().get('partner');
   const [items, setItems] = useState<CatalogItem[] | null>(null);
   const [category, setCategory] = useState<'ALL' | 'MARKETPLACE' | 'DELIVERY_HUB'>('ALL');
   const [needle, setNeedle] = useState('');
-  const [openProvider, setOpenProvider] = useState<string | null>(null);
+  // Deep link support: alerts from the RM Central de Comando carry ?partner=<slug> and the management page of that
+  // partner opens right away.
+  const [openProvider, setOpenProvider] = useState<string | null>(partnerParam);
 
   const load = useCallback(async () => {
     try { setItems((await api<{ items: CatalogItem[] }>('/rm-connect/catalog')).items); }
@@ -95,11 +103,12 @@ function PartnerCard({ item, open, onToggle, onDone }: { item: CatalogItem; open
     <div className="mt-2 flex flex-wrap gap-1">{item.capabilities.map(capability => <span key={capability} className="rounded-full bg-white/5 px-2 py-0.5 text-[9px] font-bold text-slate-300">{CAPABILITY_LABEL[capability] ?? capability}</span>)}</div>
     {item.missing.length > 0 && <ul className="mt-2 space-y-0.5">{item.missing.slice(0, 2).map(entry => <li key={entry.what} className="text-[10px] text-amber-300/80">⚠ {entry.what} — {entry.who}</li>)}</ul>}
     <button type="button" onClick={onToggle} className="mt-3 w-full rounded-lg bg-brand-500 px-3 py-1.5 text-xs font-black text-black hover:brightness-110">{open ? 'Fechar gerenciamento' : 'Gerenciar parceiro'}</button>
-    {open && <PartnerManager provider={item.provider} label={item.label} onDone={onDone} />}
+    {open && <PartnerManager item={item} onDone={onDone} />}
   </div>;
 }
 
-function PartnerManager({ provider, onDone }: { provider: string; label: string; onDone: () => void | Promise<void> }) {
+function PartnerManager({ item, onDone }: { item: CatalogItem; onDone: () => void | Promise<void> }) {
+  const provider = item.provider;
   const [setup, setSetup] = useState<Setup | null>(null);
   const [form, setForm] = useState(emptyEstablishment);
   const [busy, setBusy] = useState(false);
@@ -128,11 +137,14 @@ function PartnerManager({ provider, onDone }: { provider: string; label: string;
     finally { setBusy(false); }
   }
 
-  async function run(action: 'test' | 'request-homologation') {
+  async function run(action: 'test' | 'request-homologation' | 'test-suite') {
     setBusy(true); setNotice(null);
     try {
-      const result = await api<{ message?: string; protocol?: string }>(`/rm-connect/${provider}/${action}`, { method: 'POST', body: '{}' });
-      setNotice({ text: action === 'test' ? (result.message ?? 'Teste executado.') : `Homologação solicitada. Protocolo ${result.protocol} — registre-o no contato do parceiro.`, kind: 'success' });
+      const result = await api<{ message?: string; protocol?: string; checks?: SuiteCheck[] }>(`/rm-connect/${provider}/${action}`, { method: 'POST', body: '{}' });
+      const text = action === 'test' ? (result.message ?? 'Teste executado.')
+        : action === 'test-suite' ? `Teste de integração executado: ${(result.checks ?? []).filter(check => check.ok === true).length}/${(result.checks ?? []).length} etapa(s) aprovadas. Veja o resultado abaixo.`
+        : `Homologação solicitada. Protocolo ${result.protocol} — registre-o no contato do parceiro.`;
+      setNotice({ text, kind: 'success' });
       await load(); await onDone();
     } catch (error) { setNotice({ text: errorMessage(error, 'Erro na ação'), kind: 'error' }); }
     finally { setBusy(false); }
@@ -168,8 +180,32 @@ function PartnerManager({ provider, onDone }: { provider: string; label: string;
       {setup?.credentialsUpdatedAt && <p className="text-slate-500">Credenciais salvas em {formatDateTime(setup.credentialsUpdatedAt)} · gerencie em <a href="#marketplace-credentials" className="font-bold text-brand-300 hover:underline">Credenciais de saída</a> (abaixo).</p>}
     </div>
 
+    {setup?.testSuite && (
+      <div className="rounded-lg bg-white/5 p-2 text-[11px] text-slate-300">
+        <p className="font-bold text-slate-200">Último &quot;Testar integração&quot;: {formatDateTime(setup.testSuite.ranAt)}</p>
+        <ul className="mt-1 space-y-0.5">
+          {setup.testSuite.checks.map(check => (
+            <li key={check.key}>
+              <span className={check.ok === true ? 'text-emerald-300' : check.ok === false ? 'text-red-300' : 'text-slate-400'}>{check.ok === true ? '✓' : check.ok === false ? '✖' : '—'}</span>
+              {' '}<span className="font-bold">{check.label}</span> — <span className="text-slate-400">{check.detail}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    )}
+
+    <div className="rounded-lg border border-brand-500/25 bg-brand-500/5 p-2 text-[11px] text-slate-300">
+      <p className="font-bold text-brand-200">Solicitar integração ao parceiro</p>
+      {item.requestChannel.portal
+        ? <p className="mt-0.5">Canal oficial: <a href={item.requestChannel.portal} target="_blank" rel="noopener noreferrer" className="font-bold text-brand-300 hover:underline">{item.requestChannel.portal}</a></p>
+        : <p className="mt-0.5 text-slate-400">Portal público de solicitação ainda não identificado — use o canal comercial do fornecedor e registre o protocolo aqui.</p>}
+      <ul className="mt-1 list-disc space-y-0.5 pl-4 text-slate-300">{item.requestChannel.requirements.map(requirement => <li key={requirement}>{requirement}</li>)}</ul>
+      {item.docs && <p className="mt-1 text-slate-400">Documentação oficial: <a href={item.docs} target="_blank" rel="noopener noreferrer" className="font-bold text-brand-300 hover:underline">{item.docs}</a></p>}
+    </div>
+
     <div className="flex flex-wrap gap-2">
       <button type="button" className="rounded-lg bg-brand-500 px-3 py-1.5 text-[11px] font-black text-black hover:brightness-110 disabled:opacity-50" disabled={busy} onClick={() => void run('test')}>Testar conexão</button>
+      <button type="button" className="rounded-lg bg-brand-500 px-3 py-1.5 text-[11px] font-black text-black hover:brightness-110 disabled:opacity-50" disabled={busy} onClick={() => void run('test-suite')}>Testar integração</button>
       <button type="button" className="rounded-lg border border-brand-400/40 bg-brand-500/10 px-3 py-1.5 text-[11px] font-black text-brand-200 hover:bg-brand-500/20 disabled:opacity-50" disabled={busy} onClick={() => void run('request-homologation')}>Solicitar homologação</button>
       <button type="button" className="rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-[11px] font-bold text-slate-300 hover:bg-white/10 disabled:opacity-50" disabled={busy} onClick={() => void recordExternal('IN_ANALYSIS')}>Parceiro em análise</button>
       <button type="button" className="rounded-lg border border-emerald-400/30 bg-emerald-400/10 px-3 py-1.5 text-[11px] font-bold text-emerald-300 hover:bg-emerald-400/20 disabled:opacity-50" disabled={busy} onClick={() => void recordExternal('APPROVED')}>Registrar aprovação do parceiro</button>

@@ -1,6 +1,19 @@
 # RM Central de Integrações — Progresso (verdadeiro)
 
-> Última atualização: 21/12/2026 (rodada 7 — **RM Conexão Bancária**, módulo irmão desta central). Nada aqui é declarado sem evidência no repositório. "Homologado" NÃO ocorre nesta lista porque não há evidência de homologação junto a fornecedor.
+> Última atualização: 21/12/2026 (rodada 8 — correção QITA → KEETA, requisitos de solicitação por parceiro, suíte "Testar integração" e alertas de parceiro no RM Central de Comando). Nada aqui é declarado sem evidência no repositório. "Homologado" NÃO ocorre nesta lista porque não há evidência de homologação junto a fornecedor.
+
+## RODADA 8 — CORREÇÃO QITA → KEETA + SUÍTE DE TESTES + ALERTAS (21/12/2026)
+
+| Item | Arquivos | Observações |
+| --- | --- | --- |
+| **KEETA no lugar de QITA, com fonte oficial** | `apps/api/src/lib/marketplace-provider-config.ts`, `apps/web/lib/marketplace-credentials.ts`, `partner-setup.test.ts` | KEETA entrou como **marketplace/canal de pedido** (era cadastrada errada como hub "QITA") com a documentação oficial verificada: `api-docs.mykeeta.com/apis/opendelivery` (OpenAPI v1.0.7, servidor `https://open.mykeeta.com/api/open/opendelivery`), portal `developers.mykeeta.com`, fluxo de credenciamento (signup → NDA → materiais → SIT → marca → UAT) e aderência Open Delivery concluída (10/11/2025). Campos de credencial próprios da KEETA (clientId/clientSecret/merchantId/webhook secret — modelo de autorização do merchant, nunca cópia do iFood) |
+| **Migração preservando cadastros** | `packages/db/prisma/migrations/20261222010000_keeta_rename/migration.sql` | Renomeia linhas `qita` → `keeta` em `MarketplaceProviderConfig` e `PartnerSetup` (nada é excluído; em conflito real a linha `keeta` deliberada vence e a duplicata é removida sem merge cego de segredos lacrados por provedor) |
+| **Solicitar integração ao parceiro** | catálogo (`requestChannel`), `apps/web/components/integrations/rm-connect-partners.tsx` | Cada parceiro ganhou o canal oficial de solicitação verificado nesta rodada (portal do desenvolvedor quando acessível: iFood, 99Food, Rappi, Delivery Much, KEETA) + requisitos reais listados + link da documentação; quando não existe portal público, o painel diz isso e orienta o registro do protocolo |
+| **"Testar integração" estruturado** | `POST /rm-connect/:provider/test-suite` (`routes/rm-connect.ts`), painel do parceiro | Suíte em etapas honestas: estabelecimento → credenciais → formato → canal de entrada → conexão (mesmo código do teste manual; iFood executa ciclo real) → webhook da ponte → logística (só quando o parceiro declara e a API existe — hoje nenhuma, então o passo responde "depende do fornecedor"). Evidência gravada em `PartnerSetup.operations.testSuite` + auditoria `PARTNER_TEST_SUITE_RAN`; o painel exibe o checklist ✓/✖/— com a data |
+| **Alertas de parceiro no RM Central de Comando** | `lib/command-center.ts`, `routes/command-center.ts`, `command-center.test.ts` | Três alertas derivados de dados reais (só para fluxos que a empresa já iniciou): teste de conexão reprovado (HIGH), credenciais faltantes (MEDIUM), homologação aguardando o parceiro (LOW) — todos com deep-link `/integrations?tab=marketplaces&partner=<slug>` que abre o painel do parceiro; testes unitários cobrindo título, severidade e href |
+| **Deep-link do parceiro** | `rm-connect-partners.tsx` | O catálogo abre automaticamente o painel do parceiro indicado em `?partner=` (usado pelos alertas) |
+| **Logo oficial do Aiqfome** | `apps/web/public/brands/aiqfome.svg`, `PROVIDER_BRAND_IDENTITY` | Símbolo oficial (Simple Icons) instalado e cor oficial `#7A1FA2` confirmada pelo arquivo de marca — a cor estimada da rodada 6 (#0EA5A0) foi corrigida; KEETA e os demais sem asset oficial acessível permanecem com wordmark honesto e pendência registrada |
+| **Nota do 99Food corrigida** | `apps/web/app/integrations/page.tsx`, catálogo | A nota "marketplace descontinuado" foi substituída pelo fato verificado: plataforma aberta oficial (DiDi Food) e aderência ao Open Delivery concluída |
 
 ## RODADA 7 — RM CONEXÃO BANCÁRIA (21/12/2026)
 

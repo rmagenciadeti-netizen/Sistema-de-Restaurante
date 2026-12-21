@@ -207,7 +207,7 @@ export function OpenFinancePanel() {
 
   return <section id="open-finance" aria-label="Open Finance" className={`${panel} mt-6 p-5`}>
     <h2 className={sectionTitle}>Open Finance · conexões bancárias</h2>
-    <p className="mt-1 text-[11px] text-amber-100/50">Fluxo por instituição: seleção → autorização → consentimento do titular → contas → sincronização → renovação/revogação. O credenciamento no diretório Open Finance é do estabelecimento (dependência externa); enquanto não existir, o status fica honesto como "Aguardando credenciamento" e a operação continua pela importação de extrato (OFX/CSV). Nunca solicitamos senha bancária.</p>
+    <p className="mt-1 text-[11px] text-amber-100/50">Fluxo por instituição: seleção → autorização → consentimento do titular → contas → sincronização → renovação/revogação. O credenciamento no diretório Open Finance é do estabelecimento (dependência externa); enquanto não existir, o status fica honesto como &quot;Aguardando credenciamento&quot; e a operação continua pela importação de extrato (OFX/CSV). Nunca solicitamos senha bancária.</p>
     {notice && <div className="mt-3 rounded-xl border p-3 text-xs"><span className={notice.kind === 'success' ? 'text-emerald-300' : 'text-red-300'}>{notice.text}</span></div>}
     <div className="mt-3 space-y-2">
       {(items ?? []).map(connection => <div key={connection.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-black/40 p-3 ring-1 ring-white/5">
