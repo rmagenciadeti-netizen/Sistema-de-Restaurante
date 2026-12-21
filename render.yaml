@@ -31,6 +31,9 @@ services:
       - { key: MASTER_ADMIN_EMAIL, sync: false }
       - { key: MASTER_ADMIN_USERNAME, sync: false }
       - { key: MASTER_ADMIN_PASSWORD, sync: false }
+      # RM Connect Bridge: token do webhook de entrada (POST /api/v1/inbound/:source/webhook). O valor é gerido no
+      # painel da Render (nunca no repositório); sem a variável o webhook recusa tudo com 401 — nada é simulado.
+      - { key: RM_CONNECT_WEBHOOK_TOKEN, sync: false }
     disk:
       name: migration-backups
       mountPath: /var/data
