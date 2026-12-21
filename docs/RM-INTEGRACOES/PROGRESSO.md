@@ -29,7 +29,7 @@
 | Integração HTTP: `payments-sync` (PIX Cielo: confirmação de dinheiro só por consulta autenticada, exatamente uma vez) | ✔ **4/4** | 21/12/2026 |
 | Integração HTTP: `tef` + `tef-operations` (aprovação validada, timeout com recuperação única, estorno, conciliação, isolamento) | ✔ **13/13** | 21/12/2026 |
 | Unitários das integrações (iFood 12, Cielo 6, secret-box 1) | ✔ **19/19** | 21/12/2026 |
-| **Build completo da API (`tsc`, mesmo comando do CI)** | ✔ **0 erros** — **4 erros de tipo latentes corrigidos** (fixtures de `MonitorConfig` sem os campos `ifoodEveryMs/ifoodEnabled` da rodada 4; `stored` tipado no poller; resquícios órfãos no teste HTTP do inbound). O `tsconfig.check.json` (escopo parcial) não cobria esses arquivos — o build completo agora é a verificação padrão | 21/12/2026 |
+| **Build completo da API (`tsc`, mesmo comando do CI)** | ✔ **0 erros** — **6 erros de tipo latentes corrigidos**: fixtures de `MonitorConfig` sem `ifoodEveryMs/ifoodEnabled` (rodada 4), opções `WorkerRuntimeOptions` incompletas no teste do runtime, `storedCredentials` tipado como `Record<string, string>` no poller, resquícios órfãos no teste HTTP do inbound. O `tsconfig.check.json` (escopo parcial) não cobria esses arquivos — o build completo agora é a verificação padrão | 21/12/2026 |
 | Web: testes dos helpers (marketplace-credentials 7, charges-display 4) | ✔ **11/11** | 21/12/2026 |
 | Web: `eslint .` | ✔ sem erros/warnings | 21/12/2026 |
 | Web: `tsc --noEmit` | ✔ **0 erros** | 21/12/2026 |

@@ -51,7 +51,7 @@ test('iFood polling worker: lease, idempotency, isolation, backoff and the no-cr
   const credsA = { clientId: 'a-id', clientSecret: 'a-secret', merchantId: 'merchant-A' };
   const event = (orderId: string) => ({ id: `evt-${orderId}`, code: 'PLC', orderId, fullCode: 'PLACED', merchantId: 'merchant-A' });
   const detailsOf = (orderId: string) => ({ id: orderId, displayId: '7842', customer: { name: 'Maria' }, delivery: { deliveryAddress: { formattedAddress: 'Rua A' } }, total: { deliveryFee: 5 }, items: [{ externalCode: 'BURGER_001', quantity: 1 }] });
-  const run = (provider: IfoodPollProvider, tenantId = A.tenant.id, unitId = A.unit.id, integrationId = A.integration.id, stored: unknown = credsA) =>
+  const run = (provider: IfoodPollProvider, tenantId = A.tenant.id, unitId = A.unit.id, integrationId = A.integration.id, stored: Record<string, string> = credsA) =>
     runIfoodPollCycle(prisma, { tenantId, unitId, integrationId, storedCredentials: stored, source: 'worker', provider });
 
   await t.test('without credentials nothing is called and no run is recorded (the credentials panel shows what is missing)', async () => {
