@@ -59,7 +59,7 @@ export function buildCredentialPayload(fields: MarketplaceCredentialField[], inp
     if (!known.has(key)) continue;
     if (typeof value === 'string' && value.trim() !== '') credentials[key] = value.trim();
   }
-  const clearCredentials = [...new Set(cleared)].filter(key => known.has(key) && !(key in credentials));
+  const clearCredentials = Array.from(new Set(cleared)).filter(key => known.has(key) && !(key in credentials));
   return { credentials, clearCredentials };
 }
 

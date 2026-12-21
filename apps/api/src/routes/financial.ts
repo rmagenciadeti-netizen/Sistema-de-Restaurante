@@ -19,10 +19,11 @@ financialRoutes.get('/entries', async (req, res, next) => {
       pageSize: z.coerce.number().int().min(1).max(100).default(100),
       type: z.nativeEnum(FinancialEntryType).optional(),
       status: z.nativeEnum(FinancialEntryStatus).optional(),
+      bankAccountId: z.string().uuid().optional(),
     }).safeParse(req.query);
     if (!query.success) return res.status(400).json({ message: 'Invalid filters or pagination' });
-    const { page, pageSize, type, status } = query.data;
-    const where = { tenantId: req.auth!.tenantId!, ...(req.auth!.unitId ? { unitId: req.auth!.unitId } : {}), ...(type ? { type } : {}), ...(status ? { status } : {}) };
+    const { page, pageSize, type, status, bankAccountId } = query.data;
+    const where = { tenantId: req.auth!.tenantId!, ...(req.auth!.unitId ? { unitId: req.auth!.unitId } : {}), ...(type ? { type } : {}), ...(status ? { status } : {}), ...(bankAccountId ? { bankAccountId } : {}) };
     const [items, total] = await Promise.all([
       // Entries created by the data migration carry the supplier/customer, cost centre and bank account they were linked to.
       prisma.financialEntry.findMany({ where, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], skip: (page - 1) * pageSize, take: pageSize, include: { supplier: { select: { id: true, name: true } }, customer: { select: { id: true, name: true } }, costCenter: { select: { id: true, name: true } }, bankAccount: { select: { id: true, name: true } } } }),
@@ -37,6 +38,85 @@ financialRoutes.get('/cost-centers', async (req, res, next) => {
 });
 financialRoutes.get('/bank-accounts', async (req, res, next) => {
   try { const items = await prisma.bankAccount.findMany({ where: { tenantId: req.auth!.tenantId! }, orderBy: { name: 'asc' } }); return res.json({ items, total: items.length }); } catch (error) { return next(error); }
+});
+// Account management (the RM Conexão Bancária screen): the account itself is bookkeeping — it never connects to a
+// bank by itself, and nothing here talks to any financial institution.
+financialRoutes.post('/bank-accounts', async (req, res, next) => {
+  try {
+    const input = z.object({
+      name: z.string().trim().min(2).max(60), bank: z.string().trim().min(2).max(60), agency: z.string().trim().max(20).optional(),
+      accountNumber: z.string().trim().max(30).optional(), initialBalance: z.number().min(-9999999999.99).max(9999999999.99).multipleOf(0.01).default(0),
+      initialBalanceAt: z.string().datetime().optional(), active: z.boolean().default(true),
+    }).safeParse(req.body);
+    if (!input.success) return res.status(400).json({ message: 'Validation failed', errors: input.error.flatten() });
+    const tenantId = req.auth!.tenantId!;
+    if (await prisma.bankAccount.findFirst({ where: { tenantId, name: input.data.name }, select: { id: true } })) return res.status(409).json({ message: 'Já existe uma conta com este nome.' });
+    const account = await prisma.$transaction(async tx => {
+      const created = await tx.bankAccount.create({ data: { ...input.data, tenantId, initialBalanceAt: input.data.initialBalanceAt ? new Date(input.data.initialBalanceAt) : undefined } });
+      await tx.auditLog.create({ data: { tenantId, actorUserId: req.auth!.userId, action: 'BANK_ACCOUNT_CREATED', entityType: 'BankAccount', entityId: created.id, metadata: { name: created.name, bank: created.bank } } });
+      return created;
+    });
+    return res.status(201).json(account);
+  } catch (error) { return next(error); }
+});
+// Real balance per account: the opening balance plus every PAID movement booked to it (income in, expense out),
+// with the reconciliation counters. Averages and projections are never invented here.
+financialRoutes.get('/bank-accounts/balances', async (req, res, next) => {
+  try {
+    const tenantId = req.auth!.tenantId!;
+    const [accounts, movements, pending] = await Promise.all([
+      prisma.bankAccount.findMany({ where: { tenantId }, orderBy: { name: 'asc' } }),
+      prisma.financialEntry.groupBy({ by: ['bankAccountId', 'type'], where: { tenantId, status: FinancialEntryStatus.PAID, bankAccountId: { not: null } }, _sum: { paidAmount: true }, _count: { _all: true } }),
+      prisma.financialEntry.groupBy({ by: ['bankAccountId'], where: { tenantId, status: FinancialEntryStatus.PAID, reconciledAt: null, bankAccountId: { not: null } }, _count: { _all: true } }),
+    ]);
+    const totals = new Map<string, { income: number; expense: number; entries: number }>();
+    for (const row of movements) {
+      const key = row.bankAccountId as string;
+      const bucket = totals.get(key) ?? { income: 0, expense: 0, entries: 0 };
+      if (row.type === FinancialEntryType.INCOME) bucket.income += Number(row._sum.paidAmount ?? 0); else bucket.expense += Number(row._sum.paidAmount ?? 0);
+      bucket.entries += row._count._all;
+      totals.set(key, bucket);
+    }
+    const pendingByAccount = new Map(pending.map(row => [row.bankAccountId as string, row._count._all]));
+    const items = accounts.map(account => {
+      const sums = totals.get(account.id) ?? { income: 0, expense: 0, entries: 0 };
+      return { ...account, income: sums.income, expense: sums.expense, balance: Number(account.initialBalance) + sums.income - sums.expense, entries: sums.entries, unreconciled: pendingByAccount.get(account.id) ?? 0 };
+    });
+    return res.json({ items, total: items.length });
+  } catch (error) { return next(error); }
+});
+financialRoutes.patch('/bank-accounts/:id', async (req, res, next) => {
+  try {
+    const input = z.object({
+      name: z.string().trim().min(2).max(60).optional(), bank: z.string().trim().min(2).max(60).optional(), agency: z.string().trim().max(20).nullish(),
+      accountNumber: z.string().trim().max(30).nullish(), initialBalance: z.number().min(-9999999999.99).max(9999999999.99).multipleOf(0.01).optional(),
+      initialBalanceAt: z.string().datetime().nullish(), active: z.boolean().optional(),
+    }).safeParse(req.body);
+    if (!input.success) return res.status(400).json({ message: 'Validation failed', errors: input.error.flatten() });
+    const tenantId = req.auth!.tenantId!;
+    const account = await prisma.bankAccount.findFirst({ where: { id: req.params.id, tenantId }, select: { id: true, name: true } });
+    if (!account) return res.status(404).json({ message: 'Bank account not found' });
+    if (input.data.name && input.data.name !== account.name && await prisma.bankAccount.findFirst({ where: { tenantId, name: input.data.name, id: { not: account.id } }, select: { id: true } })) return res.status(409).json({ message: 'Já existe uma conta com este nome.' });
+    const updated = await prisma.$transaction(async tx => {
+      const saved = await tx.bankAccount.update({ where: { id: account.id }, data: { ...input.data, initialBalanceAt: input.data.initialBalanceAt === null ? null : input.data.initialBalanceAt ? new Date(input.data.initialBalanceAt) : undefined } });
+      await tx.auditLog.create({ data: { tenantId, actorUserId: req.auth!.userId, action: 'BANK_ACCOUNT_UPDATED', entityType: 'BankAccount', entityId: account.id } });
+      return saved;
+    });
+    return res.json(updated);
+  } catch (error) { return next(error); }
+});
+financialRoutes.delete('/bank-accounts/:id', async (req, res, next) => {
+  try {
+    const tenantId = req.auth!.tenantId!;
+    const account = await prisma.bankAccount.findFirst({ where: { id: req.params.id, tenantId }, select: { id: true } });
+    if (!account) return res.status(404).json({ message: 'Bank account not found' });
+    if (await prisma.financialEntry.count({ where: { bankAccountId: account.id } }) > 0) return res.status(409).json({ message: 'A conta tem lançamentos vinculados; desative-a em vez de excluir.' });
+    await prisma.$transaction(async tx => {
+      await tx.bankAccount.delete({ where: { id: account.id } });
+      await tx.auditLog.create({ data: { tenantId, actorUserId: req.auth!.userId, action: 'BANK_ACCOUNT_DELETED', entityType: 'BankAccount', entityId: account.id } });
+    });
+    return res.json({ deleted: true });
+  } catch (error) { return next(error); }
 });
 financialRoutes.post('/entries', async (req, res, next) => {
   try {

@@ -255,7 +255,7 @@ function IntegrationsContent() {
               </div>;
             })}
           </div>
-          <p className="mt-3 text-[10px] text-slate-500">"A validar" = aguardando credenciamento, credenciais e homologação do parceiro. Nenhuma conexão é simulada.</p>
+          <p className="mt-3 text-[10px] text-slate-500">&quot;A validar&quot; = aguardando credenciamento, credenciais e homologação do parceiro. Nenhuma conexão é simulada.</p>
         </div>
         <ChargesPanel />
       </section>}
@@ -303,7 +303,7 @@ function IntegrationsContent() {
                 provider="99"
                 name="99Food"
                 status="validating"
-                note="Marketplace descontinuado pelo parceiro; mantido como \"A validar\" na arquitetura."
+                note={'Marketplace descontinuado pelo parceiro; mantido como "A validar" na arquitetura.'}
                 onPrimary={() => window.alert('99Food: marketplace descontinuado pelo parceiro. Sem API ativa, nada é simulado — o card permanece "A validar".')}
               />
             </div>

@@ -1,6 +1,6 @@
 // Pure helpers for the online charges monitor (Integrações › PIX e fiscal › Cobranças online).
 
-export type ChargeLike = { id: string; provider: string; method: string; status: 'PENDING' | 'PAID' | 'FAILED' | 'EXPIRED' | 'REFUNDED'; qrPayload?: string | null; error?: string | null; amount: string | number; createdAt: string; paidAt?: string | null };
+export type ChargeLike = { id: string; orderId: string; provider: string; method: string; status: 'PENDING' | 'PAID' | 'FAILED' | 'EXPIRED' | 'REFUNDED'; qrPayload?: string | null; error?: string | null; amount: string | number; createdAt: string; paidAt?: string | null };
 
 export const CHARGE_STATUS_LABEL: Record<ChargeLike['status'], string> = { PENDING: 'Pendente', PAID: 'Paga', FAILED: 'Falhou', EXPIRED: 'Expirada', REFUNDED: 'Estornada' };
 export const CHARGE_STATUS_TONE: Record<ChargeLike['status'], 'green' | 'amber' | 'red' | 'slate'> = { PENDING: 'amber', PAID: 'green', FAILED: 'red', EXPIRED: 'red', REFUNDED: 'slate' };
