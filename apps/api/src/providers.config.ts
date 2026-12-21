@@ -18,7 +18,9 @@ export function registerProviders() {
   // No real TEF provider ships with the code (each needs its SDK/API, credentials, contract and homologation). The simulator is only for development and never runs in production.
   if (process.env.TEF_ENABLE_SIMULATOR === 'true' && process.env.NODE_ENV !== 'production') tefAdapters.register(createMockAdapter());
 
-  // Marketplaces
+  // Marketplaces. RmConnect uses RM_CONNECT_* env configuration; iFood is the official Merchant API adapter
+  // (developer.ifood.com.br): it only calls iFood after the company registers its own app credentials
+  // (PUT /integrations/marketplace/ifood/credentials, sealed at rest) — without them it sends nothing.
   marketplaceProviders.register(new RmConnectProvider());
   marketplaceProviders.register(new IfoodProvider());
 

@@ -1,0 +1,125 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { IFOOD_API_BASE, IfoodProvider, ifoodCredentialsOf } from './marketplace-ifood';
+
+// fetch stub: records every call (url, method, headers, body) and answers by handler.
+type Call = { url: string; method: string; authorization?: string; contentType?: string; body?: string };
+const jsonResponse = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+function stubFetch(handler: (call: Call) => Response) {
+  const calls: Call[] = [];
+  const impl = (async (url: any, init?: any) => {
+    const call: Call = { url: String(url), method: init?.method ?? 'GET', authorization: init?.headers?.Authorization, contentType: init?.headers?.['Content-Type'], body: init?.body };
+    calls.push(call);
+    return handler(call);
+  }) as unknown as typeof fetch;
+  return { calls, fetch: impl };
+}
+const creds = { clientId: 'id-123', clientSecret: 'secret-456' };
+const loader = (values: Record<string, string> | null) => async () => values;
+const tokenResponse = () => jsonResponse(200, { accessToken: 'tok-1', expiresInSeconds: 3600 });
+
+test('iFood adapter: token requested once per tenant (cache) and statuses hit the official endpoints in order', async () => {
+  const stub = stubFetch(call => call.url.includes('/authentication/') ? tokenResponse() : jsonResponse(202, { status: 'ACCEPTED' }));
+  const provider = new IfoodProvider(stub.fetch, loader(creds));
+  await provider.sendStatusUpdate('order-1', 'PREPARING', { tenantId: 't1' });
+  await provider.sendStatusUpdate('order-1', 'READY', { tenantId: 't1' });
+  const tokenCalls = stub.calls.filter(call => call.url.includes('/authentication/'));
+  assert.equal(tokenCalls.length, 1, 'the access token is cached per tenant');
+  assert.equal(tokenCalls[0].method, 'POST');
+  assert.equal(tokenCalls[0].contentType, 'application/x-www-form-urlencoded');
+  assert.match(String(tokenCalls[0].body), /grantType=client_credentials/);
+  assert.match(String(tokenCalls[0].body), /clientId=id-123/);
+  assert.match(String(tokenCalls[0].body), /clientSecret=secret-456/);
+  const orderCalls = stub.calls.filter(call => !call.url.includes('/authentication/'));
+  assert.deepEqual(orderCalls.map(call => call.url), [
+    `${IFOOD_API_BASE}/order/v1.0/orders/order-1/confirm`,
+    `${IFOOD_API_BASE}/order/v1.0/orders/order-1/startPreparation`,
+    `${IFOOD_API_BASE}/order/v1.0/orders/order-1/readyToPickup`,
+  ], 'PREPARING maps to confirm→startPreparation and READY to readyToPickup, per the official flow');
+  assert.equal(orderCalls[0].authorization, 'Bearer tok-1');
+  assert.equal(orderCalls[2].authorization, 'Bearer tok-1', 'reused token, no re-authentication');
+});
+
+test('iFood adapter: COMPLETED sends nothing (CONCLUDED is emitted by iFood) and unknown statuses are a no-op', async () => {
+  const stub = stubFetch(() => jsonResponse(202, {}));
+  const provider = new IfoodProvider(stub.fetch, loader(creds));
+  await provider.sendStatusUpdate('order-2', 'COMPLETED', { tenantId: 't1' });
+  await provider.sendStatusUpdate('order-2', 'INVENTED_STATUS', { tenantId: 't1' });
+  assert.equal(stub.calls.length, 0, 'no request at all: not even a token is fetched, since neither status maps to an official action');
+});
+
+test('iFood adapter: 401 refreshes the token once and retries the same request exactly once', async () => {
+  let orderCalls = 0;
+  const stub = stubFetch(call => {
+    if (call.url.includes('/authentication/')) return jsonResponse(200, { accessToken: `tok-${stub.calls.length}`, expiresInSeconds: 3600 });
+    orderCalls++;
+    return orderCalls === 1 ? new Response('expired token', { status: 401 }) : jsonResponse(202, { status: 'ACCEPTED' });
+  });
+  const provider = new IfoodProvider(stub.fetch, loader(creds));
+  await provider.sendStatusUpdate('order-3', 'DISPATCHED', { tenantId: 't1' });
+  const dispatches = stub.calls.filter(call => call.url.endsWith('/dispatch'));
+  assert.equal(dispatches.length, 2, 'first attempt expired (401), retried once');
+  assert.equal(JSON.parse(dispatches[1].body!).deliveredBy, 'MERCHANT', 'dispatch carries the official deliveredBy: MERCHANT body');
+  assert.match(dispatches[1].authorization!, /^Bearer tok-\d+$/);
+  assert.notEqual(dispatches[0].authorization, dispatches[1].authorization, 'the retry used a freshly issued token');
+});
+test('iFood adapter: without credentials nothing is sent and no request leaves the server', async () => {
+  const stub = stubFetch(() => jsonResponse(202, {}));
+  const provider = new IfoodProvider(stub.fetch, loader(null));
+  await provider.sendStatusUpdate('order-4', 'PREPARING', { tenantId: 't1' });
+  await provider.sendStatusUpdate('order-4', 'CANCELLED', { tenantId: 't1' });
+  assert.equal(stub.calls.length, 0, 'aguardando credenciais: nenhuma chamada à API do iFood');
+});
+
+test('iFood adapter: incomplete credentials (secret missing) behave exactly like no credentials', async () => {
+  assert.equal(ifoodCredentialsOf({ clientId: 'a' }), null);
+  assert.equal(ifoodCredentialsOf(null), null);
+  const stub = stubFetch(() => jsonResponse(202, {}));
+  const provider = new IfoodProvider(stub.fetch, loader({ clientId: 'a' }));
+  await provider.sendStatusUpdate('order-5', 'READY', { tenantId: 't1' });
+  assert.equal(stub.calls.length, 0);
+});
+
+test('iFood adapter: cancellation fetches the official reason list and uses the configured code (default 501)', async () => {
+  const stub = stubFetch(call => {
+    if (call.url.includes('/authentication/')) return tokenResponse();
+    if (call.url.includes('/cancellationReasons')) return jsonResponse(200, { reasons: [{ code: '503', description: 'ITEM INDISPONÍVEL' }, { code: '501', description: 'PROBLEMAS DE SISTEMA' }] });
+    return jsonResponse(202, {});
+  });
+  const configured = new IfoodProvider(stub.fetch, loader({ ...creds, cancellationReason: '503' }));
+  await configured.sendStatusUpdate('order-6', 'CANCELLED', { tenantId: 't1' });
+  const request1 = stub.calls.filter(call => call.url.includes('/requestCancellation')).at(-1)!;
+  assert.equal(request1.method, 'POST');
+  assert.equal(JSON.parse(request1.body!).reason, '503');
+  const fallback = new IfoodProvider(stub.fetch, loader(creds));
+  await fallback.sendStatusUpdate('order-7', 'CANCELLED', { tenantId: 't1' });
+  const request2 = stub.calls.filter(call => call.url.includes('/requestCancellation')).at(-1)!;
+  assert.equal(JSON.parse(request2.body!).reason, '501', 'official default code: PROBLEMAS DE SISTEMA');
+  const reasons = stub.calls.filter(call => call.url.includes('/cancellationReasons'));
+  assert.equal(reasons.length, 2, 'each cancellation consults the official per-order list first');
+});
+
+test('iFood adapter: empty official reason list cancels nothing (no invented reason is ever sent)', async () => {
+  const stub = stubFetch(call => {
+    if (call.url.includes('/authentication/')) return tokenResponse();
+    if (call.url.includes('/cancellationReasons')) return jsonResponse(200, { reasons: [] });
+    return jsonResponse(202, {});
+  });
+  const provider = new IfoodProvider(stub.fetch, loader(creds));
+  await provider.sendStatusUpdate('order-8', 'CANCELLED', { tenantId: 't1' });
+  assert.equal(stub.calls.filter(call => call.url.includes('/requestCancellation')).length, 0);
+});
+
+test('iFood adapter: a provider failure is logged, never thrown (sales flow is not blocked)', async () => {
+  const stub = stubFetch(call => call.url.includes('/authentication/') ? new Response('boom', { status: 500 }) : jsonResponse(202, {}));
+  const provider = new IfoodProvider(stub.fetch, loader(creds));
+  await assert.doesNotReject(() => provider.sendStatusUpdate('order-9', 'READY', { tenantId: 't1' }));
+});
+
+test('iFood adapter: 409/400 answers are accepted as already-processed (idempotency), without retry storms', async () => {
+  const stub = stubFetch(call => call.url.includes('/authentication/') ? tokenResponse() : jsonResponse(409, { code: 'ALREADY', message: 'order already confirmed' }));
+  const provider = new IfoodProvider(stub.fetch, loader(creds));
+  await assert.doesNotReject(() => provider.sendStatusUpdate('order-10', 'PREPARING', { tenantId: 't1' }));
+  assert.equal(stub.calls.filter(call => call.url.includes('/confirm')).length, 1, 'no blind retry after 409');
+  assert.equal(stub.calls.filter(call => call.url.includes('/startPreparation')).length, 0, 'startPreparation is only sent after a confirmed accept');
+});

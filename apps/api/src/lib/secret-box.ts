@@ -21,6 +21,16 @@ function deriveKey(purpose: string, envNames: string[]): Buffer {
   return crypto.createHash('sha256').update(`${purpose}:${secret}`).digest();
 }
 
+// ---- Outbound integration credentials (marketplaces: iFood, ...) ----
+// Purpose-bound sealing: a value sealed for one provider can never be opened as another provider, even with the same server key.
+export const INTEGRATION_SECRET_ENV = ['INTEGRATION_ENCRYPTION_KEY', 'MFA_ENCRYPTION_KEY'];
+export const providerCredentialPurpose = (provider: string) => `integration-credentials:${provider}`;
+export const sealProviderCredentials = (provider: string, credentials: Record<string, string>): string =>
+  sealWith(providerCredentialPurpose(provider), INTEGRATION_SECRET_ENV, JSON.stringify(credentials));
+export function openProviderCredentials(provider: string, sealed: string): Record<string, string> {
+  return JSON.parse(openWith(providerCredentialPurpose(provider), INTEGRATION_SECRET_ENV, sealed)) as Record<string, string>;
+}
+
 // Same AES-256-GCM for binary data (signed documents): iv (12) | auth tag (16) | ciphertext.
 export function sealBufferWith(purpose: string, envNames: string[], plain: Buffer): Buffer {
   const iv = crypto.randomBytes(12);

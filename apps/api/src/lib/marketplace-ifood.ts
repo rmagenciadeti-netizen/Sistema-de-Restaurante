@@ -1,27 +1,158 @@
 import { Prisma } from '@prisma/client';
 import { MarketplaceProvider } from './providers';
+import { loadMarketplaceProviderCredentials } from './marketplace-provider-config';
+
+// ---- Official iFood Merchant API (developer.ifood.com.br) ----
+// Endpoints verified in the official documentation (developer.ifood.com.br, módulo Order):
+// - Token:    POST https://merchant-api.ifood.com.br/authentication/v1.0/oauth/token
+//             Content-Type: application/x-www-form-urlencoded; fields per official docs: grantType=client_credentials, clientId, clientSecret.
+// - Status:   POST /order/v1.0/orders/{id}/confirm            (official SLA: confirm within 8 minutes after PLACED)
+//             POST /order/v1.0/orders/{id}/startPreparation
+//             POST /order/v1.0/orders/{id}/readyToPickup      (mandatory for TAKEOUT, DINE_IN and DELIVERY)
+//             POST /order/v1.0/orders/{id}/dispatch           body { "deliveredBy": "MERCHANT" } — own delivery only
+// - Cancel:   GET  /order/v1.0/orders/{id}/cancellationReasons → POST /order/v1.0/orders/{id}/requestCancellation { "reason": "<code>" }
+//             202 = accepted for processing; the final outcome arrives as a CANCELLED or CANCELLATION_REQUEST_FAILED polling event.
+//             Official codes include 501 (PROBLEMAS DE SISTEMA), 503 (ITEM INDISPONÍVEL); treat `reason` as a string.
+// - Events:   GET  /order/v1.0/orders:polling (+ acknowledgment of processed events)
+// CONCLUDED (code CON) is emitted by iFood itself (delivery confirmed/timeout) — the official pages list no integrator conclude endpoint.
+export const IFOOD_API_BASE = 'https://merchant-api.ifood.com.br';
+const TOKEN_MARGIN_MS = 60_000;
+const DEFAULT_CANCELLATION_REASON = '501';
+
+export type IfoodCredentials = { clientId: string; clientSecret: string; merchantId?: string; cancellationReason?: string };
+
+export function ifoodCredentialsOf(values: Record<string, string> | null): IfoodCredentials | null {
+  if (!values?.clientId || !values?.clientSecret) return null;
+  return { clientId: values.clientId, clientSecret: values.clientSecret, merchantId: values.merchantId || undefined, cancellationReason: values.cancellationReason || undefined };
+}
+
+type CachedToken = { token: string; expiresAt: number };
+type Loader = (tenantId: string) => Promise<Record<string, string> | null>;
 
 export class IfoodProvider implements MarketplaceProvider {
   readonly name = 'ifood';
+  private readonly tokens = new Map<string, CachedToken>();
+
+  // `http` and `loadCredentials` are injectable so tests exercise the real request logic without network or database.
+  constructor(private readonly http: typeof fetch = fetch, private readonly loadCredentials: Loader = (tenantId: string) => loadMarketplaceProviderCredentials(tenantId, 'ifood')) {}
+
+  private async accessToken(tenantId: string, credentials: IfoodCredentials, forceRefresh = false): Promise<string> {
+    const cached = this.tokens.get(tenantId);
+    if (!forceRefresh && cached && cached.expiresAt > Date.now()) return cached.token;
+    const response = await this.http(`${IFOOD_API_BASE}/authentication/v1.0/oauth/token`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ grantType: 'client_credentials', clientId: credentials.clientId, clientSecret: credentials.clientSecret }).toString(),
+    });
+    if (!response.ok) throw new Error(`iFood auth falhou (${response.status}); confira clientId/clientSecret e o credenciamento do aplicativo.`);
+    const payload = await response.json() as { accessToken?: string; expiresInSeconds?: number; expiresIn?: number };
+    if (!payload.accessToken) throw new Error('iFood auth não devolveu accessToken.');
+    const ttl = Number(payload.expiresInSeconds ?? payload.expiresIn ?? 3600);
+    const token = { token: payload.accessToken, expiresAt: Date.now() + Math.max(60, ttl * 1000 - TOKEN_MARGIN_MS) };
+    this.tokens.set(tenantId, token);
+    return token.token;
+  }
+
+  private async call(tenantId: string, credentials: IfoodCredentials, path: string, init: { method: 'POST' | 'GET'; body?: Record<string, unknown> }): Promise<{ status: number; ok: boolean; body: string }> {
+    const token = await this.accessToken(tenantId, credentials);
+    const response = await this.http(`${IFOOD_API_BASE}${path}`, {
+      method: init.method,
+      headers: { Authorization: `Bearer ${token}`, ...(init.body ? { 'Content-Type': 'application/json' } : {}) },
+      body: init.body ? JSON.stringify(init.body) : undefined,
+    });
+    if (response.status === 401) {
+      // Token expired or revoked: refresh once and retry once; a second 401 is a real credential problem.
+      const refreshed = await this.accessToken(tenantId, credentials, true);
+      const retry = await this.http(`${IFOOD_API_BASE}${path}`, {
+        method: init.method,
+        headers: { Authorization: `Bearer ${refreshed}`, ...(init.body ? { 'Content-Type': 'application/json' } : {}) },
+        body: init.body ? JSON.stringify(init.body) : undefined,
+      });
+      return { status: retry.status, ok: retry.ok, body: await safeText(retry) };
+    }
+    return { status: response.status, ok: response.ok, body: await safeText(response) };
+  }
 
   async sendStatusUpdate(externalId: string, status: string, context: { tenantId: string; unitId?: string | null; payload?: any }): Promise<void> {
-    const statusMap: Record<string, string> = {
-      PREPARING: 'CONFIRMED',
-      READY: 'READY_FOR_PICKUP',
-      DISPATCHED: 'DISPATCHED',
-      COMPLETED: 'CONCLUDED',
-      CANCELLED: 'CANCELLED',
-    };
+    const credentials = ifoodCredentialsOf(await this.loadCredentials(context.tenantId));
+    if (!credentials) {
+      console.warn(`[iFood] Pedido ${externalId}: integração aguardando credenciais (Portal do Desenvolvedor › Meus apps); status ${status} NÃO foi enviado ao iFood.`);
+      return;
+    }
+    try {
+      if (status === 'PREPARING') {
+        await this.confirmAndPrepare(context.tenantId, credentials, externalId);
+      } else if (status === 'READY') {
+        const result = await this.call(context.tenantId, credentials, `/order/v1.0/orders/${externalId}/readyToPickup`, { method: 'POST' });
+        this.logOutcome('readyToPickup', externalId, result, [202]);
+      } else if (status === 'DISPATCHED') {
+        // Official doc: dispatch is only for own delivery (deliveredBy: MERCHANT) and requires readyToPickup first.
+        const result = await this.call(context.tenantId, credentials, `/order/v1.0/orders/${externalId}/dispatch`, { method: 'POST', body: { deliveredBy: 'MERCHANT' } });
+        this.logOutcome('dispatch', externalId, result, [202]);
+      } else if (status === 'COMPLETED') {
+        // The official event catalog has CONCLUDED emitted by iFood itself (delivery confirmed/timeout); the integrator has no conclude endpoint.
+        console.log(`[iFood] Pedido ${externalId}: conclusão registrada internamente (o iFood gera o evento CONCLUDED).`);
+      } else if (status === 'CANCELLED') {
+        await this.requestCancellation(context.tenantId, credentials, externalId);
+      } else {
+        console.log(`[iFood] Pedido ${externalId}: status interno ${status} não corresponde a nenhuma ação da API oficial.`);
+      }
+    } catch (error) {
+      // Contract of MarketplaceProvider: log, never block the sales transaction.
+      console.error(`[iFood] Falha ao notificar status ${status} do pedido ${externalId}:`, error instanceof Error ? error.message : error);
+    }
+  }
 
-    const ifoodStatus = statusMap[status];
-    if (!ifoodStatus) return;
+  private async confirmAndPrepare(tenantId: string, credentials: IfoodCredentials, externalId: string): Promise<void> {
+    // Official flow: confirm first (8-minute SLA from PLACED), then startPreparation. A 409/400 here usually means
+    // the order was already confirmed (or is past the confirm window): logged, never retried blindly.
+    const confirm = await this.call(tenantId, credentials, `/order/v1.0/orders/${externalId}/confirm`, { method: 'POST' });
+    this.logOutcome('confirm', externalId, confirm, [202]);
+    if (confirm.status === 202) {
+      const prepare = await this.call(tenantId, credentials, `/order/v1.0/orders/${externalId}/startPreparation`, { method: 'POST' });
+      this.logOutcome('startPreparation', externalId, prepare, [202]);
+    }
+  }
 
-    console.log(`[iFood] Notificando status ${ifoodStatus} para pedido ${externalId} (Tenant: ${context.tenantId})`);
+  private async requestCancellation(tenantId: string, credentials: IfoodCredentials, externalId: string): Promise<void> {
+    // Official flow: the reason code must come from the per-order list returned by cancellationReasons.
+    const reasons = await this.call(tenantId, credentials, `/order/v1.0/orders/${externalId}/cancellationReasons`, { method: 'GET' });
+    if (!reasons.ok) { this.logOutcome('cancellationReasons', externalId, reasons, [200]); return; }
+    let codes: string[] = [];
+    try {
+      const parsed = JSON.parse(reasons.body) as { reasons?: Array<{ code?: string }> };
+      codes = (parsed.reasons ?? []).map(item => String(item.code ?? '')).filter(Boolean);
+    } catch { codes = []; }
+    if (codes.length === 0) {
+      console.error(`[iFood] Pedido ${externalId}: cancelamento NÃO solicitado — a lista oficial de motivos veio vazia/ilegível.`);
+      return;
+    }
+    const wanted = credentials.cancellationReason && codes.includes(credentials.cancellationReason) ? credentials.cancellationReason : (codes.includes(DEFAULT_CANCELLATION_REASON) ? DEFAULT_CANCELLATION_REASON : codes[0]);
+    const result = await this.call(tenantId, credentials, `/order/v1.0/orders/${externalId}/requestCancellation`, { method: 'POST', body: { reason: wanted } });
+    this.logOutcome(`requestCancellation(reason=${wanted})`, externalId, result, [202]);
+    if (result.status === 202) {
+      console.log(`[iFood] Pedido ${externalId}: cancelamento aceito para processamento; o desfecho oficial chega como evento CANCELLED ou CANCELLATION_REQUEST_FAILED.`);
+    }
+  }
+
+  private logOutcome(action: string, externalId: string, result: { status: number; body: string }, expected: number[]): void {
+    const acceptable = expected.includes(result.status) || result.status === 409 || result.status === 400;
+    if (acceptable) {
+      console.log(`[iFood] ${action} do pedido ${externalId}: HTTP ${result.status}${result.body ? ` (${result.body.slice(0, 200)})` : ''}${result.status === 409 || result.status === 400 ? ' — provavelmente já processado; verificar no Portal do Parceiro.' : ''}`);
+    } else {
+      console.error(`[iFood] ${action} do pedido ${externalId} falhou: HTTP ${result.status} ${result.body.slice(0, 300)}`);
+    }
   }
 
   async syncProduct(product: { code: string; price: string; active: boolean }, context: { tenantId: string; unitId?: string | null }): Promise<void> {
-    console.log(`[iFood] Sincronizando produto ${product.code} (Preço: ${product.price}, Ativo: ${product.active}) para tenant ${context.tenantId}`);
+    // Catalog (menu) sync uses the iFood Catalog module: its endpoints are not implemented here and no undocumented
+    // URL is called. Tracked in docs/RM-INTEGRACOES/PROGRESSO.md as pending (with homologation of its own).
+    console.log(`[iFood] Sincronização de catálogo (produto ${product.code}) ainda não implementada: exige o módulo Catalog do iFood (homologação própria).`);
   }
+}
+
+async function safeText(response: Response): Promise<string> {
+  try { return await response.text(); } catch { return ''; }
 }
 
 export const ifoodProvider = new IfoodProvider();

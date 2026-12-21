@@ -68,6 +68,7 @@ model Tenant {
   fiscalDocuments       FiscalDocument[]
   integrations          Integration[]
   externalOrders        ExternalOrder[]
+  marketplaceProviders  MarketplaceProviderConfig[]
   license               TenantLicense?
   modules               TenantModule[]
   provisioning          TenantProvisioning?
@@ -1388,6 +1389,23 @@ model ExternalOrder {
   order      Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
   @@unique([tenantId, source, externalId])
+}
+
+// Outbound marketplace provider configuration per company (iFood, Rappi...). Credentials are sealed with
+// AES-256-GCM (see lib/integration-secrets.ts) and are never returned by the API nor written to logs.
+model MarketplaceProviderConfig {
+  id                   String    @id @default(uuid())
+  tenantId             String
+  provider             String
+  credentialsEnc       String?
+  credentialsUpdatedAt DateTime?
+  active               Boolean   @default(true)
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+  tenant               Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, provider])
+  @@index([tenantId, active])
 }
 
 model AuditLog {

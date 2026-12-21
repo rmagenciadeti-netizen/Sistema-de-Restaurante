@@ -10,6 +10,7 @@ import { createOrder, OrderEngineError } from '../lib/order-engine';
 import { applyStatusSideEffects } from '../lib/order-effects';
 import { moneySchema, positiveQuantitySchema } from '../lib/money';
 import { emailProviders, fiscalProviders, paymentProviders } from '../lib/providers';
+import { MARKETPLACE_PROVIDER_FIELDS, SUPPORTED_MARKETPLACE_PROVIDERS, listMarketplaceProviderConfigs, loadMarketplaceProviderCredentials, marketplaceFieldKeys, upsertMarketplaceProviderCredentials, type SupportedMarketplaceProvider } from '../lib/marketplace-provider-config';
 
 const hashKey = (key: string) => createHash('sha256').update(key).digest('hex');
 
@@ -93,6 +94,60 @@ integrationRoutes.patch('/:id', async (req, res, next) => {
     const parsed = z.object({ active: z.boolean() }).safeParse(req.body); if (!parsed.success) return res.status(400).json({ message: 'Validation failed' });
     const updated = await prisma.integration.updateMany({ where: { id: req.params.id, tenantId: req.auth!.tenantId!, ...(req.auth!.unitId ? { unitId: req.auth!.unitId } : {}) }, data: { active: parsed.data.active } });
     return updated.count === 1 ? res.json({ id: req.params.id, active: parsed.data.active }) : res.status(404).json({ message: 'Integration not found' });
+  } catch (error) { return next(error); }
+});
+
+// ---- Marketplace provider credentials (outbound integrations, e.g. iFood) ----
+// Secrets are sealed with AES-256-GCM (lib/secret-box.ts) and never returned by the API: these endpoints only
+// report which keys are configured. Only providers with a registered adapter are accepted.
+const credentialSchema = z.object({ credentials: z.record(z.string(), z.string().max(500)).default({}), clearCredentials: z.array(z.string().max(100)).default([]) });
+const isSupportedMarketplace = (provider: string): provider is SupportedMarketplaceProvider => (SUPPORTED_MARKETPLACE_PROVIDERS as readonly string[]).includes(provider);
+const credentialKey = (provider: SupportedMarketplaceProvider, key: string) => MARKETPLACE_PROVIDER_FIELDS[provider].fields.some(field => field.key === key);
+
+integrationRoutes.get('/marketplace/providers', async (req, res, next) => {
+  try {
+    const tenantId = req.auth!.tenantId!;
+    const rows = await listMarketplaceProviderConfigs(tenantId);
+    const byProvider = new Map(rows.map(row => [row.provider, row]));
+    const items = await Promise.all(SUPPORTED_MARKETPLACE_PROVIDERS.map(async provider => {
+      const row = byProvider.get(provider);
+      const credentials = await loadMarketplaceProviderCredentials(tenantId, provider);
+      return {
+        provider,
+        label: MARKETPLACE_PROVIDER_FIELDS[provider].label,
+        fields: MARKETPLACE_PROVIDER_FIELDS[provider].fields,
+        active: row?.active ?? true,
+        credentialsUpdatedAt: row?.credentialsUpdatedAt ?? null,
+        configuredKeys: Object.keys(credentials ?? {}),
+        missingRequired: MARKETPLACE_PROVIDER_FIELDS[provider].fields.filter(field => field.required && !credentials?.[field.key]).map(field => field.key),
+      };
+    }));
+    return res.json({ items });
+  } catch (error) { return next(error); }
+});
+
+integrationRoutes.put('/marketplace/:provider/credentials', async (req, res, next) => {
+  try {
+    const provider = req.params.provider;
+    if (!isSupportedMarketplace(provider)) return res.status(400).json({ message: 'Provedor sem adaptador implementado; apenas provedores com adaptador real aceitam credenciais.' });
+    const parsed = credentialSchema.safeParse(req.body); if (!parsed.success) return res.status(400).json({ message: 'Validation failed', errors: parsed.error.flatten() });
+    const unknown = [...Object.keys(parsed.data.credentials), ...parsed.data.clearCredentials].filter(key => !credentialKey(provider, key));
+    if (unknown.length > 0) return res.status(400).json({ message: 'Campos que não se aplicam a este provedor foram recusados.', unknown });
+    const tenantId = req.auth!.tenantId!;
+    const stored = await upsertMarketplaceProviderCredentials(tenantId, provider, parsed.data.credentials, parsed.data.clearCredentials);
+    await prisma.auditLog.create({ data: { tenantId, actorUserId: req.auth!.userId, action: 'MARKETPLACE_CREDENTIALS_UPDATED', entityType: 'MarketplaceProviderConfig', entityId: provider, metadata: { provider, changed: Object.keys(parsed.data.credentials), cleared: parsed.data.clearCredentials } } });
+    return res.json({ provider, configuredKeys: Object.keys(stored) });
+  } catch (error) { return next(error); }
+});
+
+integrationRoutes.delete('/marketplace/:provider/credentials', async (req, res, next) => {
+  try {
+    const provider = req.params.provider;
+    if (!isSupportedMarketplace(provider)) return res.status(400).json({ message: 'Provedor sem adaptador implementado.' });
+    const tenantId = req.auth!.tenantId!;
+    const stored = await upsertMarketplaceProviderCredentials(tenantId, provider, {}, marketplaceFieldKeys(provider));
+    await prisma.auditLog.create({ data: { tenantId, actorUserId: req.auth!.userId, action: 'MARKETPLACE_CREDENTIALS_CLEARED', entityType: 'MarketplaceProviderConfig', entityId: provider, metadata: { provider } } });
+    return res.json({ provider, configuredKeys: Object.keys(stored) });
   } catch (error) { return next(error); }
 });
 export const inboundRoutes = Router();
