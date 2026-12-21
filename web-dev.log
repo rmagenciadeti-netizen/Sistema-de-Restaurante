@@ -32,3 +32,4 @@
  GET /integrations 200 in 2.1s (next.js: 11ms, proxy.ts: 2.0s, application-code: 47ms)
  GET /integrations 200 in 2.7s (next.js: 17ms, proxy.ts: 2.5s, application-code: 167ms)
   Reload env: .env.local
+✓ Compiled in 35ms

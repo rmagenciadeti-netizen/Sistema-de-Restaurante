@@ -38,6 +38,7 @@ export const MODULE_DEFAULTS: Record<ModuleKey, { description: string; category:
   intelligence: { description: 'Assistente, previsões e alertas com os dados reais do restaurante', category: 'Inteligência', icon: '🧠' },
   profit: { description: 'Rentabilidade, CMV, ficha técnica com custos e resultado operacional', category: 'Gestão', icon: '💹' },
   network: { description: 'Comparação e consolidado entre unidades e preço por unidade', category: 'Gestão', icon: '🏢' },
+  'command-center': { description: 'Central de comando: indicadores, alertas, pendências, bancário, fiscal, integrações e IA em um só painel', category: 'Gestão', icon: '🛰️' },
 };
 
 // Creates the catalog rows of modules the code enforces but the database does not have yet. Never touches existing rows, so names, prices,

@@ -149,4 +149,14 @@ export const operation = mod('operation', 'Operação', '🧾', [
       print: [CASHIERS, 'POST /printing/receipts/fiscal/:documentId', 'POST /printing/receipts/order/:orderId', 'POST /printing/receipts/tef/:transactionId'],
     }),
   ]),
+  menu('operation.command', 'RM Central de Comando', [
+    feat('command-center', 'RM Central de Comando', {
+      screens: ['/command-center'],
+      description: 'Painel executivo que consolida vendas, financeiro, bancário, fiscal, estoque, integrações, IA e monitoramento. Cada seção respeita a permissão do módulo correspondente (ex.: sem financial:query os blocos financeiros aparecem bloqueados).',
+      requires: ['orders:query', 'financial:query', 'inventory:query'],
+    }, {
+      view: [ALL],
+      query: [ALL, 'GET /command-center/overview', 'GET /command-center/alerts', 'GET /command-center/services'],
+    }),
+  ]),
 ]);

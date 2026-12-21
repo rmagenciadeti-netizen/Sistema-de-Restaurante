@@ -28,7 +28,10 @@ export const reportMenu: MenuItem[] = [
 ];
 
 export const menuGroups: MenuGroup[] = [
-  { title: 'Início', icon: '🏠', items: [{ href: '/dashboard', label: 'Visão geral', icon: '🏠' }] },
+  { title: 'Início', icon: '🏠', items: [
+    { href: '/dashboard', label: 'Visão geral', icon: '🏠' },
+    { href: '/command-center', label: 'RM Central de Comando', icon: '🛰️' },
+  ] },
   { title: 'Para seus clientes', icon: '🙂', items: [
     { href: '/store', label: 'Link da loja virtual', icon: '🔗' }, { href: '/customers', label: 'Cadastro de clientes', icon: '⭐' },
     { href: '/crm', label: 'Clientes VIP e fidelização', icon: '👑' }, { href: '/coupons', label: 'Cupons de desconto', icon: '🏷️' }, { href: '/tables', label: 'QR Code na mesa', icon: '▦' },

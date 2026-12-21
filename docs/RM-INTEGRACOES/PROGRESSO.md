@@ -1,6 +1,15 @@
 # RM Central de Integrações — Progresso (verdadeiro)
 
-> Última atualização: 20/12/2026 (2ª rodada de validação). Nada aqui é declarado sem evidência no repositório. "Homologado" NÃO ocorre nesta lista porque não há evidência de homologação junto a fornecedor.
+> Última atualização: 21/12/2026 (rodada 7 — **RM Conexão Bancária**, módulo irmão desta central). Nada aqui é declarado sem evidência no repositório. "Homologado" NÃO ocorre nesta lista porque não há evidência de homologação junto a fornecedor.
+
+## RODADA 7 — RM CONEXÃO BANCÁRIA (21/12/2026)
+
+| Item | Arquivos | Observações |
+| --- | --- | --- |
+| **Backend bancário real (rodada 7)** | `apps/api/src/routes/financial.ts` | CRUD de contas bancárias (`POST/PATCH/DELETE /financial/bank-accounts[/:id]`) com AuditLog, 409 por nome duplicado dentro do tenant e DELETE bloqueado quando há lançamentos vinculados; **saldos reais** (`GET /financial/bank-accounts/balances`) = saldo inicial + receitas PAID − despesas PAID + contagem de não conciliados, agregado no servidor via `groupBy` (nada projetado); **filtro `bankAccountId`** no `GET /financial/entries` com `bankAccount` incluído; acesso apenas aos papéis financeiros (roteador FINANCE_ROLES) e função `banking.connections` catalogada com as rotas novas (`apps/api/src/lib/access/catalog/finance.ts`) |
+| **Frontend bancário próprio (rodada 7)** | `apps/web/app/banking/page.tsx`, `apps/web/lib/banking.ts` (+ `banking.test.mjs`), `apps/web/lib/menu-catalog.ts` | Identidade própria dark + dourado (referência do proprietário): header 🏛️, badge "Sistema online", grid com as **14 instituições** (Sicredi, Sicoob, Banco do Brasil, Caixa, Itaú, Bradesco, Santander, Inter, Nubank, C6, BTG Pactual, Mercado Pago, PagBank, PicPay — `BANK_INSTITUTIONS` com símbolo oficial quando acessível e wordmark tipográfico honesto quando não), extrato real por conta (consulta `bankAccountId`), totais consolidados, card de conciliação que **reaproveita** a importação OFX/CSV existente (`/bank-reconciliation`), status das conexões honesto e formulário real de cadastro. Estados possíveis apenas: **"Disponível para configurar"** / **"Cadastrada (contábil)"** — "Conectado/Sincronizando/Falha" não existem até o credenciamento Open Finance real. Item novo no menu do grupo Gerenciamento financeiro |
+| **Teste de integração das rotas novas** | `apps/api/src/routes/bank-accounts.integration.test.ts` | Contrato completo: CRUD com auditoria, saldos reais por conta, filtro de movimentações, isolamento entre empresas, 409/404 e bloqueio de exclusão, caixa 403 — dados fictícios, nenhum movimento real |
+| **Capturas reais da tela renderizada** | `captura-banking.png`, `captura-integracoes.png` (raiz, efêmeras) | Login real no ambiente dev (operador seed, banco efêmero) + Playwright/Edge headless em `localhost:3000` — as duas telas renderizadas com dados reais (saldo R$ 0,00 enquanto não há movimentação: **nada inventado**) |
 
 ## IMPLEMENTADO (código no repositório)
 

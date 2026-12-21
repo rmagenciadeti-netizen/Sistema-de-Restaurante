@@ -44,6 +44,7 @@ import { leadPublicRoutes, supportAdminRoutes, supportRoutes } from './routes/su
 import { commercialBillingRoutes } from './routes/commercial-billing';
 import { commercialReportsRoutes } from './routes/commercial-reports';
 import { dashboardRoutes } from './routes/dashboard';
+import { commandCenterRoutes } from './routes/command-center';
 import { employeeRoutes } from './routes/employees';
 import { productRoutes } from './routes/products';
 import { productionRoutes } from './routes/production';
@@ -175,6 +176,7 @@ app.use('/api/v1/commercial/reports', commercialReportsRoutes);
 for (const mount of ['products', 'inventory', 'orders', 'production', 'tables', 'delivery', 'catalog', 'dashboard']) app.use(`/api/v1/${mount}`, redactCosts);
 app.use('/api/v1/units', unitRoutes);
 app.use('/api/v1/dashboard', dashboardRoutes);
+app.use('/api/v1/command-center', commandCenterRoutes);
 app.use('/api/v1/employees', employeeRoutes);
 app.use('/api/v1/products', productRoutes);
 app.use('/api/v1/production', productionRoutes);

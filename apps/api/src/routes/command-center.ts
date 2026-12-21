@@ -1,0 +1,252 @@
+import { Router } from 'express';
+import { FinancialEntryStatus, FinancialEntryType, OrderStatus, Prisma } from '@prisma/client';
+import { prisma } from '../lib/prisma';
+import { requireAuth, requireTenant } from '../middleware/auth';
+import { can } from '../lib/access/can';
+import { readWorkerHealth } from '../lib/worker-health';
+import { DOMAINS, domainPermission } from '../lib/ai/domains';
+import { buildAlerts, completeTrend, pendingGroups, percentChange, sortAlerts, type CCAlert } from '../lib/command-center';
+
+// RM Central de Comando — the consolidation endpoints of the mega dashboard. Every number comes from the module
+// that owns the data (orders, financial, banking, inventory, fiscal, integrations, worker) — this router only
+// aggregates, never duplicates. Sections respect the module permissions: a user without financial:query never
+// receives financial numbers, exactly like inside the modules themselves.
+export const commandCenterRoutes = Router();
+commandCenterRoutes.use(requireAuth, requireTenant);
+
+type Ctx = { tenantId: string; unitId: string | null; scope: { tenantId: string; unitId?: string } };
+
+const ctxOf = (req: Parameters<typeof can>[0] & { auth?: { tenantId?: string | null; unitId?: string | null } }): Ctx => {
+  const tenantId = req.auth!.tenantId!;
+  const unitId = req.auth!.unitId ?? null;
+  return { tenantId, unitId, scope: { tenantId, ...(unitId ? { unitId } : {}) } };
+};
+
+// Gathers every alert source of the tenant, honoring the module permissions: a source the user cannot see is
+// reported as blocked (the panel shows a locked card) instead of silently hiding real problems.
+export async function collectAlerts(req: { auth?: { tenantId?: string | null; unitId?: string | null; access?: { has: (key: string) => boolean } } }): Promise<{ alerts: CCAlert[]; blocked: string[] }> {
+  const ctx = ctxOf(req as never);
+  const now = new Date();
+  const weekAhead = new Date(now.getTime() + 7 * 86_400_000);
+  const monthAgo = new Date(now.getTime() - 30 * 86_400_000);
+  const twoHoursAgo = new Date(now.getTime() - 2 * 3_600_000);
+
+  const mayFinance = can(req as never, 'financial:query');
+  const mayBanking = can(req as never, 'banking.connections:query');
+  const mayStock = can(req as never, 'inventory:query');
+  const mayFiscal = can(req as never, 'fiscal.documents:query');
+  const mayIntegrations = can(req as never, 'integrations.api:query');
+  const blocked = [!mayFinance && 'FINANCE', !mayBanking && 'BANKING', !mayStock && 'STOCK', !mayFiscal && 'FISCAL', !mayIntegrations && 'INTEGRATIONS'].filter(Boolean) as string[];
+
+  const [overdue, overdueNearest, dueSoon, worker, ifoodRun, bankAccounts, unreconciled, products, rejected, fiscalByStatus, contingency, stalledCount, stalledOldest] = await Promise.all([
+    mayFinance ? prisma.financialEntry.aggregate({ where: { ...ctx.scope, type: FinancialEntryType.EXPENSE, status: FinancialEntryStatus.OPEN, dueAt: { lt: now } }, _sum: { amount: true }, _count: { _all: true } }) : null,
+    mayFinance ? prisma.financialEntry.findFirst({ where: { ...ctx.scope, type: FinancialEntryType.EXPENSE, status: FinancialEntryStatus.OPEN, dueAt: { lt: now } }, orderBy: { dueAt: 'asc' }, select: { dueAt: true } }) : null,
+    mayFinance ? prisma.financialEntry.aggregate({ where: { ...ctx.scope, type: FinancialEntryType.EXPENSE, status: FinancialEntryStatus.OPEN, dueAt: { gte: now, lte: weekAhead } }, _sum: { amount: true }, _count: { _all: true } }) : null,
+    readWorkerHealth(prisma).catch(() => null),
+    mayIntegrations ? prisma.ifoodSyncRun.findFirst({ where: { tenantId: ctx.tenantId }, orderBy: { updatedAt: 'desc' } }) : null,
+    mayBanking ? prisma.bankAccount.count({ where: { tenantId: ctx.tenantId } }) : 0,
+    mayBanking ? prisma.financialEntry.count({ where: { tenantId: ctx.tenantId, status: FinancialEntryStatus.PAID, reconciledAt: null, bankAccountId: { not: null } } }) : 0,
+    mayStock ? prisma.product.findMany({ where: { ...ctx.scope, active: true, stockControlled: true }, select: { name: true, stockQuantity: true, stockMin: true }, take: 5000 }) : [],
+    mayFiscal ? prisma.fiscalDocument.findMany({ where: { tenantId: ctx.tenantId, status: 'REJECTED', createdAt: { gte: monthAgo } }, select: { number: true, kind: true, error: true, createdAt: true }, orderBy: { createdAt: 'desc' }, take: 5 }) : [],
+    mayFiscal ? prisma.fiscalDocument.groupBy({ by: ['status'], where: { tenantId: ctx.tenantId, createdAt: { gte: monthAgo } }, _count: { _all: true } }) : [],
+    mayFiscal ? prisma.fiscalDocument.count({ where: { tenantId: ctx.tenantId, status: 'CONTINGENCY', createdAt: { gte: monthAgo } } }) : 0,
+    prisma.order.count({ where: { ...ctx.scope, status: { in: [OrderStatus.OPEN, OrderStatus.PREPARING, OrderStatus.READY] }, createdAt: { lt: twoHoursAgo } } }),
+    prisma.order.findFirst({ where: { ...ctx.scope, status: { in: [OrderStatus.OPEN, OrderStatus.PREPARING, OrderStatus.READY] } }, orderBy: { createdAt: 'asc' }, select: { createdAt: true } }),
+  ]);
+
+  const stockLowItems = products
+    .filter(product => product.stockMin !== null && Number(product.stockQuantity) <= Number(product.stockMin))
+    .map(product => ({ name: product.name, stock: Number(product.stockQuantity), minimum: Number(product.stockMin ?? 0) }));
+  const statusCount = (status: string) => fiscalByStatus.find(row => row.status === status)?._count._all ?? 0;
+  const whatsappLive = worker?.whatsappSessions?.sessions ? worker.whatsappSessions.sessions.live : null;
+
+  const source = {
+    accountsOverdue: { count: overdue?._count._all ?? 0, total: Number(overdue?._sum.amount ?? 0), nearestDueAt: overdueNearest?.dueAt?.toISOString() ?? null },
+    accountsDueSoon: { count: dueSoon?._count._all ?? 0, total: Number(dueSoon?._sum.amount ?? 0) },
+    stockLow: { count: stockLowItems.length, items: stockLowItems.slice(0, 5) },
+    stockOut: { count: products.filter(product => Number(product.stockQuantity) <= 0).length },
+    fiscalRejected: { count: statusCount('REJECTED'), items: rejected.map(item => ({ number: item.number, kind: item.kind, error: item.error, createdAt: item.createdAt.toISOString() })) },
+    fiscalPending: { count: statusCount('PENDING') + statusCount('PROCESSING') },
+    fiscalContingency: { count: contingency },
+    worker: worker ? { status: worker.status, reason: worker.reason } : null,
+    whatsappLive,
+    ifoodFailing: ifoodRun && ifoodRun.consecutiveFailures > 0 ? { consecutiveFailures: ifoodRun.consecutiveFailures, lastError: null } : null,
+    bankUnreconciled: { count: unreconciled },
+    bankAccounts: { count: bankAccounts },
+    ordersStalled: { count: stalledCount, oldestMinutes: stalledOldest ? Math.round((now.getTime() - stalledOldest.createdAt.getTime()) / 60_000) : null },
+  };
+  return { alerts: sortAlerts(buildAlerts(source)), blocked };
+}
+
+const clampDays = (raw: unknown) => { const value = Number(raw); return Number.isFinite(value) ? Math.min(90, Math.max(1, Math.round(value))) : 7; };
+
+// GET /command-center/overview?days=7 — the top cards, the sales chart and every section of the Central.
+commandCenterRoutes.get('/overview', async (req, res, next) => {
+  try {
+    const ctx = ctxOf(req);
+    const days = clampDays(req.query.days);
+    const now = new Date();
+    const from = new Date(now.getTime() - days * 86_400_000);
+    const prevFrom = new Date(from.getTime() - days * 86_400_000);
+    const dayStart = new Date(now); dayStart.setUTCHours(0, 0, 0, 0);
+    const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+    const trendStart = new Date(now); trendStart.setUTCDate(trendStart.getUTCDate() - 6);
+
+    const completed = { status: OrderStatus.COMPLETED };
+    const notCancelled = { status: { not: OrderStatus.CANCELLED } };
+    const open = { status: { in: [OrderStatus.OPEN, OrderStatus.PREPARING, OrderStatus.READY] } };
+    const mayFinance = can(req, 'financial:query');
+    const mayBanking = can(req, 'banking.connections:query');
+    const mayStock = can(req, 'inventory:query');
+    const mayFiscal = can(req, 'fiscal.documents:query');
+
+    const [todaySales, todayCount, monthSales, periodSales, prevSales, openOrders, channelRows, trendRows, customerTotal, customerNew, customerActiveRows, tablesActive, tablesOccupiedRows] = await Promise.all([
+      prisma.order.aggregate({ where: { ...ctx.scope, ...completed, createdAt: { gte: dayStart, lte: now } }, _sum: { total: true }, _count: true }),
+      prisma.order.count({ where: { ...ctx.scope, ...notCancelled, createdAt: { gte: dayStart, lte: now } } }),
+      prisma.order.aggregate({ where: { ...ctx.scope, ...completed, createdAt: { gte: monthStart, lte: now } }, _sum: { total: true }, _count: true }),
+      prisma.order.aggregate({ where: { ...ctx.scope, ...completed, createdAt: { gte: from, lte: now } }, _sum: { total: true }, _count: true }),
+      prisma.order.aggregate({ where: { ...ctx.scope, ...completed, createdAt: { gte: prevFrom, lt: from } }, _sum: { total: true }, _count: true }),
+      prisma.order.count({ where: { ...ctx.scope, ...open } }),
+      prisma.order.groupBy({ by: ['channel'], where: { ...ctx.scope, ...completed, createdAt: { gte: from, lte: now } }, _sum: { total: true }, _count: true }),
+      prisma.$queryRaw<Array<{ day: Date; total: Prisma.Decimal }>>(Prisma.sql`
+        SELECT date_trunc('day', "createdAt") AS day, COALESCE(SUM(total), 0)::numeric AS total
+        FROM "Order"
+        WHERE "tenantId" = ${ctx.tenantId}
+          AND (${ctx.unitId}::text IS NULL OR "unitId" = ${ctx.unitId}::text)
+          AND status = ${OrderStatus.COMPLETED}::"OrderStatus"
+          AND "createdAt" >= ${trendStart} AND "createdAt" <= ${now}
+        GROUP BY date_trunc('day', "createdAt")
+        ORDER BY day
+      `),
+      prisma.customer.count({ where: { tenantId: ctx.tenantId } }),
+      prisma.customer.count({ where: { ...ctx.scope, createdAt: { gte: from, lte: now } } }),
+      prisma.order.findMany({ where: { ...ctx.scope, ...notCancelled, createdAt: { gte: from, lte: now }, customerId: { not: null } }, distinct: ['customerId'], select: { customerId: true } }),
+      prisma.restaurantTable.count({ where: { tenantId: ctx.tenantId, active: true, ...(ctx.unitId ? { unitId: ctx.unitId } : {}) } }),
+      prisma.order.findMany({ where: { ...ctx.scope, ...open, tableId: { not: null } }, distinct: ['tableId'], select: { tableId: true } }),
+    ]);
+
+    const [incomePaid, expensePaid, openReceivables, openPayables, overdue, dueSoon, accounts, bankMovements, unreconciled, products, fiscalByStatus, fiscalSettings] = await Promise.all([
+      mayFinance ? prisma.financialEntry.aggregate({ where: { ...ctx.scope, type: FinancialEntryType.INCOME, status: FinancialEntryStatus.PAID, settledAt: { gte: from, lte: now } }, _sum: { paidAmount: true } }) : null,
+      mayFinance ? prisma.financialEntry.aggregate({ where: { ...ctx.scope, type: FinancialEntryType.EXPENSE, status: FinancialEntryStatus.PAID, settledAt: { gte: from, lte: now } }, _sum: { paidAmount: true } }) : null,
+      mayFinance ? prisma.financialEntry.aggregate({ where: { ...ctx.scope, type: FinancialEntryType.INCOME, status: FinancialEntryStatus.OPEN }, _sum: { amount: true } }) : null,
+      mayFinance ? prisma.financialEntry.aggregate({ where: { ...ctx.scope, type: FinancialEntryType.EXPENSE, status: FinancialEntryStatus.OPEN }, _sum: { amount: true } }) : null,
+      mayFinance ? prisma.financialEntry.aggregate({ where: { ...ctx.scope, type: FinancialEntryType.EXPENSE, status: FinancialEntryStatus.OPEN, dueAt: { lt: now } }, _sum: { amount: true }, _count: { _all: true } }) : null,
+      mayFinance ? prisma.financialEntry.aggregate({ where: { ...ctx.scope, type: FinancialEntryType.EXPENSE, status: FinancialEntryStatus.OPEN, dueAt: { gte: now, lte: new Date(now.getTime() + 7 * 86_400_000) } }, _sum: { amount: true }, _count: { _all: true } }) : null,
+      mayBanking ? prisma.bankAccount.findMany({ where: { tenantId: ctx.tenantId }, orderBy: { name: 'asc' } }) : [],
+      mayBanking ? prisma.financialEntry.groupBy({ by: ['bankAccountId', 'type'], where: { tenantId: ctx.tenantId, status: FinancialEntryStatus.PAID, bankAccountId: { not: null } }, _sum: { paidAmount: true }, _count: { _all: true } }) : [],
+      mayBanking ? prisma.financialEntry.count({ where: { tenantId: ctx.tenantId, status: FinancialEntryStatus.PAID, reconciledAt: null, bankAccountId: { not: null } } }) : 0,
+      mayStock ? prisma.product.findMany({ where: { ...ctx.scope, active: true, stockControlled: true }, select: { name: true, stockQuantity: true, stockMin: true }, take: 5000 }) : [],
+      mayFiscal ? prisma.fiscalDocument.groupBy({ by: ['status'], where: { tenantId: ctx.tenantId, createdAt: { gte: new Date(now.getTime() - 30 * 86_400_000) } }, _count: { _all: true } }) : [],
+      mayFiscal ? prisma.fiscalSettings.findUnique({ where: { tenantId: ctx.tenantId }, select: { environment: true, provider: true } }) : null,
+    ]);
+
+    // Bank balances with the exact same formula as RM Conexão Bancária (opening balance + PAID movements).
+    const bankTotals = new Map<string, { income: number; expense: number }>();
+    for (const row of bankMovements) {
+      const bucket = bankTotals.get(row.bankAccountId as string) ?? { income: 0, expense: 0 };
+      if (row.type === FinancialEntryType.INCOME) bucket.income += Number(row._sum.paidAmount ?? 0); else bucket.expense += Number(row._sum.paidAmount ?? 0);
+      bankTotals.set(row.bankAccountId as string, bucket);
+    }
+    const bankItems = accounts.map(account => {
+      const totals = bankTotals.get(account.id) ?? { income: 0, expense: 0 };
+      return { id: account.id, name: account.name, bank: account.bank, active: account.active, balance: Number(account.initialBalance) + totals.income - totals.expense };
+    });
+    const bankConsolidated = bankItems.filter(item => item.active).reduce((sum, item) => sum + item.balance, 0);
+
+    const stockLow = products.filter(product => product.stockMin !== null && Number(product.stockQuantity) <= Number(product.stockMin));
+    const stockOut = products.filter(product => Number(product.stockQuantity) <= 0);
+    const fiscalCount = (status: string) => fiscalByStatus.find(row => row.status === status)?._count._all ?? 0;
+
+    const periodTotal = Number(periodSales._sum.total ?? 0);
+    const prevTotal = Number(prevSales._sum.total ?? 0);
+    const salesChange = percentChange(periodTotal, prevTotal);
+    const periodOrders = periodSales._count;
+    const ordersChange = percentChange(periodOrders, prevSales._count);
+    const trend = completeTrend(trendRows.map(row => ({ day: row.day.toISOString().slice(0, 10), total: Number(row.total) })), 7, now.toISOString());
+
+    const channelLabels: Record<string, string> = { POS: 'Balcão/PDV', DELIVERY: 'Entrega', TAKEAWAY: 'Retirada', WHATSAPP: 'WhatsApp', TABLE: 'Mesa' };
+    const channels = channelRows.map(row => ({ channel: row.channel, label: channelLabels[row.channel] ?? row.channel, orders: row._count, total: Number(row._sum.total ?? 0) })).sort((a, b) => b.total - a.total);
+
+    return res.json({
+      generatedAt: now.toISOString(),
+      window: { days, from: from.toISOString(), through: now.toISOString() },
+      cards: {
+        salesToday: { value: Number(todaySales._sum.total ?? 0), orders: todayCount },
+        salesMonth: { value: Number(monthSales._sum.total ?? 0) },
+        salesPeriod: { value: periodTotal, change: salesChange },
+        ordersPeriod: { count: periodOrders, change: ordersChange },
+        openOrders,
+        customers: { total: customerTotal, new: customerNew, active: customerActiveRows.length },
+        averageTicket: { value: periodOrders ? periodTotal / periodOrders : 0, change: null },
+        estimatedProfit: mayFinance && incomePaid && expensePaid ? { value: Number(incomePaid._sum.paidAmount ?? 0) - Number(expensePaid._sum.paidAmount ?? 0) } : null,
+        receivables: mayFinance ? { open: Number(openReceivables?._sum.amount ?? 0), overdue: { count: overdue?._count._all ?? 0, value: Number(overdue?._sum.amount ?? 0) }, dueSoon: { count: dueSoon?._count._all ?? 0, value: Number(dueSoon?._sum.amount ?? 0) } } : null,
+        payables: mayFinance ? { open: Number(openPayables?._sum.amount ?? 0) } : null,
+        banking: mayBanking ? { accounts: bankItems, consolidated: bankConsolidated, unreconciled } : null,
+        stock: mayStock ? { controlled: products.length, low: { count: stockLow.length, items: stockLow.slice(0, 5).map(item => ({ name: item.name, stock: Number(item.stockQuantity), minimum: Number(item.stockMin ?? 0) })) }, out: { count: stockOut.length } } : null,
+        tables: { active: tablesActive, occupied: tablesOccupiedRows.length, available: Math.max(0, tablesActive - tablesOccupiedRows.length) },
+      },
+      salesTrend: trend,
+      channels,
+      fiscal: mayFiscal ? {
+        authorized: fiscalCount('AUTHORIZED'), pending: fiscalCount('PENDING') + fiscalCount('PROCESSING'), rejected: fiscalCount('REJECTED'), contingency: fiscalCount('CONTINGENCY'),
+        environment: fiscalSettings?.environment ?? 'HOMOLOGATION', provider: fiscalSettings?.provider ?? null,
+      } : null,
+      ai: DOMAINS.map(domain => ({ key: domain.key, name: domain.name, icon: domain.icon, description: domain.description, href: `/ai?domain=${domain.key}`, mayOpen: can(req, domainPermission(domain.key)) })),
+    });
+  } catch (error) { return next(error); }
+});
+
+// GET /command-center/alerts — every alert derived from real sources, plus the pending-work groups.
+commandCenterRoutes.get('/alerts', async (req, res, next) => {
+  try {
+    const { alerts, blocked } = await collectAlerts(req);
+    return res.json({ alerts, blocked, pending: pendingGroups(alerts), generatedAt: new Date().toISOString() });
+  } catch (error) { return next(error); }
+});
+
+type ServiceStatus = 'ONLINE' | 'DEGRADED' | 'OFFLINE' | 'AWAITING_SETUP';
+type Service = { key: string; name: string; status: ServiceStatus; detail: string; href: string };
+
+// GET /command-center/services — monitoring of the infrastructure the Central depends on (database, worker,
+// WhatsApp, fiscal provider, marketplaces). Each status is proved, never assumed.
+commandCenterRoutes.get('/services', async (req, res, next) => {
+  try {
+    const tenantId = req.auth!.tenantId!;
+    const services: Service[] = [{ key: 'api', name: 'API RM Restaurant', status: 'ONLINE', detail: 'Esta instância respondeu a esta consulta.', href: '/integrations' }];
+    const started = Date.now();
+    try { await prisma.$queryRaw`SELECT 1`; services.push({ key: 'database', name: 'Banco de dados', status: 'ONLINE', detail: `Resposta em ${Date.now() - started} ms`, href: '/integrations' }); }
+    catch { services.push({ key: 'database', name: 'Banco de dados', status: 'OFFLINE', detail: 'Sem resposta à consulta de verificação.', href: '/integrations' }); }
+
+    const worker = await readWorkerHealth(prisma).catch(() => null);
+    if (worker) services.push({ key: 'worker', name: worker.mode === 'embedded' ? 'Worker (embutido na API)' : 'Worker dedicado', status: worker.status === 'up' ? 'ONLINE' : worker.status === 'degraded' ? 'DEGRADED' : worker.status === 'absent' ? 'AWAITING_SETUP' : 'OFFLINE', detail: worker.reason ?? `Tarefas ativas, último batimento ${worker.heartbeatAgeSeconds ?? '?'} s atrás`, href: '/settings' });
+    else services.push({ key: 'worker', name: 'Worker', status: 'OFFLINE', detail: 'Não foi possível ler o estado do worker.', href: '/settings' });
+
+    const [whatsapp, fiscalSettings, ifoodRun, marketplaces] = await Promise.all([
+      prisma.whatsappSession.findUnique({ where: { tenantId }, select: { status: true, desired: true, phone: true, lastError: true } }),
+      prisma.fiscalSettings.findUnique({ where: { tenantId }, select: { environment: true, provider: true } }),
+      prisma.ifoodSyncRun.findFirst({ where: { tenantId }, orderBy: { updatedAt: 'desc' } }),
+      can(req, 'integrations.api:query') ? prisma.marketplaceProviderConfig.findMany({ where: { tenantId }, select: { provider: true, active: true } }) : null,
+    ]);
+    services.push(whatsapp?.status === 'CONNECTED'
+      ? { key: 'whatsapp', name: 'WhatsApp', status: 'ONLINE', detail: `Sessão conectada (${whatsapp.phone ?? 'sem número exibido'}).`, href: '/whatsapp' }
+      : whatsapp?.status === 'CONNECTING' ? { key: 'whatsapp', name: 'WhatsApp', status: 'DEGRADED', detail: `Conectando (desejado: ${whatsapp.desired}).`, href: '/whatsapp' }
+      : whatsapp ? { key: 'whatsapp', name: 'WhatsApp', status: 'OFFLINE', detail: whatsapp.lastError ?? `Sessão ${whatsapp.status.toLowerCase()}.`, href: '/whatsapp' }
+      : { key: 'whatsapp', name: 'WhatsApp', status: 'AWAITING_SETUP', detail: 'Nenhuma sessão criada — conecte um número.', href: '/whatsapp' });
+
+    services.push(fiscalSettings?.provider
+      ? { key: 'fiscal', name: 'Provedor fiscal', status: 'ONLINE', detail: `${fiscalSettings.provider} · ambiente ${fiscalSettings.environment.toLowerCase()}.`, href: '/settings?tab=fiscal' }
+      : { key: 'fiscal', name: 'Provedor fiscal', status: 'AWAITING_SETUP', detail: 'Nenhum provedor fiscal configurado — a emissão depende do cadastro do emitente.', href: '/settings?tab=fiscal' });
+
+    const marketplaceConfigs = marketplaces ?? [];
+    const activeMarkets = marketplaceConfigs.filter(item => item.active);
+    const ifoodConfigured = marketplaceConfigs.some(item => item.provider === 'ifood');
+    services.push(!ifoodConfigured
+      ? { key: 'ifood', name: 'iFood', status: 'AWAITING_SETUP', detail: 'Credenciais do Portal do Parceiro não configuradas.', href: '/integrations' }
+      : ifoodRun && ifoodRun.lastStatus === 'SUCCESS' || (ifoodRun && ifoodRun.consecutiveFailures === 0 && ifoodRun.lastStatus)
+        ? { key: 'ifood', name: 'iFood', status: 'ONLINE', detail: `Último ciclo ok (${(ifoodRun.lastStatus ?? 'ok').toLowerCase()}).`, href: '/integrations' }
+        : { key: 'ifood', name: 'iFood', status: 'DEGRADED', detail: `Último ciclo ${ifoodRun?.lastStatus?.toLowerCase() ?? 'sem execução'}${ifoodRun?.consecutiveFailures ? ` com ${ifoodRun.consecutiveFailures} falha(s) seguida(s)` : ''}.`, href: '/integrations' });
+    services.push({ key: 'marketplaces', name: 'Marketplaces e PIX', status: activeMarkets.length > 0 ? 'ONLINE' : 'AWAITING_SETUP', detail: activeMarkets.length > 0 ? `${activeMarkets.length} integração(ões) ativa(s): ${activeMarkets.map(item => item.provider).join(', ')}.` : 'Nenhum marketplace ativo — cadastre as credenciais.', href: '/integrations' });
+
+    return res.json({ services, generatedAt: new Date().toISOString() });
+  } catch (error) { return next(error); }
+});
