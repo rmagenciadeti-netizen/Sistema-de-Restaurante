@@ -72750,3 +72750,2453 @@ C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp
 Can't reach database server at `localhost:5433`
 
 Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+AI config refresh failed: 
+Invalid `prisma.platformAiConfig.findUnique()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\ai-provider.ts:132:45
+
+  129 
+  130 // Reads the platform configuration into memory (called at startup, after every change and periodically so API and worker agree).
+  131 export async function refreshAiConfig(prisma: PrismaClient): Promise<StoredConfig | null> {
+→ 132   const row = await prisma.platformAiConfig.findUnique(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+AI config refresh failed: 
+Invalid `prisma.platformAiConfig.findUnique()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\ai-provider.ts:132:45
+
+  129 
+  130 // Reads the platform configuration into memory (called at startup, after every change and periodically so API and worker agree).
+  131 export async function refreshAiConfig(prisma: PrismaClient): Promise<StoredConfig | null> {
+→ 132   const row = await prisma.platformAiConfig.findUnique(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+AI config refresh failed: 
+Invalid `prisma.platformAiConfig.findUnique()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\ai-provider.ts:132:45
+
+  129 
+  130 // Reads the platform configuration into memory (called at startup, after every change and periodically so API and worker agree).
+  131 export async function refreshAiConfig(prisma: PrismaClient): Promise<StoredConfig | null> {
+→ 132   const row = await prisma.platformAiConfig.findUnique(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+AI config refresh failed: 
+Invalid `prisma.platformAiConfig.findUnique()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\ai-provider.ts:132:45
+
+  129 
+  130 // Reads the platform configuration into memory (called at startup, after every change and periodically so API and worker agree).
+  131 export async function refreshAiConfig(prisma: PrismaClient): Promise<StoredConfig | null> {
+→ 132   const row = await prisma.platformAiConfig.findUnique(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+AI config refresh failed: 
+Invalid `prisma.platformAiConfig.findUnique()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\ai-provider.ts:132:45
+
+  129 
+  130 // Reads the platform configuration into memory (called at startup, after every change and periodically so API and worker agree).
+  131 export async function refreshAiConfig(prisma: PrismaClient): Promise<StoredConfig | null> {
+→ 132   const row = await prisma.platformAiConfig.findUnique(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+19:41:57 [tsx] change in ./src\lib\marketplace-config.ts Restarting...
+19:42:00 [tsx] change in ./src\lib\marketplace-config.ts Restarting...
+19:42:04 [tsx] change in ./src\routes\integrations.ts Restarting...
+RM Restaurant API listening on port 4000
+command center provisioning failed: 
+Invalid `prisma.tenant.findMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\module-catalog.ts:76:39
+
+  73 //  2. The automatic grant is recorded in the audit log and never repeats: if the MASTER_ADMIN later removes the
+  74 //     module from a company, the boot will not grant it back.
+  75 export async function ensureCommandCenterGrants(): Promise<number> {
+→ 76   const tenants = await prisma.tenant.findMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+permission registry sync failed: 
+Invalid `db.permissionDefinition.findMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\access\registry.ts:10:59
+
+   7 // Mirrors the permission catalog (code) into the PermissionDefinition table so every grant and exception has referential integrity.
+   8 // New permissions are inserted, renamed ones updated and permissions that left the code are flagged `deprecated` (never deleted: history keeps pointing at them).
+   9 export async function syncPermissionRegistry(db: Db = prisma): Promise<{ created: number; updated: number; deprecated: number }> {
+→ 10   const existing = new Map((await db.permissionDefinition.findMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+module catalog sync failed: 
+Invalid `prisma.saaSModule.findMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\module-catalog.ts:49:53
+
+  46 // Creates the catalog rows of modules the code enforces but the database does not have yet. Never touches existing rows, so names, prices,
+  47 // promotions, status and global blocks edited in the admin panel are kept; running it twice changes nothing.
+  48 export async function ensureModuleCatalog(): Promise<number> {
+→ 49   const existing = new Set((await prisma.saaSModule.findMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+AI config refresh failed: 
+Invalid `prisma.platformAiConfig.findUnique()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\ai-provider.ts:132:45
+
+  129 
+  130 // Reads the platform configuration into memory (called at startup, after every change and periodically so API and worker agree).
+  131 export async function refreshAiConfig(prisma: PrismaClient): Promise<StoredConfig | null> {
+→ 132   const row = await prisma.platformAiConfig.findUnique(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+19:42:16 [tsx] change in ./src\routes\integrations.ts Restarting...
+RM Restaurant API listening on port 4000
+command center provisioning failed: 
+Invalid `prisma.tenant.findMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\module-catalog.ts:76:39
+
+  73 //  2. The automatic grant is recorded in the audit log and never repeats: if the MASTER_ADMIN later removes the
+  74 //     module from a company, the boot will not grant it back.
+  75 export async function ensureCommandCenterGrants(): Promise<number> {
+→ 76   const tenants = await prisma.tenant.findMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+permission registry sync failed: 
+Invalid `db.permissionDefinition.findMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\access\registry.ts:10:59
+
+   7 // Mirrors the permission catalog (code) into the PermissionDefinition table so every grant and exception has referential integrity.
+   8 // New permissions are inserted, renamed ones updated and permissions that left the code are flagged `deprecated` (never deleted: history keeps pointing at them).
+   9 export async function syncPermissionRegistry(db: Db = prisma): Promise<{ created: number; updated: number; deprecated: number }> {
+→ 10   const existing = new Map((await db.permissionDefinition.findMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+module catalog sync failed: 
+Invalid `prisma.saaSModule.findMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\module-catalog.ts:49:53
+
+  46 // Creates the catalog rows of modules the code enforces but the database does not have yet. Never touches existing rows, so names, prices,
+  47 // promotions, status and global blocks edited in the admin panel are kept; running it twice changes nothing.
+  48 export async function ensureModuleCatalog(): Promise<number> {
+→ 49   const existing = new Set((await prisma.saaSModule.findMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+AI config refresh failed: 
+Invalid `prisma.platformAiConfig.findUnique()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\ai-provider.ts:132:45
+
+  129 
+  130 // Reads the platform configuration into memory (called at startup, after every change and periodically so API and worker agree).
+  131 export async function refreshAiConfig(prisma: PrismaClient): Promise<StoredConfig | null> {
+→ 132   const row = await prisma.platformAiConfig.findUnique(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+AI config refresh failed: 
+Invalid `prisma.platformAiConfig.findUnique()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\ai-provider.ts:132:45
+
+  129 
+  130 // Reads the platform configuration into memory (called at startup, after every change and periodically so API and worker agree).
+  131 export async function refreshAiConfig(prisma: PrismaClient): Promise<StoredConfig | null> {
+→ 132   const row = await prisma.platformAiConfig.findUnique(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+19:44:07 [tsx] change in ./src\lib\access\catalog\admin.ts Restarting...
+RM Restaurant API listening on port 4000
+command center provisioning failed: 
+Invalid `prisma.tenant.findMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\module-catalog.ts:76:39
+
+  73 //  2. The automatic grant is recorded in the audit log and never repeats: if the MASTER_ADMIN later removes the
+  74 //     module from a company, the boot will not grant it back.
+  75 export async function ensureCommandCenterGrants(): Promise<number> {
+→ 76   const tenants = await prisma.tenant.findMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+permission registry sync failed: 
+Invalid `db.permissionDefinition.findMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\access\registry.ts:10:59
+
+   7 // Mirrors the permission catalog (code) into the PermissionDefinition table so every grant and exception has referential integrity.
+   8 // New permissions are inserted, renamed ones updated and permissions that left the code are flagged `deprecated` (never deleted: history keeps pointing at them).
+   9 export async function syncPermissionRegistry(db: Db = prisma): Promise<{ created: number; updated: number; deprecated: number }> {
+→ 10   const existing = new Map((await db.permissionDefinition.findMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+module catalog sync failed: 
+Invalid `prisma.saaSModule.findMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\module-catalog.ts:49:53
+
+  46 // Creates the catalog rows of modules the code enforces but the database does not have yet. Never touches existing rows, so names, prices,
+  47 // promotions, status and global blocks edited in the admin panel are kept; running it twice changes nothing.
+  48 export async function ensureModuleCatalog(): Promise<number> {
+→ 49   const existing = new Set((await prisma.saaSModule.findMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+AI config refresh failed: 
+Invalid `prisma.platformAiConfig.findUnique()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\ai-provider.ts:132:45
+
+  129 
+  130 // Reads the platform configuration into memory (called at startup, after every change and periodically so API and worker agree).
+  131 export async function refreshAiConfig(prisma: PrismaClient): Promise<StoredConfig | null> {
+→ 132   const row = await prisma.platformAiConfig.findUnique(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+AI config refresh failed: 
+Invalid `prisma.platformAiConfig.findUnique()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\ai-provider.ts:132:45
+
+  129 
+  130 // Reads the platform configuration into memory (called at startup, after every change and periodically so API and worker agree).
+  131 export async function refreshAiConfig(prisma: PrismaClient): Promise<StoredConfig | null> {
+→ 132   const row = await prisma.platformAiConfig.findUnique(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+AI config refresh failed: 
+Invalid `prisma.platformAiConfig.findUnique()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\ai-provider.ts:132:45
+
+  129 
+  130 // Reads the platform configuration into memory (called at startup, after every change and periodically so API and worker agree).
+  131 export async function refreshAiConfig(prisma: PrismaClient): Promise<StoredConfig | null> {
+→ 132   const row = await prisma.platformAiConfig.findUnique(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+AI config refresh failed: 
+Invalid `prisma.platformAiConfig.findUnique()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\ai-provider.ts:132:45
+
+  129 
+  130 // Reads the platform configuration into memory (called at startup, after every change and periodically so API and worker agree).
+  131 export async function refreshAiConfig(prisma: PrismaClient): Promise<StoredConfig | null> {
+→ 132   const row = await prisma.platformAiConfig.findUnique(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+AI config refresh failed: 
+Invalid `prisma.platformAiConfig.findUnique()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\ai-provider.ts:132:45
+
+  129 
+  130 // Reads the platform configuration into memory (called at startup, after every change and periodically so API and worker agree).
+  131 export async function refreshAiConfig(prisma: PrismaClient): Promise<StoredConfig | null> {
+→ 132   const row = await prisma.platformAiConfig.findUnique(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+AI config refresh failed: 
+Invalid `prisma.platformAiConfig.findUnique()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\ai-provider.ts:132:45
+
+  129 
+  130 // Reads the platform configuration into memory (called at startup, after every change and periodically so API and worker agree).
+  131 export async function refreshAiConfig(prisma: PrismaClient): Promise<StoredConfig | null> {
+→ 132   const row = await prisma.platformAiConfig.findUnique(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+AI config refresh failed: 
+Invalid `prisma.platformAiConfig.findUnique()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\ai-provider.ts:132:45
+
+  129 
+  130 // Reads the platform configuration into memory (called at startup, after every change and periodically so API and worker agree).
+  131 export async function refreshAiConfig(prisma: PrismaClient): Promise<StoredConfig | null> {
+→ 132   const row = await prisma.platformAiConfig.findUnique(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+AI config refresh failed: 
+Invalid `prisma.platformAiConfig.findUnique()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\ai-provider.ts:132:45
+
+  129 
+  130 // Reads the platform configuration into memory (called at startup, after every change and periodically so API and worker agree).
+  131 export async function refreshAiConfig(prisma: PrismaClient): Promise<StoredConfig | null> {
+→ 132   const row = await prisma.platformAiConfig.findUnique(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+AI config refresh failed: 
+Invalid `prisma.platformAiConfig.findUnique()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\ai-provider.ts:132:45
+
+  129 
+  130 // Reads the platform configuration into memory (called at startup, after every change and periodically so API and worker agree).
+  131 export async function refreshAiConfig(prisma: PrismaClient): Promise<StoredConfig | null> {
+→ 132   const row = await prisma.platformAiConfig.findUnique(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+AI config refresh failed: 
+Invalid `prisma.platformAiConfig.findUnique()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\ai-provider.ts:132:45
+
+  129 
+  130 // Reads the platform configuration into memory (called at startup, after every change and periodically so API and worker agree).
+  131 export async function refreshAiConfig(prisma: PrismaClient): Promise<StoredConfig | null> {
+→ 132   const row = await prisma.platformAiConfig.findUnique(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+AI config refresh failed: 
+Invalid `prisma.platformAiConfig.findUnique()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\ai-provider.ts:132:45
+
+  129 
+  130 // Reads the platform configuration into memory (called at startup, after every change and periodically so API and worker agree).
+  131 export async function refreshAiConfig(prisma: PrismaClient): Promise<StoredConfig | null> {
+→ 132   const row = await prisma.platformAiConfig.findUnique(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+AI config refresh failed: 
+Invalid `prisma.platformAiConfig.findUnique()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\ai-provider.ts:132:45
+
+  129 
+  130 // Reads the platform configuration into memory (called at startup, after every change and periodically so API and worker agree).
+  131 export async function refreshAiConfig(prisma: PrismaClient): Promise<StoredConfig | null> {
+→ 132   const row = await prisma.platformAiConfig.findUnique(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+AI config refresh failed: 
+Invalid `prisma.platformAiConfig.findUnique()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\ai-provider.ts:132:45
+
+  129 
+  130 // Reads the platform configuration into memory (called at startup, after every change and periodically so API and worker agree).
+  131 export async function refreshAiConfig(prisma: PrismaClient): Promise<StoredConfig | null> {
+→ 132   const row = await prisma.platformAiConfig.findUnique(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+AI config refresh failed: 
+Invalid `prisma.platformAiConfig.findUnique()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\ai-provider.ts:132:45
+
+  129 
+  130 // Reads the platform configuration into memory (called at startup, after every change and periodically so API and worker agree).
+  131 export async function refreshAiConfig(prisma: PrismaClient): Promise<StoredConfig | null> {
+→ 132   const row = await prisma.platformAiConfig.findUnique(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.
+[whatsapp] tick error: 
+Invalid `this.prisma.whatsappManager.updateMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\whatsapp-sessions.ts:124:55
+
+  121 
+  122 private async acquire(): Promise<boolean> {
+  123   const mine = this.me;
+→ 124   const updated = await this.prisma.whatsappManager.updateMany(
+Can't reach database server at `localhost:5433`
+
+Please make sure your database server is running at `localhost:5433`.

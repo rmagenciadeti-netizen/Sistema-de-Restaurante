@@ -7,6 +7,10 @@
 - **O que falta do proprietário:** informar uma **string de conexão de homologação/staging** (`DATABASE_URL` de um banco separado, NUNCA o de produção) para que os testes de integração (`RUN_DB_TESTS=1`) e a aplicação da migração rodem contra o ambiente de homologação real.
 - Nesta sessão, a validação com banco foi feita em **PostgreSQL efêmero local** (cluster descartável, criado e destruído na hora) — nenhuma linha foi escrita em produção ou homologação.
 
+## 0c. Banco de dados local para validação de migrações (temporário, rodada 8)
+- A migração `20261222010000_keeta_rename` (correção QITA → KEETA) é **data-only** e opera sobre colunas que já existem (`provider` em `MarketplaceProviderConfig` e `PartnerSetup`). Nesta sessão ela **não foi executada** contra um PostgreSQL real: não há docker na máquina, a instalação local é PostgreSQL 9.3 (incompatível com o schema) e o cluster efêmero da sessão anterior (`db-test-data`) não pôde ser iniciado porque os binários do `@embedded-postgres` estão incompletos (falta `lib/`).
+- **O que falta:** aplicar `npm run db:deploy` (ou `prisma migrate deploy`) em um banco de desenvolvimento/homologação. O SQL é idempotente no primeiro uso e preserva todos os cadastros existentes (renomeia `qita` → `keeta`; em conflito real com uma linha `keeta` já deliberada, a duplicata antiga é descartada sem merge cego dos segredos lacrados por provedor).
+
 ## 0b. Documentação oficial inacessível no portal (fornecedores — temporário)
 - **iFood — Webhooks**: as páginas oficiais de webhook retornaram **403 (bloqueio de CDN do portal)** em todas as tentativas desta sessão. Sem o mecanismo oficial de validação (assinatura/segredo) em mãos, o webhook NÃO foi implementado (nada é aceito sem validação comprovada). O **polling agendado** (implementado, rodada 4) é o mecanismo oficial ativo; o webhook entra quando a documentação estiver acessível.
 - **Cielo — Tokenização de cartões**: a página oficial de tokenização retornou **404/inacessível** nesta sessão. O cartão permanece recusado pelo adaptador até a spec oficial ser consultada.
@@ -15,6 +19,11 @@
 - **O que falta do proprietário:** criar conta em https://developer.ifood.com.br (Portal do Desenvolvedor), obter as credenciais do app de teste ("Meus apps" → clientId/clientSecret) e, quando o restaurante for o lojista, aprovar o acesso do app no Portal do Parceiro. Para catálogo e polling: informar também o **merchantId** da loja (campo já suportado no cadastro de credenciais).
 - **O que o sistema já entrega:** adaptador real (status, cancelamento, catálogo e **polling agendado pelo worker** com lease, backoff e histórico) + cadastro de credenciais cifradas.
 - **Depois das credenciais:** o worker passa a pollar sozinho; validação em sandbox com pedidos de teste → homologação iFood → app de produção.
+
+## 1b. KEETA (novo canal, rodada 8) — aguardando credenciamento oficial
+- **Verificação oficial (21/12/2026):** a KEETA (grupo Meituan) é **marketplace**, não hub — o catálogo antigo carregava o nome errado ("QITA") e foi corrigido pela migração `20261222010000_keeta_rename`. A API oficial é a **Keeta Open Delivery API** (`https://api-docs.mykeeta.com/apis/opendelivery`, spec OpenAPI v1.0.7, servidor `https://open.mykeeta.com/api/open/opendelivery`), com autenticação de merchant, polling, webhook e Order API.
+- **O que falta do proprietário/fornecedor:** concluir o fluxo oficial de credenciamento — Developer Signup em https://developers.mykeeta.com/ (retorno em até 5 dias úteis) → NDA → conta de desenvolvedor + loja de teste → desenvolvimento → SIT → registro de marca → UAT.
+- **O que o sistema já entrega:** parceiro catalogado corretamente como marketplace com canal de solicitação e requisitos reais; campos de credencial próprios (clientId/clientSecret/merchantId/webhook secret); pedidos entram pelo RM Connect Bridge até a autorização do merchant ser liberada; nada é chamado sem credenciais.
 
 ## 2. Cielo E-commerce — aguardando afiliação e credenciais
 - **O que falta do proprietário:** 1) credenciais de teste do sandbox Cielo (autoatendimento, gratuito) — válidas para cartão/QR Code legado; 2) contratação da API E-commerce (https://www.cielo.com.br/contrate-agora/?modality=API_ECOMMERCE — exige CNPJ; habilitação em até 5 dias úteis, sujeita a análise); 3) credenciais de produção (MerchantId/MerchantKey do EC da API E-commerce).
