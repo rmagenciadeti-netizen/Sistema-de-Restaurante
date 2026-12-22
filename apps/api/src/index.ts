@@ -12,6 +12,8 @@ import { authRoutes } from './routes/auth';
 import { prisma } from './lib/prisma';
 import { WhatsappSessionManager, runsInApi } from './lib/whatsapp-sessions';
 import { readWorkerHealth } from './lib/worker-health';
+import { installProcessGuard, processGuardCounts } from './lib/process-guard';
+import { readiness } from './lib/readiness';
 import { scaleRoutes } from './routes/scale';
 import { migrationRoutes } from './routes/migrations';
 import { promotionRoutes } from './routes/promotions';
@@ -119,7 +121,7 @@ const machinePaths = ['/print-agent', '/public', '/inbound', '/payments/webhook'
 app.use('/api/v1', (req, res, next) => { res.locals.sessionKey = sessionRateKey(req); next(); });
 app.use('/api/v1', rateLimit({ windowMs: 15 * 60 * 1000, limit: 3000, standardHeaders: 'draft-7', legacyHeaders: false, message: limiterMessage, keyGenerator: (_req, res) => res.locals.sessionKey, skip: (req, res) => !res.locals.sessionKey || machinePaths.some(prefix => req.path.startsWith(prefix)) }));
 // The host's health check hits /health every few seconds: it is never rate limited, a 429 there would make the host think the service is down and restart it.
-app.use('/api/v1', rateLimit({ windowMs: 15 * 60 * 1000, limit: 300, standardHeaders: 'draft-7', legacyHeaders: false, message: limiterMessage, skip: (req, res) => Boolean(res.locals.sessionKey) || req.path === '/health' || machinePaths.some(prefix => req.path.startsWith(prefix)) }));
+app.use('/api/v1', rateLimit({ windowMs: 15 * 60 * 1000, limit: 300, standardHeaders: 'draft-7', legacyHeaders: false, message: limiterMessage, skip: (req, res) => Boolean(res.locals.sessionKey) || req.path === '/health' || req.path === '/health/live' || machinePaths.some(prefix => req.path.startsWith(prefix)) }));
 app.use(`/api/v1${printAgentPaths}`, rateLimit({ windowMs: 15 * 60 * 1000, limit: 1500, standardHeaders: 'draft-7', legacyHeaders: false, message: limiterMessage }));
 app.use('/api/v1/inbound', rateLimit({ windowMs: 15 * 60 * 1000, limit: 1000, standardHeaders: 'draft-7', legacyHeaders: false, message: limiterMessage }));
 app.use('/api/v1/payments/webhook', rateLimit({ windowMs: 15 * 60 * 1000, limit: 1000, standardHeaders: 'draft-7', legacyHeaders: false, message: limiterMessage }));
@@ -153,7 +155,23 @@ app.use('/api/v1/inbound/rappi', express.raw({ type: () => true, limit: '256kb' 
 app.use(express.json({ limit: '1mb' }));
 registerProviders();
 // `commit` lets a deploy be proven from outside: it is the release the Render instance is actually running.
-app.get('/api/v1/health', (_req, res) => res.json({ status: 'ok', service: 'rm-restaurant-api', version: '1.0.0', commit: process.env.RENDER_GIT_COMMIT?.slice(0, 7) ?? null }));
+const healthBase = () => ({ service: 'rm-restaurant-api', version: '1.0.0', commit: process.env.RENDER_GIT_COMMIT?.slice(0, 7) ?? null, uptimeSeconds: Math.round(process.uptime()), unhandledRejections: processGuardCounts().unhandledRejections });
+// Liveness: the process is answering. Never touches the database, so a dependency hiccup does not make the host kill a
+// server that is running fine.
+app.get('/api/v1/health/live', (_req, res) => res.json({ status: 'ok', ...healthBase() }));
+// Readiness — also the host health check (/api/v1/health): 200 only when the database accepts a trivial query; 503 with
+// database.ok=false otherwise (never a healthy 200 for an instance that cannot serve its users). The probe has a short
+// timeout, cannot crash the process, and repeated failures are logged once a minute.
+let lastReadinessFailureLogAt = 0;
+app.get('/api/v1/health', async (_req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const report = await readiness(prisma);
+  if (!report.ready && Date.now() - lastReadinessFailureLogAt >= 60_000) {
+    lastReadinessFailureLogAt = Date.now();
+    console.error(`[api] readiness check failed: database unreachable${report.database.code ? ` (${report.database.code})` : ''}`);
+  }
+  return res.status(report.ready ? 200 : 503).json({ ...healthBase(), status: report.ready ? 'ok' : 'unavailable', database: report.database, checkedAt: report.checkedAt });
+});
 // Tells a worker that is really processing (fresh heartbeat, every task succeeding) from one that is merely "Live" on the host: 200 only when it is up.
 // Kept apart from the health check above, which the host uses to restart the API and must not depend on the worker or the database.
 app.get('/api/v1/health/worker', async (_req, res) => {
@@ -260,6 +278,10 @@ class OriginNotAllowedError extends Error {}
 
 if (require.main === module) {
   assertProductionEnv();
+  // The API also hosts the WhatsApp sessions and (in production without a dedicated worker) the worker loops: an
+  // unawaited rejection from a socket or a database hiccup must never take the whole server down (the dedicated worker
+  // has the same guard). Uncaught exceptions still exit, so the host restarts a clean process.
+  installProcessGuard();
   const port = Number(process.env.PORT || 4000);
   const server = app.listen(port, () => console.log(`RM Restaurant API listening on port ${port}`));
   startAiConfigRefresh(prisma);
@@ -271,9 +293,28 @@ if (require.main === module) {
   if (runsInApi()) {
     manager = new WhatsappSessionManager(prisma);
     manager.start().catch(error => console.error('WhatsApp session manager not started:', error instanceof Error ? error.message : error));
-    server.on('close', () => { void manager?.stop(); });
   }
   // No separate worker service (a free plan)? The API runs the worker tasks itself; a running dedicated worker always takes precedence (see lib/worker-runtime.ts).
   const embedded = embeddedWorkerEnabled() ? startEmbeddedWorker(prisma, manager) : null;
-  if (manager || embedded) for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => { void Promise.all([embedded?.stop(), manager?.stop()]).finally(() => process.exit(0)); });
+  // Orderly shutdown: stop accepting connections, stop the background work (worker loops, WhatsApp sockets), release
+  // the database pool and exit. A stuck step can never block the exit forever — the host has its own grace period.
+  let shuttingDown = false;
+  const shutdown = async (signal: string) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    console.log(`[api] ${signal} received: closing the server and stopping background work`);
+    const force = setTimeout(() => { console.error('[api] shutdown took too long: forcing exit'); process.exit(1); }, 25_000);
+    force.unref();
+    await new Promise<void>(resolve => {
+      const grace = setTimeout(() => { server.closeAllConnections?.(); resolve(); }, 3_000);
+      grace.unref();
+      server.close(() => { clearTimeout(grace); resolve(); });
+      server.closeIdleConnections?.();
+    });
+    await Promise.allSettled([embedded?.stop(), manager?.stop()]);
+    await prisma.$disconnect().catch(() => undefined);
+    clearTimeout(force);
+    process.exit(0);
+  };
+  for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => { void shutdown(signal); });
 }

@@ -76,6 +76,26 @@ test('the unit chosen by a roaming user travels in every authenticated call, nev
   assert.equal(store.has(unitStorageKey), false, 'signing out forgets the unit'); void endSession;
 });
 
+test('API unreachable (network failure) gives a readable message, keeps the session and never redirects; a 503 without body says the service is unavailable', async () => {
+  const { api, publicApi } = await import('./api.ts');
+  const { store, replaced } = setup('/command-center');
+  globalThis.fetch = async () => { throw new TypeError('Failed to fetch'); };
+  await assert.rejects(api('/command-center/overview'), error => error.status === 0 && error.message === 'Não foi possível conectar ao servidor do RM. Verifique sua conexão e tente novamente.');
+  assert.equal(store.get('rm_restaurant_token'), 'tok', 'an unreachable API does not end the session');
+  assert.deepEqual(replaced, [], 'no redirect on a network failure');
+  await assert.rejects(publicApi('/auth/login', { method: 'POST', body: '{}' }), { status: 0, message: 'Não foi possível conectar ao servidor do RM. Verifique sua conexão e tente novamente.' });
+  // 503 from the gateway/proxy with an empty (non-JSON) body: no session drop, message names the outage and the status.
+  globalThis.fetch = async () => new Response('<html>Service Unavailable</html>', { status: 503, headers: { 'content-type': 'text/html' } });
+  await assert.rejects(api('/command-center/overview'), error => error.status === 503 && error.message === 'O serviço está temporariamente indisponível (HTTP 503). Tente novamente em instantes.');
+  assert.equal(store.get('rm_restaurant_token'), 'tok', 'a 503 does not end the session');
+  assert.deepEqual(replaced, []);
+  // A 502 with no body behaves the same; a plain 500 without message keeps the generic text (never a false "unavailable").
+  globalThis.fetch = async () => new Response('', { status: 502 });
+  await assert.rejects(api('/x'), { status: 502, message: 'O serviço está temporariamente indisponível (HTTP 502). Tente novamente em instantes.' });
+  globalThis.fetch = async () => new Response('{}', { status: 500, headers: { 'content-type': 'application/json' } });
+  await assert.rejects(api('/x'), { status: 500, message: 'Falha ao comunicar com a API' });
+});
+
 test('the permission version of every answer reaches the listener, even a refusal; answers without it are ignored', async () => {
   const { api, onAccessVersion } = await import('./api.ts');
   setup('/pdv');

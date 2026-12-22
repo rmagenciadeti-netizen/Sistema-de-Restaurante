@@ -243,13 +243,15 @@ export class WhatsappSessionManager {
     await this.setSession(tenantId, { status: 'CONNECTING', qr: null });
     try {
       await transport.start({
-        onQr: qr => { entry.progressAt = Date.now(); void this.qrReady(tenantId, entry, qr); },
+        // Both handlers run inside Baileys' event emitter, which does not await them: a rejected promise here would be an
+        // unhandled rejection and, in the API process (Node >= 15 default), end the whole server. They are caught here.
+        onQr: qr => { entry.progressAt = Date.now(); void this.qrReady(tenantId, entry, qr).catch(error => this.log(`QR handling failed: ${error instanceof Error ? error.message : String(error)}`)); },
         onOpen: info => {
           entry.connected = true; entry.unconfirmedCloses = 0; entry.progressAt = entry.heartbeatAt = Date.now(); this.failures.delete(tenantId);
           this.log(`tenant ${tenantId} connected as ${info.phone}`);
           void this.setSession(tenantId, { status: 'CONNECTED', qr: null, phone: info.phone, pushName: info.name, connectedAt: new Date(), heartbeatAt: new Date(), lastEventAt: new Date(), lastError: null });
         },
-        onClose: info => { entry.progressAt = Date.now(); void this.handleClose(tenantId, entry, info); },
+        onClose: info => { entry.progressAt = Date.now(); void this.handleClose(tenantId, entry, info).catch(error => this.log(`close handling failed: ${error instanceof Error ? error.message : String(error)}`)); },
         onMessage: message => this.receive(tenantId, entry, message),
         onOwnMessage: message => { void this.ownMessage(tenantId, message).catch(error => this.log(`could not record a message typed on the phone: ${error instanceof Error ? error.message : String(error)}`)); },
         onDelivery: update => { void this.delivery(tenantId, entry, update).catch(() => undefined); },

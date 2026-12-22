@@ -434,16 +434,31 @@
      "label": "Fluxo de caixa do período"
     },
     {
-     "label": "Indicadores financeiros"
+     "label": "Cartões bancários"
+    },
+    {
+     "label": "Adicionar conta bancária"
+    },
+    {
+     "label": "Conciliação, ações rápidas e status das conexões"
     },
     {
      "label": "Instituições financeiras"
     },
     {
-     "label": "Adicionar banco"
+     "label": "Adicionar conta pelo catálogo"
+    },
+    {
+     "label": "Contas bancárias"
+    },
+    {
+     "label": "Nova conta bancária"
     },
     {
      "label": "Período do dashboard"
+    },
+    {
+     "label": "Indicadores financeiros"
     },
     {
      "label": "Previsão financeira"
@@ -480,12 +495,6 @@
     },
     {
      "label": "Automações bancárias"
-    },
-    {
-     "label": "Contas cadastradas"
-    },
-    {
-     "label": "Nova conta bancária"
     },
     {
      "label": "Fechar menu"
@@ -546,10 +555,16 @@
     }
    ],
    "buttons": [
+    "Ver Todos →",
+    "Abrir extrato completo e importação →",
+    "Ver contas",
     "Sair da conta",
     "Nova conversa",
     "Enviar",
+    "Cadastrar conta",
     "Excluir",
+    "Ir para o DDA ↓",
+    "Ir para Open Finance ↓",
     "Marcar todas como lidas",
     "Testar",
     "Marcar atendido",
@@ -561,7 +576,6 @@
     "Cancelar",
     "Revogar",
     "Salvando…",
-    "Cadastrar conta",
     "Registrando…",
     "Registrar boleto no DDA",
     "Iniciar fluxo de conexão"
@@ -1362,10 +1376,10 @@
    ],
    "fields": [
     {
-     "label": "🧪 Playground de demonstração"
+     "label": "Período dos indicadores"
     },
     {
-     "label": "Período dos indicadores"
+     "label": "🧪 Playground"
     },
     {
      "label": "Indicadores"
@@ -1374,25 +1388,7 @@
      "label": "Ver Detalhes"
     },
     {
-     "label": "Mesas"
-    },
-    {
-     "label": "Comandas"
-    },
-    {
-     "label": "Pedidos e delivery"
-    },
-    {
-     "label": "Monitor de pedidos"
-    },
-    {
-     "label": "Delivery"
-    },
-    {
-     "label": "Integrações"
-    },
-    {
-     "label": "Alertas prioritários"
+     "label": "Ver Todos →"
     },
     {
      "label": "Integrações, bancos e fiscal"
@@ -1407,13 +1403,31 @@
      "label": "Fiscal"
     },
     {
-     "label": "Monitoramento, pendências e inteligência"
+     "label": "Indicadores complementares"
     },
     {
-     "label": "Diagnóstico"
+     "label": "Mesas"
+    },
+    {
+     "label": "Comandas"
+    },
+    {
+     "label": "Monitor de pedidos"
+    },
+    {
+     "label": "Delivery"
+    },
+    {
+     "label": "Integrações"
+    },
+    {
+     "label": "Pendências, monitoramento e histórico"
     },
     {
      "label": "Financeiro"
+    },
+    {
+     "label": "Diagnóstico"
     },
     {
      "label": "Auditoria"
@@ -1476,7 +1490,7 @@
      "label": "Unidade de trabalho"
     },
     {
-     "label": "Vendas dos últimos 7 dias"
+     "label": "Vendas dos últimos dias"
     }
    ],
    "buttons": [
@@ -4307,7 +4321,7 @@
     }
    ],
    "module": "integrations",
-   "title": "RM Connect",
+   "title": "Integrações",
    "subtitle": null,
    "tabs": [
     "Marketplace",
@@ -4317,6 +4331,15 @@
     "TEF"
    ],
    "fields": [
+    {
+     "label": "Marketplaces"
+    },
+    {
+     "label": "APIs"
+    },
+    {
+     "label": "PIX e Fiscal, POS e TEF"
+    },
     {
      "label": "Integrações"
     },
@@ -4391,11 +4414,16 @@
     }
    ],
    "buttons": [
+    "Hubs de entrega",
     "Adicionar",
     "Criar integração",
     "Sair da conta",
     "Nova conversa",
     "Enviar",
+    "Ver todos →",
+    "Adquirentes",
+    "Excluir",
+    "Copiar chave",
     "Marcar todas como lidas",
     "Testar",
     "Marcar atendido",

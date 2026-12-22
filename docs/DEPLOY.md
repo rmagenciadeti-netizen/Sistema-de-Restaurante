@@ -1,6 +1,6 @@
 # Publicação: GitHub → Vercel (web e admin) + Render (API e worker) + Supabase (PostgreSQL)
 
-Estado: produção no ar — API e worker na Render, web e admin na Vercel, banco **Supabase** (health checks `GET /api/v1/health` e `GET /api/v1/health/worker` provam funcionamento e conexão com o banco; ver §4). As seções abaixo descrevem a configuração e o fluxo de publicação.
+Estado: produção no ar — API e worker na Render, web e admin na Vercel, banco **Supabase** (health checks `GET /api/v1/health` — readiness: processo **e** banco —, `GET /api/v1/health/live` — liveness — e `GET /api/v1/health/worker` — worker realmente processando; ver §4). As seções abaixo descrevem a configuração e o fluxo de publicação.
 
 ## 1. Supabase (banco de produção, separado do desenvolvimento)
 1. Projeto de produção no Supabase; copie duas strings: **com pooler** (`DATABASE_URL` da API e do worker, porta 6543) e **direta** (`DATABASE_DIRECT_URL`, host `db.<ref>.supabase.co`, somente migrations e backup). Ambas com `sslmode=require`. O Neon não é provedor autorizado: a API e o worker recusam `DATABASE_URL` apontando para `neon.tech` (`env-check.ts`).
@@ -27,7 +27,9 @@ Configuração aplicada em 02/12/2026 (Render › serviço › Settings; também
 - **`NODE_VERSION=22`** (a mesma do CI; sem isso a Render usava o padrão dela, que muda sozinho).
 - **Build:** `npm install --include=dev && npx prisma generate --schema=packages/db/prisma/schema.prisma && npx prisma db push --schema=packages/db/prisma/schema.prisma && npm run build --workspace apps/api` — compila o TypeScript no build (um erro de tipo derruba o build e a versão anterior continua no ar) e sincroniza o banco **sem** `--accept-data-loss`: uma mudança que apagaria dados faz o build falhar em vez de apagar.
 - **Start:** `cd apps/api && (node dist/seed-master.js || true) && exec node dist/index.js` — roda o JavaScript compilado (sobe em segundos e usa ~110 MB em vez de ~250 MB com `tsx`; não depende de baixar nada do npm na hora de subir; `exec` entrega o SIGTERM ao processo, que então solta o WhatsApp para o próximo). Antes: `npx tsx` a cada início (≈ 80 s fora do ar a cada deploy).
-- **Health check:** `/api/v1/health` (a Render só troca a versão quando a nova responde).
+- **Health check (readiness):** `/api/v1/health` responde **200** somente quando o processo responde **e** o banco aceita um `SELECT 1` (timeout de 2,5 s); banco inacessível devolve **503** com `status:"unavailable"`, `database.ok:false` e o **código** do erro Prisma (`P1001`, `P1008`… — nunca a mensagem, que poderia citar o host). A Render só troca a versão quando a nova responde 200, então tráfego nunca é enviado a uma instância que não consegue atender.
+- **Liveness:** `/api/v1/health/live` responde **200** enquanto o processo está de pé, **sem tocar no banco** (isento de rate limit, como o `/health`). Serve para distinguir "processo vivo com dependência fora" de "processo morto".
+- **Resiliência do processo da API:** o processo da API também hospeda as sessões de WhatsApp e o worker embutido. Rejeições não tratadas (socket fechando, soluço de banco) são registradas e contadas — `unhandledRejections` aparece no `/api/v1/health` — e **não derrubam** o servidor (antes, no Node 22, um reject não aguardado encerrava o processo e a instância entrava em ciclo de reinício; o worker dedicado já tinha esse guarda). Exceções não capturadas ainda encerram com código 1 (estado desconhecido → o host reinicia limpo). `SIGTERM`/`SIGINT` fecham o servidor, param o worker embutido e as sessões de WhatsApp, liberam o pool do Prisma e saem (com limite de 25 s).
 - Como o plano gratuito não tem `preDeployCommand`, as mudanças de esquema vêm do `prisma db push` do build. `prisma migrate deploy` só se aplica quando o banco tiver o histórico `_prisma_migrations` (ver README, "baseline").
 
 ### Parear o número do restaurante (WhatsApp › Conexão)
@@ -83,7 +85,7 @@ Configuração aplicada em 02/12/2026 (Render › serviço › Settings; também
 - Branch de produção `main` (deploy automático); previews apontam para uma API de staging.
 
 ## 4. Pós-deploy (checklist)
-`GET /api/v1/health` = 200; login no web e no admin; `prisma migrate status` = atualizado; um pedido de teste num restaurante de teste; isolamento entre dois restaurantes; logs do Render sem erros; PWA instalável via HTTPS. Contratos: `GET /api/v1/company-registry/status` com `email.configured: true` e `template.approved: true`; "Pesquisar CNPJ" com um CNPJ real; um contrato de teste assinado de ponta a ponta (convite → link → código por e-mail → assinatura → PDF assinado).
+`GET /api/v1/health` = 200 com `database.ok: true` (readiness: processo + banco) e `GET /api/v1/health/live` = 200; login no web e no admin; `prisma migrate status` = atualizado; um pedido de teste num restaurante de teste; isolamento entre dois restaurantes; logs do Render sem erros; PWA instalável via HTTPS. Contratos: `GET /api/v1/company-registry/status` com `email.configured: true` e `template.approved: true`; "Pesquisar CNPJ" com um CNPJ real; um contrato de teste assinado de ponta a ponta (convite → link → código por e-mail → assinatura → PDF assinado).
 
 ## 5. Rollback
 Render e Vercel: *Rollback* para o deploy anterior (código). Banco: as migrations são aditivas, então o código anterior continua compatível; para desfazer dados use o PITR do Supabase (restaurar para o horário anotado) ou o dump de `docs/BACKUP.md`.

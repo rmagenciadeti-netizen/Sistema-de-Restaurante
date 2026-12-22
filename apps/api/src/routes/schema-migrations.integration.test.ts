@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PrismaClient } from '@prisma/client';
@@ -37,6 +37,16 @@ const PRODUCT_MODELS = '20261122060000_product_models';
 const COMPANY_CONTRACTS = '20261122070000_company_registry_contracts';
 const PAYMENT_DIGITAL_MENU = '20261122080000_payment_methods_digital_menu';
 const ACCESS_CONTROL = '20261122090000_access_control';
+// Migrations added after the access-control round (RM Connect / marketplaces / personalization), in the audited order.
+const MARKETPLACE_CONFIG = '20261220000000_marketplace_provider_config';
+const WEBHOOK_BACKFILL = '20261220000001_webhook_log_backfill';
+const IFOOD_SYNC_RUNS = '20261220000002_ifood_sync_runs';
+const MODULE_HOMOLOGATIONS = '20261221000000_module_homologations';
+const RM_CONNECT_DDA = '20261222000000_rm_connect_dda';
+const KEETA_RENAME = '20261222010000_keeta_rename';
+const PARTNER_SYNC_RUNS = '20261222020000_partner_sync_runs';
+const PERSONALIZATION_FLAGS = '20261222030000_product_personalization_flags';
+const AFTER_ACCESS_CONTROL = [MARKETPLACE_CONFIG, WEBHOOK_BACKFILL, IFOOD_SYNC_RUNS, MODULE_HOMOLOGATIONS, RM_CONNECT_DDA, KEETA_RENAME, PARTNER_SYNC_RUNS, PERSONALIZATION_FLAGS];
 const NEW_FOUR = ['20261119120000_smart_migration', '20261119180000_migration_finance_scope', '20261119230000_pricing_costs', '20261120120000_migration_backup'];
 const id = randomBytes(4).toString('hex');
 const q = (identifier: string) => `"${identifier.replace(/"/g, '""')}"`;
@@ -127,17 +137,22 @@ test('schema migrations: ordering, clean database, upgrade with legacy data, fin
     assert.deepEqual([...allMigrations], [...allMigrations].sort(), 'chronological order');
     assert.equal(new Set(allMigrations.map(name => name.slice(0, 14))).size, allMigrations.length, 'no duplicate timestamps');
     for (const name of NEW_FOUR) assert.ok(allMigrations.includes(name), name);
-    assert.deepEqual(allMigrations.slice(allMigrations.indexOf(NEW_FOUR[0])), [...NEW_FOUR.slice(0, 3), '20261120120000_migration_backup', TEF_CORE, SUPER_AI, PRINT_DEDUP, MIGRATION_UNIT, CRM_LOYALTY, STOCK_INTELLIGENCE, SERVICE_FLOW, AUTOMATIONS, COMMISSION_RULES, UNIT_PRICES, RECON_CLOSINGS, KDS_STAGES, MODULE_NETWORK, WHATSAPP_DB_AUTH, WORKER_HEARTBEAT, WHATSAPP_AGENT, WHATSAPP_PIPELINE, WHATSAPP_QUEUE_INDEX, PRODUCT_MODELS, COMPANY_CONTRACTS, PAYMENT_DIGITAL_MENU, ACCESS_CONTROL], 'audited migrations, then the TEF core, the AI tables, the print dedup, the migration unit, the loyalty ledger, the stock intelligence and the service flow, in this order');
-    const sqlOf = (name: string) => spawnSync('cat', [join(dbPackage, 'prisma/migrations', name, 'migration.sql')], { encoding: 'utf8' }).stdout;
+    assert.deepEqual(allMigrations.slice(allMigrations.indexOf(NEW_FOUR[0])), [...NEW_FOUR.slice(0, 3), '20261120120000_migration_backup', TEF_CORE, SUPER_AI, PRINT_DEDUP, MIGRATION_UNIT, CRM_LOYALTY, STOCK_INTELLIGENCE, SERVICE_FLOW, AUTOMATIONS, COMMISSION_RULES, UNIT_PRICES, RECON_CLOSINGS, KDS_STAGES, MODULE_NETWORK, WHATSAPP_DB_AUTH, WORKER_HEARTBEAT, WHATSAPP_AGENT, WHATSAPP_PIPELINE, WHATSAPP_QUEUE_INDEX, PRODUCT_MODELS, COMPANY_CONTRACTS, PAYMENT_DIGITAL_MENU, ACCESS_CONTROL, ...AFTER_ACCESS_CONTROL], 'audited migrations, then the TEF core, the AI tables, the print dedup, the migration unit, the loyalty ledger, the stock intelligence, the service flow, the RM Connect set and the partner/personalization additions, in this order');
+    // Comments are documentation, not statements: `-- 1) Rename where ...` must not read as a destructive statement.
+    const sqlOf = (name: string) => readFileSync(join(dbPackage, 'prisma/migrations', name, 'migration.sql'), 'utf8').split(/\r?\n/).map(line => line.replace(/--[^\r\n]*/g, '').trim()).filter(Boolean);
     const destructive: string[] = [];
-    for (const name of allMigrations) for (const line of sqlOf(name).split('\n')) if (/\b(DROP\s+(TABLE|COLUMN|SCHEMA|TYPE)|TRUNCATE|DELETE\s+FROM|RENAME\b|CREATE\s+EXTENSION)/i.test(line) || /^\s*DROP\s+INDEX/i.test(line) || /ALTER\s+COLUMN/i.test(line)) destructive.push(`${name}: ${line.trim()}`);
+    for (const name of allMigrations) for (const line of sqlOf(name)) if (/\b(DROP\s+(TABLE|COLUMN|SCHEMA|TYPE)|TRUNCATE|DELETE\s+FROM|RENAME\b|CREATE\s+EXTENSION)/i.test(line) || /^DROP\s+INDEX/i.test(line) || /ALTER\s+COLUMN/i.test(line)) destructive.push(`${name}: ${line}`);
     assert.deepEqual(destructive, [
       '20261117172000_fractional_product_quantities: ALTER COLUMN "quantity" TYPE DECIMAL(12,3)',
       '20261117210000_fiscal_module: DROP INDEX "FiscalNumbering_tenantId_kind_key";',
       '20261117220000_fiscal_certificates_cfop: DROP INDEX "FiscalNumbering_tenantId_kind_environment_key";',
-    ], 'only: integer→decimal(12,3) widening (lossless), and two unique-index replacements on FiscalNumbering (re-created in the same migration; no row is touched)');
-    for (const name of NEW_FOUR) assert.doesNotMatch(sqlOf(name), /\bDROP\b|\bDELETE\s+FROM\b|\bTRUNCATE\b|^\s*UPDATE\b|\bALTER\s+COLUMN\b/im, `${name} must be purely additive`);
-    for (const name of allMigrations) assert.doesNotMatch(sqlOf(name), /CONCURRENTLY|CREATE\s+EXTENSION|CREATE\s+(OR\s+REPLACE\s+)?(FUNCTION|TRIGGER)/i, `${name}: managed-Postgres (Supabase)-incompatible or privileged construct`);
+      // Data-only correction (KEETA): only the conflicting legacy `qita` duplicate is removed, and only when a
+      // deliberate `keeta` row already exists for that tenant; every other row is renamed in place and no schema changes.
+      '20261222010000_keeta_rename: DELETE FROM "MarketplaceProviderConfig" AS old_qita',
+      '20261222010000_keeta_rename: DELETE FROM "PartnerSetup" AS old_qita',
+    ], 'only: integer→decimal(12,3) widening (lossless), two unique-index replacements on FiscalNumbering (re-created in the same migration; no row is touched) and the two conditional deletes of the data-only keeta_rename correction');
+    for (const name of NEW_FOUR) assert.doesNotMatch(sqlOf(name).join('\n'), /\bDROP\b|\bDELETE\s+FROM\b|\bTRUNCATE\b|^\s*UPDATE\b|\bALTER\s+COLUMN\b/im, `${name} must be purely additive`);
+    for (const name of allMigrations) assert.doesNotMatch(sqlOf(name).join('\n'), /CONCURRENTLY|CREATE\s+EXTENSION|CREATE\s+(OR\s+REPLACE\s+)?(FUNCTION|TRIGGER)/i, `${name}: managed-Postgres (Supabase)-incompatible or privileged construct`);
   });
 
   await t.test('A — clean database: every migration applies in order, nothing is pending, the schema equals the Prisma schema, deploy is idempotent', async () => {
@@ -313,7 +328,7 @@ test('schema migrations: ordering, clean database, upgrade with legacy data, fin
     const mid = staged(upTo(BEFORE_SMART)); assert.equal(deploy(db.url, mid.schema).status, 0);
     await seedInit(db.client);
     const tenantRows = Number((await db.client.$queryRawUnsafe<{ n: number }[]>(`SELECT count(*)::int AS n FROM "Tenant"`))[0].n);
-    const realSql = spawnSync('cat', [join(dbPackage, 'prisma/migrations', SMART, 'migration.sql')], { encoding: 'utf8' }).stdout;
+    const realSql = readFileSync(join(dbPackage, 'prisma/migrations', SMART, 'migration.sql'), 'utf8');
     // Same migration with a fault injected after most of its statements ran (simulates a crash in the middle of the file).
     const faulty = staged(allMigrations.filter(name => (!NEW_FOUR.includes(name) && name !== TEF_CORE && name !== SUPER_AI && name !== PRINT_DEDUP && name !== MIGRATION_UNIT && name !== CRM_LOYALTY && name !== STOCK_INTELLIGENCE && name !== SERVICE_FLOW && name !== AUTOMATIONS && name !== COMMISSION_RULES && name !== UNIT_PRICES && name !== RECON_CLOSINGS && name !== KDS_STAGES && name !== MODULE_NETWORK && name !== WHATSAPP_DB_AUTH && name !== WORKER_HEARTBEAT && name !== WHATSAPP_AGENT && name !== WHATSAPP_PIPELINE && name !== WHATSAPP_QUEUE_INDEX && name !== PRODUCT_MODELS && name !== COMPANY_CONTRACTS && name !== PAYMENT_DIGITAL_MENU && name !== ACCESS_CONTROL) || name === SMART), { [SMART]: `${realSql}\nINSERT INTO "TabelaQueNaoExiste" VALUES (1);\n` });
     const failed = deploy(db.url, faulty.schema);

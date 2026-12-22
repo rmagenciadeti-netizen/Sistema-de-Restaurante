@@ -20,6 +20,11 @@ test('API security controls and tenant authentication', async () => {
   assert(address && typeof address !== 'string');
   const base = `http://127.0.0.1:${address.port}/api/v1`;
   const originalFindUnique = prisma.user.findUnique;
+  // Readiness (/health) probes the database with `SELECT 1`: stubbed here so this security test never depends on a real
+  // database and can also prove the honest 503 when the probe fails.
+  const originalQueryRaw = prisma.$queryRaw;
+  let databaseProbeFails = false;
+  (prisma as any).$queryRaw = async () => { if (databaseProbeFails) throw Object.assign(new Error('private database details'), { code: 'P1001' }); return [{ ok: 1 }]; };
   const passwordHash = bcrypt.hashSync('correct-password', 4);
   let tenantStatus = 'TRIAL';
   let accountStatus = 'ACTIVE';
@@ -51,6 +56,20 @@ test('API security controls and tenant authentication', async () => {
       if (originalEnv === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = originalEnv;
     }
     assert.equal((await fetch(`${base}/health`)).status, 200);
+    // Readiness: /health is 200 only while the database answers; an unreachable database is a 503, never a healthy 200.
+    assert.equal((await fetch(`${base}/health/live`)).status, 200, 'liveness does not depend on the database');
+    databaseProbeFails = true;
+    const unavailable = await fetch(`${base}/health`);
+    assert.equal(unavailable.status, 503);
+    const unavailableBody = await unavailable.json() as { status: string; database: { ok: boolean; code: string | null } };
+    assert.equal(unavailableBody.status, 'unavailable'); assert.equal(unavailableBody.database.ok, false); assert.equal(unavailableBody.database.code, 'P1001');
+    assert.equal(JSON.stringify(unavailableBody).includes('private database details'), false, 'the database message stays on the server');
+    assert.equal((await fetch(`${base}/health/live`)).status, 200, 'liveness stays 200 while the database is down');
+    databaseProbeFails = false;
+    const readyAgain = await fetch(`${base}/health`);
+    assert.equal(readyAgain.status, 200);
+    const readyBody = await readyAgain.json() as { status: string; database: { ok: boolean } };
+    assert.equal(readyBody.status, 'ok'); assert.equal(readyBody.database.ok, true);
     const malformed = await fetch(`${base}/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{' });
     assert.equal(malformed.status, 400);
     assert.deepEqual(await malformed.json(), { message: 'Invalid JSON body' });
@@ -106,6 +125,7 @@ test('API security controls and tenant authentication', async () => {
     assert.equal((await fetch(`${base}/health`)).status, 200, 'the host health check is never throttled');
   } finally {
     (prisma.user as any).findUnique = originalFindUnique;
+    (prisma as any).$queryRaw = originalQueryRaw;
     restoreGroups();
     await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
     await prisma.$disconnect();
