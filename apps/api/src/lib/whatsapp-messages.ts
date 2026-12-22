@@ -8,8 +8,8 @@ export const AUTO_MESSAGES: AutoMessageDef[] = [
     defaultBody: 'Olá, {{nome}}! 👋 Eu sou o assistente virtual do {{restaurante}}.\n\nComo posso ajudar?\n{{menu}}' },
   { key: 'out_of_hours', kind: 'bot', title: 'Fora do horário', description: 'Aviso extra quando o restaurante está fechado.', variables: ['restaurante', 'horario'], defaultEnabled: true,
     defaultBody: 'No momento o {{restaurante}} está fechado. 🕘\n{{horario}}\nVocê ainda pode ver o cardápio e deixar sua dúvida por aqui.' },
-  { key: 'fallback', kind: 'bot', title: 'Resposta padrão', description: 'Quando o robô não entende a pergunta.', variables: ['nome', 'menu'], defaultEnabled: true,
-    defaultBody: 'Não consegui entender sua pergunta, {{nome}}. 😅\nEscolha uma opção:\n{{menu}}\nOu digite *atendente* para falar com uma pessoa.' },
+  { key: 'fallback', kind: 'bot', title: 'Resposta padrão', description: 'Quando o robô não entende a pergunta.', variables: ['nome'], defaultEnabled: true,
+    defaultBody: 'Puxa, {{nome}}, não entendi direito. 😅\nMe conta com suas palavras o que você precisa — pode escrever do seu jeito, sem precisar escolher número. Se preferir, digite *atendente* que uma pessoa ajuda você.' },
   { key: 'handoff', kind: 'bot', title: 'Passando para atendente', description: 'Quando o cliente pede para falar com uma pessoa.', variables: ['nome', 'restaurante'], defaultEnabled: true,
     defaultBody: 'Certo, {{nome}}! Vou chamar um atendente do {{restaurante}}. Aguarde só um instante. 🙋' },
   // The order messages go to the phone registered on the order, at every step, even if the customer never wrote to the restaurant (see lib/whatsapp-order-notice.ts).

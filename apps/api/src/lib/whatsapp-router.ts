@@ -245,7 +245,7 @@ export async function respond(db: Db, env: BotEnv, input: BotInput, options: Bot
     else if (topic === 'promo') reply = promoInfo(env, await menu());
     else if (topic === 'order_status') reply = await orderStatusReply(db, env, text, input.phone, now);
     else if (topic === 'reservation_status') reply = await reservationStatusReply(db, env, input.phone, now);
-    else if (topic === 'order') reply = env.storeUrl ? `🛒 Faça seu pedido online por aqui:\n${env.storeUrl}\n\nSe preferir, me diga o que deseja e chamo um atendente.` : 'Para fazer seu pedido, digite *atendente* e vamos anotar por aqui. 🙋';
+    else if (topic === 'order') reply = `Claro! Me diga o que você gostaria de pedir (ex.: "um pastel de carne", "uma coca") que eu já monto o pedido aqui com você.${env.storeUrl ? `\nSe preferir, o cardápio online é ${env.storeUrl}.` : ''}`;
     else if (topic === 'thanks') reply = 'Por nada! Qualquer dúvida é só chamar. 💛';
     else if (topic === 'menu') {
       const data = await menu();
@@ -275,14 +275,21 @@ export async function respond(db: Db, env: BotEnv, input: BotInput, options: Bot
   if (cancelledNote) blocks.unshift(cancelledNote);
 
   // ---- greeting ----
+  // Uma pergunta social ("tudo bem?", "beleza?") recebe uma resposta humana — e nunca o menu numerado de novo.
   let greeted = false; let menuShown = false;
+  const socialQuestion = /\b(tudo bem|tudo bom|tudo certo|tudo tranquilo|como vai|como voce|como esta|beleza|de boa|tranquilo|suave)\b/.test(c);
   if (greeting) {
     if (flow && !progressed) { blocks.push(`Olá${name ? `, ${name}` : ''}! 😊`); intents.push('greeting'); }
     else if (input.greetDue) {
-      blocks.push(env.settings.whatsapp.autoMessagesEnabled && env.templates('welcome').enabled ? welcome(env, name) : menuText(env));
+      blocks.push(env.settings.whatsapp.autoMessagesEnabled && env.templates('welcome').enabled ? welcome(env, name) : `${socialQuestion ? `Olá${name ? `, ${name}` : ''}! Tudo ótimo por aqui! 😊 E com você?` : `Olá${name ? `, ${name}` : ''}! 👋`} Me diga o que você gostaria de pedir ou o que precisa saber.`);
       if (closedNote) blocks.push(closedNote);
       intents.push('welcome'); greeted = true; menuShown = true;
-    } else { blocks.push(`Como posso ajudar, ${name ?? 'cliente'}?\n${menuText(env)}`); intents.push('menu'); greeted = true; menuShown = true; }
+    } else if (socialQuestion) {
+      blocks.push(`Tudo ótimo${name ? `, ${name}` : ''}! 😊 E com você?\nSe quiser, me diga o que vai pedir ou o que precisa saber.`);
+      intents.push('greeting'); greeted = true;
+    } else if (!state.menu) {
+      blocks.push(`${name ? `Oi, ${name}! 😊` : 'Oi! 😊'}\nMe diga o que você gostaria de pedir ou o que precisa saber.\n\n${menuText(env)}`); intents.push('menu'); greeted = true; menuShown = true;
+    } else { blocks.push(`Oi${name ? `, ${name}` : ''}! 😊 Me diga no que posso ajudar.`); intents.push('greeting'); greeted = true; }
     understood = true;
   } else if (input.greetDue && startsWithGreeting(c) && blocks.length + (flowText ? 1 : 0) > 0) {
     if (blocks.length > 0) blocks[0] = `Olá${name ? `, ${name}` : ''}! 😊\n\n${blocks[0]}`; else flowText = `Olá${name ? `, ${name}` : ''}! 😊\n\n${flowText}`;

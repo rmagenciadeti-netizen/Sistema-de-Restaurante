@@ -83,9 +83,10 @@ test('WhatsApp bot, QR session manager and panel API', { skip: !enabled }, async
 
   await t.test('answers about the restaurant with real data', async () => {
     const hello = await say('oi');
-    assert.equal(hello.intent, 'welcome');
+    assert.equal(hello.intent, 'local_social');
     assert.match(joined(hello), /Cantina Teste/);
-    assert.match(joined(hello), /Cardápio/);
+    assert.match(joined(hello), /Oi, Maria/);
+    assert.doesNotMatch(joined(hello), /1️⃣/, 'saudação não devolve menu numerado');
     const menu = await say('cardápio');
     assert.match(joined(menu), /Hambúrguer Artesanal — ~R\$ 32,90~ \*R\$ 30,00\*/); // promotion applied
     assert.match(joined(menu), /Suco de laranja — R\$ 9,50/);
@@ -94,7 +95,7 @@ test('WhatsApp bot, QR session manager and panel API', { skip: !enabled }, async
     assert.match(joined(await say('onde fica?')), /Rua das Flores, 10 - Sorriso\/MT/);
     assert.match(joined(await say('qual a taxa de entrega?')), /Centro: R\$ 5,00 \(pedido mínimo R\$ 20,00\)/);
     assert.match(joined(await say('aceitam pix?')), /• PIX/);
-    assert.match(joined(await say('quero fazer um pedido')), /https:\/\/restaurant\.example\/loja\/cantina-/);
+    assert.match(joined(await say('quero fazer um pedido')), /O que você gostaria de pedir\? Temos: Lanches/, 'pedir pelo WhatsApp começa a conversa de venda, não só o link');
     assert.match(joined(await say('tem estacionamento?')), /estacionamento gratuito/);
     assert.equal((await prisma.whatsappKnowledge.findFirstOrThrow({ where: { tenantId: tenant.id } })).hits, 1);
   });
@@ -131,7 +132,7 @@ test('WhatsApp bot, QR session manager and panel API', { skip: !enabled }, async
 
   await t.test('handoff silences the bot, opt-out stops messages, disabled bot stays quiet', async () => {
     const jid = '5566555554444@s.whatsapp.net';
-    assert.equal((await say('quero falar com um atendente', jid, '5566555554444', 'Joao')).intent, 'handoff');
+    assert.equal((await say('quero falar com um atendente', jid, '5566555554444', 'Joao')).intent, 'local_handoff');
     assert.equal((await say('alguém aí?', jid, '5566555554444', 'Joao')).replies.length, 0);
     const conversation = await prisma.whatsappConversation.findFirstOrThrow({ where: { tenantId: tenant.id, jid } });
     await prisma.whatsappConversation.update({ where: { id: conversation.id }, data: { handoffUntil: new Date(Date.now() - 1000) } });

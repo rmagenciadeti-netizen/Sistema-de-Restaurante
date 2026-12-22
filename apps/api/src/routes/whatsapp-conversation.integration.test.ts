@@ -153,7 +153,9 @@ test('classic conversation: free subject changes, several questions at once, res
   await t.test('6. what is not understood escalates (options, then help, then a person) instead of repeating itself', async () => {
     const vera = person(7, 'Vera Luz');
     const first = joined(await say(vera, 'xkcd qwerty zzz'));
-    assert.match(first, /Escolha uma opção|Cardápio/);
+    assert.match(first, /não entendi direito/i);
+    assert.match(first, /pode escrever do seu jeito/);
+    assert.doesNotMatch(first, /Escolha uma opção|1️⃣/, 'sem empurrar menu numerado');
     const second = joined(await say(vera, 'blablabla lorem ipsum'));
     assert.match(second, /ainda não consegui entender/); assert.notEqual(second, first);
     const third = await say(vera, 'asdf ghjk');

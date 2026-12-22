@@ -20,6 +20,16 @@ const order = z.object({
 const delivery = z.object({ address: text(300).optional(), neighborhood: text(80).optional(), zoneId: z.string().max(60).optional(), zoneName: text(80).optional(), fee: z.number().min(0).optional(), updatedAt: stamp });
 const payment = z.object({ methodId: z.string().max(60).optional(), methodName: text(60).optional(), changeFor: z.number().positive().max(99999).optional(), updatedAt: stamp });
 const support = z.object({ handoff: z.object({ reason: text(200), summary: text(800), at: z.string().max(40) }).optional(), topics: z.array(text(80)).max(6).default([]) });
+// Estado do atendente local (determinístico, usado quando a IA externa não está disponível): pergunta em aberto, produto em configuração e iterações sem entendimento.
+// Fica na MESMA memória do agente de IA, então a conversa continua sem reiniciar quando o motor muda.
+const local = z.object({
+  awaiting: z.enum(['PRODUCT', 'OPTION', 'ADDON', 'WEIGHT', 'SWAP', 'QTY']).optional(),
+  candidates: z.array(z.string().max(60)).max(8).default([]), productId: z.string().max(60).optional(), groupId: z.string().max(60).optional(),
+  optionIds: z.array(z.string().max(60)).max(20).default([]), quantity: z.number().int().min(1).max(99).optional(), weightKg: z.number().positive().max(50).optional(),
+  lineId: z.string().max(40).optional(), swapLineId: z.string().max(40).optional(), misses: z.number().int().min(0).max(5).default(0),
+  remove: z.array(z.string().max(60)).max(10).default([]),
+});
+const emptyLocal = () => ({ candidates: [] as string[], optionIds: [] as string[], misses: 0, remove: [] as string[] });
 
 export const agentMemorySchema = z.object({
   v: z.number().default(1),
@@ -30,6 +40,7 @@ export const agentMemorySchema = z.object({
   delivery: delivery.catch({}),
   payment: payment.catch({}),
   support: support.catch({ topics: [] }),
+  local: local.catch({ candidates: [], optionIds: [], misses: 0, remove: [] }),
   pending: z.array(pending).max(4).catch([]),
   summary: text(2500).optional().catch(undefined),
   summarizedUntil: z.string().max(40).optional().catch(undefined),
@@ -56,6 +67,8 @@ export function pruneMemory(memory: AgentMemory, now: Date): AgentMemory {
   const next: AgentMemory = structuredClone(memory);
   next.pending = next.pending.filter(item => Date.parse(item.expiresAt) > now.getTime());
   if (next.order.items.length > 0 && age(next.order.updatedAt, now) > ORDER_DRAFT_TTL_MS) { next.order.items = []; next.order.scheduledFor = undefined; next.order.couponCode = undefined; next.order.notes = undefined; next.delivery = {}; next.payment = {}; }
+  // A half-asked question about a cart that no longer exists would trap the customer: the local seller's open question expires with the draft.
+  if (next.local.awaiting && age(next.order.updatedAt, now) > ORDER_DRAFT_TTL_MS) next.local = emptyLocal() as AgentMemory['local'];
   if (age(next.reservation.updatedAt, now) > RESERVATION_DRAFT_TTL_MS) next.reservation = { lastReservationId: next.reservation.lastReservationId, lastReservationSummary: next.reservation.lastReservationSummary };
   return next;
 }

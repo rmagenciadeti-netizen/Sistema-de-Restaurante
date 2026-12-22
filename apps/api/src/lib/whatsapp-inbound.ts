@@ -2,7 +2,8 @@ import { Prisma, PrismaClient } from '@prisma/client';
 import { loadSettings } from './settings';
 import { loadBotEnv } from './whatsapp-bot';
 import { botStateSchema, respond, type BotState } from './whatsapp-router';
-import { agentGate, runConversationTurn } from './whatsapp-agent';
+import { agentGate, loadMemory, runConversationTurn } from './whatsapp-agent';
+import { runLocalSeller } from './whatsapp-agent/local';
 import { normalizeText } from './whatsapp-text';
 import { MEDIA_REPLY, mediaOnlyKind } from './whatsapp-message-parser';
 
@@ -118,9 +119,35 @@ export async function answerInbound(db: PrismaClient, input: InboundInput, store
   const env = await loadBotEnv(db, input.tenantId, now);
   const greetDue = !conversation.lastGreetingAt || now.getTime() - conversation.lastGreetingAt.getTime() > settings.whatsapp.greetingCooldownHours * 3_600_000;
 
-  // The AI attendant leads the conversation when it is on and available; otherwise (or if it fails) the classic bot below answers.
+  // The AI attendant leads the conversation when it is on and available. When there is no AI (provider/consent/limit/error) the LOCAL deterministic seller takes over
+  // with the same tools and memory, so free-text ordering keeps working and the customer never falls back into a numbered menu. The classic bot below only answers
+  // what the local seller delegates explicitly (hours, store address, promotions, reservations, order status, knowledge base, opt-in/out...).
   const classicCommand = CLASSIC_COMMAND.test(normalized) || (conversation.optOut && /^(voltar|iniciar|retomar)$/.test(normalized));
   if (!classicCommand && settings.whatsapp.agent.enabled) {
+    // Deterministic seller: same ToolContext contract as the AI agent, same persistent memory, every action logged.
+    const useLocalSeller = async (): Promise<InboundOutcome | null> => {
+      const turn = await runLocalSeller({
+        db, env, now, conversationId: conversation.id, messageId: stored.rowId, text,
+        memory: loadMemory(conversation.agentMemory), customer: { phone: conversation.phone, name: conversation.name }, greetingDue: greetDue,
+        saveMemory: async memory => { await db.whatsappConversation.update({ where: { id: conversation.id }, data: { agentMemory: memory as unknown as Prisma.InputJsonObject } }); },
+        recordAction: async action => {
+          try {
+            await db.whatsappAgentAction.create({ data: { tenantId: env.tenantId, conversationId: conversation.id, messageId: stored.rowId, tool: action.tool, kind: action.kind, ok: action.ok, args: (action.args ?? Prisma.JsonNull) as Prisma.InputJsonValue, result: (action.result ?? Prisma.JsonNull) as Prisma.InputJsonValue, summary: action.summary, durationMs: action.durationMs } });
+          } catch (error) { if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== 'P2002') throw error; }
+        },
+      }).catch(error => { console.error('[local] o atendente local falhou:', error instanceof Error ? error.message : error); return null; });
+      if (!turn || !turn.handled) return null;
+      await db.whatsappConversation.update({
+        where: { id: conversation.id },
+        data: {
+          stateData: Prisma.JsonNull,
+          ...(turn.handoff ? { handoff: true, handoffUntil: new Date(now.getTime() + settings.whatsapp.handoffMinutes * 60_000) } : {}),
+          ...(turn.optOut === true ? { optOut: true } : {}),
+          ...(greetDue ? { lastGreetingAt: now } : {}),
+        },
+      });
+      return { ...base, replies: turn.replies, intent: turn.handoff ? 'local_handoff' : turn.intent };
+    };
     const gate = await agentGate(env);
     if (gate.available) {
       const recent = await db.whatsappChatMessage.count({ where: { conversationId: conversation.id, direction: 'IN', createdAt: { gte: new Date(now.getTime() - 10 * 60_000) } } });
@@ -138,8 +165,12 @@ export async function answerInbound(db: PrismaClient, input: InboundInput, store
         });
         return { ...base, replies: turn.replies, intent: turn.handoff ? 'agent_handoff' : 'agent' };
       }
-      console.warn(`[agent] unavailable for this message (${turn.code}); the classic bot answers`);
+      console.warn(`[agent] falha do atendente de IA nesta mensagem (${turn.code}); o atendente local assume`);
+    } else {
+      console.warn(`[agent] atendente de IA indisponível (${gate.reason}); o atendente local assume`);
     }
+    const local = await useLocalSeller();
+    if (local) return local;
   }
 
   const result = await respond(db, env, { text, phone: input.phone, name: input.name ?? conversation.name, state: readState(conversation.stateData), greetDue }, { now });
