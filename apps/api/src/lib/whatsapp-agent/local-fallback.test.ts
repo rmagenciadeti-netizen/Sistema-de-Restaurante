@@ -27,12 +27,10 @@ test('RM Vendedor IA 3.0 - Local Seller fallbacks melhorados', { skip: !enabled 
   
   const run = async (text: string, withProducts = true) => {
     if (withProducts) {
-      // Garantir que tem pelo menos um produto
-      await prisma.product.upsert({
-        where: { tenantId_name: { tenantId: tenant.id, name: 'Pastel de Carne' } },
-        create: { tenantId: tenant.id, name: 'Pastel de Carne', price: 8.00 },
-        update: { active: true }
-      });
+      // Garantir que tem pelo menos um produto (Product não tem unico por tenantId+name)
+      const existing = await prisma.product.findFirst({ where: { tenantId: tenant.id, name: 'Pastel de Carne' } });
+      if (existing) await prisma.product.update({ where: { id: existing.id }, data: { active: true } });
+      else await prisma.product.create({ data: { tenantId: tenant.id, name: 'Pastel de Carne', price: 8.00 } });
     } else {
       // Desativar todos os produtos
       await prisma.product.updateMany({
