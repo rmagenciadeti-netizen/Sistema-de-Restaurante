@@ -137,7 +137,7 @@ test('schema migrations: ordering, clean database, upgrade with legacy data, fin
       '20261117220000_fiscal_certificates_cfop: DROP INDEX "FiscalNumbering_tenantId_kind_environment_key";',
     ], 'only: integer→decimal(12,3) widening (lossless), and two unique-index replacements on FiscalNumbering (re-created in the same migration; no row is touched)');
     for (const name of NEW_FOUR) assert.doesNotMatch(sqlOf(name), /\bDROP\b|\bDELETE\s+FROM\b|\bTRUNCATE\b|^\s*UPDATE\b|\bALTER\s+COLUMN\b/im, `${name} must be purely additive`);
-    for (const name of allMigrations) assert.doesNotMatch(sqlOf(name), /CONCURRENTLY|CREATE\s+EXTENSION|CREATE\s+(OR\s+REPLACE\s+)?(FUNCTION|TRIGGER)/i, `${name}: Neon-incompatible or privileged construct`);
+    for (const name of allMigrations) assert.doesNotMatch(sqlOf(name), /CONCURRENTLY|CREATE\s+EXTENSION|CREATE\s+(OR\s+REPLACE\s+)?(FUNCTION|TRIGGER)/i, `${name}: managed-Postgres (Supabase)-incompatible or privileged construct`);
   });
 
   await t.test('A — clean database: every migration applies in order, nothing is pending, the schema equals the Prisma schema, deploy is idempotent', async () => {

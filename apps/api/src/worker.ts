@@ -39,7 +39,7 @@ process.on('unhandledRejection', reason => {
 });
 process.on('uncaughtException', error => { console.error('[worker] uncaught exception:', error); process.exit(1); });
 
-// Neon may need a moment to wake up; a wrong URL or password must fail loudly instead of leaving a "Live" worker that cannot reach anything.
+// The Supabase pooler may take a moment to accept new connections; a wrong URL or password must fail loudly instead of leaving a "Live" worker that cannot reach anything.
 async function connectDatabase(attempts = 6) {
   for (let attempt = 1; !stopping; attempt += 1) {
     try { await prisma.$queryRaw`SELECT 1`; log(`database connection OK (attempt ${attempt})`); return; }

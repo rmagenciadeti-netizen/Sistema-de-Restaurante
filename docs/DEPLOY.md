@@ -1,10 +1,10 @@
-# Publicação: GitHub → Vercel (web e admin) + Render (API e worker) + Neon (PostgreSQL)
+# Publicação: GitHub → Vercel (web e admin) + Render (API e worker) + Supabase (PostgreSQL)
 
-Estado: o repositório está pronto; **as contas Vercel, Render e Neon ainda precisam ser conectadas por quem tem acesso a elas** (não há credenciais nem integração GitHub configurada). Nada abaixo foi executado em produção.
+Estado: produção no ar — API e worker na Render, web e admin na Vercel, banco **Supabase** (health checks `GET /api/v1/health` e `GET /api/v1/health/worker` provam funcionamento e conexão com o banco; ver §4). As seções abaixo descrevem a configuração e o fluxo de publicação.
 
-## 1. Neon (banco de produção, separado do desenvolvimento)
-1. Projeto/branch de produção novo; copie duas strings: **com pooler** (`DATABASE_URL` da API) e **direta** (`DATABASE_DIRECT_URL`, só migrations). Ambas com `sslmode=require`.
-2. Antes da primeira migration em banco com dados: conferir a janela de restauração (PITR) do plano e anotar o horário (ponto de retorno).
+## 1. Supabase (banco de produção, separado do desenvolvimento)
+1. Projeto de produção no Supabase; copie duas strings: **com pooler** (`DATABASE_URL` da API e do worker, porta 6543) e **direta** (`DATABASE_DIRECT_URL`, host `db.<ref>.supabase.co`, somente migrations e backup). Ambas com `sslmode=require`. O Neon não é provedor autorizado: a API e o worker recusam `DATABASE_URL` apontando para `neon.tech` (`env-check.ts`).
+2. Antes de aplicar migrations em banco com dados: conferir a janela de restauração (PITR) do plano Supabase e anotar o horário (ponto de retorno).
 3. Banco já existente: não rode a migration inicial às cegas (ver README, "baseline"). Banco vazio: `migrate deploy` aplica todas as migrations (todas aditivas; testado em banco vazio e em upgrade com dados).
 
 ## 2. Render (`render.yaml`, Blueprint)
@@ -86,4 +86,4 @@ Configuração aplicada em 02/12/2026 (Render › serviço › Settings; também
 `GET /api/v1/health` = 200; login no web e no admin; `prisma migrate status` = atualizado; um pedido de teste num restaurante de teste; isolamento entre dois restaurantes; logs do Render sem erros; PWA instalável via HTTPS. Contratos: `GET /api/v1/company-registry/status` com `email.configured: true` e `template.approved: true`; "Pesquisar CNPJ" com um CNPJ real; um contrato de teste assinado de ponta a ponta (convite → link → código por e-mail → assinatura → PDF assinado).
 
 ## 5. Rollback
-Render e Vercel: *Rollback* para o deploy anterior (código). Banco: as migrations são aditivas, então o código anterior continua compatível; para desfazer dados use o PITR do Neon (restaurar para o horário anotado) ou o dump de `docs/BACKUP.md`.
+Render e Vercel: *Rollback* para o deploy anterior (código). Banco: as migrations são aditivas, então o código anterior continua compatível; para desfazer dados use o PITR do Supabase (restaurar para o horário anotado) ou o dump de `docs/BACKUP.md`.

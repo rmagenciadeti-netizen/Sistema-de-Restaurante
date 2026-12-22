@@ -14,7 +14,7 @@
 | URL de produção (API) | `{{https://rm-restaurant-api.onrender.com/api/v1}}` |
 | URL do estabelecimento (web) | `{{https://…}}` (Vercel) |
 | Ambiente de homologação | `{{URL de staging}}` (quando existir) |
-| Stack | Node.js 22, Express, PostgreSQL (Neon), Next.js |
+| Stack | Node.js 22, Express, PostgreSQL (Supabase), Next.js |
 | Suporte a webhooks | Sim (HTTPS, responde 200/204 em até 5 s, validação de assinatura) |
 | Suporte a polling | Sim (agendado no worker, lease por empresa+loja, backoff exponencial) |
 | Idempotência | Chave única por pedido externo (tenant+canal+id externo) |

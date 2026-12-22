@@ -111,7 +111,7 @@ test('RM Smart Migration backup: generation, storage, integrity, real restore in
     assert.equal(response.status, 422); assert.match(response.body.message, /Nenhum backup validado/);
     assert.equal((await prisma.migrationSession.findUniqueOrThrow({ where: { id: sessionA.id } })).status, 'PREVIEWED');
     assert.ok(await prisma.migrationEvent.findFirst({ where: { sessionId: sessionA.id, type: 'APPROVAL_BLOCKED' } }));
-    assert.equal((await call('POST', pathOf(sessionA, '/approve'), masterToken, { confirm: 'EXECUTAR', backup: { confirmed: true, reference: 'neon-branch manual' } })).status, 422, 'an operator statement alone never releases the gate');
+    assert.equal((await call('POST', pathOf(sessionA, '/approve'), masterToken, { confirm: 'EXECUTAR', backup: { confirmed: true, reference: 'supabase-pitr manual' } })).status, 422, 'an operator statement alone never releases the gate');
   });
 
   await t.test('storage failure: backup fails, nothing is released', async () => {

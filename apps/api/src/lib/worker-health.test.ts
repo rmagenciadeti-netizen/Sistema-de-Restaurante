@@ -63,10 +63,10 @@ test('a stale heartbeat means down, and so does a worker that announced it stopp
 test('alive but not processing is degraded: a failing task or one that stopped succeeding', () => {
   const failing = new WorkerMonitor(config, t0);
   failing.success('scheduling', 0, at(10)); failing.success('automations', 0, at(10));
-  failing.failure('scheduling', Object.assign(new Error('\nInvalid `prisma.order.findMany()` invocation:\n\n\nCan\'t reach database server at `ep-secret-host.neon.tech:5432`'), { code: 'P1001' }), at(20));
+  failing.failure('scheduling', Object.assign(new Error('\nInvalid `prisma.order.findMany()` invocation:\n\n\nCan\'t reach database server at `db-secret-host.supabase.co:5432`'), { code: 'P1001' }), at(20));
   const view = evaluateWorkerHealth(rowFrom(failing, at(21)), at(22));
   assert.equal(view.status, 'degraded'); assert.equal(view.tasks?.scheduling.status, 'error'); assert.equal(view.tasks?.scheduling.failures, 1);
-  assert.equal(JSON.stringify(view).includes('ep-secret-host'), false, 'error text (which may name hosts) never reaches the public view');
+  assert.equal(JSON.stringify(view).includes('db-secret-host'), false, 'error text (which may name hosts) never reaches the public view');
 
   const stalled = new WorkerMonitor(config, t0);
   stalled.success('scheduling', 0, at(10)); stalled.success('automations', 0, at(10));

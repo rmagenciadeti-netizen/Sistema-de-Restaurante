@@ -106,7 +106,7 @@ test('RM Smart Migration (cadastral + financial scope): import, review, backup g
   process.env.MIGRATION_BACKUP_ENCRYPTION_KEY = randomBytes(32).toString('hex');
   assert.equal((await call('GET', '/migrations/capabilities', masterToken)).body.backupRequired, true);
   assert.equal((await call('POST', path('/approve'), masterToken, { confirm: 'EXECUTAR' })).status, 422, 'no backup');
-  assert.equal((await call('POST', path('/approve'), masterToken, { confirm: 'EXECUTAR', backup: { confirmed: true, reference: 'neon-branch pre-migracao-legado' } })).status, 422, 'an operator statement is not proof of recoverability');
+  assert.equal((await call('POST', path('/approve'), masterToken, { confirm: 'EXECUTAR', backup: { confirmed: true, reference: 'supabase-pitr pre-migracao-legado' } })).status, 422, 'an operator statement is not proof of recoverability');
   const backup = await call('POST', path('/backups'), masterToken);
   assert.equal(backup.status, 201, JSON.stringify(backup.body)); assert.equal(backup.body.status, 'VERIFIED');
   assert.equal((await call('POST', path('/approve'), masterToken, { confirm: 'EXECUTAR' })).status, 200);
