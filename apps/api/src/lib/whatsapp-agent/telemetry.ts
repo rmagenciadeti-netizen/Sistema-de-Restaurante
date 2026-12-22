@@ -62,7 +62,18 @@ export function track(event: string, fields: Record<string, unknown> = {}): void
 export function telemetrySnapshot(now = Date.now()) {
   const events = [...counters.entries()].sort((a, b) => b[1] - a[1]).map(([event, count]) => ({ event, count }));
   const latency = [...durations.entries()].map(([event, value]) => ({ event, count: value.count, avgMs: Math.round(value.totalMs / Math.max(1, value.count)), maxMs: Math.round(value.maxMs) })).sort((a, b) => b.avgMs - a.avgMs);
-  return { counters: events, latency, recent: recent.slice(-12), at: new Date(now).toISOString() };
+  // Derived health figures for diagnosis at a glance: success/failure of real orders, how often the deterministic seller took over and how often a search
+  // found nothing in the real catalog (owner vocabulary gap). Counters only — no customer content.
+  const count = (event: string) => counters.get(event) ?? 0;
+  const ratio = (part: number, whole: number) => (whole > 0 ? Number((part / whole).toFixed(3)) : 0);
+  const turns = count('agent.turn') + count('local.turn');
+  const searches = count('catalog.search');
+  const summary = {
+    agentTurns: count('agent.turn'), localTurns: count('local.turn'), agentFallbacks: count('agent.fallback_local'), fallbackRate: ratio(count('agent.fallback_local'), turns),
+    knowledgeReplies: count('local.knowledge'), catalogSearches: searches, catalogMisses: count('catalog.miss'), catalogMissRate: ratio(count('catalog.miss'), searches),
+    ordersPlaced: count('order.placed'), ordersFailed: count('order.failed'), handoffs: count('handoff.requested'),
+  };
+  return { counters: events, latency, summary, recent: recent.slice(-12), at: new Date(now).toISOString() };
 }
 
 export function resetTelemetry(): void {

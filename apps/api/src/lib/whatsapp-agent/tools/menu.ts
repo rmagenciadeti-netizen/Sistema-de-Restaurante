@@ -110,7 +110,9 @@ export const searchMenu = defineTool({
     }
     const shown = items.slice(0, limit);
     const categories = allCategories(menu);
-    track('catalog.search', { via: 'search_menu', tokens: ranked?.tokens.length ?? 0, hits: ranked ? ranked.hits.length : items.length, ambiguous: ranked?.ambiguous.length ?? 0, topScore: ranked?.hits[0]?.score ?? null, unavailable: unavailableMatches.length, alternatives: alternatives.length, ms: Date.now() - started });
+    const miss = Boolean(ranked && ranked.hits.length === 0 && menu.length > 0);
+    track('catalog.search', { via: 'search_menu', tokens: ranked?.tokens.length ?? 0, hits: ranked ? ranked.hits.length : items.length, miss, ambiguous: ranked?.ambiguous.length ?? 0, topScore: ranked?.hits[0]?.score ?? null, unavailable: unavailableMatches.length, alternatives: alternatives.length, ms: Date.now() - started });
+    if (miss) track('catalog.miss', { via: 'search_menu', tokens: ranked?.tokens.length ?? 0 });
     return ok({
       totalProducts: menu.length, matching: items.length, categories,
       ...(ranked?.categories.length ? { matchingCategories: ranked.categories.map(entry => entry.name) } : {}),

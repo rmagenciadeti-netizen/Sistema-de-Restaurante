@@ -10,6 +10,7 @@ import { toolsFor } from './tools';
 import { loadAgentMenu, quoteDraft, type MenuGroup, type MenuProduct } from './tools/menu';
 import { catalogItemOf } from './tools/menu';
 import { catalogAliasesFor, rankCatalog, tokenSimilarity } from './catalog-search';
+import { CATALOG_STOPWORDS } from './catalog-lexicon';
 import { track } from './telemetry';
 import type { ToolContext, ToolKind, ToolOutput } from './types';
 
@@ -17,7 +18,8 @@ import type { ToolContext, ToolKind, ToolOutput } from './types';
 // numerado. Ele não tem lógica de vendas própria: fala com as MESMAS ferramentas do agente de IA (cardápio real, motor de preços, cupom,
 // personalização, place_order com confirmação em dois passos, entrega/retirada, pagamentos, atendente humano) e guarda tudo na MESMA memória
 // persistente (WhatsappConversation.agentMemory), então a conversa continua sem reiniciar quando o motor muda.
-// O que não é de pedido (horários, endereço da loja, promoções, reservas, status, base de conhecimento) continua com o robô clássico, por delegação.
+// O que não é de pedido (horários, endereço da loja, promoções, reservas, status) continua com o robô clássico, por delegação. A base de conhecimento do dono
+// é consultada aqui mesmo, pela mesma ferramenta do agente de IA (search_knowledge), antes de dizer que algo não existe.
 
 export type LocalAction = { tool: string; kind: ToolKind; ok: boolean; args: unknown; result: unknown; summary: string; durationMs: number };
 export type LocalSellerArgs = {
@@ -674,6 +676,18 @@ export async function runLocalSeller(args: LocalSellerArgs): Promise<LocalSeller
     }
     return finish('local_order', `Temos:\n${lines.join('\n')}\nQual você prefere?`);
   }
+  // Produto que não existe no catálogo: diz com honestidade e mostra o que existe de verdade (categorias reais do cardápio), sem inventar
+  // item nem alternativa falsa. A pergunta fica registrada para o dono ensinar o robô (mesma ferramenta do agente de IA).
+  async function notFoundReply(terms: string[]): Promise<LocalSellerResult> {
+    const products = await menu();
+    const query = terms.slice(0, 4).join(' ');
+    track('catalog.miss', { via: 'local', tokens: terms.length });
+    if (raw.length >= 3) await invoke('report_unanswered', { question: raw.slice(0, 200) });
+    if (products.length === 0) return finish('local_not_found', 'Ainda não temos itens cadastrados no cardápio por aqui. Quer que eu chame um atendente?');
+    const categories = [...new Set(products.filter(item => item.available).map(item => item.category))].filter(Boolean).slice(0, 8);
+    const asked = query ? `Não temos *${query}* no nosso cardápio 😕` : 'Não encontrei isso no nosso cardápio 😕';
+    return finish('local_not_found', `${asked}${categories.length ? ` Temos: ${categories.join(', ')}.` : ''}\nMe diga o que você gostaria de pedir.`);
+  }
   // "Pode mandar o mesmo pedido da outra vez?": rebuilds the draft from the customer's own last order (get_my_orders), validating each line with the real catalog.
   async function repeatLastOrder(): Promise<LocalSellerResult> {
     const mine = await invoke('get_my_orders', { limit: 1 });
@@ -781,6 +795,8 @@ export async function runLocalSeller(args: LocalSellerArgs): Promise<LocalSeller
     // "Quero dois de queijo": sem o nome do produto, o sabor/adicional dito aponta o produto quando só um combina
     const byOption = !target && scored.length > 0 && scored[0].score > 0 && scored.filter(item => Math.abs(item.score - scored[0].score) <= tieLimit(scored[0].score)).length === 1 ? scored[0].product : null;
     const asking = /\?/.test(raw) || /\b(tem|tens|voces tem|vcs tem|quais|qual|quanto|quantos|existe|disponivel|aceita|aceitam|da pra|tem como)\b/.test(flat);
+    const asksAvailability = /^(tem|tens|voces tem|vc tem|vcs tem|voce tem|vendem|vende|voces vendem|vc vendem|vcs vendem|existe|trabalham com)\b/.test(flat);
+
     const startSignals = /\b(quero (fazer )?(um |meu )?pedido|quero pedir|vou pedir|quero comprar|fazer (um )?pedido|bora pedir|vamos pedir|quero encomendar|encomendar|quero comer algo|quero algo|quero pedir algo)\b/.test(flat);
     const wantsClose = /\b(pode fechar|fechar (o |esse |meu )?pedido|finalizar (o |esse |meu )?pedido|finaliza|e isso( mesmo)?|so isso( mesmo)?|era isso|acabou|manda ver|pode mandar|quero fechar|fechou|pode finalizar|ja pode fechar|bora fechar|vamos fechar|fecha pra mim)\b/.test(flat) || /^(fechar|fecha|finalizar|fechado|pronto|isso)$/.test(flat);
     const streetWord = /(^|\s)(rua|avenida|av|travessa|alameda|praca|estrada|rodovia|beco|passagem|condominio|logradouro)(\s|$)/.test(flat);
@@ -809,7 +825,19 @@ export async function runLocalSeller(args: LocalSellerArgs): Promise<LocalSeller
     if (topics.includes('promo') && !couponMatch && !target) return null;
     if (topics.includes('delivery') && !hasDraft && !addressLike && !startSignals && !target) return null;
     if (topics.includes('payment') && !hasDraft && !paymentLike && !target) return null;
-    if (asking && !hasDraft && !target && scored.length === 0 && !startSignals && !wantsClose && !repeatSignal && !asksLoyalty && !cancelPhrase && !memory.local.awaiting) return null;
+    if (asking && !hasDraft && !target && scored.length === 0 && !startSignals && !wantsClose && !repeatSignal && !asksLoyalty && !cancelPhrase && !memory.local.awaiting) {
+      // Somente perguntas explícitas de disponibilidade ("tem X?", "vocês vendem X?") entram aqui. Qualquer outra pergunta sem produto
+      // (ex.: "e sábado?" depois do horário, "vocês fazem festa...", retomada de reserva) segue com o robô clássico, que tem o contexto.
+      if (asksAvailability && !topics.includes('order')) {
+        // Primeiro a base de conhecimento do dono (resposta oficial, mesma ferramenta do agente de IA); sem ela, diz com honestidade
+        // que não temos e mostra as categorias reais do catálogo (nunca inventa produto nem alternativa).
+        const knowledge = await invoke('search_knowledge', { query: raw });
+        const found = knowledge.ok ? (knowledge.data as { found?: boolean; entries?: { title: string; answer: string }[] } | undefined) : undefined;
+        if (found?.found && found.entries?.length) { track('local.knowledge', { entries: found.entries.length }); return finish('local_knowledge', found.entries[0].answer); }
+        return notFoundReply(meaningful.filter(word => !CATALOG_STOPWORDS.has(word)));
+      }
+      return null;
+    }
     // cancelar o que está sendo montado (pedido já registrado continua com o fluxo próprio de cancelamento)
     if (cancelPhrase && !hasDraft) return null;
     if (cancelPhrase) return cancelDraft();

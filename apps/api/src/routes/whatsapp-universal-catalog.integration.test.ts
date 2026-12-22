@@ -103,6 +103,8 @@ test('RM Vendedor IA 2.0: busca universal em todos os segmentos, pedido real, re
   const current = await loadSettings(prisma, tenant.id);
   await saveSettingsSection(prisma, tenant.id, 'whatsapp', { ...current.whatsapp, botEnabled: true, replyDelaySeconds: 0, agent: { ...current.whatsapp.agent, catalogAliases: [{ term: 'xis', target: 'X-Salada' }] } });
   await saveSettingsSection(prisma, other.id, 'whatsapp', { botEnabled: true });
+  // Official answer registered by the owner: beats any "we don't have it" guess in the fallback attendant.
+  await prisma.whatsappKnowledge.create({ data: { tenantId: tenant.id, title: 'Estacionamento', keywords: ['estacionamento', 'onde estacionar'], answer: 'Temos estacionamento gratuito na frente do restaurante.' } });
 
   type Who = { jid: string; phone: string | null; name: string };
   const person = (n: number, name: string): Who => ({ jid: `55669999${String(n).padStart(5, '0')}@s.whatsapp.net`, phone: `55669999${String(n).padStart(5, '0')}`, name });
@@ -323,7 +325,66 @@ test('RM Vendedor IA 2.0: busca universal em todos os segmentos, pedido real, re
     await saveSettingsSection(prisma, tenant.id, 'ai', { ...(await loadSettings(prisma, tenant.id)).ai, externalConsent: false });
   });
 
-  await t.test('7. telemetria sem conteúdo sensível e webhook repetido respondido uma única vez', async () => {
+  await t.test('7. conversa completa com adicional até o pedido real, mudança de assunto sem adicionar por engano, produto inexistente e base de conhecimento', async () => {
+    // (a) pergunta → sabor dito no pedido → adicional real do grupo → retirada → PIX → resumo oficial → pedido real
+    const rafa = person(18, 'Rafa Nogueira');
+    let out = await sayTo(rafa, 'ces tem pastel?');
+    assert.match(joined(out), /Temos \*Pastel\* — R\$ 12,00/, 'abreviação/erro de digitação ainda acha o produto real');
+    out = await sayTo(rafa, 'quero um de carne');
+    assert.match(joined(out), /Quer adicionar algum adicional no Pastel\?/, 'o sabor dito junto com o pedido já entra; o adicional é perguntado');
+    out = await sayTo(rafa, 'coloca queijo extra tambem');
+    let text = joined(out);
+    assert.match(text, /Anotei: 1x Pastel \(Carne, Queijo extra\)/);
+    assert.match(text, /Subtotal: R\$ 16,00/);
+    assert.match(text, /É para entrega ou você prefere retirar no local\?/);
+    await sayTo(rafa, 'retirada');
+    out = await sayTo(rafa, 'pix');
+    assert.match(joined(out), /pagamento em \*PIX\*/);
+    out = await sayTo(rafa, 'pode fechar');
+    text = joined(out);
+    assert.match(text, /1x Pastel \[Carne, Queijo extra\] — R\$ 16,00/);
+    assert.match(text, /Total: R\$ 16,00/);
+    assert.match(text, /Confirma\?/);
+    assert.equal(await prisma.order.count({ where: { tenantId: tenant.id, customer: { phone: { endsWith: '99900018' } } } }), 0, 'nada é gravado antes do sim');
+    out = await sayTo(rafa, 'sim');
+    assert.match(joined(out), /Pedido \*#\d+\* registrado/);
+    const order = await prisma.order.findFirstOrThrow({ where: { tenantId: tenant.id, customer: { phone: { endsWith: '99900018' } } }, include: { items: { include: { modifiers: true } } } });
+    assert.deepEqual([order.channel, Number(order.total)], ['TAKEAWAY', 16]);
+    assert.deepEqual(order.items[0].modifiers.map(modifier => modifier.name).sort(), ['Carne', 'Queijo extra'], 'o pedido real leva o sabor e o adicional escolhidos');
+
+    // (b) mudança de assunto com pergunta em aberto: responde o horário real e NÃO coloca o produto no carrinho
+    const sara = person(19, 'Sara Prado');
+    out = await sayTo(sara, 'Tem pastel?');
+    assert.match(joined(out), /Quer que eu adicione ao pedido\?/);
+    out = await sayTo(sara, 'Qual o horário de funcionamento?');
+    text = joined(out);
+    assert.match(text, /abertos agora|horários de funcionamento|fechados agora/i);
+    assert.doesNotMatch(text, /Anotei:/);
+    assert.equal((await memoryOf(sara)).order.items.length, 0, 'a pergunta em aberto não virou item');
+    out = await sayTo(sara, 'sim');
+    assert.match(joined(out), /Qual sabor do Pastel\?/, 'a pergunta em aberto continua valendo depois de responder o horário');
+
+    // (c) produto que não existe: honesto, com as categorias REAIS do catálogo — sem menu numerado e sem item inventado
+    const tito = person(20, 'Tito Lins');
+    out = await sayTo(tito, 'voces vendem esfiha?');
+    text = joined(out);
+    assert.match(text, /Não temos \*esfiha\* no nosso cardápio/);
+    assert.match(text, /Temos: .*Pastéis/);
+    assert.doesNotMatch(text, /1️⃣|Escolha uma opção/i);
+    assert.equal((await memoryOf(tito)).order.items.length, 0);
+    assert.equal(await prisma.whatsappUnanswered.count({ where: { tenantId: tenant.id, text: { contains: 'esfiha' } } }), 1, 'a pergunta não respondida fica registrada para o dono');
+
+    // (d) o que o dono cadastrou na base de conhecimento tem prioridade sobre o "não temos"
+    const vivi = person(21, 'Vivi Campos');
+    out = await sayTo(vivi, 'tem estacionamento?');
+    text = joined(out);
+    assert.match(text, /estacionamento gratuito/);
+    assert.doesNotMatch(text, /Não temos/);
+    const entry = await prisma.whatsappKnowledge.findFirstOrThrow({ where: { tenantId: tenant.id, title: 'Estacionamento' } });
+    assert.ok(entry.hits >= 1, 'a resposta oficial usada é contabilizada');
+  });
+
+  await t.test('8. telemetria sem conteúdo sensível e webhook repetido respondido uma única vez', async () => {
     const snapshot = telemetrySnapshot();
     const counters = Object.fromEntries(snapshot.counters.map(entry => [entry.event, entry.count]));
     assert.ok((counters['local.turn'] ?? 0) > 0, 'turnos locais contados');
@@ -331,9 +392,14 @@ test('RM Vendedor IA 2.0: busca universal em todos os segmentos, pedido real, re
     assert.ok((counters['order.placed'] ?? 0) >= 3, 'pedidos registrados contabilizados');
     assert.ok((counters['catalog.search'] ?? 0) >= 2, 'buscas do agente contabilizadas');
     assert.ok((counters['agent.turn'] ?? 0) >= 2, 'turnos do agente contabilizados');
+    assert.ok(snapshot.summary.catalogMisses >= 1, 'busca sem resultado contabilizada');
+    assert.ok(snapshot.summary.knowledgeReplies >= 1, 'resposta da base de conhecimento contabilizada');
+    assert.ok(snapshot.summary.ordersPlaced >= 4 && snapshot.summary.localTurns >= 1, 'pedidos e turnos locais no resumo');
+    assert.ok(snapshot.summary.fallbackRate > 0 && snapshot.summary.fallbackRate <= 1, 'taxa de fallback no intervalo real');
+    assert.ok(snapshot.summary.catalogMissRate >= 0 && snapshot.summary.catalogMissRate <= 1);
     const raw = JSON.stringify(snapshot);
     assert.doesNotMatch(raw, /55669999|99900011/, 'nenhum telefone nos eventos');
-    assert.doesNotMatch(raw, /quentinha|Carla|Ivo/i, 'nenhum texto de cliente nos eventos');
+    assert.doesNotMatch(raw, /quentinha|Carla|Ivo|esfiha|Rafa|Sara|Vivi/i, 'nenhum texto de cliente nos eventos');
     assert.ok(snapshot.latency.some(entry => entry.event === 'local.turn' && entry.count > 0));
     assert.deepEqual(sanitizeFields({ phone: '5566999990001', token: 'abc', message: 'oi', ms: 5 }), { message: 'oi', ms: 5 });
 

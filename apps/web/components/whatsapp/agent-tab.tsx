@@ -7,6 +7,7 @@ import type { AgentAction, AgentStatus } from '../../lib/types-whatsapp';
 import { useAutoLoad } from '../../lib/use-auto-load';
 import { Field, Notice, buttonClass, inputClass, panelClass } from '../app-shell';
 import { Badge, StatCard, Toggle, textareaClass } from '../ui';
+import { aliasText, parseAliases } from './aliases';
 import { Flash, friendlyError, shortTime } from './common';
 
 type WhatsappSettings = TenantSettings['whatsapp'];
@@ -17,9 +18,6 @@ const toolLabel: Record<string, string> = {
   request_human_handoff: 'Passou para atendente', set_message_preferences: 'Preferência de mensagens', report_unanswered: 'Pergunta sem resposta',
 };
 const actionLabel = (tool: string) => toolLabel[tool] ?? tool;
-// Owner-defined vocabulary ("xis = X-Salada"): one pair per line, fed to the universal catalog search of the attendant.
-const parseAliases = (text: string) => text.split(/\r?\n/).map(line => line.split('=')).filter(parts => parts.length >= 2).map(([term, ...rest]) => ({ term: term.trim().slice(0, 60), target: rest.join('=').trim().slice(0, 80) })).filter(alias => alias.term.length >= 2 && alias.target.length >= 2).slice(0, 300);
-const aliasText = (aliases: { term: string; target: string }[] | undefined) => (aliases ?? []).map(alias => `${alias.term} = ${alias.target}`).join('\n');
 
 export function AgentTab({ settings, canEdit, saving, onSave }: { settings: WhatsappSettings; canEdit: boolean; saving: boolean; onSave: (change: Partial<WhatsappSettings>) => Promise<boolean> }) {
   const [status, setStatus] = useState<AgentStatus | null>(null);
@@ -48,13 +46,13 @@ export function AgentTab({ settings, canEdit, saving, onSave }: { settings: What
     await onSave({ agent: next });
   }
 
-  const modeBadge = status ? status.mode === 'AI' ? <Badge tone="green">Atendente de IA ativo</Badge> : status.mode === 'CLASSIC' ? <Badge tone="amber">Modo clássico (sem IA)</Badge> : <Badge tone="neutral">Robô desligado</Badge> : null;
+  const modeBadge = status ? status.mode === 'AI' ? <Badge tone="green">Atendente de IA ativo</Badge> : status.mode === 'CLASSIC' ? <Badge tone="amber">Atendente local (sem IA)</Badge> : <Badge tone="neutral">Robô desligado</Badge> : null;
   return <div className="grid gap-4">
     {flash && <Notice message={flash.text} kind={flash.kind} />}
     <section className={panelClass}>
       <div className="flex flex-wrap items-center gap-2"><h2 className="text-lg font-semibold text-slate-900">Atendente de IA autônomo</h2>{modeBadge}</div>
       <p className="mt-2 text-sm text-slate-600">Um atendente de verdade dentro do WhatsApp: entende o cliente com as próprias palavras, muda de assunto junto com ele, consulta o cardápio, as taxas, os horários e a base de conhecimento reais e executa reservas e pedidos no sistema. Nada é inventado: preços, disponibilidade e status vêm sempre dos seus dados, e uma reserva ou um pedido só é confirmado ao cliente depois que o sistema registra.</p>
-      {status && !status.available && status.botEnabled && <p role="alert" className="mt-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">O atendente de IA não está respondendo agora — {status.reason} Enquanto isso o robô clássico (por palavras-chave) atende os clientes.</p>}
+      {status && !status.available && status.botEnabled && <p role="alert" className="mt-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">O atendente de IA não está respondendo agora — {status.reason} Enquanto isso o atendente local (sem IA) assume a conversa com o mesmo cardápio, os mesmos preços e as mesmas regras do sistema.</p>}
       {status && !status.botEnabled && <p className="mt-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700">O robô de atendimento está desligado na chave “Robô de atendimento”, no topo da página. Ligue-a para o atendente começar a responder.</p>}
       {status && !status.consent && <p className="mt-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">Falta autorizar o envio de dados a um provedor externo de IA (Configurações › IA › consentimento). A mensagem do cliente e os dados públicos do restaurante são enviados ao provedor configurado pela plataforma ({status.provider ?? 'não configurado'}).</p>}
       <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">

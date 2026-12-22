@@ -34,7 +34,7 @@ export function SimulatorTab() {
       if (ai.available) {
         setSession(ai.session);
         const lines: Line[] = ai.replies.map((reply, index) => ({ id: ++counter.current, from: 'bot', text: reply, intent: index === 0 ? 'atendente de IA' : undefined, handoff: index === ai.replies.length - 1 && ai.handoff ? true : undefined, tools: index === 0 ? ai.actions : undefined }));
-        if (lines.length === 0) lines.push({ id: ++counter.current, from: 'bot', text: ai.ok ? '(o atendente não enviaria nenhuma resposta)' : `(o atendente de IA não respondeu: ${ai.reason ?? 'erro'}; o robô clássico responderia)`, tools: ai.actions });
+        if (lines.length === 0) lines.push({ id: ++counter.current, from: 'bot', text: ai.ok ? '(o atendente não enviaria nenhuma resposta)' : `(o atendente de IA não respondeu: ${ai.reason ?? 'erro'}; no WhatsApp real, o atendente local sem IA assume a conversa com o mesmo cardápio)`, tools: ai.actions });
         setLines(current => [...current, ...lines]);
         return;
       }

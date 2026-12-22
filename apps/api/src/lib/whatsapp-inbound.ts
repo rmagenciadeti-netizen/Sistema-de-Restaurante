@@ -138,10 +138,13 @@ export async function answerInbound(db: PrismaClient, input: InboundInput, store
         },
       }).catch(error => { console.error('[local] o atendente local falhou:', error instanceof Error ? error.message : error); return null; });
       if (!turn || !turn.handled) return null;
+      // Respostas apenas informativas do atendente local (base de conhecimento do dono / "não temos X") não apagam o estado do robô clássico em andamento
+      // (ex.: uma reserva que ficou guardada esperando o cliente terminar de responder). Qualquer outro turno do atendente local limpa o estado antigo.
+      const informational = turn.intent === 'local_knowledge' || turn.intent === 'local_not_found';
       await db.whatsappConversation.update({
         where: { id: conversation.id },
         data: {
-          stateData: Prisma.JsonNull,
+          ...(informational ? {} : { stateData: Prisma.JsonNull }),
           ...(turn.handoff ? { handoff: true, handoffUntil: new Date(now.getTime() + settings.whatsapp.handoffMinutes * 60_000) } : {}),
           ...(turn.optOut === true ? { optOut: true } : {}),
           ...(greetDue ? { lastGreetingAt: now } : {}),
