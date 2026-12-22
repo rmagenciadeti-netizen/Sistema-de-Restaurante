@@ -163,7 +163,7 @@ export default function CommandCenterPlaygroundPage() {
               </div>
               <div className="rounded-xl bg-black/40 p-3">
                 <p className="text-[10px] font-bold uppercase tracking-wider text-amber-100/50">Última sincronização (fictícia)</p>
-                <p className="mt-1 text-sm font-black text-white">{new Date(rmOverview.lastSync!.at).toLocaleTimeString('pt-BR')}</p>
+                <p className="mt-1 text-sm font-black text-white">{rmOverview.lastSync?.at ? new Date(rmOverview.lastSync.at).toLocaleTimeString('pt-BR') : '—'}</p>
                 <p className="text-[10px] text-amber-100/40">{rmOverview.lastSync?.provider} · {rmOverview.lastSync?.status}</p>
               </div>
             </div>

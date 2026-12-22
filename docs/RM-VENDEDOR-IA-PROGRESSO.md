@@ -1,6 +1,6 @@
 # RM Vendedor IA + RM Garçom Inteligente + Central Global de Atendimento e Alertas — Progresso (verdadeiro)
 
-> Documento do ESCOPO MESTRE (Vendedor IA / Garçom Inteligente / Central Global). Última atualização: 22/12/2026. Nada aqui é declarado sem evidência no repositório; "homologado" não ocorre nesta lista porque não há evidência junto a fornecedor. Banco de produção é Neon (ver PROGRESSO das integrações); nada foi executado contra produção nesta rodada.
+> Documento do ESCOPO MESTRE (Vendedor IA / Garçom Inteligente / Central Global). Última atualização: 22/12/2026. Nada aqui é declarado sem evidência no repositório; "homologado" não ocorre nesta lista porque não há evidência junto a fornecedor. Banco de produção é **Supabase** (ver BLOQUEIOS-EXTERNOS.md das integrações — a nota antiga de Neon aqui era registro histórico e foi corrigida); nada foi executado contra produção nesta rodada além de leituras.
 
 ## RODADA 3 (esta sessão) — CONVERSA NATURAL E PEDIDOS REAIS MESMO SEM IA: ATENDENTE LOCAL DETERMINÍSTICO
 

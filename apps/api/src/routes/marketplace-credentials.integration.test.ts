@@ -58,7 +58,9 @@ test('Marketplace provider credentials: listing, permissions, sealed storage, me
 
   await t.test('only management profiles manage credentials; unknown providers and unknown fields are refused', async () => {
     assert.equal((await call('GET', '/integrations/marketplace/providers', A.tokens.CASHIER)).status, 403, 'cashier cannot even list');
-    assert.equal((await call('PUT', '/integrations/marketplace/rappi/credentials', A.tokens.ADMIN, { credentials: { clientId: 'x' } })).status, 400, 'provider without a real adapter refuses credentials');
+    // Rappi ganhou adaptador real (rodada 9) e hoje aceita credenciais próprias — a recusa de "provedor sem
+    // adaptador" é provada com um slug FORA do catálogo suportado (a rota recusa com 400 e mensagem própria).
+    assert.equal((await call('PUT', '/integrations/marketplace/parceiro-inexistente/credentials', A.tokens.ADMIN, { credentials: { clientId: 'x' } })).status, 400, 'provider without a real adapter refuses credentials');
     assert.equal((await call('PUT', '/integrations/marketplace/ifood/credentials', A.tokens.ADMIN, { credentials: { bogus: 'x' } })).status, 400, 'fields that do not apply are refused');
     assert.equal(await prisma.marketplaceProviderConfig.count({ where: { tenantId: A.tenant.id } }), 0, 'refused attempts stored nothing');
   });
