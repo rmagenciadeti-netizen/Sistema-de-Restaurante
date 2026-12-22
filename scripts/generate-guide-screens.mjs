@@ -20,7 +20,8 @@ const IGNORED_LABELS = new Set(['Pergunta', 'Pergunta ao RM Assistente', 'Atalho
 function sourceOf(file, seen = new Set()) {
   if (seen.has(file) || !existsSync(file)) return '';
   seen.add(file);
-  let text = readFileSync(file, 'utf8');
+  // Line endings are normalized before parsing: Windows checkouts (CRLF) and Linux CI (LF) must generate the exact same index.
+  let text = readFileSync(file, 'utf8').replace(/\r\n?/g, '\n');
   for (const match of text.matchAll(/from '(\.[^']+)'/g)) {
     const base = resolve(dirname(file), match[1]);
     for (const candidate of [`${base}.tsx`, join(base, 'index.tsx')]) if (existsSync(candidate) && /[\\/]components[\\/]|[\\/]app[\\/]/.test(candidate) && !SHELL_FILES.test(candidate)) text += '\n' + sourceOf(candidate, seen);
@@ -58,7 +59,7 @@ for (const group of menu.menuGroups) for (const item of group.items) if (!item.m
 for (const tab of menu.topTabs) addEntry(tab, 'Acesso rápido');
 
 const screens = [];
-for (const entry of readdirSync(join(web, 'app'), { withFileTypes: true }).filter(item => item.isDirectory()).sort((a, b) => a.name.localeCompare(b.name))) {
+for (const entry of readdirSync(join(web, 'app'), { withFileTypes: true }).filter(item => item.isDirectory()).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))) {
   const page = join(web, 'app', entry.name, 'page.tsx');
   if (!existsSync(page) || entry.name.startsWith('[')) continue;
   const href = `/${entry.name}`;
@@ -68,7 +69,24 @@ const reports = menu.reportMenu.filter(item => item.href.includes('?r=')).map(it
 const flowList = menu.flows.map(flow => ({ title: flow.title, hrefs: flow.hrefs }));
 
 const output = `${JSON.stringify({ generatedFrom: 'apps/web (menu-catalog + pages)', groups: menu.menuGroups.filter(group => group.items.some(item => !item.masterOnly)).map(group => ({ title: group.title, icon: group.icon })), screens, reports, flows: flowList }, null, 1)}\n`;
+// One line saying exactly where the committed file and the freshly generated one diverge, so a failing --check in CI is
+// actionable from the assertion message alone (no need to download the job log).
+function firstDifference(committed, generated) {
+  const a = committed.split('\n'); const b = generated.split('\n');
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    if (a[i] === b[i]) continue;
+    let screen = 'header';
+    for (let k = i; k >= 0; k--) { const hit = (b[k] ?? a[k] ?? '').match(/^ {3}"href": "([^"]+)"/); if (hit) { screen = hit[1]; break; } if (/^ {2}"[a-zA-Z]+":/.test(b[k] ?? a[k] ?? '')) { screen = (b[k] ?? a[k]).trim(); break; } }
+    const context = b.slice(i, i + 6).map(line => line.trim()).join(' ').slice(0, 220);
+    return `screen=${screen} line=${i + 1} committed=${JSON.stringify((a[i] ?? '<missing>').trim().slice(0, 140))} generated=${JSON.stringify((b[i] ?? '<missing>').trim().slice(0, 140))} generatedContext=${JSON.stringify(context)}`;
+  }
+  return 'files differ after normalisation';
+}
 if (process.argv.includes('--check')) {
-  if (!existsSync(OUT) || readFileSync(OUT, 'utf8') !== output) { console.error('guide index is out of date: run `node --import tsx scripts/generate-guide-screens.mjs` and commit the result'); process.exit(1); }
+  const committed = existsSync(OUT) ? readFileSync(OUT, 'utf8') : '<missing file>';
+  if (committed !== output) {
+    console.error(`guide index is out of date (${firstDifference(committed, output)}): run \`node --import tsx scripts/generate-guide-screens.mjs\` and commit the result`);
+    process.exit(1);
+  }
   console.log(`guide index up to date (${screens.length} screens)`);
 } else { writeFileSync(OUT, output); console.log(`guide index written: ${screens.length} screens`); }

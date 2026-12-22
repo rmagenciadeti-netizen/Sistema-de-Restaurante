@@ -36,7 +36,16 @@ for (let i = 0; i < lines.length; i++) {
       const trimmed = raw.trim();
       if (!trimmed) continue;
       if (/^(location|failureType|code|errno|syscall|expected|actual|operator):/.test(trimmed)) detail.push(trimmed.slice(0, 220));
-      else if (/^(error|message):/.test(trimmed)) { detail.push(trimmed.slice(0, 260)); const next = (lines[j + 1] ?? '').trim(); if (next && !/^[a-zA-Z]+:/.test(next)) detail.push(next.slice(0, 260)); }
+      else if (/^(error|message):/.test(trimmed)) {
+        detail.push(trimmed.slice(0, 800));
+        // Multi-line error messages (an assertion message that carries the generator diagnostic, for instance): keep the
+        // continuation lines until the next YAML key, so the annotation says what actually differed.
+        for (let k = j + 1; k < Math.min(j + 5, lines.length); k++) {
+          const next = (lines[k] ?? '').trim();
+          if (!next || /^[a-zA-Z]+:/.test(next)) break;
+          detail.push(next.slice(0, 800));
+        }
+      }
       else if (raw.length - raw.trimStart().length <= indent + 2 && /^\s*not ok \d+ -/.test(raw)) break;
       if (detail.length >= 8) break;
     }

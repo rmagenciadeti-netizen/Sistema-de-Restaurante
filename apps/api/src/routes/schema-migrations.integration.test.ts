@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PrismaClient } from '@prisma/client';
@@ -52,8 +52,14 @@ const id = randomBytes(4).toString('hex');
 const q = (identifier: string) => `"${identifier.replace(/"/g, '""')}"`;
 
 function urlFor(base: string, database: string) { const url = new URL(base); url.pathname = `/${database}`; return url.toString(); }
+// The Prisma CLI runs through the same Node binary as this test instead of the `npx` shim (which does not exist on Windows as an
+// executable): identical arguments, identical behaviour, and the suite runs locally on Windows as well as on the Linux CI.
+function prismaCliPath() {
+  const candidates = [join(dbPackage, 'node_modules/prisma/build/index.js'), join(dbPackage, '../../node_modules/prisma/build/index.js')];
+  return candidates.find(candidate => existsSync(candidate)) ?? candidates[1];
+}
 function cli(args: string[], databaseUrl: string, schema?: string) {
-  const result = spawnSync('npx', ['--no-install', 'prisma', ...args, ...(schema ? ['--schema', schema] : [])], { cwd: dbPackage, env: { ...process.env, DATABASE_URL: databaseUrl }, encoding: 'utf8' });
+  const result = spawnSync(process.execPath, [prismaCliPath(), ...args, ...(schema ? ['--schema', schema] : [])], { cwd: dbPackage, env: { ...process.env, DATABASE_URL: databaseUrl }, encoding: 'utf8' });
   return { status: result.status, out: `${result.stdout}\n${result.stderr}` };
 }
 // A prisma directory holding the real schema and a chosen subset of the real migrations (optionally with replaced SQL / extra migrations).
@@ -303,7 +309,10 @@ test('schema migrations: ordering, clean database, upgrade with legacy data, fin
     // NODE_TEST_CONTEXT must not leak into the nested runner, otherwise it would behave as a subtest and run nothing.
     const env: NodeJS.ProcessEnv = { ...process.env, DATABASE_URL: legacy.url, RUN_DB_TESTS: '1' };
     for (const key of ['NODE_TEST_CONTEXT', 'MIGRATION_BACKUP_DIR', 'MIGRATION_BACKUP_VERIFY_DATABASE_URL', 'MIGRATION_REQUIRE_BACKUP', 'MIGRATION_BACKUP_ENCRYPTION_KEY']) delete env[key];
-    const result = spawnSync('npx', ['--no-install', 'tsx', '--test', '--test-reporter=tap', ...files], { cwd: apiRoot, env, encoding: 'utf8', timeout: 600_000, maxBuffer: 256 * 1024 * 1024 });
+    // Windows' file system and process start-up are much slower for this nested runner: same command, same assertions, only a longer ceiling
+    // (Linux CI keeps the original 10 minutes).
+    const nestedTimeoutMs = process.platform === 'win32' ? 900_000 : 600_000;
+    const result = spawnSync(process.execPath, ['--import', 'tsx', '--test', '--test-reporter=tap', ...files], { cwd: apiRoot, env, encoding: 'utf8', timeout: nestedTimeoutMs, maxBuffer: 256 * 1024 * 1024 });
     const summary = Object.fromEntries([...`${result.stdout}`.matchAll(/^(?:ℹ|#) (tests|pass|fail|skipped) (\d+)/gm)].map(match => [match[1], Number(match[2])]));
     t.diagnostic(`application suites on the upgraded DB: ${JSON.stringify(summary)}`);
     assert.equal(result.status, 0, `${result.stdout.split('\n').filter(line => /✖|not ok|Error/.test(line)).slice(0, 15).join('\n')}\n${result.stderr.slice(-800)}`);
@@ -329,8 +338,10 @@ test('schema migrations: ordering, clean database, upgrade with legacy data, fin
     await seedInit(db.client);
     const tenantRows = Number((await db.client.$queryRawUnsafe<{ n: number }[]>(`SELECT count(*)::int AS n FROM "Tenant"`))[0].n);
     const realSql = readFileSync(join(dbPackage, 'prisma/migrations', SMART, 'migration.sql'), 'utf8');
-    // Same migration with a fault injected after most of its statements ran (simulates a crash in the middle of the file).
-    const faulty = staged(allMigrations.filter(name => (!NEW_FOUR.includes(name) && name !== TEF_CORE && name !== SUPER_AI && name !== PRINT_DEDUP && name !== MIGRATION_UNIT && name !== CRM_LOYALTY && name !== STOCK_INTELLIGENCE && name !== SERVICE_FLOW && name !== AUTOMATIONS && name !== COMMISSION_RULES && name !== UNIT_PRICES && name !== RECON_CLOSINGS && name !== KDS_STAGES && name !== MODULE_NETWORK && name !== WHATSAPP_DB_AUTH && name !== WORKER_HEARTBEAT && name !== WHATSAPP_AGENT && name !== WHATSAPP_PIPELINE && name !== WHATSAPP_QUEUE_INDEX && name !== PRODUCT_MODELS && name !== COMPANY_CONTRACTS && name !== PAYMENT_DIGITAL_MENU && name !== ACCESS_CONTROL) || name === SMART), { [SMART]: `${realSql}\nINSERT INTO "TabelaQueNaoExiste" VALUES (1);\n` });
+    // Same chain stopped at the migration that fails, with a fault injected after most of its statements ran (simulates a crash in the middle of the
+    // file). The directory holds exactly the migrations the database was trying to apply, so `migrate status` reports the failed migration itself
+    // (with later migrations still in the folder, Prisma exits first with "not yet applied" and never shows the failure).
+    const faulty = staged([...upTo(BEFORE_SMART), SMART], { [SMART]: `${realSql}\nINSERT INTO "TabelaQueNaoExiste" VALUES (1);\n` });
     const failed = deploy(db.url, faulty.schema);
     assert.notEqual(failed.status, 0, 'deploy must fail');
     assert.match(failed.out, new RegExp(SMART));
