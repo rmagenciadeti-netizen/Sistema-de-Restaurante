@@ -94,6 +94,9 @@ test('order preparation consumes recipe stock atomically and respects state tran
       ingredient: { updateMany: async (args: any) => { stockUpdate = args; return { count: 1 }; } },
       stockMovement: { create: async ({ data }: any) => { movement = data; } },
       auditLog: { create: async ({ data }: any) => { audit = data; } },
+      // RM Connect bidirectional status (applyStatusSideEffects): no external order exists for this fixture,
+      // so the marketplace notification returns early — exactly like a production order placed in person.
+      externalOrder: { findUnique: async () => null },
     };
 
     const response = await patch('PREPARING');
@@ -113,7 +116,7 @@ test('order preparation consumes recipe stock atomically and respects state tran
     assert.equal(movement.actorUserId, userId);
     assert.equal(updatedOrder.status, 'PREPARING');
     assert.equal(audit.tenantId, tenantId);
-    assert.deepEqual(transactionOptions.at(-1), { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    assert.deepEqual(transactionOptions.at(-1), { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, maxWait: 10000, timeout: 30000 });
   });
 
   await t.test('rolls back the status change when stock is insufficient', async () => {
@@ -169,6 +172,8 @@ test('order preparation consumes recipe stock atomically and respects state tran
       ingredient: { updateMany: async () => { stockUpdates++; return { count: 1 }; } },
       stockMovement: { create: async () => assert.fail('no recipe should not create stock movements') },
       auditLog: { create: async () => undefined },
+      // RM Connect bidirectional status (applyStatusSideEffects): no external order exists for this fixture.
+      externalOrder: { findUnique: async () => null },
     };
     assert.equal((await patch('PREPARING')).status, 200);
     assert.equal(stockUpdates, 0);
