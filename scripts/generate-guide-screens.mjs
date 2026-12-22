@@ -24,7 +24,7 @@ function sourceOf(file, seen = new Set()) {
   let text = readFileSync(file, 'utf8').replace(/\r\n?/g, '\n');
   for (const match of text.matchAll(/from '(\.[^']+)'/g)) {
     const base = resolve(dirname(file), match[1]);
-    for (const candidate of [`${base}.tsx`, join(base, 'index.tsx')]) if (existsSync(candidate) && /[\\/]components[\\/]|[\\/]app[\\/]/.test(candidate) && !SHELL_FILES.test(candidate)) text += '\n' + sourceOf(candidate, seen);
+    for (const candidate of [`${base}.tsx`, join(base, 'index.tsx')]) if (existsSync(candidate) && /[\\/]components[\\/]|[\\/]app[\\/]/.test(candidate) && !SHELL_FILES.test(candidate.replace(/\\/g, '/'))) text += '\n' + sourceOf(candidate, seen);
   }
   return text;
 }
