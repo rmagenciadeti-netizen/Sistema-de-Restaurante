@@ -1,8 +1,10 @@
 name: Production migrations (guarded)
 
-# Aplica as migrations pendentes no Supabase de produção pelo mecanismo oficial (`prisma migrate deploy` — aplica
-# somente o pendente, registra em _prisma_migrations). ANTES de migrar faz um backup completo (pg_dump custom,
-# criptografável depois) validado com `pg_restore --list` e publicado como artifact privado do repositório.
+# Aplica as migrations pendentes no Supabase de produção pelo mecanismo oficial (prisma migrate deploy — aplica
+# somente o pendente e registra em _prisma_migrations). ANTES de migrar faz um baseline auditável: cada migration
+# tem o efeito estrutural comprovado no banco real; só o comprovado recebe migrate resolve --applied, o que
+# faltar é aplicado de fato, e efeito PARCIAL interrompe tudo com relatório. Backup completo (pg_dump custom)
+# validado com pg_restore --list + sha256 e publicado como artifact privado ANTES de qualquer alteração.
 # Guarda de destino: recusa Neon e exige host Supabase; o host é exibido SEM a credencial. Disparo manual apenas.
 # Pré-requisito (proprietário): secret PROD_DATABASE_DIRECT_URL = conexão direta do Supabase (db.<ref>.supabase.co:5432, sslmode=require).
 
@@ -25,6 +27,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Confirmar o alvo (host e provedor — sem segredos)
         run: |
           if [ -z "$DATABASE_URL" ]; then echo "::error::Secret PROD_DATABASE_DIRECT_URL não configurado (Settings › Secrets › Actions)"; exit 1; fi
           TARGET_HOSTNAME=$(node -e 'process.stdout.write(new URL(process.env.DATABASE_URL).hostname)')
@@ -38,10 +41,6 @@ jobs:
           case "$DATABASE_URL" in
             *sslmode=require*|*sslmode=verify-full*|*sslmode=verify-ca*) : ;;
             *) echo "::error::A conexão de produção precisa de sslmode=require (ou stronger) na URL do secret. Edite o secret e acrescente ?sslmode=require."; exit 1 ;;
-          esac
-          case "$DATABASE_URL" in
-            *sslmode=require*|*sslmode=verify-full*|*sslmode=verify-ca*) : ;;
-            *) echo "::error::A conexão de produção precisa de sslmode=require (ou stronger) na URL do secret."; exit 1 ;;
           esac
 
       - name: Instalar cliente PostgreSQL 16
@@ -61,12 +60,6 @@ jobs:
       - name: Backup completo (pg_dump custom) + validação de integridade
         run: |
           pg_dump "$DATABASE_URL" -Fc -f "$RUNNER_TEMP/pre-migrate.dump"
-      - name: Instalar dependências e gerar o Prisma Client
-        run: npm ci && npx prisma@5.22.0 generate --schema packages/db/prisma/schema.prisma
-
-      - name: Baseline auditável + migrations pendentes de fato (resolve só o comprovado)
-        run: |
-          node --import tsx scripts/prisma-baseline.mjs --resolve
           SIZE=$(stat -c%s "$RUNNER_TEMP/pre-migrate.dump")
           SHA=$(sha256sum "$RUNNER_TEMP/pre-migrate.dump" | cut -d' ' -f1)
           pg_restore --list "$RUNNER_TEMP/pre-migrate.dump" > /dev/null && echo "Dump restaurável: OK"
@@ -81,8 +74,11 @@ jobs:
           retention-days: 30
           if-no-files-found: error
 
-      - name: prisma migrate deploy (somente pendentes, na ordem)
-        run: npx prisma@5.22.0 migrate deploy --schema packages/db/prisma/schema.prisma
+      - name: Instalar dependências e gerar o Prisma Client
+        run: npm ci && npx prisma@5.22.0 generate --schema packages/db/prisma/schema.prisma
+
+      - name: Baseline auditável + migrations pendentes de fato (resolve só o comprovado)
+        run: node --import tsx scripts/prisma-baseline.mjs --resolve
 
       - name: Verificação pós-migration
         run: |
@@ -91,9 +87,5 @@ jobs:
           psql "$DATABASE_URL" -c "SELECT column_name, data_type, column_default FROM information_schema.columns WHERE table_name='Product' AND column_name IN ('allowIngredientRemoval','allowIngredientSubstitution');"
           psql "$DATABASE_URL" -c "SELECT provider, count(*) FROM \"MarketplaceProviderConfig\" WHERE provider IN ('qita','keeta') GROUP BY provider;"
 
-      # Critério duro pós-deploy: após aplicar TODAS as migrations, o banco tem que ser idêntico ao datamodel
-      # (exit 0). Qualquer "[+] Added …"/"[-] Dropped …" aqui é regressão de schema e falha o workflow — o
-      # backup do início da execução fica publicado como artifact para restauração, se necessário.
       - name: Divergência schema × produção (precisa terminar em zero)
-        run: |
-          npx prisma@5.22.0 migrate diff --from-url "$DATABASE_URL" --to-schema-datamodel packages/db/prisma/schema.prisma --exit-code
+        run: npx prisma@5.22.0 migrate diff --from-url "$DATABASE_URL" --to-schema-datamodel packages/db/prisma/schema.prisma --exit-code
