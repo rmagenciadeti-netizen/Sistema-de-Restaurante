@@ -135,16 +135,16 @@ export function buildAlerts(source: AlertSource): CCAlert[] {
     description: `${source.ordersStalled.count} pedido(s) continuam abertos/preparando há mais de 2 horas.`,
     impact: 'Risco de atraso e cancelamento pelo cliente.', recommendation: 'Abra o Monitor e resolva os pedidos parados.',
     href: '/monitor', actionLabel: 'Abrir Monitor', createdAt: null });
-  if (source.ddaOverdue.count > 0) push({ key: 'dda.overdue', severity: 'HIGH', category: 'FINANCE', origin: 'RM Bancário · DDA',
+  if (source.ddaOverdue.count > 0) push({ key: 'dda.overdue', severity: 'HIGH', category: 'FINANCE', origin: 'RM Conexão Bancária · DDA',
     title: `Boletos DDA vencidos: ${source.ddaOverdue.count}`,
     description: `${source.ddaOverdue.count} boleto(s) DDA venceram sem pagamento (total ${source.ddaOverdue.total.toFixed(2)}).`,
-    impact: 'Juros e multa acumulando com fornecedores.', recommendation: 'Confirme o pagamento no DDA do RM Bancário ou renegocie.',
+    impact: 'Juros e multa acumulando com fornecedores.', recommendation: 'Confirme o pagamento no DDA do RM Conexão Bancária ou renegocie.',
     href: '/banking', actionLabel: 'Abrir DDA', createdAt: null });
-  if (source.ddaUnidentified.count > 0) push({ key: 'dda.unidentified', severity: 'MEDIUM', category: 'FINANCE', origin: 'RM Bancário · DDA',
+  if (source.ddaUnidentified.count > 0) push({ key: 'dda.unidentified', severity: 'MEDIUM', category: 'FINANCE', origin: 'RM Conexão Bancária · DDA',
     title: `Boletos DDA sem fornecedor: ${source.ddaUnidentified.count}`,
     description: `${source.ddaUnidentified.count} boleto(s) aguardam a identificação do fornecedor pelo CNPJ/CPF.`,
     impact: 'Sem fornecedor, o boleto não vira conta a pagar nem entra na conciliação.',
-    recommendation: 'Identifique os beneficiários na aba DDA do RM Bancário.',
+    recommendation: 'Identifique os beneficiários na aba DDA do RM Conexão Bancária.',
     href: '/banking', actionLabel: 'Abrir DDA', createdAt: null });
 
   // RM Connect partners: only flows the restaurant already started generate alerts (no noise for a fresh catalog).

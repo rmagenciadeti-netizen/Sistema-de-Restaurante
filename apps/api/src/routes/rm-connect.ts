@@ -181,7 +181,7 @@ async function executeConnectionTest(tenantId: string, provider: SupportedMarket
   const missing = fields.fields.filter(field => field.required && !credentials[field.key]).map(field => field.label);
   if (provider === 'ifood') {
     const integration = await prisma.integration.findFirst({ where: { tenantId, provider: 'ifood', active: true }, select: { id: true, unitId: true }, orderBy: { createdAt: 'desc' } });
-    if (!integration?.unitId) return { ok: false, message: 'Crie a integração de entrada do iFood (Integrações › Marketplaces e API) para definir a unidade que recebe os pedidos.', missing };
+    if (!integration?.unitId) return { ok: false, message: 'Crie a integração de entrada do iFood (Integrações › APIs e ponte) para definir a unidade que recebe os pedidos.', missing };
     const result = await runIfoodPollCycle(prisma, { tenantId, unitId: integration.unitId, integrationId: integration.id, storedCredentials: credentials, source: 'manual', actorUserId });
     if (result.kind === 'skipped-lease') return { ok: false, message: result.message, missing };
     const ok = result.kind === 'ran' && result.status === 'SUCCESS';
@@ -266,7 +266,7 @@ rmConnectRoutes.post('/:provider/test-suite', async (req, res, next) => {
 
     // 4. Inbound channel (the integration key that receives orders from the partner/bridge).
     const integration = await prisma.integration.findFirst({ where: { tenantId, provider, active: true }, select: { id: true, unitId: true } });
-    checks.push({ key: 'inbound', label: 'Canal de entrada de pedidos', ok: Boolean(integration?.unitId), detail: integration?.unitId ? `Integração ativa apontando para uma unidade — pedidos entram por POST /inbound/${provider}/orders.` : `Crie a integração de entrada (${entry.label}) em Integrações › Marketplaces e API para definir a unidade que recebe os pedidos.` });
+    checks.push({ key: 'inbound', label: 'Canal de entrada de pedidos', ok: Boolean(integration?.unitId), detail: integration?.unitId ? `Integração ativa apontando para uma unidade — pedidos entram por POST /inbound/${provider}/orders.` : `Crie a integração de entrada (${entry.label}) em Integrações › APIs e ponte para definir a unidade que recebe os pedidos.` });
 
     // 5. Connection/authentication (the same code path of the manual connection test).
     if (credentials) {

@@ -23,7 +23,7 @@ export const AUTOMATION_RULES: { key: RuleKey; label: string; financial: boolean
   { key: 'belowGoal', label: 'Projeção abaixo da meta', financial: true },
   { key: 'dailySummary', label: 'Resumo diário', financial: true },
   { key: 'weeklyReport', label: 'Relatório semanal', financial: true },
-  // RM Bancário (master scope §4.8): boletos do DDA, conciliação pendente, lembrete de importação de extrato e a
+  // RM Conexão Bancária (master scope §4.8): boletos do DDA, conciliação pendente, lembrete de importação de extrato e a
   // previsão bancária. Executadas pelo mesmo worker, com o mesmo dedupe idempotente e histórico nas notificações.
   { key: 'ddaDueSoon', label: 'Boletos DDA a vencer (7 dias)', financial: true },
   { key: 'ddaOverdue', label: 'Boletos DDA vencidos', financial: true },
@@ -77,7 +77,7 @@ export function planAutomations(insights: Insights, settings: TenantSettingsData
 
 const escapeHtml = (text: string) => text.replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char] as string));
 
-// ---- RM Bancário automations (master scope §4.8) ----
+// ---- RM Conexão Bancária automations (master scope §4.8) ----
 // Banking rules read the REAL state (DDA boletos, reconciliation counters, balances) right here, one cheap indexed
 // query per rule, and follow the same idempotent dedupe as the rest: a rule notifies at most once per day
 // (once per ISO week for the weekly banking report/forecast).
@@ -92,7 +92,7 @@ async function bankCandidates(db: PrismaClient, tenantId: string, settings: Tena
 
   if (rules.ddaOverdue) {
     const overdue = await prismaDdaGroup(db, tenantId, ['OVERDUE']);
-    if (overdue.count > 0) out.push({ ruleKey: 'ddaOverdue', dedupeKey: `ddaOverdue:${today}`, severity: 'CRITICAL', title: `${overdue.count} boleto(s) DDA vencido(s)`, body: `Total vencido: ${brl(overdue.total)}. Confirme o pagamento no DDA do RM Bancário ou renegocie com o fornecedor.`, href: '/banking' });
+    if (overdue.count > 0) out.push({ ruleKey: 'ddaOverdue', dedupeKey: `ddaOverdue:${today}`, severity: 'CRITICAL', title: `${overdue.count} boleto(s) DDA vencido(s)`, body: `Total vencido: ${brl(overdue.total)}. Confirme o pagamento no DDA do RM Conexão Bancária ou renegocie com o fornecedor.`, href: '/banking' });
   }
   if (rules.ddaDueSoon) {
     const dueSoon = await db.ddaBoleto.groupBy({ by: ['status'], where: { tenantId, status: { in: ['PENDING', 'IDENTIFIED', 'LINKED'] }, dueAt: { gte: now, lte: inSevenDays } }, _count: { _all: true }, _sum: { currentAmount: true, originalAmount: true } });
@@ -106,7 +106,7 @@ async function bankCandidates(db: PrismaClient, tenantId: string, settings: Tena
   }
   if (rules.bankImportReminder) {
     const accounts = await db.bankAccount.count({ where: { tenantId, active: true } });
-    if (accounts > 0) out.push({ ruleKey: 'bankImportReminder', dedupeKey: `bankImportReminder:${isoWeek}`, severity: 'INFO', title: 'Importação de extrato da semana', body: `${accounts} conta(s) ativa(s) aguardam a conferência semanal. Importe o extrato (OFX/CSV) no RM Bancário e confirme as correspondências.`, href: '/bank-reconciliation' });
+    if (accounts > 0) out.push({ ruleKey: 'bankImportReminder', dedupeKey: `bankImportReminder:${isoWeek}`, severity: 'INFO', title: 'Importação de extrato da semana', body: `${accounts} conta(s) ativa(s) aguardam a conferência semanal. Importe o extrato (OFX/CSV) no RM Conexão Bancária e confirme as correspondências.`, href: '/bank-reconciliation' });
   }
   if (rules.bankForecast) {
     const [payables, receivables, accounts] = await Promise.all([

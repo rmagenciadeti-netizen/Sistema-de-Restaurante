@@ -13,7 +13,7 @@ financialRoutes.get('/summary', async (req, res, next) => {
   try { const tenantId = req.auth!.tenantId!; const unitId = req.auth!.unitId; const base = { tenantId, ...(unitId ? { unitId } : {}), status: FinancialEntryStatus.PAID }; const [income, expenses, receivableEntries, openPayables, payments] = await Promise.all([prisma.financialEntry.aggregate({ where: { ...base, type: FinancialEntryType.INCOME }, _sum: { amount: true } }), prisma.financialEntry.aggregate({ where: { ...base, type: FinancialEntryType.EXPENSE }, _sum: { amount: true } }), prisma.financialEntry.findMany({ where: { tenantId, ...(unitId ? { unitId } : {}), type: FinancialEntryType.INCOME, status: FinancialEntryStatus.OPEN }, select: { amount: true, paidAmount: true } }), prisma.financialEntry.aggregate({ where: { tenantId, ...(unitId ? { unitId } : {}), type: FinancialEntryType.EXPENSE, status: FinancialEntryStatus.OPEN }, _sum: { amount: true } }), prisma.payment.aggregate({ where: { tenantId, ...(unitId ? { unitId } : {}), status: 'CONFIRMED' }, _sum: { amount: true }, _count: true })]); const revenue = income._sum.amount ?? new Prisma.Decimal(0); const expense = expenses._sum.amount ?? new Prisma.Decimal(0); const openReceivables = receivableEntries.reduce((sum, entry) => sum.add(entry.amount.sub(entry.paidAmount)), new Prisma.Decimal(0)); return res.json({ revenue, expenses: expense, net: revenue.sub(expense), openReceivables, openPayables: openPayables._sum.amount ?? 0, recordedPayments: payments._sum.amount ?? 0, paymentCount: payments._count }); }
   catch (error) { return next(error); }
 });
-// GET /financial/overview — the header + dashboard of the RM Bancário screen: consolidated balances, the period's
+// GET /financial/overview — the header + dashboard of the RM Conexão Bancária screen: consolidated balances, the period's
 // real movements, open payables/receivables (with overdue and due-soon buckets), the DDA boleto indicators, the
 // reconciliation counters, the per-day cash-flow series and the 30-day forecast of open entries. Every section
 // degrades alone (safeSection) — a pending migration never takes the whole dashboard down.
@@ -173,6 +173,32 @@ financialRoutes.get('/bank-accounts/balances', async (req, res, next) => {
       return { ...account, income: sums.income, expense: sums.expense, balance: Number(account.initialBalance) + sums.income - sums.expense, entries: sums.entries, unreconciled: pendingByAccount.get(account.id) ?? 0 };
     });
     return res.json({ items, total: items.length });
+  } catch (error) { return next(error); }
+});
+// GET /financial/reconciliation/history — the "Histórico de conciliações" of the RM Conexão Bancária screen: the
+// audited BANK_RECONCILED confirmations (who confirmed, when, how many entries) plus the real counters. Nothing is
+// inferred: the history is exactly what the audit trail recorded, tenant-scoped like every other query here.
+financialRoutes.get('/reconciliation/history', async (req, res, next) => {
+  try {
+    const query = z.object({ limit: z.coerce.number().int().min(1).max(50).default(8) }).safeParse(req.query);
+    if (!query.success) return res.status(400).json({ message: 'Invalid pagination' });
+    const tenantId = req.auth!.tenantId!;
+    const [entries, total, lastReconciled, unreconciled] = await Promise.all([
+      prisma.auditLog.findMany({
+        where: { tenantId, action: 'BANK_RECONCILED' },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        take: query.data.limit,
+        select: { id: true, createdAt: true, metadata: true, actor: { select: { id: true, name: true } } },
+      }),
+      prisma.auditLog.count({ where: { tenantId, action: 'BANK_RECONCILED' } }),
+      prisma.financialEntry.aggregate({ where: { tenantId, reconciledAt: { not: null } }, _max: { reconciledAt: true } }),
+      prisma.financialEntry.count({ where: { tenantId, status: FinancialEntryStatus.PAID, reconciledAt: null, bankAccountId: { not: null } } }),
+    ]);
+    const items = entries.map(entry => {
+      const count = (entry.metadata as { count?: unknown } | null)?.count;
+      return { id: entry.id, createdAt: entry.createdAt, actorName: entry.actor?.name ?? null, count: typeof count === 'number' ? count : null };
+    });
+    return res.json({ items, total, lastReconciledAt: lastReconciled._max.reconciledAt, unreconciled });
   } catch (error) { return next(error); }
 });
 financialRoutes.patch('/bank-accounts/:id', async (req, res, next) => {

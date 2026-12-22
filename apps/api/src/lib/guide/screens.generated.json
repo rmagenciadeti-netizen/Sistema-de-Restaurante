@@ -420,7 +420,7 @@
     }
    ],
    "module": null,
-   "title": "RM Bancário",
+   "title": "RM Conexão Bancária",
    "subtitle": null,
    "tabs": [
     "Hoje",
@@ -474,6 +474,9 @@
     },
     {
      "label": "Conciliação inteligente"
+    },
+    {
+     "label": "Histórico de conciliações"
     },
     {
      "label": "Automações bancárias"
@@ -1359,7 +1362,7 @@
    ],
    "fields": [
     {
-     "label": "Vendas dos últimos 7 dias"
+     "label": "🧪 Playground de demonstração"
     },
     {
      "label": "Período dos indicadores"
@@ -1369,6 +1372,27 @@
     },
     {
      "label": "Ver Detalhes"
+    },
+    {
+     "label": "Mesas"
+    },
+    {
+     "label": "Comandas"
+    },
+    {
+     "label": "Pedidos e delivery"
+    },
+    {
+     "label": "Monitor de pedidos"
+    },
+    {
+     "label": "Delivery"
+    },
+    {
+     "label": "Integrações"
+    },
+    {
+     "label": "Alertas prioritários"
     },
     {
      "label": "Integrações, bancos e fiscal"
@@ -1390,6 +1414,15 @@
     },
     {
      "label": "Financeiro"
+    },
+    {
+     "label": "Auditoria"
+    },
+    {
+     "label": "Auditoria (administração)"
+    },
+    {
+     "label": "RM Intelligence"
     },
     {
      "label": "Abrir Central"
@@ -1441,6 +1474,9 @@
     },
     {
      "label": "Unidade de trabalho"
+    },
+    {
+     "label": "Vendas dos últimos 7 dias"
     }
    ],
    "buttons": [
@@ -4274,7 +4310,8 @@
    "title": "RM Connect",
    "subtitle": null,
    "tabs": [
-    "Marketplaces e API",
+    "Marketplace",
+    "APIs e ponte",
     "PIX e fiscal",
     "POS (maquininhas)",
     "TEF"
@@ -6907,6 +6944,12 @@
     },
     {
      "label": "Permitir observações do cliente no item"
+    },
+    {
+     "label": "Permitir retirar ingredientes da receita (Vendedor IA)"
+    },
+    {
+     "label": "Permitir substituir ingredientes da receita (Vendedor IA)"
     },
     {
      "label": "Sempre mostrar descrição no PDV"
