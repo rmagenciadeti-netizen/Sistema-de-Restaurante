@@ -1,0 +1,549 @@
+[
+ {
+  "name": "20261117014958_init",
+  "verdict": "PRESENT",
+  "action": "migrate resolve --applied (estrutura 100% comprovada)",
+  "checks": 71,
+  "failed": []
+ },
+ {
+  "name": "20261117030633_production_printing_crm_purchasing",
+  "verdict": "PRESENT",
+  "action": "migrate resolve --applied (estrutura 100% comprovada)",
+  "checks": 35,
+  "failed": []
+ },
+ {
+  "name": "20261117031524_modifiers_and_combos",
+  "verdict": "PRESENT",
+  "action": "migrate resolve --applied (estrutura 100% comprovada)",
+  "checks": 10,
+  "failed": []
+ },
+ {
+  "name": "20261117032038_order_creator",
+  "verdict": "PRESENT",
+  "action": "migrate resolve --applied (estrutura 100% comprovada)",
+  "checks": 1,
+  "failed": []
+ },
+ {
+  "name": "20261117032716_providers_shifts_reversal",
+  "verdict": "PRESENT",
+  "action": "migrate resolve --applied (estrutura 100% comprovada)",
+  "checks": 23,
+  "failed": []
+ },
+ {
+  "name": "20261117041500_print_job_claim_owner",
+  "verdict": "PRESENT",
+  "action": "migrate resolve --applied (estrutura 100% comprovada)",
+  "checks": 1,
+  "failed": []
+ },
+ {
+  "name": "20261117042000_user_employee_link",
+  "verdict": "PRESENT",
+  "action": "migrate resolve --applied (estrutura 100% comprovada)",
+  "checks": 2,
+  "failed": []
+ },
+ {
+  "name": "20261117051000_usernames_forced_password_change",
+  "verdict": "PRESENT",
+  "action": "migrate resolve --applied (estrutura 100% comprovada)",
+  "checks": 2,
+  "failed": []
+ },
+ {
+  "name": "20261117060000_tenant_licenses_modules",
+  "verdict": "PRESENT",
+  "action": "migrate resolve --applied (estrutura 100% comprovada)",
+  "checks": 5,
+  "failed": []
+ },
+ {
+  "name": "20261117070000_saas_plans_provisioning",
+  "verdict": "PRESENT",
+  "action": "migrate resolve --applied (estrutura 100% comprovada)",
+  "checks": 14,
+  "failed": []
+ },
+ {
+  "name": "20261117071000_license_price_snapshot",
+  "verdict": "PRESENT",
+  "action": "migrate resolve --applied (estrutura 100% comprovada)",
+  "checks": 1,
+  "failed": []
+ },
+ {
+  "name": "20261117072000_master_mfa",
+  "verdict": "PRESENT",
+  "action": "migrate resolve --applied (estrutura 100% comprovada)",
+  "checks": 1,
+  "failed": []
+ },
+ {
+  "name": "20261117073000_password_recovery",
+  "verdict": "PRESENT",
+  "action": "migrate resolve --applied (estrutura 100% comprovada)",
+  "checks": 2,
+  "failed": []
+ },
+ {
+  "name": "20261117080000_operations_catalog_settings",
+  "verdict": "PRESENT",
+  "action": "migrate resolve --applied (estrutura 100% comprovada)",
+  "checks": 26,
+  "failed": []
+ },
+ {
+  "name": "20261117090000_whatsapp_bot",
+  "verdict": "PRESENT",
+  "action": "migrate resolve --applied (estrutura 100% comprovada)",
+  "checks": 13,
+  "failed": []
+ },
+ {
+  "name": "20261117090500_whatsapp_manager",
+  "verdict": "PRESENT",
+  "action": "migrate resolve --applied (estrutura 100% comprovada)",
+  "checks": 1,
+  "failed": []
+ },
+ {
+  "name": "20261117135749_fiscal_registries",
+  "verdict": "PRESENT",
+  "action": "migrate resolve --applied (estrutura 100% comprovada)",
+  "checks": 9,
+  "failed": []
+ },
+ {
+  "name": "20261117144807_product_image",
+  "verdict": "PRESENT",
+  "action": "migrate resolve --applied (estrutura 100% comprovada)",
+  "checks": 1,
+  "failed": []
+ },
+ {
+  "name": "20261117145725_product_flags",
+  "verdict": "PRESENT",
+  "action": "migrate resolve --applied (estrutura 100% comprovada)",
+  "checks": 1,
+  "failed": []
+ },
+ {
+  "name": "20261117150000_nfce_numbering",
+  "verdict": "PARTIAL",
+  "action": "aplicar/ajustar itens ausentes: index:FiscalNumbering_tenantId_kind_key",
+  "checks": 3,
+  "failed": [
+   {
+    "kind": "index",
+    "target": "FiscalNumbering_tenantId_kind_key",
+    "detail": null
+   }
+  ]
+ },
+ {
+  "name": "20261117154804_pos_devices",
+  "verdict": "PRESENT",
+  "action": "migrate resolve --applied (estrutura 100% comprovada)",
+  "checks": 3,
+  "failed": []
+ },
+ {
+  "name": "20261117155038_store_images",
+  "verdict": "PRESENT",
+  "action": "migrate resolve --applied (estrutura 100% comprovada)",
+  "checks": 1,
+  "failed": []
+ },
+ {
+  "name": "20261117155412_product_type_notes",
+  "verdict": "PRESENT",
+  "action": "migrate resolve --applied (estrutura 100% comprovada)",
+  "checks": 1,
+  "failed": []
+ },
+ {
+  "name": "20261117160000_windows_printers",
+  "verdict": "PRESENT",
+  "action": "migrate resolve --applied (estrutura 100% comprovada)",
+  "checks": 2,
+  "failed": []
+ },
+ {
+  "name": "20261117170000_product_free_price",
+  "verdict": "PRESENT",
+  "action": "migrate resolve --applied (estrutura 100% comprovada)",
+  "checks": 1,
+  "failed": []
+ },
+ {
+  "name": "20261117171000_product_description_visibility",
+  "verdict": "PRESENT",
+  "action": "migrate resolve --applied (estrutura 100% comprovada)",
+  "checks": 1,
+  "failed": []
+ },
+ {
+  "name": "20261117172000_fractional_product_quantities",
+  "verdict": "PRESENT",
+  "action": "migrate resolve --applied (estrutura 100% comprovada)",
+  "checks": 1,
+  "failed": []
+ },
+ {
+  "name": "20261117173000_product_pickup_ticket",
+  "verdict": "PRESENT",
+  "action": "migrate resolve --applied (estrutura 100% comprovada)",
+  "checks": 1,
+  "failed": []
+ },
+ {
+  "name": "20261117183500_product_stock_control",
+  "verdict": "SEM-DDL",
+  "action": "revisar manualmente (vazia ou só comentários)",
+  "checks": 0,
+  "failed": []
+ },
+ {
+  "name": "20261117192000_product_stock_tracking",
+  "verdict": "PRESENT",
+  "action": "migrate resolve --applied (estrutura 100% comprovada)",
+  "checks": 6,
+  "failed": []
+ },
+ {
+  "name": "20261117193000_product_packaging",
+  "verdict": "PRESENT",
+  "action": "migrate resolve --applied (estrutura 100% comprovada)",
+  "checks": 2,
+  "failed": []
+ },
+ {
+  "name": "20261117200000_order_promissory_receivable",
+  "verdict": "PRESENT",
+  "action": "migrate resolve --applied (estrutura 100% comprovada)",
+  "checks": 3,
+  "failed": []
+ },
+ {
+  "name": "20261117210000_fiscal_module",
+  "verdict": "PARTIAL",
+  "action": "aplicar/ajustar itens ausentes: index:FiscalNumbering_tenantId_kind_environment_key",
+  "checks": 15,
+  "failed": [
+   {
+    "kind": "index",
+    "target": "FiscalNumbering_tenantId_kind_environment_key",
+    "detail": null
+   }
+  ]
+ },
+ {
+  "name": "20261117220000_fiscal_certificates_cfop",
+  "verdict": "COMPLEX-OK",
+  "action": "estrutura presente; DROP/RENAME históricos já consumidos por migrations posteriores",
+  "checks": 8,
+  "failed": []
+ },
+ {
+  "name": "20261118000000_commercial_management",
+  "verdict": "PARTIAL",
+  "action": "aplicar/ajustar itens ausentes: index:SaaSInvoice_tenantId_reference_open_key",
+  "checks": 27,
+  "failed": [
+   {
+    "kind": "index",
+    "target": "SaaSInvoice_tenantId_reference_open_key",
+    "detail": null
+   }
+  ]
+ },
+ {
+  "name": "20261118120000_support_leads_profit",
+  "verdict": "DATA",
+  "action": "estrutura presente; conferir pontualmente os dados da migration",
+  "checks": 11,
+  "failed": []
+ },
+ {
+  "name": "20261118140000_delivery_central",
+  "verdict": "PRESENT",
+  "action": "migrate resolve --applied (estrutura 100% comprovada)",
+  "checks": 2,
+  "failed": []
+ },
+ {
+  "name": "20261118150000_grant_rm_modules_to_full_tenants",
+  "verdict": "DATA",
+  "action": "estrutura presente; conferir pontualmente os dados da migration",
+  "checks": 0,
+  "failed": []
+ },
+ {
+  "name": "20261119000000_user_appearance",
+  "verdict": "PRESENT",
+  "action": "migrate resolve --applied (estrutura 100% comprovada)",
+  "checks": 1,
+  "failed": []
+ },
+ {
+  "name": "20261119120000_smart_migration",
+  "verdict": "PARTIAL",
+  "action": "aplicar/ajustar itens ausentes: index:MigrationSession_tenantId_running_key",
+  "checks": 15,
+  "failed": [
+   {
+    "kind": "index",
+    "target": "MigrationSession_tenantId_running_key",
+    "detail": null
+   }
+  ]
+ },
+ {
+  "name": "20261119180000_migration_finance_scope",
+  "verdict": "PRESENT",
+  "action": "migrate resolve --applied (estrutura 100% comprovada)",
+  "checks": 13,
+  "failed": []
+ },
+ {
+  "name": "20261119230000_pricing_costs",
+  "verdict": "PRESENT",
+  "action": "migrate resolve --applied (estrutura 100% comprovada)",
+  "checks": 6,
+  "failed": []
+ },
+ {
+  "name": "20261120120000_migration_backup",
+  "verdict": "PRESENT",
+  "action": "migrate resolve --applied (estrutura 100% comprovada)",
+  "checks": 2,
+  "failed": []
+ },
+ {
+  "name": "20261120180000_tef_core",
+  "verdict": "PARTIAL",
+  "action": "aplicar/ajustar itens ausentes: index:TefTransaction_tenant_provider_nsu_key",
+  "checks": 13,
+  "failed": [
+   {
+    "kind": "index",
+    "target": "TefTransaction_tenant_provider_nsu_key",
+    "detail": null
+   }
+  ]
+ },
+ {
+  "name": "20261120200000_super_ai",
+  "verdict": "PRESENT",
+  "action": "migrate resolve --applied (estrutura 100% comprovada)",
+  "checks": 9,
+  "failed": []
+ },
+ {
+  "name": "20261121100000_print_dedup",
+  "verdict": "PARTIAL",
+  "action": "aplicar/ajustar itens ausentes: index:PrintJob_tenantId_dedupKey_key",
+  "checks": 2,
+  "failed": [
+   {
+    "kind": "index",
+    "target": "PrintJob_tenantId_dedupKey_key",
+    "detail": null
+   }
+  ]
+ },
+ {
+  "name": "20261121110000_migration_unit",
+  "verdict": "PRESENT",
+  "action": "migrate resolve --applied (estrutura 100% comprovada)",
+  "checks": 1,
+  "failed": []
+ },
+ {
+  "name": "20261121120000_crm_loyalty",
+  "verdict": "PRESENT",
+  "action": "migrate resolve --applied (estrutura 100% comprovada)",
+  "checks": 5,
+  "failed": []
+ },
+ {
+  "name": "20261121130000_stock_intelligence",
+  "verdict": "PRESENT",
+  "action": "migrate resolve --applied (estrutura 100% comprovada)",
+  "checks": 12,
+  "failed": []
+ },
+ {
+  "name": "20261121140000_service_flow",
+  "verdict": "PRESENT",
+  "action": "migrate resolve --applied (estrutura 100% comprovada)",
+  "checks": 12,
+  "failed": []
+ },
+ {
+  "name": "20261121150000_automations",
+  "verdict": "PRESENT",
+  "action": "migrate resolve --applied (estrutura 100% comprovada)",
+  "checks": 3,
+  "failed": []
+ },
+ {
+  "name": "20261121160000_commission_rules",
+  "verdict": "PRESENT",
+  "action": "migrate resolve --applied (estrutura 100% comprovada)",
+  "checks": 3,
+  "failed": []
+ },
+ {
+  "name": "20261121170000_unit_prices",
+  "verdict": "PRESENT",
+  "action": "migrate resolve --applied (estrutura 100% comprovada)",
+  "checks": 3,
+  "failed": []
+ },
+ {
+  "name": "20261121180000_reconciliation_closings",
+  "verdict": "PRESENT",
+  "action": "migrate resolve --applied (estrutura 100% comprovada)",
+  "checks": 3,
+  "failed": []
+ },
+ {
+  "name": "20261121190000_kds_stages",
+  "verdict": "PRESENT",
+  "action": "migrate resolve --applied (estrutura 100% comprovada)",
+  "checks": 1,
+  "failed": []
+ },
+ {
+  "name": "20261122000000_module_network",
+  "verdict": "DATA",
+  "action": "estrutura presente; conferir pontualmente os dados da migration",
+  "checks": 0,
+  "failed": []
+ },
+ {
+  "name": "20261122010000_whatsapp_db_auth_ai_config",
+  "verdict": "PRESENT",
+  "action": "migrate resolve --applied (estrutura 100% comprovada)",
+  "checks": 3,
+  "failed": []
+ },
+ {
+  "name": "20261122020000_worker_heartbeat",
+  "verdict": "PRESENT",
+  "action": "migrate resolve --applied (estrutura 100% comprovada)",
+  "checks": 1,
+  "failed": []
+ },
+ {
+  "name": "20261122030000_whatsapp_agent",
+  "verdict": "PRESENT",
+  "action": "migrate resolve --applied (estrutura 100% comprovada)",
+  "checks": 5,
+  "failed": []
+ },
+ {
+  "name": "20261122040000_whatsapp_pipeline_status",
+  "verdict": "DATA",
+  "action": "estrutura presente; conferir pontualmente os dados da migration",
+  "checks": 4,
+  "failed": []
+ },
+ {
+  "name": "20261122050000_whatsapp_chat_queue_index",
+  "verdict": "PRESENT",
+  "action": "migrate resolve --applied (estrutura 100% comprovada)",
+  "checks": 1,
+  "failed": []
+ },
+ {
+  "name": "20261122060000_product_models",
+  "verdict": "PRESENT",
+  "action": "migrate resolve --applied (estrutura 100% comprovada)",
+  "checks": 1,
+  "failed": []
+ },
+ {
+  "name": "20261122070000_company_registry_contracts",
+  "verdict": "PRESENT",
+  "action": "migrate resolve --applied (estrutura 100% comprovada)",
+  "checks": 24,
+  "failed": []
+ },
+ {
+  "name": "20261122080000_payment_methods_digital_menu",
+  "verdict": "PRESENT",
+  "action": "migrate resolve --applied (estrutura 100% comprovada)",
+  "checks": 3,
+  "failed": []
+ },
+ {
+  "name": "20261122090000_access_control",
+  "verdict": "PRESENT",
+  "action": "migrate resolve --applied (estrutura 100% comprovada)",
+  "checks": 26,
+  "failed": []
+ },
+ {
+  "name": "20261220000000_marketplace_provider_config",
+  "verdict": "PRESENT",
+  "action": "migrate resolve --applied (estrutura 100% comprovada)",
+  "checks": 3,
+  "failed": []
+ },
+ {
+  "name": "20261220000001_webhook_log_backfill",
+  "verdict": "PRESENT",
+  "action": "migrate resolve --applied (estrutura 100% comprovada)",
+  "checks": 3,
+  "failed": []
+ },
+ {
+  "name": "20261220000002_ifood_sync_runs",
+  "verdict": "PRESENT",
+  "action": "migrate resolve --applied (estrutura 100% comprovada)",
+  "checks": 3,
+  "failed": []
+ },
+ {
+  "name": "20261221000000_module_homologations",
+  "verdict": "PRESENT",
+  "action": "migrate resolve --applied (estrutura 100% comprovada)",
+  "checks": 6,
+  "failed": []
+ },
+ {
+  "name": "20261222000000_rm_connect_dda",
+  "verdict": "PRESENT",
+  "action": "migrate resolve --applied (estrutura 100% comprovada)",
+  "checks": 13,
+  "failed": []
+ },
+ {
+  "name": "20261222010000_keeta_rename",
+  "verdict": "DATA",
+  "action": "estrutura presente; conferir pontualmente os dados da migration",
+  "checks": 0,
+  "failed": []
+ },
+ {
+  "name": "20261222020000_partner_sync_runs",
+  "verdict": "PRESENT",
+  "action": "migrate resolve --applied (estrutura 100% comprovada)",
+  "checks": 3,
+  "failed": []
+ },
+ {
+  "name": "20261222030000_product_personalization_flags",
+  "verdict": "PRESENT",
+  "action": "migrate resolve --applied (estrutura 100% comprovada)",
+  "checks": 2,
+  "failed": []
+ }
+]

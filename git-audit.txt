@@ -893,3 +893,14 @@ docs/DEPLOY.md:89:Render e Vercel: *Rollback* para o deploy anterior (c√≥digo). 
 ENVFILES  
 Arquivo n∆o encontrado
 render.yaml:42:https://rm-restaurant-api.onrender.com
+SCHEMA-CHECK  
+packages/db/prisma/schema.prisma:1271:model FiscalNumbering {
+packages/db/prisma/schema.prisma-1272-  id          String            @id @default(uuid())
+packages/db/prisma/schema.prisma-1273-  tenantId    String
+packages/db/prisma/schema.prisma-1274-  kind        FiscalKind        @default(NFCE)
+packages/db/prisma/schema.prisma-1275-  series      String            @default("1")
+packages/db/prisma/schema.prisma-1276-  nextNumber  Int               @default(1)
+packages/db/prisma/schema.prisma-1277-  environment FiscalEnvironment @default(PRODUCTION)
+packages/db/prisma/migrations/20261118000000_commercial_management/migration.sql:221:CREATE UNIQUE INDEX "SaaSInvoice_tenantId_reference_open_key" ON "SaaSInvoice"("tenantId", "reference") WHERE "status" <> 'CANCELLED';
+packages/db/prisma/migrations/20261117210000_fiscal_module/migration.sql:17:DROP INDEX "FiscalNumbering_tenantId_kind_key";
+packages/db/prisma/migrations/20261117220000_fiscal_certificates_cfop/migration.sql:2:DROP INDEX "FiscalNumbering_tenantId_kind_environment_key";
