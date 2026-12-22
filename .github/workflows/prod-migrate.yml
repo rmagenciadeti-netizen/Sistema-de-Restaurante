@@ -57,6 +57,11 @@ jobs:
       - name: Backup completo (pg_dump custom) + validação de integridade
         run: |
           pg_dump "$DATABASE_URL" -Fc -f "$RUNNER_TEMP/pre-migrate.dump"
+      - name: Instalar dependências e gerar o Prisma Client
+        run: npm ci && npx prisma@5.22.0 generate --schema packages/db/prisma/schema.prisma
+
+      - name: Baseline auditável + migrations pendentes de fato (resolve só o comprovado)
+        run: node --import tsx scripts/prisma-baseline.mjs --resolve
           SIZE=$(stat -c%s "$RUNNER_TEMP/pre-migrate.dump")
           SHA=$(sha256sum "$RUNNER_TEMP/pre-migrate.dump" | cut -d' ' -f1)
           pg_restore --list "$RUNNER_TEMP/pre-migrate.dump" > /dev/null && echo "Dump restaurável: OK"
