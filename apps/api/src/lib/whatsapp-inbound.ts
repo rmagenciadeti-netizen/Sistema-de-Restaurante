@@ -138,10 +138,10 @@ export async function answerInbound(db: PrismaClient, input: InboundInput, store
         },
       }).catch(error => { console.error('[local] o atendente local falhou:', error instanceof Error ? error.message : error); return null; });
       if (!turn || !turn.handled) return null;
-      // RM VENDEDOR IA 3.0: o fallback genérico do atendente local (ajuda / não entendi / catálogo vazio) não rouba o robô clássico:
-      // com um fluxo clássico em andamento (ex.: reserva guiada esperando a resposta) ou diante de uma pergunta, o clássico segue
-      // respondendo, registra a dúvida em whatsappUnanswered e aplica o fallback de IA quando ligado.
-      if (['local_help', 'local_unclear', 'no_products'].includes(turn.intent) && (conversation.stateData != null || /\?/.test(text))) return null;
+      // RM VENDEDOR IA 3.0: o fallback genérico do atendente local (ajuda / não entendi / catálogo vazio) não substitui o robô clássico:
+      // é ele que registra a dúvida em whatsappUnanswered, aplica o fallback de IA quando ligado, escala para uma pessoa depois de
+      // repetidas incompreensões e mantém fluxos guiados em andamento (ex.: reserva esperando a resposta).
+      if (['local_help', 'local_unclear', 'no_products'].includes(turn.intent)) return null;
       // Respostas apenas informativas do atendente local (base de conhecimento do dono / "não temos X") não apagam o estado do robô clássico em andamento
       // (ex.: uma reserva que ficou guardada esperando o cliente terminar de responder). Qualquer outro turno do atendente local limpa o estado antigo.
       const informational = turn.intent === 'local_knowledge' || turn.intent === 'local_not_found';
