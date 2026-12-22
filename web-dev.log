@@ -33,3 +33,8 @@
  GET /integrations 200 in 2.7s (next.js: 17ms, proxy.ts: 2.5s, application-code: 167ms)
   Reload env: .env.local
 ✓ Compiled in 35ms
+✓ Compiled in 117ms
+  Turbopack has seen frequent file updates and is waiting for the filesystem to settle (0.5s elapsed so far; last modified: "\\\\?\\C:\\Users\\Ecson\\Documents\\GitHub\\Sistema-de-Restaurante\\node_modules\\pg-protocol\\dist").
+✓ Compiled in 199ms
+✓ Compiled in 322ms
+✓ Compiled in 807ms
