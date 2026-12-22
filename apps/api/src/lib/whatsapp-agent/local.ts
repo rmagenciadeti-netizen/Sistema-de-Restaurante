@@ -418,8 +418,8 @@ export async function runLocalSeller(args: LocalSellerArgs): Promise<LocalSeller
     const intro = firstContact ? ` Eu sou o atendimento do ${env.restaurant}.` : '';
     let line: string;
     if (thanks) line = `Por nada${who}! 💛`;
-    else if (socialResponse && !firstContact) line = `Que bom${who}! 😊`; // Resposta de continuidade
     else if (asksHow) line = `Tudo ótimo por aqui${who}! 😊 E com você?`;
+    else if (socialResponse && !firstContact) line = `Que bom${who}! 😊`; // RM VENDEDOR IA 3.0: resposta de continuidade (depois da pergunta "tudo bem?")
     else if (/^bom dia\b/.test(flat)) line = `Bom dia${who}! 😊${intro}`;
     else if (/^boa tarde\b/.test(flat)) line = `Boa tarde${who}! 😊${intro}`;
     else if (/^boa noite\b/.test(flat)) line = `Boa noite${who}! 😊${intro}`;
