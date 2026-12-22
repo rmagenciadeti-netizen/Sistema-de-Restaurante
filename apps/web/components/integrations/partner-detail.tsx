@@ -86,7 +86,11 @@ export function PartnerDetail({ item, onClose, onDone }: { item: PartnerCatalogI
   return <div className="mt-4 overflow-hidden rounded-2xl border border-brand-500/30 bg-black/50">
     <div className="flex flex-wrap items-center gap-3 border-b border-white/10 bg-white/5 p-4">
       <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl ring-1 ring-black/20" style={{ background: tile.bg }}>
-        {tile.logo ? <img src={tile.logo} alt={brand.label} className="h-[58%] w-[76%] object-contain" /> : <Wordmark tile={tile} label={brand.label} />}
+        {tile.logo
+          ? tile.art
+            ? <img src={tile.logo} alt={brand.label} className="h-full w-full object-cover" style={{ clipPath: 'inset(0 round 22%)' }} />
+            : <img src={tile.logo} alt={brand.label} className="h-[58%] w-[76%] object-contain" />
+          : <Wordmark tile={tile} label={brand.label} />}
       </span>
       <div className="min-w-0 flex-1">
         <h3 className="truncate text-base font-bold text-white">{item.label}</h3>

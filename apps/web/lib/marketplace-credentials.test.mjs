@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildCredentialPayload, credentialFieldsFilled, credentialSummary, homologationLabel, providerBrand, providerBrandFull, PROVIDER_BRAND_IDENTITY } from './marketplace-credentials.ts';
+import { existsSync, statSync } from 'node:fs';
+import { buildCredentialPayload, credentialFieldsFilled, credentialSummary, homologationLabel, providerBrand, providerBrandFull, providerBrandTile, PROVIDER_BRAND_IDENTITY } from './marketplace-credentials.ts';
 
 const fields = [
   { key: 'clientId', label: 'Client ID', required: true },
@@ -43,7 +44,7 @@ test('marketplace credentials: brand identity per provider (colour + monogram) w
 });
 
 test('marketplace credentials: official logos only for brands whose asset was reachable; the rest get an honest wordmark', () => {
-  assert.equal(providerBrandFull('ifood').logo, '/brands/ifood.svg', 'official iFood brand file');
+  assert.equal(providerBrandFull('ifood').logo, '/brands/ifood.jpg', 'official iFood brand artwork (full-colour file supplied by the owner)');
   assert.equal(providerBrandFull('mercadopago').accent, '#00B1EA', 'colour taken from the official brand file');
   assert.equal(providerBrandFull('rappi').logo, '/brands/rappi.svg', 'official Rappi logo file installed (Wikimedia Commons, official logo file — fonte em INVENTARIO.md)');
   assert.equal(providerBrandFull('rappi').wordmark, 'Rappi', 'display name kept for aria/title');
@@ -51,8 +52,38 @@ test('marketplace credentials: official logos only for brands whose asset was re
   assert.equal(providerBrandFull('desconhecido').wordmark, 'DE', 'unknown providers use a neutral monogram');
   for (const [slug, brand] of Object.entries(PROVIDER_BRAND_IDENTITY)) {
     assert.ok(brand.label.length > 0 && brand.wordmark.length > 0, `${slug} always has a display name`);
-    if (brand.logo) assert.match(brand.logo, /^\/brands\/[a-z0-9-]+\.svg$/, `${slug} logo points at a shipped brand file`);
+    if (brand.logo) {
+      assert.match(brand.logo, /^\/brands\/[a-z0-9-]+\.(svg|png|jpg)$/, `${slug} logo points at a shipped brand file`);
+      const file = new URL(`../public${brand.logo}`, import.meta.url);
+      assert.ok(existsSync(file), `${slug}: ${brand.logo} exists under public/brands`);
+    }
   }
+});
+
+test('marketplace credentials: the four official artwork files are attached to the right partner names', () => {
+  // Owner-supplied full-colour logos: each file belongs to the partner with that name, is used both as identity logo
+  // and as the tile artwork (whole mark drawn, not a glyph over a colour), and Delivery Much/KEETA/Helpness no longer
+  // fall back to a text wordmark.
+  const expected = [
+    ['ifood', 'iFood', '/brands/ifood.jpg'],
+    ['delivery-much', 'Delivery Much', '/brands/delivery-much.png'],
+    ['keeta', 'KEETA', '/brands/keeta.jpg'],
+    ['helpness', 'Helpness Entregas', '/brands/helpness.jpg'],
+  ];
+  for (const [slug, label, logo] of expected) {
+    const brand = providerBrandFull(slug);
+    assert.equal(brand.label, label, `${slug}: display name`);
+    assert.equal(brand.logo, logo, `${slug}: official logo file`);
+    assert.match(brand.accent, /^#[0-9A-F]{6}$/i, `${slug}: brand colour confirmed from the artwork`);
+    const tile = providerBrandTile(slug);
+    assert.equal(tile.logo, logo, `${slug}: tile uses the official artwork`);
+    assert.equal(tile.art, true, `${slug}: full-colour artwork rendered as the whole mark`);
+    assert.equal(tile.wordmark, undefined, `${slug}: no text wordmark fallback left`);
+    const file = new URL(`../public${logo}`, import.meta.url);
+    assert.ok(existsSync(file), `${slug}: ${logo} exists under public/brands`);
+    assert.ok(statSync(file).size > 5000, `${slug}: ${logo} is the real supplied image, not an empty placeholder`);
+  }
+  assert.equal(providerBrandTile('rappi').art, undefined, 'monochrome glyph tiles keep the existing rendering');
 });
 
 test('marketplace credentials: homologation is honestly pending until the provider certifies the app', () => {

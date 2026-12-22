@@ -46,8 +46,14 @@ export function BrandMark({ provider, size = 'md', className = '' }: { provider:
   return (
     <span title={brand.label} className={`inline-flex shrink-0 items-center justify-center overflow-hidden ring-1 ${SIZES[size]} ${tile.ring} ${className}`} style={{ backgroundColor: tile.bg }}>
       {tile.logo
-        ? // eslint-disable-next-line @next/next/no-img-element -- official brand SVG asset served from /public (already carries the official colour)
-          <img src={tile.logo} alt={brand.label} className="h-[58%] w-[76%] object-contain" />
+        ? tile.art
+          ? // Full-colour official artwork supplied by the owner: the whole mark is drawn as a rounded square — filling the
+            // square tiles and centred at full height on the wide card tile. The clip removes the JPEG's own white corners so
+            // the brand colour of the tile shows through seamlessly.
+            // eslint-disable-next-line @next/next/no-img-element -- official brand artwork served from /public
+            <img src={tile.logo} alt={brand.label} className={size === 'card' ? 'h-full aspect-square shrink-0 object-cover' : 'h-full w-full object-cover'} style={{ clipPath: 'inset(0 round 22%)' }} />
+          : // eslint-disable-next-line @next/next/no-img-element -- official brand SVG asset served from /public (already carries the official colour)
+            <img src={tile.logo} alt={brand.label} className="h-[58%] w-[76%] object-contain" />
         : <Wordmark tile={tile} size={size} label={brand.label} />}
     </span>
   );
