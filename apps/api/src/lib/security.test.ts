@@ -95,7 +95,13 @@ test('API security controls and tenant authentication', async () => {
     assert.equal(response?.headers.get('x-ratelimit-limit'), null);
     assert(response?.headers.get('ratelimit'));
     assert.equal((await fetch(`${base}/health`)).status, 200);
-    const apiLimitResponses = await Promise.all(Array.from({ length: 300 }, () => fetch(`${base}/not-a-route`)));
+    // The same assertion as before (some of the burst is throttled), sent in batches: 300 simultaneous
+    // connections against a loopback listener get refused by the Windows backlog itself, which would report an
+    // infrastructure ECONNREFUSED instead of the throttle the API actually applies.
+    const apiLimitResponses: Response[] = [];
+    for (let batch = 0; batch < 6; batch++) {
+      apiLimitResponses.push(...await Promise.all(Array.from({ length: 50 }, () => fetch(`${base}/not-a-route`))));
+    }
     assert(apiLimitResponses.some(result => result.status === 429));
     assert.equal((await fetch(`${base}/health`)).status, 200, 'the host health check is never throttled');
   } finally {

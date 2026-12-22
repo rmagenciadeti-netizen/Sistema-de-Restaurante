@@ -59,7 +59,7 @@ financialRoutes.get('/overview', async (req, res, next) => {
       safeSection('RM Bancário · fluxo de caixa', () => prisma.$queryRaw<{ day: Date; type: string; total: Prisma.Decimal }[]>(Prisma.sql`
         SELECT date_trunc('day', "settledAt") AS day, "type", COALESCE(SUM("paidAmount"), 0) AS total
         FROM "FinancialEntry"
-        WHERE "tenantId" = ${tenantId} AND "status" = 'PAID' AND "settledAt" >= ${from}
+        WHERE "tenantId" = ${tenantId} AND "status" = 'PAID' AND "settledAt" >= ${from.toISOString()}::timestamp
         ${unitId ? Prisma.sql`AND "unitId" = ${unitId}` : Prisma.empty}
         GROUP BY 1, 2 ORDER BY 1`), [] as { day: Date; type: string; total: Prisma.Decimal }[], degraded),
     ]);
@@ -140,7 +140,7 @@ financialRoutes.post('/bank-accounts', async (req, res, next) => {
     }).safeParse(req.body);
     if (!input.success) return res.status(400).json({ message: 'Validation failed', errors: input.error.flatten() });
     const tenantId = req.auth!.tenantId!;
-    if (await prisma.bankAccount.findFirst({ where: { tenantId, name: input.data.name }, select: { id: true } })) return res.status(409).json({ message: 'Já existe uma conta com este nome.' });
+    if (await prisma.bankAccount.findFirst({ where: { tenantId, name: { equals: input.data.name, mode: 'insensitive' } }, select: { id: true } })) return res.status(409).json({ message: 'Já existe uma conta com este nome.' });
     const account = await prisma.$transaction(async tx => {
       const created = await tx.bankAccount.create({ data: { ...input.data, tenantId, initialBalanceAt: input.data.initialBalanceAt ? new Date(input.data.initialBalanceAt) : undefined } });
       await tx.auditLog.create({ data: { tenantId, actorUserId: req.auth!.userId, action: 'BANK_ACCOUNT_CREATED', entityType: 'BankAccount', entityId: created.id, metadata: { name: created.name, bank: created.bank } } });
@@ -186,7 +186,7 @@ financialRoutes.patch('/bank-accounts/:id', async (req, res, next) => {
     const tenantId = req.auth!.tenantId!;
     const account = await prisma.bankAccount.findFirst({ where: { id: req.params.id, tenantId }, select: { id: true, name: true } });
     if (!account) return res.status(404).json({ message: 'Bank account not found' });
-    if (input.data.name && input.data.name !== account.name && await prisma.bankAccount.findFirst({ where: { tenantId, name: input.data.name, id: { not: account.id } }, select: { id: true } })) return res.status(409).json({ message: 'Já existe uma conta com este nome.' });
+    if (input.data.name && input.data.name.localeCompare(account.name, 'pt-BR', { sensitivity: 'accent' }) !== 0 && await prisma.bankAccount.findFirst({ where: { tenantId, name: { equals: input.data.name, mode: 'insensitive' }, id: { not: account.id } }, select: { id: true } })) return res.status(409).json({ message: 'Já existe uma conta com este nome.' });
     const updated = await prisma.$transaction(async tx => {
       const saved = await tx.bankAccount.update({ where: { id: account.id }, data: { ...input.data, initialBalanceAt: input.data.initialBalanceAt === null ? null : input.data.initialBalanceAt ? new Date(input.data.initialBalanceAt) : undefined } });
       await tx.auditLog.create({ data: { tenantId, actorUserId: req.auth!.userId, action: 'BANK_ACCOUNT_UPDATED', entityType: 'BankAccount', entityId: account.id } });

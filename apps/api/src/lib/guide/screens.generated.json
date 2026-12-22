@@ -420,15 +420,36 @@
     }
    ],
    "module": null,
-   "title": "RM Conexão Bancária",
+   "title": "RM Bancário",
    "subtitle": null,
-   "tabs": [],
+   "tabs": [
+    "Hoje",
+    "7 dias",
+    "15 dias",
+    "30 dias",
+    "Trimestre"
+   ],
    "fields": [
+    {
+     "label": "Fluxo de caixa do período"
+    },
+    {
+     "label": "Indicadores financeiros"
+    },
     {
      "label": "Instituições financeiras"
     },
     {
      "label": "Adicionar banco"
+    },
+    {
+     "label": "Período do dashboard"
+    },
+    {
+     "label": "Previsão financeira"
+    },
+    {
+     "label": "Menu operacional"
     },
     {
      "label": "Extrato bancário"
@@ -449,25 +470,13 @@
      "label": "Em aberto"
     },
     {
-     "label": "Movimentações"
+     "label": "Importar extrato"
     },
     {
-     "label": "Dados reais"
+     "label": "Conciliação inteligente"
     },
     {
-     "label": "Conciliação bancária"
-    },
-    {
-     "label": "Ações rápidas"
-    },
-    {
-     "label": "Status das conexões"
-    },
-    {
-     "label": "Cadastrada"
-    },
-    {
-     "label": "Inativa"
+     "label": "Automações bancárias"
     },
     {
      "label": "Contas cadastradas"
@@ -537,8 +546,6 @@
     "Sair da conta",
     "Nova conversa",
     "Enviar",
-    "Ver Detalhes →",
-    "Gerenciar →",
     "Excluir",
     "Marcar todas como lidas",
     "Testar",

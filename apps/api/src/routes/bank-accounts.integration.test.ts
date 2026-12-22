@@ -38,6 +38,10 @@ test('bank accounts: CRUD with audit, real balances per account, movement filter
     await prisma.auditLog.deleteMany({ where: { tenantId: { in: [A.tenant.id, B.tenant.id] } } });
     await prisma.user.deleteMany({ where: { tenantId: { in: [A.tenant.id, B.tenant.id] } } });
     await prisma.tenant.deleteMany({ where: { id: { in: [A.tenant.id, B.tenant.id] } } });
+    // The server this file opened must be closed (force-closing kept-alive fetch connections first), otherwise the
+    // listening socket keeps the event loop alive and the runner never exits.
+    server.closeAllConnections?.();
+    await new Promise<void>(resolve => server.close(() => resolve()));
     await prisma.$disconnect();
   });
 

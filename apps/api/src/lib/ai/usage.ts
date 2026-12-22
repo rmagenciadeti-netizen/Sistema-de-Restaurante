@@ -53,7 +53,7 @@ export async function usageSummary(tenantId: string, days: number) {
     prisma.aiUsageEvent.groupBy({ by: ['kind'], where, _count: true, _sum: { inputTokens: true, outputTokens: true, latencyMs: true } }),
     prisma.aiUsageEvent.groupBy({ by: ['module', 'kind'], where, _count: true, _sum: { inputTokens: true, outputTokens: true } }),
     prisma.aiUsageEvent.groupBy({ by: ['module', 'operation', 'kind'], where: { ...where, kind: { in: ['LLM', 'DETERMINISTIC'] } }, _count: true, _sum: { inputTokens: true, outputTokens: true, latencyMs: true }, orderBy: [{ _sum: { inputTokens: 'desc' } }], take: 15 }),
-    prisma.$queryRaw<{ day: Date; kind: string; calls: bigint; tokens: bigint }[]>`SELECT date_trunc('day', "createdAt") AS day, kind, count(*) AS calls, COALESCE(sum("inputTokens" + "outputTokens"), 0) AS tokens FROM "AiUsageEvent" WHERE "tenantId" = ${tenantId} AND "createdAt" >= ${since} GROUP BY 1, 2 ORDER BY 1`,
+    prisma.$queryRaw<{ day: Date; kind: string; calls: bigint; tokens: bigint }[]>`SELECT date_trunc('day', "createdAt") AS day, kind, count(*) AS calls, COALESCE(sum("inputTokens" + "outputTokens"), 0) AS tokens FROM "AiUsageEvent" WHERE "tenantId" = ${tenantId} AND "createdAt" >= ${since.toISOString()}::timestamp GROUP BY 1, 2 ORDER BY 1`,
     prisma.aiUsageEvent.groupBy({ by: ['tokensEstimated'], where: { ...where, kind: 'LLM' }, _count: true, _sum: { inputTokens: true, outputTokens: true } }),
   ]);
   const tokenSplit = (estimated: boolean) => { const row = byEstimate.find(item => item.tokensEstimated === estimated); return { calls: row?._count ?? 0, tokens: (row?._sum.inputTokens ?? 0) + (row?._sum.outputTokens ?? 0) }; };

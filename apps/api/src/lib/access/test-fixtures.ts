@@ -4,6 +4,7 @@ import type { Server } from 'node:http';
 import { UserRole } from '@prisma/client';
 import { prisma } from '../prisma';
 import { signAccessToken } from '../../middleware/auth';
+import { ensureModuleCatalogOnce } from '../module-catalog';
 
 // Fixtures of the access integration suites (RUN_DB_TESTS=1, migrated PostgreSQL). Everything is fictitious and removed by `world.cleanup()`.
 export const sfx = () => randomBytes(4).toString('hex');
@@ -31,6 +32,15 @@ export type World = Awaited<ReturnType<typeof createWorld>>;
 export async function createWorld(label: string, options: { units?: number; license?: boolean } = {}) {
   const id = sfx();
   const tenant = await prisma.tenant.create({ data: { name: `${label} ${id}`, slug: `${label.toLowerCase().replace(/[^a-z0-9]/g, '-')}-${id}`, status: 'ACTIVE' } });
+  // Production provisions the RM Central de Comando at boot for every eligible tenant (index.ts →
+  // ensureCommandCenterGrants): grant + audited bookkeeping. The fixture mirrors exactly that, so a test world
+  // behaves like a restaurant that exists after a deploy (a world without the grant would make the module gate
+  // answer a naked 403 before the access engine — the state a tenant created after the boot would be in).
+  try {
+    await ensureModuleCatalogOnce();
+    await prisma.tenantModule.create({ data: { tenantId: tenant.id, moduleKey: 'command-center', source: 'PLAN', free: true } });
+    await prisma.auditLog.create({ data: { tenantId: tenant.id, action: 'COMMAND_CENTER_AUTO_GRANT', entityType: 'TenantModule', entityId: 'command-center', metadata: { moduleKey: 'command-center', reason: 'provisioning' } } });
+  } catch { /* module provisioning stays best-effort in fixtures */ }
   const units = [];
   for (let index = 0; index < (options.units ?? 2); index++) units.push(await prisma.unit.create({ data: { tenantId: tenant.id, name: `Unidade ${index + 1}`, code: `U${index + 1}-${id}` } }));
   const created: string[] = [];

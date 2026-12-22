@@ -123,7 +123,7 @@ test('cash routes use authenticated database scope and atomic transactions', asy
     assert.equal(audit.tenantId, tenant);
     assert.equal(audit.actorUserId, userId);
     assert.equal(audit.metadata.expected, '0.3');
-    assert.deepEqual(options.at(-1), { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    assert.deepEqual(options.at(-1), { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, maxWait: 10000, timeout: 30000 });
   });
 
   await t.test('does not close when expected amount exceeds database precision', async () => {

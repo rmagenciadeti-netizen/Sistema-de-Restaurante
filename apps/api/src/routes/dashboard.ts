@@ -44,7 +44,7 @@ dashboardRoutes.get('/restaurant', requireAuth, requireTenant, async (req, res, 
         WHERE "tenantId" = ${tenantId}
           AND (${unitId}::text IS NULL OR "unitId" = ${unitId}::text)
           AND status = ${OrderStatus.COMPLETED}::"OrderStatus"
-          AND "createdAt" >= ${trendStart} AND "createdAt" <= ${now}
+          AND "createdAt" >= ${trendStart.toISOString()}::timestamp AND "createdAt" <= ${now.toISOString()}::timestamp
         GROUP BY date_trunc('day', "createdAt")
         ORDER BY day
       `),
