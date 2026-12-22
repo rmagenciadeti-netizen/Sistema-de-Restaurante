@@ -6,7 +6,8 @@
 // Uso: DATABASE_URL=… node --import tsx scripts/prisma-baseline.mjs [--resolve]
 //      (sem --resolve apenas inventaria; com --resolve marca as comprovadas e aplica as pendentes de fato)
 import { PrismaClient } from '@prisma/client';
-import { readdirSync, readFileSync, execFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 
 const resolve = process.argv.includes('--resolve');
