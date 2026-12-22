@@ -1,0 +1,132 @@
+TAP version 13
+# Subtest: remoção válida vira nota canônica, sem acento/caixa importar
+ok 1 - remoção válida vira nota canônica, sem acento/caixa importar
+  ---
+  duration_ms: 3.8651
+  type: 'test'
+  ...
+# Subtest: remoção sem permissão no produto é recusada com motivo claro
+ok 2 - remoção sem permissão no produto é recusada com motivo claro
+  ---
+  duration_ms: 0.2905
+  type: 'test'
+  ...
+# Subtest: ingrediente que não está na receita não pode ser retirado nem substituído
+ok 3 - ingrediente que não está na receita não pode ser retirado nem substituído
+  ---
+  duration_ms: 0.3065
+  type: 'test'
+  ...
+# Subtest: substituição valida o substituto no catálogo do restaurante
+ok 4 - substituição valida o substituto no catálogo do restaurante
+  ---
+  duration_ms: 0.2739
+  type: 'test'
+  ...
+# Subtest: substituição sem o ingrediente de destino e conflito retirar+substituir
+ok 5 - substituição sem o ingrediente de destino e conflito retirar+substituir
+  ---
+  duration_ms: 0.278
+  type: 'test'
+  ...
+# Subtest: mudanças repetidas são idempotentes; notas são canonizadas
+ok 6 - mudanças repetidas são idempotentes; notas são canonizadas
+  ---
+  duration_ms: 0.2123
+  type: 'test'
+  ...
+# Subtest: mergeNotes preserva a observação livre do cliente e junta as canônicas
+ok 7 - mergeNotes preserva a observação livre do cliente e junta as canônicas
+  ---
+  duration_ms: 0.5223
+  type: 'test'
+  ...
+# Subtest: conversa social: saudação segue o horário do restaurante quando não há texto cadastrado
+ok 8 - conversa social: saudação segue o horário do restaurante quando não há texto cadastrado
+  ---
+  duration_ms: 46.0614
+  type: 'test'
+  ...
+# Subtest: a saudação cadastrada pelo restaurante entra no prompt e vence a saudação por horário
+ok 9 - a saudação cadastrada pelo restaurante entra no prompt e vence a saudação por horário
+  ---
+  duration_ms: 28.5072
+  type: 'test'
+  ...
+# Subtest: mensagens cadastradas: fora do horário, ausência da equipe e retorno do atendimento humano
+ok 10 - mensagens cadastradas: fora do horário, ausência da equipe e retorno do atendimento humano
+  ---
+  duration_ms: 3.0991
+  type: 'test'
+  ...
+# Subtest: chaves comerciais desligadas proíbem preços na conversa e ofertas por conta própria
+ok 11 - chaves comerciais desligadas proíbem preços na conversa e ofertas por conta própria
+  ---
+  duration_ms: 1.417
+  type: 'test'
+  ...
+# Subtest: a schema das configurações aceita restaurantes antigos sem os campos novos (retrocompatível)
+ok 12 - a schema das configurações aceita restaurantes antigos sem os campos novos (retrocompatível)
+  ---
+  duration_ms: 0.7439
+  type: 'test'
+  ...
+# Subtest: resgate de cashback: a afirmação de cupom exige que a ferramenta tenha executado
+ok 13 - resgate de cashback: a afirmação de cupom exige que a ferramenta tenha executado
+  ---
+  duration_ms: 3.5485
+  type: 'test'
+  ...
+# Subtest: memória: resgate pendente é uma ação válida do protocolo de confirmação
+ok 14 - memória: resgate pendente é uma ação válida do protocolo de confirmação
+  ---
+  duration_ms: 0.261
+  type: 'test'
+  ...
+# Subtest: mensagens de cupom explicam o motivo real da recusa
+ok 15 - mensagens de cupom explicam o motivo real da recusa
+  ---
+  duration_ms: 1.184
+  type: 'test'
+  ...
+# Subtest: todos os segmentos do CRM têm rótulo amigável para o atendente citar
+ok 16 - todos os segmentos do CRM têm rótulo amigável para o atendente citar
+  ---
+  duration_ms: 0.4924
+  type: 'test'
+  ...
+# Subtest: Alert feed: every pending event on any screen, isolated per tenant, without replaying old prints
+    # Subtest: todos os alertas pendentes vêm no mesmo feed, com o contexto real de cada um
+    ok 1 - todos os alertas pendentes vêm no mesmo feed, com o contexto real de cada um
+      ---
+      duration_ms: 602.4255
+      type: 'test'
+      ...
+    # Subtest: resolver a chamada a tira do feed; alertas pendentes continuam; cursor `since` devolve só impressões novas
+    ok 2 - resolver a chamada a tira do feed; alertas pendentes continuam; cursor `since` devolve só impressões novas
+      ---
+      duration_ms: 79.2934
+      type: 'test'
+      ...
+    # Subtest: isolamento: outro restaurante nunca vê os alertas deste
+    ok 3 - isolamento: outro restaurante nunca vê os alertas deste
+      ---
+      duration_ms: 134.3203
+      type: 'test'
+      ...
+    1..3
+ok 17 - Alert feed: every pending event on any screen, isolated per tenant, without replaying old prints
+  ---
+  duration_ms: 2918.1703
+  type: 'test'
+  ...
+1..17
+# tests 20
+# suites 0
+# pass 20
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 3617.2619
+EXIT=0 

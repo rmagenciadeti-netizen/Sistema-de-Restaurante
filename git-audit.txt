@@ -1,0 +1,895 @@
+main
+1327c33 chore(infra): banco gerenciado passa a Supabase - env-check exige sslmode=require tambem para hosts Supabase (pooler/direto), guard do agente recusa supabase.co/com, comentarios e exemplos atualizados
+cca0e6c rm-connect: vitrine de marketplaces le o catalogo real com deep-link ?partner= e cartoes inferiores de Adquirentes e Hubs (?category=); catalogo sincroniza ?category/?partner montado; logos oficiais Sicredi (marca.sicredi.com.br) e Itau vigente 2023 (#FF6200) com fonte no INVENTARIO - Banco Itau logo.svg rejeitado (identidade antiga) e Caixa 1997 rejeitada (nao vigente); docs: INVENTARIO/PROGRESSO rodada 11
+1ec5d4a test(rappi): adaptador coberto com fixtures do contrato oficial (assinatura do webhook, token com cache e refresh 401, polling explicito, take/ready, mapeamento por sku, honestidade no cancelamento)
+ M .github/copilot-instructions.md
+ M .github/workflows/db-backup.yml
+ M apps/api/src/lib/access/test-fixtures.ts
+ M apps/api/src/lib/guide/screens.generated.json
+ M apps/api/src/lib/whatsapp-agent/tools/loyalty.ts
+ M apps/api/src/lib/whatsapp-agent/tools/menu.ts
+ M apps/api/src/lib/whatsapp-agent/tools/orders.ts
+ M apps/api/src/lib/worker-health.test.ts
+ M apps/api/src/routes/bank-accounts.integration.test.ts
+ M apps/api/src/routes/financial.ts
+ M apps/api/src/routes/schema-migrations.integration.test.ts
+ M apps/api/src/routes/whatsapp-agent.integration.test.ts
+ M apps/api/src/worker.ts
+ M db-ephemeral/base/1/pg_internal.init
+ M db-ephemeral/base/16384/1247
+ M db-ephemeral/base/16384/1249
+ M db-ephemeral/base/16384/1249_fsm
+ M db-ephemeral/base/16384/1249_vm
+ M db-ephemeral/base/16384/1259
+ M db-ephemeral/base/16384/1259_fsm
+ M db-ephemeral/base/16384/1259_vm
+ M db-ephemeral/base/16384/16385
+ M db-ephemeral/base/16384/16385_fsm
+ M db-ephemeral/base/16384/16385_vm
+ M db-ephemeral/base/16384/16557
+ M db-ephemeral/base/16384/16557_fsm
+ M db-ephemeral/base/16384/16557_vm
+ M db-ephemeral/base/16384/16574
+ M db-ephemeral/base/16384/16576
+ M db-ephemeral/base/16384/16576_fsm
+ M db-ephemeral/base/16384/16576_vm
+ M db-ephemeral/base/16384/16589
+ M db-ephemeral/base/16384/16591
+ M db-ephemeral/base/16384/16591_fsm
+ M db-ephemeral/base/16384/16591_vm
+ M db-ephemeral/base/16384/16607
+ M db-ephemeral/base/16384/16609
+ M db-ephemeral/base/16384/16622
+ M db-ephemeral/base/16384/16624
+ M db-ephemeral/base/16384/16634
+ M db-ephemeral/base/16384/16636
+ M db-ephemeral/base/16384/16652
+ M db-ephemeral/base/16384/16654
+ M db-ephemeral/base/16384/16669
+ M db-ephemeral/base/16384/16671
+ M db-ephemeral/base/16384/16671_fsm
+ M db-ephemeral/base/16384/16671_vm
+ M db-ephemeral/base/16384/16685
+ M db-ephemeral/base/16384/16687
+ M db-ephemeral/base/16384/16687_fsm
+ M db-ephemeral/base/16384/16687_vm
+ M db-ephemeral/base/16384/16710
+ M db-ephemeral/base/16384/16730
+ M db-ephemeral/base/16384/16730_fsm
+ M db-ephemeral/base/16384/16748
+ M db-ephemeral/base/16384/16750
+ M db-ephemeral/base/16384/16761
+ M db-ephemeral/base/16384/16763
+ M db-ephemeral/base/16384/16772
+ M db-ephemeral/base/16384/16774
+ M db-ephemeral/base/16384/16786
+ M db-ephemeral/base/16384/16788
+ M db-ephemeral/base/16384/16801
+ M db-ephemeral/base/16384/16803
+ M db-ephemeral/base/16384/16803_fsm
+ M db-ephemeral/base/16384/16803_vm
+ M db-ephemeral/base/16384/16816
+ M db-ephemeral/base/16384/16818
+ M db-ephemeral/base/16384/16818_vm
+ M db-ephemeral/base/16384/16831
+ M db-ephemeral/base/16384/16833
+ M db-ephemeral/base/16384/16833_fsm
+ M db-ephemeral/base/16384/16833_vm
+ M db-ephemeral/base/16384/16846
+ M db-ephemeral/base/16384/16848
+ M db-ephemeral/base/16384/16848_fsm
+ M db-ephemeral/base/16384/16848_vm
+ M db-ephemeral/base/16384/16862
+ M db-ephemeral/base/16384/16862_fsm
+ M db-ephemeral/base/16384/16864
+ M db-ephemeral/base/16384/16864_fsm
+ M db-ephemeral/base/16384/16864_vm
+ M db-ephemeral/base/16384/16874
+ M db-ephemeral/base/16384/16876
+ M db-ephemeral/base/16384/16877
+ M db-ephemeral/base/16384/16878
+ M db-ephemeral/base/16384/16879
+ M db-ephemeral/base/16384/16880
+ M db-ephemeral/base/16384/16881
+ M db-ephemeral/base/16384/16882
+ M db-ephemeral/base/16384/16883
+ M db-ephemeral/base/16384/16884
+ M db-ephemeral/base/16384/16885
+ M db-ephemeral/base/16384/16886
+ M db-ephemeral/base/16384/16887
+ M db-ephemeral/base/16384/16888
+ M db-ephemeral/base/16384/16889
+ M db-ephemeral/base/16384/16890
+ M db-ephemeral/base/16384/16891
+ M db-ephemeral/base/16384/16891_fsm
+ M db-ephemeral/base/16384/16892
+ M db-ephemeral/base/16384/16895
+ M db-ephemeral/base/16384/16896
+ M db-ephemeral/base/16384/16897
+ M db-ephemeral/base/16384/16898
+ M db-ephemeral/base/16384/16899
+ M db-ephemeral/base/16384/16900
+ M db-ephemeral/base/16384/16901
+ M db-ephemeral/base/16384/16902
+ M db-ephemeral/base/16384/16903
+ M db-ephemeral/base/16384/16904
+ M db-ephemeral/base/16384/16905
+ M db-ephemeral/base/16384/16906
+ M db-ephemeral/base/16384/16907
+ M db-ephemeral/base/16384/16908
+ M db-ephemeral/base/16384/16909
+ M db-ephemeral/base/16384/16910
+ M db-ephemeral/base/16384/16910_fsm
+ M db-ephemeral/base/16384/16911
+ M db-ephemeral/base/16384/16911_fsm
+ M db-ephemeral/base/16384/17197
+ M db-ephemeral/base/16384/17209
+ M db-ephemeral/base/16384/17211
+ M db-ephemeral/base/16384/17225
+ M db-ephemeral/base/16384/17227
+ M db-ephemeral/base/16384/17237
+ M db-ephemeral/base/16384/17239
+ M db-ephemeral/base/16384/17239_fsm
+ M db-ephemeral/base/16384/17239_vm
+ M db-ephemeral/base/16384/17257
+ M db-ephemeral/base/16384/17259
+ M db-ephemeral/base/16384/17275
+ M db-ephemeral/base/16384/17277
+ M db-ephemeral/base/16384/17290
+ M db-ephemeral/base/16384/17292
+ M db-ephemeral/base/16384/17292_fsm
+ M db-ephemeral/base/16384/17308
+ M db-ephemeral/base/16384/17310
+ M db-ephemeral/base/16384/17326
+ M db-ephemeral/base/16384/17328
+ M db-ephemeral/base/16384/17341
+ M db-ephemeral/base/16384/17343
+ M db-ephemeral/base/16384/17358
+ M db-ephemeral/base/16384/17360
+ M db-ephemeral/base/16384/17361
+ M db-ephemeral/base/16384/17362
+ M db-ephemeral/base/16384/17363
+ M db-ephemeral/base/16384/17364
+ M db-ephemeral/base/16384/17365
+ M db-ephemeral/base/16384/17366
+ M db-ephemeral/base/16384/17367
+ M db-ephemeral/base/16384/17368
+ M db-ephemeral/base/16384/17369
+ M db-ephemeral/base/16384/17370
+ M db-ephemeral/base/16384/17371
+ M db-ephemeral/base/16384/17372
+ M db-ephemeral/base/16384/17373
+ M db-ephemeral/base/16384/17374
+ M db-ephemeral/base/16384/17507
+ M db-ephemeral/base/16384/17523
+ M db-ephemeral/base/16384/17525
+ M db-ephemeral/base/16384/17525_fsm
+ M db-ephemeral/base/16384/17525_vm
+ M db-ephemeral/base/16384/17537
+ M db-ephemeral/base/16384/17539
+ M db-ephemeral/base/16384/17546
+ M db-ephemeral/base/16384/17548
+ M db-ephemeral/base/16384/17559
+ M db-ephemeral/base/16384/17561
+ M db-ephemeral/base/16384/17570
+ M db-ephemeral/base/16384/17572
+ M db-ephemeral/base/16384/17573
+ M db-ephemeral/base/16384/17574
+ M db-ephemeral/base/16384/17659
+ M db-ephemeral/base/16384/17672
+ M db-ephemeral/base/16384/17674
+ M db-ephemeral/base/16384/17689
+ M db-ephemeral/base/16384/17691
+ M db-ephemeral/base/16384/17691_fsm
+ M db-ephemeral/base/16384/17707
+ M db-ephemeral/base/16384/17709
+ M db-ephemeral/base/16384/17723
+ M db-ephemeral/base/16384/17725
+ M db-ephemeral/base/16384/17737
+ M db-ephemeral/base/16384/17739
+ M db-ephemeral/base/16384/17740
+ M db-ephemeral/base/16384/17741
+ M db-ephemeral/base/16384/17742
+ M db-ephemeral/base/16384/17743
+ M db-ephemeral/base/16384/17744
+ M db-ephemeral/base/16384/17745
+ M db-ephemeral/base/16384/17746
+ M db-ephemeral/base/16384/17747
+ M db-ephemeral/base/16384/17748
+ M db-ephemeral/base/16384/17814
+ M db-ephemeral/base/16384/17822
+ M db-ephemeral/base/16384/17835
+ M db-ephemeral/base/16384/17847
+ M db-ephemeral/base/16384/17849
+ M db-ephemeral/base/16384/17849_vm
+ M db-ephemeral/base/16384/17859
+ M db-ephemeral/base/16384/17861
+ M db-ephemeral/base/16384/17862
+ M db-ephemeral/base/16384/17895
+ M db-ephemeral/base/16384/17914
+ M db-ephemeral/base/16384/17916
+ M db-ephemeral/base/16384/17924
+ M db-ephemeral/base/16384/17926
+ M db-ephemeral/base/16384/17935
+ M db-ephemeral/base/16384/17937
+ M db-ephemeral/base/16384/17955
+ M db-ephemeral/base/16384/17957
+ M db-ephemeral/base/16384/17958
+ M db-ephemeral/base/16384/17959
+ M db-ephemeral/base/16384/17960
+ M db-ephemeral/base/16384/17961
+ M db-ephemeral/base/16384/17962
+ M db-ephemeral/base/16384/17963
+ M db-ephemeral/base/16384/17990
+ M db-ephemeral/base/16384/17999
+ M db-ephemeral/base/16384/17999_fsm
+ M db-ephemeral/base/16384/17999_vm
+ M db-ephemeral/base/16384/18010
+ M db-ephemeral/base/16384/18012
+ M db-ephemeral/base/16384/18024
+ M db-ephemeral/base/16384/18026
+ M db-ephemeral/base/16384/18038
+ M db-ephemeral/base/16384/18040
+ M db-ephemeral/base/16384/18066
+ M db-ephemeral/base/16384/18068
+ M db-ephemeral/base/16384/18081
+ M db-ephemeral/base/16384/18083
+ M db-ephemeral/base/16384/18098
+ M db-ephemeral/base/16384/18100
+ M db-ephemeral/base/16384/18107
+ M db-ephemeral/base/16384/18109
+ M db-ephemeral/base/16384/18120
+ M db-ephemeral/base/16384/18122
+ M db-ephemeral/base/16384/18137
+ M db-ephemeral/base/16384/18139
+ M db-ephemeral/base/16384/18150
+ M db-ephemeral/base/16384/18152
+ M db-ephemeral/base/16384/18166
+ M db-ephemeral/base/16384/18168
+ M db-ephemeral/base/16384/18169
+ M db-ephemeral/base/16384/18170
+ M db-ephemeral/base/16384/18171
+ M db-ephemeral/base/16384/18172
+ M db-ephemeral/base/16384/18173
+ M db-ephemeral/base/16384/18174
+ M db-ephemeral/base/16384/18175
+ M db-ephemeral/base/16384/18176
+ M db-ephemeral/base/16384/18177
+ M db-ephemeral/base/16384/18178
+ M db-ephemeral/base/16384/18254
+ M db-ephemeral/base/16384/18265
+ M db-ephemeral/base/16384/18267
+ M db-ephemeral/base/16384/18267_fsm
+ M db-ephemeral/base/16384/18267_vm
+ M db-ephemeral/base/16384/18285
+ M db-ephemeral/base/16384/18287
+ M db-ephemeral/base/16384/18287_fsm
+ M db-ephemeral/base/16384/18287_vm
+ M db-ephemeral/base/16384/18300
+ M db-ephemeral/base/16384/18302
+ M db-ephemeral/base/16384/18312
+ M db-ephemeral/base/16384/18314
+ M db-ephemeral/base/16384/18329
+ M db-ephemeral/base/16384/18331
+ M db-ephemeral/base/16384/18343
+ M db-ephemeral/base/16384/18345
+ M db-ephemeral/base/16384/18346
+ M db-ephemeral/base/16384/18347
+ M db-ephemeral/base/16384/18348
+ M db-ephemeral/base/16384/18349
+ M db-ephemeral/base/16384/18350
+ M db-ephemeral/base/16384/18351
+ M db-ephemeral/base/16384/18382
+ M db-ephemeral/base/16384/18390
+ M db-ephemeral/base/16384/18392
+ M db-ephemeral/base/16384/18409
+ M db-ephemeral/base/16384/18411
+ M db-ephemeral/base/16384/18424
+ M db-ephemeral/base/16384/18426
+ M db-ephemeral/base/16384/18446
+ M db-ephemeral/base/16384/18448
+ M db-ephemeral/base/16384/18459
+ M db-ephemeral/base/16384/18461
+ M db-ephemeral/base/16384/18462
+ M db-ephemeral/base/16384/18463
+ M db-ephemeral/base/16384/18464
+ M db-ephemeral/base/16384/18465
+ M db-ephemeral/base/16384/18496
+ M db-ephemeral/base/16384/18505
+ M db-ephemeral/base/16384/18518
+ M db-ephemeral/base/16384/18532
+ M db-ephemeral/base/16384/18540
+ M db-ephemeral/base/16384/18554
+ M db-ephemeral/base/16384/18556
+ M db-ephemeral/base/16384/18557
+ M db-ephemeral/base/16384/18568
+ M db-ephemeral/base/16384/18578
+ M db-ephemeral/base/16384/18603
+ M db-ephemeral/base/16384/18603_fsm
+ M db-ephemeral/base/16384/18603_vm
+ M db-ephemeral/base/16384/18608
+ M db-ephemeral/base/16384/18609
+ M db-ephemeral/base/16384/18610
+ M db-ephemeral/base/16384/18629
+ M db-ephemeral/base/16384/18641
+ M db-ephemeral/base/16384/18658
+ M db-ephemeral/base/16384/18659
+ M db-ephemeral/base/16384/18660
+ M db-ephemeral/base/16384/18671
+ M db-ephemeral/base/16384/18672
+ M db-ephemeral/base/16384/18703
+ M db-ephemeral/base/16384/18703_fsm
+ M db-ephemeral/base/16384/18719
+ M db-ephemeral/base/16384/18720
+ M db-ephemeral/base/16384/18721
+ M db-ephemeral/base/16384/18723
+ M db-ephemeral/base/16384/18735
+ M db-ephemeral/base/16384/18737
+ M db-ephemeral/base/16384/18738
+ M db-ephemeral/base/16384/18739
+ M db-ephemeral/base/16384/18740
+ M db-ephemeral/base/16384/18772
+ M db-ephemeral/base/16384/18783
+ M db-ephemeral/base/16384/18784
+ M db-ephemeral/base/16384/18785
+ M db-ephemeral/base/16384/18787
+ M db-ephemeral/base/16384/18788
+ M db-ephemeral/base/16384/18789
+ M db-ephemeral/base/16384/18864
+ M db-ephemeral/base/16384/18892
+ M db-ephemeral/base/16384/18920
+ M db-ephemeral/base/16384/18943
+ M db-ephemeral/base/16384/18945
+ M db-ephemeral/base/16384/18956
+ M db-ephemeral/base/16384/18958
+ M db-ephemeral/base/16384/18959
+ M db-ephemeral/base/16384/18981
+ M db-ephemeral/base/16384/18983
+ M db-ephemeral/base/16384/18984
+ M db-ephemeral/base/16384/18986
+ M db-ephemeral/base/16384/18987
+ M db-ephemeral/base/16384/18988
+ M db-ephemeral/base/16384/18989
+ M db-ephemeral/base/16384/18990
+ M db-ephemeral/base/16384/18991
+ M db-ephemeral/base/16384/18992
+ M db-ephemeral/base/16384/18993
+ M db-ephemeral/base/16384/18994
+ M db-ephemeral/base/16384/19035
+ M db-ephemeral/base/16384/19069
+ M db-ephemeral/base/16384/19070
+ M db-ephemeral/base/16384/19089
+ M db-ephemeral/base/16384/19091
+ M db-ephemeral/base/16384/19105
+ M db-ephemeral/base/16384/19107
+ M db-ephemeral/base/16384/19124
+ M db-ephemeral/base/16384/19126
+ M db-ephemeral/base/16384/19127
+ M db-ephemeral/base/16384/19128
+ M db-ephemeral/base/16384/19129
+ M db-ephemeral/base/16384/19130
+ M db-ephemeral/base/16384/19141
+ M db-ephemeral/base/16384/19141_fsm
+ M db-ephemeral/base/16384/19141_vm
+ M db-ephemeral/base/16384/19157
+ M db-ephemeral/base/16384/19157_fsm
+ M db-ephemeral/base/16384/19157_vm
+ M db-ephemeral/base/16384/19158
+ M db-ephemeral/base/16384/19159
+ M db-ephemeral/base/16384/19161
+ M db-ephemeral/base/16384/19173
+ M db-ephemeral/base/16384/19173_fsm
+ M db-ephemeral/base/16384/19174
+ M db-ephemeral/base/16384/19175
+ M db-ephemeral/base/16384/19177
+ M db-ephemeral/base/16384/19177_fsm
+ M db-ephemeral/base/16384/19177_vm
+ M db-ephemeral/base/16384/19195
+ M db-ephemeral/base/16384/19196
+ M db-ephemeral/base/16384/19197
+ M db-ephemeral/base/16384/19197_fsm
+ M db-ephemeral/base/16384/19199
+ M db-ephemeral/base/16384/19199_fsm
+ M db-ephemeral/base/16384/19199_vm
+ M db-ephemeral/base/16384/19211
+ M db-ephemeral/base/16384/19213
+ M db-ephemeral/base/16384/19227
+ M db-ephemeral/base/16384/19229
+ M db-ephemeral/base/16384/19230
+ M db-ephemeral/base/16384/19231
+ M db-ephemeral/base/16384/19232
+ M db-ephemeral/base/16384/19233
+ M db-ephemeral/base/16384/19233_fsm
+ M db-ephemeral/base/16384/19234
+ M db-ephemeral/base/16384/19234_fsm
+ M db-ephemeral/base/16384/19235
+ M db-ephemeral/base/16384/19236
+ M db-ephemeral/base/16384/19237
+ M db-ephemeral/base/16384/19273
+ M db-ephemeral/base/16384/19282
+ M db-ephemeral/base/16384/19296
+ M db-ephemeral/base/16384/19298
+ M db-ephemeral/base/16384/19314
+ M db-ephemeral/base/16384/19316
+ M db-ephemeral/base/16384/19317
+ M db-ephemeral/base/16384/19318
+ M db-ephemeral/base/16384/19318_fsm
+ M db-ephemeral/base/16384/19361
+ M db-ephemeral/base/16384/19376
+ M db-ephemeral/base/16384/19378
+ M db-ephemeral/base/16384/19390
+ M db-ephemeral/base/16384/19392
+ M db-ephemeral/base/16384/19393
+ M db-ephemeral/base/16384/19394
+ M db-ephemeral/base/16384/19415
+ M db-ephemeral/base/16384/19429
+ M db-ephemeral/base/16384/19430
+ M db-ephemeral/base/16384/19431
+ M db-ephemeral/base/16384/19433
+ M db-ephemeral/base/16384/19479
+ M db-ephemeral/base/16384/19494
+ M db-ephemeral/base/16384/19496
+ M db-ephemeral/base/16384/19496_fsm
+ M db-ephemeral/base/16384/19519
+ M db-ephemeral/base/16384/19521
+ M db-ephemeral/base/16384/19521_fsm
+ M db-ephemeral/base/16384/19521_vm
+ M db-ephemeral/base/16384/19532
+ M db-ephemeral/base/16384/19534
+ M db-ephemeral/base/16384/19535
+ M db-ephemeral/base/16384/19536
+ M db-ephemeral/base/16384/19537
+ M db-ephemeral/base/16384/19538
+ M db-ephemeral/base/16384/19539
+ M db-ephemeral/base/16384/19560
+ M db-ephemeral/base/16384/19561
+ M db-ephemeral/base/16384/19561_fsm
+ M db-ephemeral/base/16384/19561_vm
+ M db-ephemeral/base/16384/19583
+ M db-ephemeral/base/16384/19583_fsm
+ M db-ephemeral/base/16384/19585_fsm
+ M db-ephemeral/base/16384/19597
+ M db-ephemeral/base/16384/19599_fsm
+ M db-ephemeral/base/16384/19609
+ M db-ephemeral/base/16384/19610
+ M db-ephemeral/base/16384/19611
+ M db-ephemeral/base/16384/19611_fsm
+ M db-ephemeral/base/16384/19613
+ M db-ephemeral/base/16384/19614
+ M db-ephemeral/base/16384/19614_fsm
+ M db-ephemeral/base/16384/19615
+ M db-ephemeral/base/16384/19615_fsm
+ M db-ephemeral/base/16384/19616
+ M db-ephemeral/base/16384/19617
+ M db-ephemeral/base/16384/19617_fsm
+ M db-ephemeral/base/16384/19618
+ M db-ephemeral/base/16384/19634
+ M db-ephemeral/base/16384/19651
+ M db-ephemeral/base/16384/19664
+ M db-ephemeral/base/16384/19666
+ M db-ephemeral/base/16384/19667
+ M db-ephemeral/base/16384/19703
+ M db-ephemeral/base/16384/19717
+ M db-ephemeral/base/16384/19719
+ M db-ephemeral/base/16384/19731
+ M db-ephemeral/base/16384/19733
+ M db-ephemeral/base/16384/19734
+ M db-ephemeral/base/16384/19735
+ M db-ephemeral/base/16384/19768
+ M db-ephemeral/base/16384/19782
+ M db-ephemeral/base/16384/19784
+ M db-ephemeral/base/16384/19785
+ M db-ephemeral/base/16384/19786
+ M db-ephemeral/base/16384/19797
+ M db-ephemeral/base/16384/19812
+ M db-ephemeral/base/16384/19814
+ M db-ephemeral/base/16384/19815
+ M db-ephemeral/base/16384/19829
+ M db-ephemeral/base/16384/19843
+ M db-ephemeral/base/16384/19845
+ M db-ephemeral/base/16384/19851
+ M db-ephemeral/base/16384/19862
+ M db-ephemeral/base/16384/19864
+ M db-ephemeral/base/16384/19865
+ M db-ephemeral/base/16384/19881
+ M db-ephemeral/base/16384/19894
+ M db-ephemeral/base/16384/19896
+ M db-ephemeral/base/16384/19902
+ M db-ephemeral/base/16384/19911
+ M db-ephemeral/base/16384/19913
+ M db-ephemeral/base/16384/19924
+ M db-ephemeral/base/16384/19931
+ M db-ephemeral/base/16384/19941
+ M db-ephemeral/base/16384/19943
+ M db-ephemeral/base/16384/19943_fsm
+ M db-ephemeral/base/16384/19943_vm
+ M db-ephemeral/base/16384/19958
+ M db-ephemeral/base/16384/19960
+ M db-ephemeral/base/16384/19961
+ M db-ephemeral/base/16384/19962
+ M db-ephemeral/base/16384/19977
+ M db-ephemeral/base/16384/19978
+ M db-ephemeral/base/16384/20017
+ M db-ephemeral/base/16384/20028
+ M db-ephemeral/base/16384/20030
+ M db-ephemeral/base/16384/20045
+ M db-ephemeral/base/16384/20047
+ M db-ephemeral/base/16384/20062
+ M db-ephemeral/base/16384/20062_fsm
+ M db-ephemeral/base/16384/20063
+ M db-ephemeral/base/16384/20064
+ M db-ephemeral/base/16384/20066
+ M db-ephemeral/base/16384/20067
+ M db-ephemeral/base/16384/20088
+ M db-ephemeral/base/16384/20088_fsm
+ M db-ephemeral/base/16384/20089
+ M db-ephemeral/base/16384/20090
+ M db-ephemeral/base/16384/20092
+ M db-ephemeral/base/16384/20105_fsm
+ M db-ephemeral/base/16384/20106
+ M db-ephemeral/base/16384/20107
+ M db-ephemeral/base/16384/20109
+ M db-ephemeral/base/16384/20109_fsm
+ M db-ephemeral/base/16384/20109_vm
+ M db-ephemeral/base/16384/20133
+ M db-ephemeral/base/16384/20133_fsm
+ M db-ephemeral/base/16384/20134
+ M db-ephemeral/base/16384/20135
+ M db-ephemeral/base/16384/20137_fsm
+ M db-ephemeral/base/16384/20148
+ M db-ephemeral/base/16384/20150
+ M db-ephemeral/base/16384/20151
+ M db-ephemeral/base/16384/20152
+ M db-ephemeral/base/16384/20153
+ M db-ephemeral/base/16384/20154
+ M db-ephemeral/base/16384/20155
+ M db-ephemeral/base/16384/20156
+ M db-ephemeral/base/16384/20157
+ M db-ephemeral/base/16384/20158
+ M db-ephemeral/base/16384/20159
+ M db-ephemeral/base/16384/20160
+ M db-ephemeral/base/16384/20161
+ M db-ephemeral/base/16384/20162
+ M db-ephemeral/base/16384/20227
+ M db-ephemeral/base/16384/20244
+ M db-ephemeral/base/16384/20244_fsm
+ M db-ephemeral/base/16384/20244_vm
+ M db-ephemeral/base/16384/20270
+ M db-ephemeral/base/16384/20272
+ M db-ephemeral/base/16384/20272_fsm
+ M db-ephemeral/base/16384/20272_vm
+ M db-ephemeral/base/16384/20281
+ M db-ephemeral/base/16384/20281_fsm
+ M db-ephemeral/base/16384/20283
+ M db-ephemeral/base/16384/20290
+ M db-ephemeral/base/16384/20292
+ M db-ephemeral/base/16384/20305
+ M db-ephemeral/base/16384/20307_fsm
+ M db-ephemeral/base/16384/20318
+ M db-ephemeral/base/16384/20318_fsm
+ M db-ephemeral/base/16384/20321
+ M db-ephemeral/base/16384/20322
+ M db-ephemeral/base/16384/20323
+ M db-ephemeral/base/16384/20324
+ M db-ephemeral/base/16384/20325
+ M db-ephemeral/base/16384/20326
+ M db-ephemeral/base/16384/20327
+ M db-ephemeral/base/16384/20328
+ M db-ephemeral/base/16384/20329
+ M db-ephemeral/base/16384/20330
+ M db-ephemeral/base/16384/20331
+ M db-ephemeral/base/16384/20331_fsm
+ M db-ephemeral/base/16384/20332
+ M db-ephemeral/base/16384/20333
+ M db-ephemeral/base/16384/20389
+ M db-ephemeral/base/16384/20402
+ M db-ephemeral/base/16384/20404
+ M db-ephemeral/base/16384/20405
+ M db-ephemeral/base/16384/20411
+ M db-ephemeral/base/16384/20425
+ M db-ephemeral/base/16384/20427
+ M db-ephemeral/base/16384/20428
+ M db-ephemeral/base/16384/20439
+ M db-ephemeral/base/16384/20470
+ M db-ephemeral/base/16384/20472
+ M db-ephemeral/base/16384/20473
+ M db-ephemeral/base/16384/2579
+ M db-ephemeral/base/16384/2604
+ M db-ephemeral/base/16384/2604_fsm
+ M db-ephemeral/base/16384/2604_vm
+ M db-ephemeral/base/16384/2606
+ M db-ephemeral/base/16384/2606_fsm
+ M db-ephemeral/base/16384/2606_vm
+ M db-ephemeral/base/16384/2608
+ M db-ephemeral/base/16384/2608_fsm
+ M db-ephemeral/base/16384/2608_vm
+ M db-ephemeral/base/16384/2610
+ M db-ephemeral/base/16384/2610_fsm
+ M db-ephemeral/base/16384/2610_vm
+ M db-ephemeral/base/16384/2615
+ M db-ephemeral/base/16384/2619
+ M db-ephemeral/base/16384/2619_fsm
+ M db-ephemeral/base/16384/2619_vm
+ M db-ephemeral/base/16384/2656
+ M db-ephemeral/base/16384/2657
+ M db-ephemeral/base/16384/2658
+ M db-ephemeral/base/16384/2659
+ M db-ephemeral/base/16384/2662
+ M db-ephemeral/base/16384/2663
+ M db-ephemeral/base/16384/2664
+ M db-ephemeral/base/16384/2665
+ M db-ephemeral/base/16384/2666
+ M db-ephemeral/base/16384/2667
+ M db-ephemeral/base/16384/2673
+ M db-ephemeral/base/16384/2674
+ M db-ephemeral/base/16384/2678
+ M db-ephemeral/base/16384/2679
+ M db-ephemeral/base/16384/2684
+ M db-ephemeral/base/16384/2685
+ M db-ephemeral/base/16384/2696
+ M db-ephemeral/base/16384/2703
+ M db-ephemeral/base/16384/2704
+ M db-ephemeral/base/16384/2840
+ M db-ephemeral/base/16384/2840_fsm
+ M db-ephemeral/base/16384/2840_vm
+ M db-ephemeral/base/16384/2841
+ M db-ephemeral/base/16384/3455
+ M db-ephemeral/base/16384/pg_internal.init
+ M db-ephemeral/base/5/pg_internal.init
+ M db-ephemeral/global/1262
+ M db-ephemeral/global/2671
+ M db-ephemeral/global/2672
+ M db-ephemeral/global/pg_control
+ M db-ephemeral/global/pg_internal.init
+ M db-ephemeral/pg_multixact/members/000000000000000
+ M db-ephemeral/pg_multixact/offsets/0000
+ M db-ephemeral/pg_subtrans/0000
+ D db-ephemeral/pg_wal/000000010000000000000008
+ D db-ephemeral/pg_wal/000000010000000000000009
+ D db-ephemeral/pg_wal/00000001000000000000000A
+ D db-ephemeral/pg_wal/00000001000000000000000B
+ D db-ephemeral/pg_wal/00000001000000000000000C
+ D db-ephemeral/pg_wal/00000001000000000000000D
+ D db-ephemeral/pg_wal/00000001000000000000000E
+ M db-ephemeral/pg_xact/0000
+ M db-ephemeral/postmaster.pid
+ M docs/BACKUP.md
+ M docs/DEPLOY.md
+ M docs/RM-INTEGRACOES/INVENTARIO.md
+ M docs/RM-INTEGRACOES/SOLICITACOES-MODELO.md
+?? api-tests-r12.log
+?? apps/api/agent-tests.log
+?? apps/api/check-ephemeral.mjs
+?? apps/api/ephemeral-tests.log
+?? apps/api/probe-bank-out.txt
+?? apps/api/probe-bank-run.log
+?? apps/api/probe-bank.mts
+?? apps/api/run-ephemeral-tests.cmd
+?? apps/api/run-tsc-wilson.cmd
+?? apps/api/src/lib/whatsapp-agent/tools/coupon.test.ts
+?? apps/api/src/routes/alerts.integration.test.ts
+?? apps/api/tsc-wilson.log
+?? db-ephemeral/base/16384/16624_fsm
+?? db-ephemeral/base/16384/16624_vm
+?? db-ephemeral/base/16384/16654_fsm
+?? db-ephemeral/base/16384/16654_vm
+?? db-ephemeral/base/16384/16774_fsm
+?? db-ephemeral/base/16384/16818_fsm
+?? db-ephemeral/base/16384/16892_fsm
+?? db-ephemeral/base/16384/16908_fsm
+?? db-ephemeral/base/16384/16909_fsm
+?? db-ephemeral/base/16384/17211_vm
+?? db-ephemeral/base/16384/17259_fsm
+?? db-ephemeral/base/16384/17259_vm
+?? db-ephemeral/base/16384/17277_vm
+?? db-ephemeral/base/16384/17310_fsm
+?? db-ephemeral/base/16384/17310_vm
+?? db-ephemeral/base/16384/17343_fsm
+?? db-ephemeral/base/16384/17343_vm
+?? db-ephemeral/base/16384/17370_fsm
+?? db-ephemeral/base/16384/17507_fsm
+?? db-ephemeral/base/16384/17507_vm
+?? db-ephemeral/base/16384/17539_fsm
+?? db-ephemeral/base/16384/17539_vm
+?? db-ephemeral/base/16384/17548_fsm
+?? db-ephemeral/base/16384/17548_vm
+?? db-ephemeral/base/16384/17674_vm
+?? db-ephemeral/base/16384/17709_vm
+?? db-ephemeral/base/16384/17725_vm
+?? db-ephemeral/base/16384/17835_fsm
+?? db-ephemeral/base/16384/17835_vm
+?? db-ephemeral/base/16384/17849_fsm
+?? db-ephemeral/base/16384/17916_vm
+?? db-ephemeral/base/16384/18040_vm
+?? db-ephemeral/base/16384/18254_fsm
+?? db-ephemeral/base/16384/18345_fsm
+?? db-ephemeral/base/16384/18348_fsm
+?? db-ephemeral/base/16384/18426_vm
+?? db-ephemeral/base/16384/18629_fsm
+?? db-ephemeral/base/16384/18671_fsm
+?? db-ephemeral/base/16384/18672_fsm
+?? db-ephemeral/base/16384/18719_fsm
+?? db-ephemeral/base/16384/18723_vm
+?? db-ephemeral/base/16384/18783_fsm
+?? db-ephemeral/base/16384/18864_vm
+?? db-ephemeral/base/16384/18959_vm
+?? db-ephemeral/base/16384/19161_fsm
+?? db-ephemeral/base/16384/19195_fsm
+?? db-ephemeral/base/16384/19211_fsm
+?? db-ephemeral/base/16384/19235_fsm
+?? db-ephemeral/base/16384/19236_fsm
+?? db-ephemeral/base/16384/19378_fsm
+?? db-ephemeral/base/16384/19378_vm
+?? db-ephemeral/base/16384/19415_fsm
+?? db-ephemeral/base/16384/19429_vm
+?? db-ephemeral/base/16384/19479_vm
+?? db-ephemeral/base/16384/19597_fsm
+?? db-ephemeral/base/16384/19613_fsm
+?? db-ephemeral/base/16384/19616_fsm
+?? db-ephemeral/base/16384/19618_fsm
+?? db-ephemeral/base/16384/19651_vm
+?? db-ephemeral/base/16384/19786_fsm
+?? db-ephemeral/base/16384/19797_fsm
+?? db-ephemeral/base/16384/19797_vm
+?? db-ephemeral/base/16384/19931_fsm
+?? db-ephemeral/base/16384/19931_vm
+?? db-ephemeral/base/16384/19977_fsm
+?? db-ephemeral/base/16384/19978_fsm
+?? db-ephemeral/base/16384/20017_vm
+?? db-ephemeral/base/16384/20092_vm
+?? db-ephemeral/base/16384/20322_fsm
+?? db-ephemeral/base/16384/20323_fsm
+?? db-ephemeral/base/16384/20329_fsm
+?? db-ephemeral/base/16384/20330_fsm
+?? db-ephemeral/base/16384/20332_fsm
+?? db-ephemeral/base/16384/20333_fsm
+?? db-ephemeral/base/16384/20411_vm
+?? db-ephemeral/base/16384/20439_vm
+?? db-ephemeral/base/24678/
+?? db-ephemeral/base/41327/
+?? db-ephemeral/pg_wal/00000001000000000000001A
+?? db-ephemeral/pg_wal/00000001000000000000001B
+?? db-ephemeral/pg_wal/00000001000000000000001C
+?? db-ephemeral/pg_wal/00000001000000000000001D
+?? db-ephemeral/pg_wal/00000001000000000000001E
+?? db-ephemeral/pg_wal/00000001000000000000001F
+?? db-ephemeral/pg_wal/000000010000000000000020
+?? docs/RM-VENDEDOR-IA-PROGRESSO.md
+?? git-audit.txt
+?? r12-dbdeploy.log
+?? r12-status.txt
+?? r12-testlist.txt
+?? r12-tests.cmd
+?? r12b-battery.log
+?? r12b-battery.ps1
+?? r12b-status.txt
+?? r12c-bank.log
+?? r12c-bank.ps1
+?? r12c-status.txt
+?? r12c.done
+packages/db/prisma/schema.prisma:627:model Recipe {
+packages/db/prisma/schema.prisma-628-  id          String             @id @default(uuid())
+packages/db/prisma/schema.prisma-629-  tenantId    String
+packages/db/prisma/schema.prisma-630-  productId   String             @unique
+packages/db/prisma/schema.prisma-631-  yield       Decimal            @default(1) @db.Decimal(12, 3)
+packages/db/prisma/schema.prisma-632-  notes       String?
+packages/db/prisma/schema.prisma-633-  updatedAt   DateTime           @updatedAt
+packages/db/prisma/schema.prisma-634-  tenant      Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+packages/db/prisma/schema.prisma-635-  product     Product            @relation(fields: [productId], references: [id], onDelete: Cascade)
+packages/db/prisma/schema.prisma-636-  ingredients RecipeIngredient[]
+packages/db/prisma/schema.prisma-637-
+packages/db/prisma/schema.prisma-638-  @@index([tenantId])
+packages/db/prisma/schema.prisma-639-}
+packages/db/prisma/schema.prisma-640-
+packages/db/prisma/schema.prisma-641-model RecipeIngredient {
+packages/db/prisma/schema.prisma-642-  id           String     @id @default(uuid())
+packages/db/prisma/schema.prisma-643-  recipeId     String
+packages/db/prisma/schema.prisma-644-  ingredientId String
+packages/db/prisma/schema.prisma-645-  quantity     Decimal    @db.Decimal(14, 3)
+packages/db/prisma/schema.prisma-646-  recipe       Recipe     @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+packages/db/prisma/schema.prisma-647-  ingredient   Ingredient @relation(fields: [ingredientId], references: [id], onDelete: Restrict)
+packages/db/prisma/schema.prisma-648-
+packages/db/prisma/schema.prisma-649-  @@unique([recipeId, ingredientId])
+packages/db/prisma/schema.prisma:627:model Recipe {
+packages/db/prisma/schema.prisma:641:model RecipeIngredient {
+RECIPE-MODEL  
+packages/db/prisma/schema.prisma:627:model Recipe {
+packages/db/prisma/schema.prisma-628-  id          String             @id @default(uuid())
+packages/db/prisma/schema.prisma-629-  tenantId    String
+packages/db/prisma/schema.prisma-630-  productId   String             @unique
+packages/db/prisma/schema.prisma-631-  yield       Decimal            @default(1) @db.Decimal(12, 3)
+packages/db/prisma/schema.prisma-632-  notes       String?
+packages/db/prisma/schema.prisma-633-  updatedAt   DateTime           @updatedAt
+packages/db/prisma/schema.prisma-634-  tenant      Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+packages/db/prisma/schema.prisma-635-  product     Product            @relation(fields: [productId], references: [id], onDelete: Cascade)
+packages/db/prisma/schema.prisma-636-  ingredients RecipeIngredient[]
+packages/db/prisma/schema.prisma-637-
+packages/db/prisma/schema.prisma-638-  @@index([tenantId])
+packages/db/prisma/schema.prisma-639-}
+packages/db/prisma/schema.prisma-640-
+packages/db/prisma/schema.prisma-641-model RecipeIngredient {
+packages/db/prisma/schema.prisma:641:model RecipeIngredient {
+packages/db/prisma/schema.prisma-642-  id           String     @id @default(uuid())
+packages/db/prisma/schema.prisma-643-  recipeId     String
+packages/db/prisma/schema.prisma-644-  ingredientId String
+packages/db/prisma/schema.prisma-645-  quantity     Decimal    @db.Decimal(14, 3)
+packages/db/prisma/schema.prisma-646-  recipe       Recipe     @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+packages/db/prisma/schema.prisma-647-  ingredient   Ingredient @relation(fields: [ingredientId], references: [id], onDelete: Restrict)
+apps/api/src/lib/inbound-orders.ts
+apps/api/src/lib/marketplace-keeta.ts
+apps/api/src/lib/marketplace-rappi.test.ts
+apps/api/src/lib/marketplace-rappi.ts
+apps/api/src/lib/order-tracking.ts
+apps/api/src/lib/print-queue.ts
+apps/api/src/lib/store-order.ts
+apps/api/src/lib/ticket.ts
+apps/api/src/lib/whatsapp-agent/prompt.ts
+apps/api/src/lib/whatsapp-agent/tools/menu.ts
+apps/api/src/lib/whatsapp-agent/tools/orders.ts
+apps/api/src/lib/whatsapp-order-notice.ts
+PRINT-CONTENT  
+FILES  
+product-image.test.ts
+product-image.ts
+product-models-fields.ts
+product-models-store.ts
+product-models.test.ts
+product-models.ts
+PRODUCT-SCHEMA  
+apps/api/src/lib/product-models-fields.ts:14:  allowNotes: z.boolean().optional(), allowFreePrice: z.boolean().optional(), alwaysShowDescription: z.boolean().optional(), allowFractionalQuantity: z.boolean().optional(), pickupTicket: z.boolean().optional(), packagingEnabled: z.boolean().optional(), packagingPrice: z.number().min(0).max(9999999999.99).refine(value => new Prisma.Decimal(value).decimalPlaces() <= 2).optional(), stockControlled: z.boolean().optional(), stockMin: z.number().min(0).max(999999999.999).refine(value => new Prisma.Decimal(value).decimalPlaces() <= 3).nullable().optional(), productType: z.enum(['MERCHANDISE', 'RAW_MATERIAL', 'PACKAGING', 'IN_PROCESS', 'FINISHED', 'BY_PRODUCT', 'CONSUMABLE', 'SERVICE', 'OTHER']).optional() });
+apps/api/src/lib/store-catalog.ts:65:  id: true, name: true, description: true, price: true, isCombo: true, soldByWeight: true, allowFractionalQuantity: true, packagingEnabled: true, packagingPrice: true, favorite: true, allowNotes: true,
+apps/api/src/lib/store-catalog.ts:74:  isCombo: boolean; soldByWeight: boolean; allowFractionalQuantity: boolean; packagingEnabled: boolean; packagingPrice: Prisma.Decimal; favorite: boolean; allowNotes: boolean;
+apps/api/src/lib/store-catalog.ts:108:      isCombo: row.isCombo, soldByWeight: row.soldByWeight, allowFractionalQuantity: row.allowFractionalQuantity, packagingEnabled: row.packagingEnabled, packagingPrice: row.packagingPrice, favorite: row.favorite, allowNotes: row.allowNotes,
+apps/api/src/routes/reports-store.integration.test.ts:198:    await call('PATCH', `/products/${p2.id}`, A.admin, { localOnly: false, isComponent: false, allowNotes: false, productType: 'MERCHANDISE' });
+apps/api/src/routes/reports-store.integration.test.ts:199:    assert.equal((await call<any>('GET', `/public/store/${A.tenant.slug}`)).body.categories.flatMap((category: any) => category.products).find((item: any) => item.id === p2.id).allowNotes, false, 'store hides the note box');
+apps/api/src/routes/reports-store.integration.test.ts:200:    await call('PATCH', `/products/${p2.id}`, A.admin, { allowNotes: true });
+apps/web/app/pdv/page.tsx:598:            {config.product.allowNotes !== false && <label className="mt-3 block text-sm font-medium text-slate-700">Observação<input maxLength={200} value={config.notes} onChange={event => setConfig({ ...config, notes: event.target.value })} className={inputClass} /></label>}
+apps/web/app/products/page.test.mjs:399:  const stored = { id: 'p1', name: 'Pastel de Carne', price: '10.00', cost: '4.50', active: true, modelKey: 'pastel', modelConfig: { type: 'Forno' }, description: 'Dourado', prepTimeMinutes: 8, stockControlled: true, stockQuantity: '8.000', stockMin: '2', sector: { id: ids.sector, name: 'Pastelaria' }, category: { id: ids.category, name: 'Pastéis e açaís' }, measureUnit: 'UN', productType: 'FINISHED', allowNotes: true };
+apps/web/app/products/page.tsx:20:  description: '', prepTimeMinutes: '', margin: '', gtin: '', measureUnit: 'UN', localOnly: false, isComponent: false, allowNotes: true, allowFreePrice: false, alwaysShowDescription: false, allowFractionalQuantity: false, pickupTicket: false, packagingEnabled: false, packagingPrice: '', stockControlled: false, stockMin: '', initialStock: '', productType: 'FINISHED',
+apps/web/app/products/page.tsx:80:      gtin: item.gtin ?? '', measureUnit: item.measureUnit ?? 'UN', localOnly: Boolean(item.localOnly), isComponent: Boolean(item.isComponent), allowNotes: item.allowNotes !== false, allowFreePrice: Boolean(item.allowFreePrice), alwaysShowDescription: Boolean(item.alwaysShowDescription), allowFractionalQuantity: Boolean(item.allowFractionalQuantity), pickupTicket: Boolean(item.pickupTicket), packagingEnabled: Boolean(item.packagingEnabled), packagingPrice: String(item.packagingPrice ?? ''), stockControlled: Boolean(item.stockControlled), stockMin: item.stockMin == null ? '' : String(item.stockMin), initialStock: '', productType: item.productType ?? 'FINISHED',
+apps/web/app/products/page.tsx:128:      gtin: gtin || null, measureUnit: form.measureUnit, localOnly: form.localOnly, isComponent: form.isComponent,       allowNotes: form.allowNotes, allowFreePrice: form.allowFreePrice, alwaysShowDescription: form.alwaysShowDescription, allowFractionalQuantity: form.allowFractionalQuantity && !form.soldByWeight, pickupTicket: form.pickupTicket, packagingEnabled: form.packagingEnabled, packagingPrice: form.packagingEnabled && form.packagingPrice !== '' ? Number(form.packagingPrice) : 0, stockControlled: form.stockControlled, stockMin: form.stockMin === '' ? null : Number(form.stockMin), ...(!editing ? { initialStock: form.stockControlled && form.initialStock !== '' ? Number(form.initialStock) : 0 } : {}), productType: form.productType,
+apps/web/app/products/page.tsx:280:            <Check label="Permitir observações do cliente no item" checked={form.allowNotes} onChange={e => setForm({ ...form, allowNotes: e.target.checked })} />
+apps/web/components/storefront/product-sheet.tsx:87:    {product.allowNotes !== false && <label className="sf-field">Observação (opcional)<input maxLength={200} placeholder="Ex.: sem cebola" value={notes} onChange={event => setNotes(event.target.value)} /></label>}
+apps/web/lib/types-catalog.ts:7:  gtin?: string | null; measureUnit?: string; localOnly?: boolean; isComponent?: boolean; allowNotes?: boolean; allowFreePrice?: boolean; alwaysShowDescription?: boolean; pickupTicket?: boolean; packagingEnabled?: boolean; packagingPrice?: string | number; stockControlled?: boolean; stockQuantity?: string | number; stockMin?: string | number | null; productType?: string;
+apps/web/lib/types-ops.ts:49:  soldByWeight?: boolean; allowFractionalQuantity?: boolean; packagingEnabled?: boolean; packagingPrice?: string | number; scaleCode?: number | null; unitId?: string | null; category?: { id: string; name: string } | null; categoryId?: string | null; allowNotes?: boolean; allowFreePrice?: boolean; alwaysShowDescription?: boolean; image?: { updatedAt: string } | null;
+apps/web/lib/types-store.ts:9:  isCombo?: boolean; soldByWeight?: boolean; allowFractionalQuantity?: boolean; packagingEnabled?: boolean; packagingPrice?: string | number; favorite?: boolean; allowNotes?: boolean; imageVersion?: number | null;
+PRODUCT-ROUTES  
+apps/api/src/routes/products.ts:8:import { createProductSchema as createSchema, duplicateMessage, emptyToNull, productSchema as schema, productScope, validateCatalogFields } from '../lib/product-models-fields';
+apps/api/src/routes/products.ts:208:    const parsed = schema.partial().safeParse(req.body); if (!parsed.success) return res.status(400).json({ message: 'Validation failed', errors: parsed.error.flatten() });
+apps/api/src/lib/ai/usage.ts:18:export async function llmCalls(tenantId: string, filter: { userId?: string; module?: string; unitId?: string } = {}) {
+apps/api/src/lib/ai/usage.ts:21:export type Limits = { llmCallsPerTenantDay: number; llmCallsPerUserDay: number; llmCallsPerModuleDay: number; llmCallsPerUnitDay?: number; llmCallsWhatsappDay?: number };
+apps/api/src/lib/ai/usage.ts:23:  const unitLimit = limits.llmCallsPerUnitDay ?? 60;
+apps/api/src/lib/ai/usage.ts:25:    const used = await llmCalls(tenantId, { module });
+apps/api/src/lib/ai/usage.ts:26:    const limit = limits.llmCallsWhatsappDay ?? 2000;
+apps/api/src/lib/ai/usage.ts:27:    return { blocked: used >= limit ? 'module' as const : null, tenant: { used: 0, limit: limits.llmCallsPerTenantDay }, unit: { used: 0, limit: unitLimit }, user: { used: 0, limit: limits.llmCallsPerUserDay }, module: { used, limit } };
+apps/api/src/lib/ai/usage.ts:29:  const [tenant, user, mod, unit] = await Promise.all([llmCalls(tenantId), userId ? llmCalls(tenantId, { userId }) : Promise.resolve(0), llmCalls(tenantId, { module }), unitId ? llmCalls(tenantId, { unitId }) : Promise.resolve(0)]);
+apps/api/src/lib/ai/usage.ts:30:  const blocked = tenant >= limits.llmCallsPerTenantDay ? 'tenant' as const : unitId && unit >= unitLimit ? 'unit' as const : user >= limits.llmCallsPerUserDay ? 'user' as const : mod >= limits.llmCallsPerModuleDay ? 'module' as const : null;
+apps/api/src/lib/ai/usage.ts:31:  return { blocked, tenant: { used: tenant, limit: limits.llmCallsPerTenantDay }, unit: { used: unit, limit: unitLimit }, user: { used: user, limit: limits.llmCallsPerUserDay }, module: { used: mod, limit: limits.llmCallsPerModuleDay } };
+apps/api/src/lib/settings.ts:30:  // Customers may change or cancel an order by themselves only while it is still open and this recent (minutes).
+apps/api/src/lib/settings.ts:31:  orderChangeWindowMinutes: z.number().int().min(0).max(240).default(10),
+apps/api/src/lib/settings.ts:68:    estimatedTime: z.boolean().default(false), pickupMinutes: z.number().int().min(0).max(600).default(30), deliveryMinutes: z.number().int().min(0).max(600).default(50),
+apps/api/src/lib/settings.ts:120:    limits: z.object({ llmCallsPerTenantDay: z.number().int().min(0).max(100_000).default(100), llmCallsPerUserDay: z.number().int().min(0).max(10_000).default(30), llmCallsPerModuleDay: z.number().int().min(0).max(10_000).default(50), llmCallsPerUnitDay: z.number().int().min(0).max(50_000).default(60), llmCallsWhatsappDay: z.number().int().min(0).max(100_000).default(2000), maxSpecialistsPerQuestion: z.number().int().min(1).max(5).default(3), maxInputChars: z.number().int().min(500).max(20_000).default(6000) }).default({ llmCallsPerTenantDay: 100, llmCallsPerUserDay: 30, llmCallsPerModuleDay: 50, llmCallsPerUnitDay: 60, llmCallsWhatsappDay: 2000, maxSpecialistsPerQuestion: 3, maxInputChars: 6000 }),
+apps/api/src/lib/settings.ts:140:    delayedMinutes: z.number().int().min(5).max(240).default(30),
+apps/api/src/lib/settings.ts:176:    greetingCooldownHours: z.number().int().min(1).max(168).default(12), handoffMinutes: z.number().int().min(5).max(1440).default(120),
+apps/api/src/lib/whatsapp-inbound.ts-155-  return { ...base, replies: result.replies, intent: result.intent };
+apps/api/src/lib/whatsapp-inbound.ts-156-}
+apps/api/src/lib/whatsapp-inbound.ts-157-
+apps/api/src/lib/whatsapp-inbound.ts-158-// Store and answer in one go: for callers that handle one message at a time (the tests, the Cloud API webhook path).
+apps/api/src/lib/whatsapp-inbound.ts:159:export async function processInbound(db: PrismaClient, input: InboundInput, now = new Date()): Promise<InboundOutcome> {
+apps/api/src/lib/whatsapp-inbound.ts-160-  if (!input.text.trim()) return { conversationId: null, replies: [], intent: 'empty' };
+apps/api/src/lib/whatsapp-inbound.ts-161-  const stored = await storeInbound(db, input);
+apps/api/src/lib/whatsapp-inbound.ts-162-  if (!stored) return { conversationId: null, replies: [], intent: 'duplicate', duplicate: true };
+apps/api/src/lib/whatsapp-inbound.ts-163-  const outcome = await answerInbound(db, input, stored, now);
+apps/api/src/lib/whatsapp-inbound.ts-164-  await markInboundProcessed(db, input.tenantId, stored.rowId);
+apps/api/src/lib/whatsapp-inbound.ts-165-  return outcome;
+apps/api/src/lib/whatsapp-inbound.ts-166-}
+DEPLOY-DOC  
+docs/DEPLOY.md:1:# Publicação: GitHub → Vercel (web e admin) + Render (API e worker) + Supabase (PostgreSQL)
+docs/DEPLOY.md:3:Estado: produção no ar — API e worker na Render, web e admin na Vercel, banco **Supabase** (health checks `GET /api/v1/health` e `GET /api/v1/health/worker` provam funcionamento e conexão com o banco; ver §4). As seções abaixo descrevem a configuração e o fluxo de publicação.
+docs/DEPLOY.md:5:## 1. Supabase (banco de produção, separado do desenvolvimento)
+docs/DEPLOY.md:6:1. Projeto de produção no Supabase; copie duas strings: **com pooler** (`DATABASE_URL` da API e do worker, porta 6543) e **direta** (`DATABASE_DIRECT_URL`, host `db.<ref>.supabase.co`, somente migrations e backup). Ambas com `sslmode=require`. O Neon não é provedor autorizado: a API e o worker recusam `DATABASE_URL` apontando para `neon.tech` (`env-check.ts`).
+docs/DEPLOY.md:7:2. Antes de aplicar migrations em banco com dados: conferir a janela de restauração (PITR) do plano Supabase e anotar o horário (ponto de retorno).
+docs/DEPLOY.md:89:Render e Vercel: *Rollback* para o deploy anterior (código). Banco: as migrations são aditivas, então o código anterior continua compatível; para desfazer dados use o PITR do Supabase (restaurar para o horário anotado) ou o dump de `docs/BACKUP.md`.
+ENVFILES  
+Arquivo n�o encontrado
+render.yaml:42:https://rm-restaurant-api.onrender.com

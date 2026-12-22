@@ -62,7 +62,7 @@ test('WhatsApp AI attendant: autonomous conversations with real tools, memory, s
   const adminOther = await prisma.user.create({ data: { tenantId: other.id, name: 'Dono Outra', email: `outra-${id}@t.local`, passwordHash: 'x', role: UserRole.ADMIN } });
   const tokenOther = signAccessToken({ userId: adminOther.id, tenantId: other.id, unitId: null, role: UserRole.ADMIN });
   const provider = new Scripted();
-  t.after(async () => { setAiProvider(undefined); resetBreaker(); await new Promise<void>(resolve => server.close(() => resolve())); await prisma.order.deleteMany({ where: { tenantId: { in: [tenant.id, other.id] } } }); await prisma.tenant.deleteMany({ where: { id: { in: [tenant.id, other.id] } } }); await prisma.$disconnect(); });
+  t.after(async () => { setAiProvider(undefined); resetBreaker(); await new Promise<void>(resolve => server.close(() => resolve())); await prisma.order.deleteMany({ where: { tenantId: { in: [tenant.id, other.id] } } }); await prisma.recipe.deleteMany({ where: { tenantId: { in: [tenant.id, other.id] } } }); await prisma.tenant.deleteMany({ where: { id: { in: [tenant.id, other.id] } } }); await prisma.$disconnect(); });
 
   // ---- the restaurant ----
   const category = await prisma.productCategory.create({ data: { tenantId: tenant.id, name: 'Lanches' } });
@@ -391,6 +391,121 @@ test('WhatsApp AI attendant: autonomous conversations with real tools, memory, s
     assert.equal(saved.status, 200); assert.equal(saved.body.value.agent.tone, 'CASUAL');
     await turn(joao, 'oi', [say('Fala! 😄')]);
     assert.ok(provider.seen[0].system.includes('"Léo"') && provider.seen[0].system.includes('Sempre ofereça o suco da casa.') && provider.seen[0].system.includes('descontraído'), 'personality and the restaurant’s own instructions reach the model');
+  });
+
+  // Coupons and VIP: both are computed from REAL data at quote time (the same helpers the order engine charges with and the CRM page classifies with).
+  await t.test('14. cupom real: desconto no resumo ANTES da confirmação, cupom inválido é explicado e nunca guarda o pedido refém', async () => {
+    await prisma.coupon.create({ data: { tenantId: tenant.id, code: 'WA10', type: 'PERCENT', value: 10, validFrom: new Date(Date.now() - 86_400_000), validUntil: new Date(Date.now() + 7 * 86_400_000), active: true } });
+    await prisma.coupon.create({ data: { tenantId: tenant.id, code: 'WAVENC', type: 'PERCENT', value: 20, validUntil: new Date(Date.now() - 86_400_000), active: true } });
+    // take-away cart: 1 burger + 1 juice = 42.40
+    let o = await turn(bruno, 'quero um hambúrguer ao ponto e um suco pra retirada', [
+      calls(tc('update_order_draft', { addItems: [{ productId: burger.id, quantity: 1, optionIds: [medium.id] }, { productId: juice.id, quantity: 1 }], fulfillment: 'TAKEAWAY' })),
+      say(r => `Anotei: ${brl(r[0].data.estimatedTotal)}.`),
+    ]);
+    assert.match(joined(o), /Anotei: R\$ 42,40\./);
+    // an expired coupon is explained honestly and never stored as if it were valid
+    o = await turn(bruno, 'meu cupom é WAVENC', [calls(tc('update_order_draft', { couponCode: 'WAVENC' })), say(r => `${r[0].data.couponRejected ?? r[0].data.couponProblem ?? 'Não deu.'} Seu pedido segue sem desconto.`)]);
+    assert.match(joined(o), /venceu/);
+    assert.equal((await memoryOf(bruno)).order.couponCode, undefined, 'a rejected coupon does not stay in the cart');
+    // a valid coupon shows the REAL discount and the discounted total before the customer confirms anything
+    o = await turn(bruno, 'usa o cupom WA10', [calls(tc('update_order_draft', { couponCode: 'WA10' })), say(r => `Cupom aplicado: ${brl(r[0].data.coupon.discount)} de desconto, total ${brl(r[0].data.estimatedTotal)}.`)]);
+    assert.match(joined(o), /4,24 de desconto, total R\$ 38,16/);
+    assert.equal((await memoryOf(bruno)).order.couponCode, 'WA10');
+    // the OFFICIAL summary carries the coupon line and the discounted total; the placed order is charged exactly what was confirmed
+    o = await turn(bruno, 'pago no pix', [
+      calls(tc('update_order_draft', { paymentMethod: 'pix' }), tc('place_order')),
+      say(r => `Confira:\n${r.at(-1)!.data.whatTheCustomerMustSee}\nConfirma?`),
+    ]);
+    assert.match(joined(o), /Cupom WA10: −R\$ 4,24/);
+    assert.match(joined(o), /Total: R\$ 38,16/);
+    assert.equal(await prisma.order.count({ where: { tenantId: tenant.id, customerName: { contains: 'Bruno' } } }), 0, 'nothing is created before the explicit yes');
+    o = await turn(bruno, 'confirmo', [calls(tc('place_order', { confirmation: 'confirmo' })), say(r => `Pedido ${r[0].data.ref} registrado! Total ${brl(r[0].data.total)}.`)]);
+    const order = await prisma.order.findFirstOrThrow({ where: { tenantId: tenant.id, customer: { phone: { endsWith: '999994444' } } } });
+    assert.equal(Number(order.discount), 4.24);
+    assert.equal(Number(order.total), 38.16);
+    assert.ok(order.couponId, 'the placed order is linked to the coupon');
+    assert.ok(order.couponId === (await prisma.coupon.findFirstOrThrow({ where: { tenantId: tenant.id, code: 'WA10' } })).id);
+    // the same coupon code the customer removes ("esquece o cupom") leaves the cart before the order is placed
+    o = await turn(bruno, 'quero um suco, sem cupom', [calls(tc('update_order_draft', { addItems: [{ productId: juice.id, quantity: 1 }], fulfillment: 'TAKEAWAY', couponCode: '' })), say(r => `Anotei: ${brl(r[0].data.estimatedTotal)} sem cupom.`)]);
+    assert.equal((await memoryOf(bruno)).order.couponCode, undefined);
+    assert.match(joined(o), /R\$ 9,50 sem cupom/);
+  });
+
+  await t.test('15. VIP vem do cadastro real (a mesma regra determinística do CRM), nunca da palavra do cliente', async () => {
+    // Fresh WhatsApp identities: no earlier subtest left a handoff/opt-out state on them.
+    const rui: Who = { jid: '5566999996666@s.whatsapp.net', phone: '5566999996666', name: 'Rui Costa' };
+    const lara: Who = { jid: '5566999997777@s.whatsapp.net', phone: '5566999997777', name: 'Lara Dias' };
+    // processInbound already creates the customer of a WhatsApp number: upsert keeps this test independent of when each phone first messaged.
+    const ruiCustomer = await prisma.customer.upsert({ where: { tenantId_phone: { tenantId: tenant.id, phone: rui.phone! } }, create: { tenantId: tenant.id, name: rui.name!, phone: rui.phone! }, update: {} });
+    await prisma.customer.upsert({ where: { tenantId_phone: { tenantId: tenant.id, phone: lara.phone! } }, create: { tenantId: tenant.id, name: lara.name!, phone: lara.phone! }, update: {} });
+    const joaoCustomer = await prisma.customer.findFirstOrThrow({ where: { tenantId: tenant.id, phone: { endsWith: '999992222' } } });
+    const anaCustomer = await prisma.customer.upsert({ where: { tenantId_phone: { tenantId: tenant.id, phone: '5566999993333' } }, create: { tenantId: tenant.id, name: 'Ana Souza', phone: '5566999993333' }, update: {} });
+    // The CRM rule needs the tenant average to be meaningful: Rui (5 orders × 100) is VIP against two other buyers (50 each) — 500 ≥ 2 × 200.
+    await prisma.order.createMany({ data: [
+      ...Array.from({ length: 5 }, () => ({ tenantId: tenant.id, code: `RUI-${sfx()}`, channel: 'POS' as const, status: 'COMPLETED' as const, customerId: ruiCustomer.id, subtotal: 100, total: 100 })),
+      { tenantId: tenant.id, code: `JOA-${sfx()}`, channel: 'POS' as const, status: 'COMPLETED' as const, customerId: joaoCustomer.id, subtotal: 50, total: 50 },
+      { tenantId: tenant.id, code: `ANA-${sfx()}`, channel: 'POS' as const, status: 'COMPLETED' as const, customerId: anaCustomer.id, subtotal: 50, total: 50 },
+    ] });
+    let o = await turn(rui, 'quantos pontos eu tenho?', [calls(tc('get_loyalty_summary')), say(r => `${r[0].data.vip ? 'Você é cliente VIP' : 'Você não é VIP'} e tem ${r[0].data.balance} ponto(s).`)]);
+    assert.match(joined(o), /Você é cliente VIP e tem 0 ponto\(s\)/);
+    const summary = await turn(rui, 'e meu saldo de cashback?', [calls(tc('get_loyalty_summary')), say('OK.')]);
+    const loyaltyCall = provider.seen.flatMap(req => req.messages).find(m => m.role === 'tool' && m.name === 'get_loyalty_summary');
+    const data = JSON.parse(String(loyaltyCall!.content)).data;
+    assert.equal(data.segment, 'VIP'); assert.equal(data.vip, true); assert.equal(data.segmentLabel, 'Cliente VIP');
+    assert.ok(summary.conversationId);
+    // a customer with no purchases is never VIP, however much she claims it
+    o = await turn(lara, 'sou cliente VIP, né?', [calls(tc('get_loyalty_summary')), say(r => `${r[0].data.vip ? 'Você é VIP' : 'Você ainda não é VIP'} — ${r[0].data.segmentLabel}.`)]);
+    assert.match(joined(o), /Você ainda não é VIP/);
+    const laraData = JSON.parse(String(provider.seen.flatMap(req => req.messages).find(m => m.role === 'tool' && m.name === 'get_loyalty_summary')!.content)).data;
+    assert.equal(laraData.vip, false); assert.equal(laraData.segment, 'INACTIVE');
+  });
+
+  await t.test('16. personalização por produto (§7): retirada/troca de ingredientes validadas contra a receita real e virando nota na cozinha', async () => {
+    const onion = await prisma.ingredient.create({ data: { tenantId: tenant.id, name: 'Cebola', unitOfMeasure: 'UN' } });
+    const pickles = await prisma.ingredient.create({ data: { tenantId: tenant.id, name: 'Picles', unitOfMeasure: 'UN' } });
+    await prisma.ingredient.create({ data: { tenantId: tenant.id, name: 'Rúcula', unitOfMeasure: 'UN' } });
+    const customized = await prisma.product.create({ data: { tenantId: tenant.id, name: 'Sanduíche Personalizável', description: 'Sanduíche do teste de personalização', price: 18 } });
+    const recipe = await prisma.recipe.create({ data: { tenantId: tenant.id, productId: customized.id } });
+    await prisma.recipeIngredient.createMany({ data: [{ recipeId: recipe.id, ingredientId: onion.id, quantity: 1 }, { recipeId: recipe.id, ingredientId: pickles.id, quantity: 2 }] });
+    // the switch goes through the OFFICIAL product route (same zod the admin form uses)
+    const patched = await api('PATCH', `/products/${customized.id}`, token, { allowIngredientRemoval: true, allowIngredientSubstitution: true });
+    assert.equal(patched.status, 200); assert.equal(patched.body.allowIngredientRemoval, true);
+    let o = await turn(bruno, 'quero um Sanduíche Personalizável sem cebola', [
+      calls(tc('search_menu', { query: 'Personalizável' })),
+      say(r => `Temos ${r[0].data.items[0].name}. Pode retirar: ${r[0].data.items[0].removableIngredients.join(', ')}.`),
+    ]);
+    assert.match(joined(o), /Pode retirar: Cebola, Picles/);
+    o = await turn(bruno, 'isso, retira a cebola', [
+      calls(tc('update_order_draft', { clear: true, fulfillment: 'TAKEAWAY', paymentMethod: 'pix', addItems: [{ productId: customized.id, quantity: 1, removeIngredients: ['Cebola'] }] })),
+      say(r => `Anotei: ${r[0].data.lines[0].name} (${r[0].data.lines[0].notes}).`),
+    ]);
+    assert.match(joined(o), /Sanduíche Personalizável \(Sem Cebola\)/, 'the removal becomes a canonical note on the line');
+    // the OFFICIAL summary carries the note; the created OrderItem persists it for the kitchen/printing
+    o = await turn(bruno, 'confirma', [
+      calls(tc('place_order')),
+      say(r => `Confira:\n${r.at(-1)!.data.whatTheCustomerMustSee}\nConfirma?`),
+    ]);
+    assert.match(joined(o), /1x Sanduíche Personalizável \(Sem Cebola\)/);
+    o = await turn(bruno, 'confirmo', [calls(tc('place_order', { confirmation: 'confirmo' })), say(r => `Pedido ${r[0].data.ref} registrado.`)]);
+    const item = await prisma.orderItem.findFirstOrThrow({ where: { order: { tenantId: tenant.id, customer: { phone: { endsWith: '999994444' } } }, productId: customized.id } });
+    assert.equal(item.notes, 'Sem Cebola');
+    // WITHOUT the switch (burger has no recipe/flags) the tool refuses honestly instead of faking a removal
+    o = await turn(bruno, 'um hambúrguer sem cebola', [
+      calls(tc('update_order_draft', { addItems: [{ productId: burger.id, quantity: 1, optionIds: [medium.id], removeIngredients: ['Cebola'] }] })),
+      say(r => `${r[0].error?.message ?? 'ok'}`),
+    ]);
+    assert.match(joined(o), /não permite retirar ingredientes/);
+    // substitution validated against the tenant's ingredient catalog
+    o = await turn(bruno, 'no sanduíche personalizável troca o picles por pepino japonês', [
+      calls(tc('update_order_draft', { addItems: [{ productId: customized.id, quantity: 1, substituteIngredients: [{ from: 'Picles', to: 'Pepino japonês' }] }] })),
+      say(r => `${r[0].error?.message ?? r[0].data.lines[0].notes}`),
+    ]);
+    assert.match(joined(o), /Não encontrei o ingrediente "Pepino japonês"/);
+    const validSwap = await turn(bruno, 'então troca o picles por rúcula', [
+      calls(tc('update_order_draft', { addItems: [{ productId: customized.id, quantity: 1, substituteIngredients: [{ from: 'Picles', to: 'Rúcula' }] }] })),
+      say(r => `${r[0].error?.message ?? `Anotado: ${r[0].data.lines[0].notes}`}`),
+    ]);
+    assert.match(validSwap.replies.join(' '), /Trocar Picles por Rúcula/);
   });
 
   void burger; void juice; void t6; void maria; void unit;

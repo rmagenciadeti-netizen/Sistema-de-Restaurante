@@ -1,0 +1,20 @@
+Prisma schema loaded from prisma\schema.prisma
+Error: 
+EPERM: operation not permitted, rename 'C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\node_modules\.prisma\client\query_engine-windows.dll.node.tmp6756' -> 'C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\node_modules\.prisma\client\query_engine-windows.dll.node'
+
+
+Prisma schema loaded from prisma\schema.prisma
+Datasource "db": PostgreSQL database "rm", schema "public" at "localhost:5433"
+
+73 migrations found in prisma/migrations
+
+Applying migration `20261222030000_product_personalization_flags`
+
+The following migration(s) have been applied:
+
+migrations/
+  └─ 20261222030000_product_personalization_flags/
+    └─ migration.sql
+      
+All migrations have been successfully applied.
+EXIT=0 

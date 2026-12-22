@@ -355,6 +355,11 @@ model Product {
   alwaysShowDescription   Boolean                @default(false)
   allowFractionalQuantity Boolean                @default(false)
   pickupTicket            Boolean                @default(false)
+  // Advanced per-product personalization: with a recipe and the flag on, the WhatsApp attendant (and any channel
+  // reusing lib/personalization) may remove/swap recipe ingredients; each change is validated against the recipe and
+  // becomes a canonical note on the item, so the kitchen sees it on the ticket. Defaults keep old products intact.
+  allowIngredientRemoval      Boolean                @default(false)
+  allowIngredientSubstitution Boolean                @default(false)
   // Fiscal item kind (SPED Bloco K table): MERCHANDISE, RAW_MATERIAL, PACKAGING, IN_PROCESS, FINISHED, BY_PRODUCT, CONSUMABLE, SERVICE, OTHER.
   productType             String                 @default("FINISHED")
   // Product model the item was created from (pastel, acai, ...) and the model-specific data that has no column of its own (type, sizes, flavors...).

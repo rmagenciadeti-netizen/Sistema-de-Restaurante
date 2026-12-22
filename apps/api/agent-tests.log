@@ -1,0 +1,114 @@
+TAP version 13
+# Subtest: WhatsApp AI attendant: autonomous conversations with real tools, memory, safety and isolation
+    # Subtest: 1. starts a reservation, switches to payment, delivery and address, then resumes the reservation — and the booking is real
+    ok 1 - 1. starts a reservation, switches to payment, delivery and address, then resumes the reservation — and the booking is real
+      ---
+      duration_ms: 506.4407
+      type: 'test'
+      ...
+    # Subtest: 2. starts an order, asks about delivery, changes the order, confirms it, and changes it again after it was placed
+    ok 2 - 2. starts an order, asks about delivery, changes the order, confirms it, and changes it again after it was placed
+      ---
+      duration_ms: 882.8859
+      type: 'test'
+      ...
+    # Subtest: 3. three different questions in one message are answered together, each from real data
+    ok 3 - 3. three different questions in one message are answered together, each from real data
+      ---
+      duration_ms: 69.2186
+      type: 'test'
+      ...
+    # Subtest: 4. changes subject several times and informal text; the open reservation is never lost and the words reach the model untouched
+    ok 4 - 4. changes subject several times and informal text; the open reservation is never lost and the words reach the model untouched
+      ---
+      duration_ms: 624.0454
+      type: 'test'
+      ...
+    # Subtest: 5. comes back after a long time: history, the reservation draft and the notice about the silence are there; the stale cart is gone
+    ok 5 - 5. comes back after a long time: history, the reservation draft and the notice about the silence are there; the stale cart is gone
+      ---
+      duration_ms: 252.6277
+      type: 'test'
+      ...
+    # Subtest: 6. cancellation always needs the customer: not in the same turn, not without his own words, and only inside the rules
+    ok 6 - 6. cancellation always needs the customer: not in the same turn, not without his own words, and only inside the rules
+      ---
+      duration_ms: 709.0799
+      type: 'test'
+      ...
+    # Subtest: 7. questions the restaurant cannot answer are admitted, logged for the team and offered to a person — never invented
+    ok 7 - 7. questions the restaurant cannot answer are admitted, logged for the team and offered to a person — never invented
+      ---
+      duration_ms: 73.9946
+      type: 'test'
+      ...
+    # Subtest: 8. an operation without availability is refused by the backend with real alternatives; rules for hours and party size hold
+    ok 8 - 8. an operation without availability is refused by the backend with real alternatives; rules for hours and party size hold
+      ---
+      duration_ms: 194.518
+      type: 'test'
+      ...
+    # Subtest: 9. hands over to a person, stays silent meanwhile, and returns to the robot with the whole story (panel button or the customer asking)
+    ok 9 - 9. hands over to a person, stays silent meanwhile, and returns to the robot with the whole story (panel button or the customer asking)
+      ---
+      duration_ms: 137.4525
+      type: 'test'
+      ...
+    # Subtest: 10. isolation: customers and restaurants never see or change each other’s data
+    ok 10 - 10. isolation: customers and restaurants never see or change each other’s data
+      ---
+      duration_ms: 114.7484
+      type: 'test'
+      ...
+    # Subtest: 11. an operation runs once: repeated calls, redelivered messages and parallel restarts never duplicate a reservation or an order
+    ok 11 - 11. an operation runs once: repeated calls, redelivered messages and parallel restarts never duplicate a reservation or an order
+      ---
+      duration_ms: 94.8928
+      type: 'test'
+      ...
+    # Subtest: 12. safety nets: invented confirmations are caught, big orders and disabled abilities are refused, no AI means the classic bot answers
+    ok 12 - 12. safety nets: invented confirmations are caught, big orders and disabled abilities are refused, no AI means the classic bot answers
+      ---
+      duration_ms: 248.9503
+      type: 'test'
+      ...
+    # Subtest: 13. the panel: status, simulator (real data, nothing written), action log and what the attendant remembers
+    ok 13 - 13. the panel: status, simulator (real data, nothing written), action log and what the attendant remembers
+      ---
+      duration_ms: 499.1603
+      type: 'test'
+      ...
+    # Subtest: 14. cupom real: desconto no resumo ANTES da confirmação, cupom inválido é explicado e nunca guarda o pedido refém
+    ok 14 - 14. cupom real: desconto no resumo ANTES da confirmação, cupom inválido é explicado e nunca guarda o pedido refém
+      ---
+      duration_ms: 318.4067
+      type: 'test'
+      ...
+    # Subtest: 15. VIP vem do cadastro real (a mesma regra determinística do CRM), nunca da palavra do cliente
+    ok 15 - 15. VIP vem do cadastro real (a mesma regra determinística do CRM), nunca da palavra do cliente
+      ---
+      duration_ms: 107.3216
+      type: 'test'
+      ...
+    # Subtest: 16. personalização por produto (§7): retirada/troca de ingredientes validadas contra a receita real e virando nota na cozinha
+    ok 16 - 16. personalização por produto (§7): retirada/troca de ingredientes validadas contra a receita real e virando nota na cozinha
+      ---
+      duration_ms: 308.7125
+      type: 'test'
+      ...
+    1..16
+ok 1 - WhatsApp AI attendant: autonomous conversations with real tools, memory, safety and isolation
+  ---
+  duration_ms: 7161.5925
+  type: 'test'
+  ...
+1..1
+# tests 17
+# suites 0
+# pass 17
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 8114.3573
+EXIT=0 

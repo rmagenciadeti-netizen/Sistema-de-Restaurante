@@ -1,0 +1,529 @@
+﻿TAP version 13
+# Subtest: login: MFA is enforced only for MASTER_ADMIN, never for restaurant users
+ok 1 - login: MFA is enforced only for MASTER_ADMIN, never for restaurant users
+  ---
+  duration_ms: 6732.1626
+  type: 'test'
+  ...
+# Subtest: unit comparison: consolidated real numbers, unit scoping and tenant isolation
+    # Subtest: tenant-wide admin sees every unit plus consolidated totals
+    ok 1 - tenant-wide admin sees every unit plus consolidated totals
+      ---
+      duration_ms: 562.5088
+      type: 'test'
+      ...
+    # Subtest: a unit-bound manager only sees its own unit
+    ok 2 - a unit-bound manager only sees its own unit
+      ---
+      duration_ms: 73.0903
+      type: 'test'
+      ...
+    # Subtest: other tenants never leak and non-finance roles are refused
+    ok 3 - other tenants never leak and non-finance roles are refused
+      ---
+      duration_ms: 299.8239
+      type: 'test'
+      ...
+    1..3
+ok 2 - unit comparison: consolidated real numbers, unit scoping and tenant isolation
+  ---
+  duration_ms: 6369.5546
+  type: 'test'
+  ...
+# Subtest: WhatsApp AI attendant: autonomous conversations with real tools, memory, safety and isolation
+    # Subtest: 1. starts a reservation, switches to payment, delivery and address, then resumes the reservation ÔÇö and the booking is real
+    ok 1 - 1. starts a reservation, switches to payment, delivery and address, then resumes the reservation ÔÇö and the booking is real
+      ---
+      duration_ms: 832.5642
+      type: 'test'
+      ...
+    # Subtest: 2. starts an order, asks about delivery, changes the order, confirms it, and changes it again after it was placed
+    ok 2 - 2. starts an order, asks about delivery, changes the order, confirms it, and changes it again after it was placed
+      ---
+      duration_ms: 909.9981
+      type: 'test'
+      ...
+    # Subtest: 3. three different questions in one message are answered together, each from real data
+    ok 3 - 3. three different questions in one message are answered together, each from real data
+      ---
+      duration_ms: 53.6959
+      type: 'test'
+      ...
+    # Subtest: 4. changes subject several times and informal text; the open reservation is never lost and the words reach the model untouched
+    ok 4 - 4. changes subject several times and informal text; the open reservation is never lost and the words reach the model untouched
+      ---
+      duration_ms: 337.2238
+      type: 'test'
+      ...
+    # Subtest: 5. comes back after a long time: history, the reservation draft and the notice about the silence are there; the stale cart is gone
+    ok 5 - 5. comes back after a long time: history, the reservation draft and the notice about the silence are there; the stale cart is gone
+      ---
+      duration_ms: 380.8745
+      type: 'test'
+      ...
+    # Subtest: 6. cancellation always needs the customer: not in the same turn, not without his own words, and only inside the rules
+    ok 6 - 6. cancellation always needs the customer: not in the same turn, not without his own words, and only inside the rules
+      ---
+      duration_ms: 1181.7582
+      type: 'test'
+      ...
+    # Subtest: 7. questions the restaurant cannot answer are admitted, logged for the team and offered to a person ÔÇö never invented
+    ok 7 - 7. questions the restaurant cannot answer are admitted, logged for the team and offered to a person ÔÇö never invented
+      ---
+      duration_ms: 170.0552
+      type: 'test'
+      ...
+    # Subtest: 8. an operation without availability is refused by the backend with real alternatives; rules for hours and party size hold
+    ok 8 - 8. an operation without availability is refused by the backend with real alternatives; rules for hours and party size hold
+      ---
+      duration_ms: 325.8105
+      type: 'test'
+      ...
+    # Subtest: 9. hands over to a person, stays silent meanwhile, and returns to the robot with the whole story (panel button or the customer asking)
+    ok 9 - 9. hands over to a person, stays silent meanwhile, and returns to the robot with the whole story (panel button or the customer asking)
+      ---
+      duration_ms: 222.9955
+      type: 'test'
+      ...
+    # Subtest: 10. isolation: customers and restaurants never see or change each otherÔÇÖs data
+    ok 10 - 10. isolation: customers and restaurants never see or change each otherÔÇÖs data
+      ---
+      duration_ms: 188.5472
+      type: 'test'
+      ...
+    # Subtest: 11. an operation runs once: repeated calls, redelivered messages and parallel restarts never duplicate a reservation or an order
+    ok 11 - 11. an operation runs once: repeated calls, redelivered messages and parallel restarts never duplicate a reservation or an order
+      ---
+      duration_ms: 126.565
+      type: 'test'
+      ...
+    # Subtest: 12. safety nets: invented confirmations are caught, big orders and disabled abilities are refused, no AI means the classic bot answers
+    ok 12 - 12. safety nets: invented confirmations are caught, big orders and disabled abilities are refused, no AI means the classic bot answers
+      ---
+      duration_ms: 322.836
+      type: 'test'
+      ...
+    # Subtest: 13. the panel: status, simulator (real data, nothing written), action log and what the attendant remembers
+    ok 13 - 13. the panel: status, simulator (real data, nothing written), action log and what the attendant remembers
+      ---
+      duration_ms: 619.8444
+      type: 'test'
+      ...
+    # Subtest: 14. cupom real: desconto no resumo ANTES da confirma├º├úo, cupom inv├ílido ├® explicado e nunca guarda o pedido ref├®m
+    ok 14 - 14. cupom real: desconto no resumo ANTES da confirma├º├úo, cupom inv├ílido ├® explicado e nunca guarda o pedido ref├®m
+      ---
+      duration_ms: 365.6014
+      type: 'test'
+      ...
+    # Subtest: 15. VIP vem do cadastro real (a mesma regra determin├¡stica do CRM), nunca da palavra do cliente
+    ok 15 - 15. VIP vem do cadastro real (a mesma regra determin├¡stica do CRM), nunca da palavra do cliente
+      ---
+      duration_ms: 113.1436
+      type: 'test'
+      ...
+    # Subtest: 16. personaliza├º├úo por produto (┬º7): retirada/troca de ingredientes validadas contra a receita real e virando nota na cozinha
+    ok 16 - 16. personaliza├º├úo por produto (┬º7): retirada/troca de ingredientes validadas contra a receita real e virando nota na cozinha
+      ---
+      duration_ms: 305.4127
+      type: 'test'
+      ...
+    1..16
+ok 3 - WhatsApp AI attendant: autonomous conversations with real tools, memory, safety and isolation
+  ---
+  duration_ms: 11039.9173
+  type: 'test'
+  ...
+# Subtest: WhatsApp bot, QR session manager and panel API
+    # Subtest: answers about the restaurant with real data
+    ok 1 - answers about the restaurant with real data
+      ---
+      duration_ms: 697.2273
+      type: 'test'
+      ...
+    # Subtest: order status is only disclosed to the phone that placed the order
+    ok 2 - order status is only disclosed to the phone that placed the order
+      ---
+      duration_ms: 129.3538
+      type: 'test'
+      ...
+    # Subtest: unknown questions are recorded and can use the AI fallback only when enabled
+    ok 3 - unknown questions are recorded and can use the AI fallback only when enabled
+      ---
+      duration_ms: 287.2298
+      type: 'test'
+      ...
+    # Subtest: handoff silences the bot, opt-out stops messages, disabled bot stays quiet
+    ok 4 - handoff silences the bot, opt-out stops messages, disabled bot stays quiet
+      ---
+      duration_ms: 178.5264
+      type: 'test'
+      ...
+    # Subtest: guided reservation creates a pending reservation only after confirmation
+    ok 5 - guided reservation creates a pending reservation only after confirmation
+      ---
+      duration_ms: 162.8117
+      type: 'test'
+      ...
+    # Subtest: QR session manager connects, answers customers and sends queued automatic messages
+    ok 6 - QR session manager connects, answers customers and sends queued automatic messages
+      ---
+      duration_ms: 1028.5571
+      type: 'test'
+      ...
+    # Subtest: stale queued messages expire instead of being sent days later
+    ok 7 - stale queued messages expire instead of being sent days later
+      ---
+      duration_ms: 79.1978
+      type: 'test'
+      ...
+    # Subtest: panel API: auto messages, knowledge base, simulator, conversations, tenant isolation
+    ok 8 - panel API: auto messages, knowledge base, simulator, conversations, tenant isolation
+      ---
+      duration_ms: 560.1235
+      type: 'test'
+      ...
+    # Subtest: order events queue automatic messages with the editable texts
+    ok 9 - order events queue automatic messages with the editable texts
+      ---
+      duration_ms: 433.2912
+      type: 'test'
+      ...
+    1..9
+ok 4 - WhatsApp bot, QR session manager and panel API
+  ---
+  duration_ms: 8659.5977
+  type: 'test'
+  ...
+# Subtest: classic conversation: free subject changes, several questions at once, resumable bookings, no repeats, no duplicates
+    # Subtest: 1. changing subject in the middle of a reservation never traps the customer; the booking waits, parks itself and resumes
+    ok 1 - 1. changing subject in the middle of a reservation never traps the customer; the booking waits, parks itself and resumes
+      ---
+      duration_ms: 840.356
+      type: 'test'
+      ...
+    # Subtest: 2. several questions in one message are all answered, in the order asked, with real data
+    ok 2 - 2. several questions in one message are all answered, in the order asked, with real data
+      ---
+      duration_ms: 204.9703
+      type: 'test'
+      ...
+    # Subtest: 3. details given up front, corrections at the confirmation, and never a duplicate booking
+    ok 3 - 3. details given up front, corrections at the confirmation, and never a duplicate booking
+      ---
+      duration_ms: 355.2041
+      type: 'test'
+      ...
+    # Subtest: 3b. two confirmations at the very same instant (or from two chats of the same phone) book once
+    ok 4 - 3b. two confirmations at the very same instant (or from two chats of the same phone) book once
+      ---
+      duration_ms: 238.6619
+      type: 'test'
+      ...
+    # Subtest: 4. cancelling or giving up ends the booking, and bare numbers go back to meaning the numbered options
+    ok 5 - 4. cancelling or giving up ends the booking, and bare numbers go back to meaning the numbered options
+      ---
+      duration_ms: 605.1807
+      type: 'test'
+      ...
+    # Subtest: 5. impossible, past or closed times are explained and the customer keeps going
+    ok 6 - 5. impossible, past or closed times are explained and the customer keeps going
+      ---
+      duration_ms: 566.7422
+      type: 'test'
+      ...
+    # Subtest: 6. what is not understood escalates (options, then help, then a person) instead of repeating itself
+    ok 7 - 6. what is not understood escalates (options, then help, then a person) instead of repeating itself
+      ---
+      duration_ms: 460.2691
+      type: 'test'
+      ...
+    # Subtest: 7. questions about an existing reservation or order are not new bookings; cancelling something already made calls a person
+    ok 8 - 7. questions about an existing reservation or order are not new bookings; cancelling something already made calls a person
+      ---
+      duration_ms: 164.9393
+      type: 'test'
+      ...
+    # Subtest: 8. "e s├íbado?" after a question about hours, and the same question twice is flagged as a repeat
+    ok 9 - 8. "e s├íbado?" after a question about hours, and the same question twice is flagged as a repeat
+      ---
+      duration_ms: 156.8564
+      type: 'test'
+      ...
+    # Subtest: 9. customers and restaurants are isolated; a conversation continues after a restart because its state lives in the database
+    ok 10 - 9. customers and restaurants are isolated; a conversation continues after a restart because its state lives in the database
+      ---
+      duration_ms: 174.5819
+      type: 'test'
+      ...
+    # Subtest: 10. a burst of messages typed in pieces gets one answer, in order; a re-delivered message is answered once
+    ok 11 - 10. a burst of messages typed in pieces gets one answer, in order; a re-delivered message is answered once
+      ---
+      duration_ms: 1298.4893
+      type: 'test'
+      ...
+    1..11
+ok 5 - classic conversation: free subject changes, several questions at once, resumable bookings, no repeats, no duplicates
+  ---
+  duration_ms: 5861.5595
+  type: 'test'
+  ...
+# Subtest: inbound resilience: queued messages, private numbers, media, duplicates and isolation between restaurants
+    # Subtest: a message that waited in WhatsApp's queue a few minutes is kept with the time the customer sent it and still answered
+    ok 1 - a message that waited in WhatsApp's queue a few minutes is kept with the time the customer sent it and still answered
+      ---
+      duration_ms: 322.8188
+      type: 'test'
+      ...
+    # Subtest: a message that waited hours is kept for the staff, counted as unread and never answered by the robot
+    ok 2 - a message that waited hours is kept for the staff, counted as unread and never answered by the robot
+      ---
+      duration_ms: 211.7187
+      type: 'test'
+      ...
+    # Subtest: the same message delivered twice (live and from the queue) is stored and answered once
+    ok 3 - the same message delivered twice (live and from the queue) is stored and answered once
+      ---
+      duration_ms: 288.6803
+      type: 'test'
+      ...
+    # Subtest: a customer with a private number (LID) is answered at the LID, and the phone is filled in when it becomes known
+    ok 4 - a customer with a private number (LID) is answered at the LID, and the phone is filled in when it becomes known
+      ---
+      duration_ms: 202.4488
+      type: 'test'
+      ...
+    # Subtest: an audio gets one polite note asking for text (not a second one), a sticker gets none, and both are in the history
+    ok 5 - an audio gets one polite note asking for text (not a second one), a sticker gets none, and both are in the history
+      ---
+      duration_ms: 454.6028
+      type: 'test'
+      ...
+    # Subtest: restaurants never see each other's customers, even with the same WhatsApp address
+    ok 6 - restaurants never see each other's customers, even with the same WhatsApp address
+      ---
+      duration_ms: 210.5357
+      type: 'test'
+      ...
+    # Subtest: the manager says what it really did: sockets, messages stored, answered and left for the staff
+    ok 7 - the manager says what it really did: sockets, messages stored, answered and left for the staff
+      ---
+      duration_ms: 2.5627
+      type: 'test'
+      ...
+    # Subtest: a number that used up its minute does not hold the manager: its messages wait while the other restaurant's go out in the same pass
+    ok 8 - a number that used up its minute does not hold the manager: its messages wait while the other restaurant's go out in the same pass
+      ---
+      duration_ms: 104.7235
+      type: 'test'
+      ...
+    # Subtest: an outbox message can never touch another restaurant's conversation line, whatever its payload says
+    ok 9 - an outbox message can never touch another restaurant's conversation line, whatever its payload says
+      ---
+      duration_ms: 140.6628
+      type: 'test'
+      ...
+    1..9
+ok 6 - inbound resilience: queued messages, private numbers, media, duplicates and isolation between restaurants
+  ---
+  duration_ms: 2636.1853
+  type: 'test'
+  ...
+# Subtest: durable pipeline: replies are written before they are sent, nothing is lost to a failure or a restart, and the panel shows what really happened
+    # Subtest: a reply is written before it is sent, keeps the same WhatsApp id when the first send fails, and is delivered once the connection works
+    ok 1 - a reply is written before it is sent, keeps the same WhatsApp id when the first send fails, and is delivered once the connection works
+      ---
+      duration_ms: 341.7534
+      type: 'test'
+      ...
+    # Subtest: the customer's phone reports delivery and reading; a late "delivered" never undoes "read"
+    ok 2 - the customer's phone reports delivery and reading; a late "delivered" never undoes "read"
+      ---
+      duration_ms: 690.6949
+      type: 'test'
+      ...
+    # Subtest: a reply that keeps failing is marked as failed with the reason, and "send again" brings it back to the queue and delivers it
+    ok 3 - a reply that keeps failing is marked as failed with the reason, and "send again" brings it back to the queue and delivers it
+      ---
+      duration_ms: 914.7177
+      type: 'test'
+      ...
+    # Subtest: a reply WhatsApp refuses after accepting it is shown as failed with the reason; one the phone already confirmed stays confirmed
+    ok 4 - a reply WhatsApp refuses after accepting it is shown as failed with the reason; one the phone already confirmed stays confirmed
+      ---
+      duration_ms: 311.2178
+      type: 'test'
+      ...
+    # Subtest: a reply the staff sent again belongs to the outbox: the sweep that re-sends queued replies leaves it alone, so it can never go out twice
+    ok 5 - a reply the staff sent again belongs to the outbox: the sweep that re-sends queued replies leaves it alone, so it can never go out twice
+      ---
+      duration_ms: 222.2489
+      type: 'test'
+      ...
+    # Subtest: an outbox message keeps its WhatsApp id through every retry; a manual "send again" starts a new one
+    ok 6 - an outbox message keeps its WhatsApp id through every retry; a manual "send again" starts a new one
+      ---
+      duration_ms: 60.8433
+      type: 'test'
+      ...
+    # Subtest: a message that went out is never sent under a new id because recording it failed: it goes again with the same id and is recorded once
+    ok 7 - a message that went out is never sent under a new id because recording it failed: it goes again with the same id and is recorded once
+      ---
+      duration_ms: 28.7428
+      type: 'test'
+      ...
+    # Subtest: a receipt that arrives while a message is still being recorded never creates a second line for it
+    ok 8 - a receipt that arrives while a message is still being recorded never creates a second line for it
+      ---
+      duration_ms: 117.3947
+      type: 'test'
+      ...
+    # Subtest: after a crash, a customer message nobody handled is answered; one already answered, or too old, is not
+    ok 9 - after a crash, a customer message nobody handled is answered; one already answered, or too old, is not
+      ---
+      duration_ms: 351.8058
+      type: 'test'
+      ...
+    # Subtest: something typed on the restaurant's own phone joins the conversation and pauses the robot; the echo of the robot's own message and chats the system never saw are ignored
+    ok 10 - something typed on the restaurant's own phone joins the conversation and pauses the robot; the echo of the robot's own message and chats the system never saw are ignored
+      ---
+      duration_ms: 397.9334
+      type: 'test'
+      ...
+    # Subtest: a message typed in the panel is "sending" at once, retried with a pause after a hiccup, sent with its own id and answered at the private-number address too
+    ok 11 - a message typed in the panel is "sending" at once, retried with a pause after a hiccup, sent with its own id and answered at the private-number address too
+      ---
+      duration_ms: 77.236
+      type: 'test'
+      ...
+    # Subtest: the number proves it is alive: heartbeat, last customer message and last reply are saved by the manager
+    ok 12 - the number proves it is alive: heartbeat, last customer message and last reply are saved by the manager
+      ---
+      duration_ms: 16.881
+      type: 'test'
+      ...
+    # Subtest: a socket that never opens is dropped and opened again
+    ok 13 - a socket that never opens is dropped and opened again
+      ---
+      duration_ms: 11.09
+      type: 'test'
+      ...
+    1..13
+ok 7 - durable pipeline: replies are written before they are sent, nothing is lost to a failure or a restart, and the panel shows what really happened
+  ---
+  duration_ms: 7560.7528
+  type: 'test'
+  ...
+# Subtest: connection policy: a paired number is never given up, a lost pairing is reported, and numbers an earlier version abandoned are resumed
+    # Subtest: a number paired before keeps being retried after any number of failed attempts; one never paired stops generating codes nobody reads
+    ok 1 - a number paired before keeps being retried after any number of failed attempts; one never paired stops generating codes nobody reads
+      ---
+      duration_ms: 626.968
+      type: 'test'
+      ...
+    # Subtest: when WhatsApp asks a paired number for a QR Code the pairing is lost: the session says so and is ready to pair again
+    ok 2 - when WhatsApp asks a paired number for a QR Code the pairing is lost: the session says so and is ready to pair again
+      ---
+      duration_ms: 83.2668
+      type: 'test'
+      ...
+    # Subtest: a paired number that an earlier version gave up on is connected again once; a never-paired one and one the owner disconnected stay as they are
+    ok 3 - a paired number that an earlier version gave up on is connected again once; a never-paired one and one the owner disconnected stay as they are
+      ---
+      duration_ms: 3.3436
+      type: 'test'
+      ...
+    # Subtest: a link the phone accepted but whose first connection never completed is resumed with the saved pairing; WhatsApp's "restart" right after a scan is not a failure
+    ok 4 - a link the phone accepted but whose first connection never completed is resumed with the saved pairing; WhatsApp's "restart" right after a scan is not a failure
+      ---
+      duration_ms: 627.931
+      type: 'test'
+      ...
+    # Subtest: saved credentials that WhatsApp refuses (it asks for a QR Code) are removed so the next "Conectar" is a clean first pairing
+    ok 5 - saved credentials that WhatsApp refuses (it asks for a QR Code) are removed so the next "Conectar" is a clean first pairing
+      ---
+      duration_ms: 39.3933
+      type: 'test'
+      ...
+    # Subtest: WhatsApp itself ends a connected session (401, the linked device was removed): the saved pairing is discarded, nothing reconnects by itself, the history stays, and "Conectar" starts a clean first pairing
+    ok 6 - WhatsApp itself ends a connected session (401, the linked device was removed): the saved pairing is discarded, nothing reconnects by itself, the history stays, and "Conectar" starts a clean first pairing
+      ---
+      duration_ms: 185.7233
+      type: 'test'
+      ...
+    1..6
+ok 8 - connection policy: a paired number is never given up, a lost pairing is reported, and numbers an earlier version abandoned are resumed
+  ---
+  duration_ms: 1864.6291
+  type: 'test'
+  ...
+# Subtest: the 22 attendant tools are registered with valid specs and honest capability switches
+ok 9 - the 22 attendant tools are registered with valid specs and honest capability switches
+  ---
+  duration_ms: 35.6089
+  type: 'test'
+  ...
+# Subtest: tools that change memory or preferences, date resolution, the invented-price guard and the repeat guard ÔÇö through the real attendant loop
+    # Subtest: resolve_datetime turns "amanh├ú 20h" into the exact date in the restaurant time zone
+    ok 1 - resolve_datetime turns "amanh├ú 20h" into the exact date in the restaurant time zone
+      ---
+      duration_ms: 416.6991
+      type: 'test'
+      ...
+    # Subtest: update_memory persists what the customer asked to remember, and survives a restart (it lives in the database)
+    ok 2 - update_memory persists what the customer asked to remember, and survives a restart (it lives in the database)
+      ---
+      duration_ms: 281.0303
+      type: 'test'
+      ...
+    # Subtest: set_message_preferences stops and restores automatic messages for this customer only
+    ok 3 - set_message_preferences stops and restores automatic messages for this customer only
+      ---
+      duration_ms: 149.9254
+      type: 'test'
+      ...
+    # Subtest: personality, tone and the ownerÔÇÖs own instructions set in the panel reach the attendant (and cannot override the safety rules)
+    ok 4 - personality, tone and the ownerÔÇÖs own instructions set in the panel reach the attendant (and cannot override the safety rules)
+      ---
+      duration_ms: 82.183
+      type: 'test'
+      ...
+    # Subtest: an invented price never reaches the customer: the model is sent back to the tools, then the real value is used
+    ok 5 - an invented price never reaches the customer: the model is sent back to the tools, then the real value is used
+      ---
+      duration_ms: 92.0165
+      type: 'test'
+      ...
+    # Subtest: a model that keeps inventing prices gets a human, not a made-up number
+    ok 6 - a model that keeps inventing prices gets a human, not a made-up number
+      ---
+      duration_ms: 64.7648
+      type: 'test'
+      ...
+# [agent] unavailable for this message (REPEATED); the classic bot answers
+    # Subtest: a reply that merely repeats the previous one to a new question is sent back once; if it persists the classic bot answers by intent
+    ok 7 - a reply that merely repeats the previous one to a new question is sent back once; if it persists the classic bot answers by intent
+      ---
+      duration_ms: 153.5403
+      type: 'test'
+      ...
+    1..7
+ok 10 - tools that change memory or preferences, date resolution, the invented-price guard and the repeat guard ÔÇö through the real attendant loop
+  ---
+  duration_ms: 1756.6511
+  type: 'test'
+  ...
+# Subtest: WhatsApp outbox preserves JSON payloads and validates input
+ok 11 - WhatsApp outbox preserves JSON payloads and validates input
+  ---
+  duration_ms: 544.1525
+  type: 'test'
+  ...
+1..11
+# tests 85
+# suites 0
+# pass 85
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 14286.3404

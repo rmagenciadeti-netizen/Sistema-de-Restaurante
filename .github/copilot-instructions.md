@@ -6,7 +6,7 @@
 - **Não** execute a suíte completa de testes de integração a cada pequena alteração.
 
 ## 2. Banco de Dados e Ambiente
-- **Nunca** execute comandos de deploy ou migração em banco remoto (`npm run db:deploy`, `db:push` ou scripts que dependam de conexão externa com o Neon/PostgreSQL) durante o desenvolvimento.
+- **Nunca** execute comandos de deploy ou migração em banco remoto (`npm run db:deploy`, `db:push` ou scripts que dependam de conexão externa com o Supabase/PostgreSQL) durante o desenvolvimento.
 - Caso precise validar esquemas, utilize apenas comandos locais como `npm run db:generate` ou `npm run db:validate`.
 
 ## 3. Build e Fluxo de Trabalho

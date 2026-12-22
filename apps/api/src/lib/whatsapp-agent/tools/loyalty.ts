@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { expireIfIdle, isBirthdayMonth, LoyaltyError, redeemPoints, redeemValue } from '../../loyalty';
+import { classifyCustomer, type Segment } from '../../crm';
 import { serializable } from '../../serializable';
 import { last8 } from '../../whatsapp-auto';
 import { samePhone } from '../../whatsapp-text';
@@ -7,6 +8,11 @@ import { touch } from '../memory';
 import { defineTool, type ToolContext, type ToolDef } from '../types';
 import { consumePending, requireConfirmation } from './confirm';
 import { fail, money, needPhone, ok, verifiedPhone } from './common';
+
+// Same segments the CRM page shows (lib/crm); the customer-facing label is neutral, never a promise of benefit.
+export const SEGMENT_LABELS: Record<Segment, string> = {
+  VIP: 'Cliente VIP', RECURRING: 'Cliente recorrente', NEW: 'Cliente novo', AT_RISK: 'Não compra há um tempo', INACTIVE: 'Sem compras concluídas ainda',
+};
 
 // The customer of this very conversation. The WhatsApp number is the identity: like loadMyOrders, the match is the phone of this conversation (a number
 // shared between two contacts never sees another customer's balance).
@@ -38,11 +44,21 @@ export const getLoyaltySummary = defineTool({
     if (!customer) return fail('CUSTOMER_NOT_FOUND', 'Este número ainda não tem cadastro de cliente. O cliente começa a acumular pontos com o primeiro pedido concluído.');
     const balance = await freshBalance(ctx, customer.id);
     const value = redeemValue(balance, config);
+    // Real VIP recognition: the SAME deterministic rule the CRM page shows (completed orders vs the tenant's average spend), computed from data —
+    // never from the customer claiming to be VIP. One grouped query yields both this customer's stats and the tenant average over active customers.
+    const sums = await ctx.db.order.groupBy({ by: ['customerId'], where: { tenantId: ctx.tenantId, status: 'COMPLETED', customer: { active: true } }, _count: true, _sum: { total: true }, _min: { createdAt: true }, _max: { createdAt: true } });
+    const mine = sums.find(row => row.customerId === customer.id);
+    const stats = mine
+      ? { id: customer.id, orders: mine._count, spent: Number(mine._sum.total ?? 0), firstOrderAt: mine._min.createdAt, lastOrderAt: mine._max.createdAt }
+      : { id: customer.id, orders: 0, spent: 0, firstOrderAt: null, lastOrderAt: null };
+    const average = sums.length ? sums.reduce((acc, row) => acc + Number(row._sum.total ?? 0), 0) / sums.length : 0;
+    const segment = classifyCustomer(stats, average, ctx.now);
     return ok({
       balance, valueInMoney: Number(value.toFixed(2)), pointsPerReal: config.pointsPerReal,
       minRedeemPoints: config.minRedeemPoints, couponValidDays: config.couponValidDays, pointsExpireAfterDays: config.validityDays || null,
       birthdayThisMonth: isBirthdayMonth(customer.birthDate, ctx.now),
-    }, `Saldo: ${balance} ponto(s)${balance > 0 ? ` (~${money(value)})` : ''}`);
+      segment, segmentLabel: SEGMENT_LABELS[segment], vip: segment === 'VIP',
+    }, `Saldo: ${balance} ponto(s)${balance > 0 ? ` (~${money(value)})` : ''}; classificação real: ${SEGMENT_LABELS[segment]}`);
   },
 });
 

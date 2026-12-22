@@ -15,3 +15,5 @@ npm-debug.log*
 # local backups and recovery archives
 /backups/
 RM-RECUPERACAO-COMPLETA.tar.gz
+
+/backups/

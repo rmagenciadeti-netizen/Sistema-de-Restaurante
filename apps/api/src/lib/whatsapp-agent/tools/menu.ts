@@ -2,7 +2,8 @@ import { randomBytes } from 'node:crypto';
 import { OrderChannel, Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { hiddenCategoryIds } from '../../menu-visibility';
-import { OrderEngineError, priceOrderLines } from '../../order-engine';
+import { computeDiscount, couponProblem, OrderEngineError, priceOrderLines } from '../../order-engine';
+import { mergeNotes, planIngredientChanges } from '../../personalization';
 import { offeredInStore, paymentOptions } from '../../payment-methods';
 import { effectiveUnitPrice, type ActivePromotion } from '../../promotions';
 import { distinctiveWords, matchScore, normalizeText } from '../../whatsapp-text';
@@ -11,15 +12,16 @@ import { defineTool, type ToolContext, type ToolDef, type ToolOutput } from '../
 import { clip, dateField, fail, money, num, ok, timeField, toInstant, tzOf, describeInstant } from './common';
 
 export type MenuGroup = { id: string; name: string; min: number; max: number; options: { id: string; name: string; price: number }[] };
-export type MenuProduct = { id: string; name: string; description: string | null; category: string; price: number; promo: number | null; byWeight: boolean; fractional: boolean; available: boolean; packaging: boolean; isCombo: boolean; groups: MenuGroup[] };
+export type MenuProduct = { id: string; name: string; description: string | null; category: string; price: number; promo: number | null; byWeight: boolean; fractional: boolean; available: boolean; packaging: boolean; isCombo: boolean; groups: MenuGroup[]; allowIngredientRemoval: boolean; allowIngredientSubstitution: boolean; recipeIngredients: string[] };
 
-// The menu the customer may order from: same visibility rules as the virtual store (active, not venue-only, not a component, category schedule, unit prices, live promotions).
+// The menu the customer may order from: same visibility rules as the virtual store (active, not venue-only, not a component, category schedule, unit prices, live promotions)
+// plus the product's own personalization switches and its recipe ingredients (so the agent can only offer removals/substitutions that really exist).
 export async function loadAgentMenu(ctx: ToolContext): Promise<MenuProduct[]> {
   const unitScope = ctx.unitId ? { OR: [{ unitId: ctx.unitId }, { unitId: null }] } : {};
   const [products, hidden, promoRows, unitPrices] = await Promise.all([
     ctx.db.product.findMany({
       where: { tenantId: ctx.tenantId, active: true, localOnly: false, isComponent: false, ...unitScope },
-      select: { id: true, name: true, description: true, price: true, soldByWeight: true, allowFractionalQuantity: true, stockControlled: true, stockQuantity: true, packagingEnabled: true, isCombo: true, category: { select: { id: true, name: true } }, modifierGroups: { select: { group: { select: { id: true, name: true, minSelect: true, maxSelect: true, active: true, options: { where: { active: true }, select: { id: true, name: true, price: true }, orderBy: { name: 'asc' } } } } } } },
+      select: { id: true, name: true, description: true, price: true, soldByWeight: true, allowFractionalQuantity: true, stockControlled: true, stockQuantity: true, packagingEnabled: true, isCombo: true, allowIngredientRemoval: true, allowIngredientSubstitution: true, category: { select: { id: true, name: true } }, modifierGroups: { select: { group: { select: { id: true, name: true, minSelect: true, maxSelect: true, active: true, options: { where: { active: true }, select: { id: true, name: true, price: true }, orderBy: { name: 'asc' } } } } } }, recipe: { select: { ingredients: { select: { ingredient: { select: { id: true, name: true } } } } } } },
       orderBy: { name: 'asc' }, take: 500,
     }),
     hiddenCategoryIds(ctx.db, ctx.tenantId, ctx.now),
@@ -37,6 +39,7 @@ export async function loadAgentMenu(ctx: ToolContext): Promise<MenuProduct[]> {
       id: product.id, name: product.name, description: product.description, category: product.category?.name ?? 'Outros', price: Number(base), promo: price.lt(base) ? Number(price) : null,
       byWeight: product.soldByWeight, fractional: product.allowFractionalQuantity, available: !(product.stockControlled && Number(product.stockQuantity) <= 0), packaging: product.packagingEnabled, isCombo: product.isCombo,
       groups: product.modifierGroups.map(link => link.group).filter(group => group.active && group.options.length > 0).map(group => ({ id: group.id, name: group.name, min: group.minSelect, max: group.maxSelect, options: group.options.map(option => ({ id: option.id, name: option.name, price: Number(option.price) })) })),
+      allowIngredientRemoval: product.allowIngredientRemoval, allowIngredientSubstitution: product.allowIngredientSubstitution, recipeIngredients: (product.recipe?.ingredients ?? []).map(link => link.ingredient.name).filter(Boolean),
     });
   }
   return out;
@@ -45,6 +48,8 @@ export async function loadAgentMenu(ctx: ToolContext): Promise<MenuProduct[]> {
 const view = (product: MenuProduct) => ({
   id: product.id, name: product.name, category: product.category, description: clip(product.description, 140), price: product.price, promoPrice: product.promo, unit: product.byWeight ? 'kg (preço por quilo; informe o peso)' : 'un', available: product.available,
   ...(product.groups.length ? { options: product.groups.map(group => ({ group: group.name, required: group.min > 0, min: group.min, max: group.max, choices: group.options.slice(0, 20).map(option => ({ id: option.id, name: option.name, extraPrice: option.price })) })) } : {}),
+  ...(product.allowIngredientRemoval && product.recipeIngredients.length ? { removableIngredients: product.recipeIngredients } : {}),
+  ...(product.allowIngredientSubstitution && product.recipeIngredients.length ? { substitutableIngredients: product.recipeIngredients } : {}),
 });
 
 export const searchMenu = defineTool({
@@ -93,7 +98,7 @@ const toEngineItems = (items: DraftItem[]) => items.map(item => ({ productId: it
 
 export type DraftQuote = {
   lines: { lineId: string; name: string; quantity: number; weightKg: number | null; options: string[]; unitPrice: number; total: number; notes?: string }[];
-  subtotal: number; deliveryFee: number | null; total: number | null; goods: number;
+  subtotal: number; discount: number; coupon: { code: string; discount: number } | null; couponProblem: string | null; deliveryFee: number | null; total: number | null; goods: number;
   warnings: string[]; missing: string[]; zoneId: string | null; deliveryFeeOverride: boolean; paymentMethodId: string | null; paymentMethodName: string | null;
 };
 
@@ -106,6 +111,31 @@ export async function resolvePaymentMethod(ctx: ToolContext, wanted: string) {
   return { rows, found };
 }
 
+// The same coupon rules the order engine enforces at checkout, asked before the customer confirms: the summary must carry the REAL discount (and an
+// invalid coupon must be explained, never silently dropped or guessed). `code`/`problem` cover the invalid cases; `discount` is the real money off.
+export type CouponProblem = 'NOT_FOUND' | 'NOT_STARTED' | 'EXPIRED' | 'EXHAUSTED' | 'MIN_ORDER';
+
+export type CouponEvaluation =
+  | { ok: true; code: string; discount: number }
+  | { ok: false; code: string; problem: CouponProblem; message: string };
+
+export const couponProblemMessage = (problem: CouponProblem, couponCode: string, minOrder: number | null): string =>
+  ({
+    NOT_FOUND: `O cupom "${couponCode}" não existe ou está inativo neste restaurante.`,
+    NOT_STARTED: `O cupom ${couponCode} ainda não começou a valer.`,
+    EXPIRED: `O cupom ${couponCode} já venceu.`,
+    EXHAUSTED: `O cupom ${couponCode} já esgotou os usos disponíveis.`,
+    MIN_ORDER: `O cupom ${couponCode} exige um pedido de pelo menos ${money(minOrder ?? 0)}.`,
+  })[problem];
+
+export async function evaluateCoupon(ctx: ToolContext, code: string, subtotal: Prisma.Decimal): Promise<CouponEvaluation> {
+  const coupon = await ctx.db.coupon.findFirst({ where: { tenantId: ctx.tenantId, code: code.trim().toUpperCase(), active: true }, select: { code: true, type: true, value: true, minOrder: true, maxUses: true, usedCount: true, validFrom: true, validUntil: true } });
+  if (!coupon) return { ok: false, code, problem: 'NOT_FOUND', message: couponProblemMessage('NOT_FOUND', code, null) };
+  const why = couponProblem(coupon, subtotal, ctx.now);
+  if (why) return { ok: false, code: coupon.code, problem: why, message: couponProblemMessage(why, coupon.code, coupon.minOrder ? Number(coupon.minOrder) : null) };
+  return { ok: true, code: coupon.code, discount: Number(computeDiscount(coupon, subtotal)) };
+}
+
 // Prices the current draft with the real order engine and computes what is still missing for the order to be placed.
 export async function quoteDraft(ctx: ToolContext): Promise<{ ok: true; quote: DraftQuote } | { ok: false; code: string; message: string }> {
   const d = ctx.memory.order; const f = ctx.env.settings.fulfillment;
@@ -115,7 +145,16 @@ export async function quoteDraft(ctx: ToolContext): Promise<{ ok: true; quote: D
   catch (error) { if (error instanceof OrderEngineError) return { ok: false, code: error.reason, message: explainOrderError(error.reason) }; throw error; }
   const lines = priced.lines.map((line, index) => ({ lineId: d.items[index].id, name: line.product.name, quantity: Number(line.quantity), weightKg: line.weightKg ? Number(line.weightKg) : null, options: line.selected.map(entry => `${entry.option.name}${entry.quantity > 1 ? ` x${entry.quantity}` : ''}`), unitPrice: Number(line.unitPrice), total: Number(line.total), ...(line.notes ? { notes: line.notes } : {}) }));
   const subtotal = Number(priced.subtotal);
+  // The coupon follows the EXACT rules the order will be charged with (same helpers as the engine): the discount is real, and minimums/free delivery
+  // compare against subtotal − discount, matching store-order. A rejected coupon is explained honestly and the cart simply continues without it.
   const warnings: string[] = []; const missing: string[] = [];
+  let discount = 0; let coupon: DraftQuote['coupon'] = null; let couponProblemText: string | null = null;
+  if (d.couponCode) {
+    const evaluated = await evaluateCoupon(ctx, d.couponCode, priced.subtotal);
+    if (evaluated.ok) { discount = evaluated.discount; coupon = { code: evaluated.code, discount: evaluated.discount }; }
+    else { couponProblemText = evaluated.message; warnings.push(evaluated.message); }
+  }
+  const goods = Number((subtotal - discount).toFixed(2));
   if (d.items.length === 0) missing.push('itens do pedido');
   if (!d.fulfillment) missing.push('entrega ou retirada');
   let deliveryFee: number | null = d.fulfillment === 'TAKEAWAY' ? 0 : null; let zoneId: string | null = null; let override = false;
@@ -128,11 +167,11 @@ export async function quoteDraft(ctx: ToolContext): Promise<{ ok: true; quote: D
       if (zones === 0) deliveryFee = 0;
       else if (ctx.memory.delivery.zoneId) {
         const zone = await ctx.db.deliveryZone.findFirst({ where: { id: ctx.memory.delivery.zoneId, tenantId: ctx.tenantId, active: true } });
-        if (zone) { deliveryFee = Number(zone.fee); zoneId = zone.id; if (zone.minOrder && subtotal < Number(zone.minOrder)) warnings.push(`Pedido mínimo para ${zone.name}: ${money(zone.minOrder)}.`); } else missing.push('bairro/região de entrega');
+        if (zone) { deliveryFee = Number(zone.fee); zoneId = zone.id; if (zone.minOrder && goods < Number(zone.minOrder)) warnings.push(`Pedido mínimo para ${zone.name}: ${money(zone.minOrder)}.`); } else missing.push('bairro/região de entrega');
       } else missing.push('bairro/região de entrega');
     }
-    if (f.minDelivery > 0 && subtotal < f.minDelivery) warnings.push(`Pedido mínimo para entrega: ${money(f.minDelivery)} (faltam ${money(f.minDelivery - subtotal)}).`);
-    if (f.freeDeliveryMin > 0 && deliveryFee && deliveryFee > 0 && subtotal >= f.freeDeliveryMin) deliveryFee = 0;
+    if (f.minDelivery > 0 && goods < f.minDelivery) warnings.push(`Pedido mínimo para entrega: ${money(f.minDelivery)} (faltam ${money(f.minDelivery - goods)}).`);
+    if (f.freeDeliveryMin > 0 && deliveryFee && deliveryFee > 0 && goods >= f.freeDeliveryMin) deliveryFee = 0;
   }
   let paymentMethodId: string | null = null; let paymentMethodName: string | null = null;
   const methods = await resolvePaymentMethod(ctx, ctx.memory.payment.methodId ?? ctx.memory.payment.methodName ?? '');
@@ -140,11 +179,11 @@ export async function quoteDraft(ctx: ToolContext): Promise<{ ok: true; quote: D
   else if (methods.rows.length > 0) missing.push('forma de pagamento');
   if (!ctx.memory.profile.name && !ctx.customer.name) missing.push('nome do cliente');
   if (!(ctx.customer.phone && ctx.customer.phone.replace(/\D/g, '').length >= 8) && !ctx.memory.profile.phone) missing.push('telefone de contato');
-  return { ok: true, quote: { lines, subtotal, deliveryFee, total: deliveryFee === null ? null : Number((subtotal + deliveryFee).toFixed(2)), goods: subtotal, warnings, missing, zoneId, deliveryFeeOverride: override, paymentMethodId, paymentMethodName } };
+  return { ok: true, quote: { lines, subtotal, discount, coupon, couponProblem: couponProblemText, deliveryFee, total: deliveryFee === null ? null : Number((goods + deliveryFee).toFixed(2)), goods, warnings, missing, zoneId, deliveryFeeOverride: override, paymentMethodId, paymentMethodName } };
 }
 
 const draftView = (ctx: ToolContext, quote: DraftQuote) => ({
-  lines: quote.lines, subtotal: quote.subtotal, deliveryFee: quote.deliveryFee, estimatedTotal: quote.total,
+  lines: quote.lines, subtotal: quote.subtotal, discount: quote.discount, coupon: quote.coupon, couponProblem: quote.couponProblem, deliveryFee: quote.deliveryFee, estimatedTotal: quote.total,
   fulfillment: ctx.memory.order.fulfillment ?? null, address: ctx.memory.delivery.address ?? null, region: ctx.memory.delivery.zoneName ?? ctx.memory.delivery.neighborhood ?? null,
   payment: quote.paymentMethodName ?? ctx.memory.payment.methodName ?? null, changeFor: ctx.memory.payment.changeFor ?? null, notes: ctx.memory.order.notes ?? null, scheduledFor: ctx.memory.order.scheduledFor ? describeInstant(new Date(ctx.memory.order.scheduledFor), tzOf(ctx)).human : null,
   missing: quote.missing, warnings: quote.warnings,
@@ -153,11 +192,14 @@ const draftView = (ctx: ToolContext, quote: DraftQuote) => ({
 const itemSchema = z.object({
   productId: z.string().trim().min(1).max(60).describe('id do produto (de search_menu)'), quantity: z.number().positive().max(99).default(1), weightKg: z.number().positive().max(50).optional().describe('peso em kg, só para produtos vendidos por quilo'),
   optionIds: z.array(z.string().trim().max(60)).max(20).optional().describe('ids dos adicionais/opções escolhidos (de search_menu)'), notes: z.string().trim().max(200).optional().describe('observação do cliente para este item (ex.: sem cebola)'),
+  removeIngredients: z.array(z.string().trim().max(60)).max(10).optional().describe('ingredientes da receita que o cliente pediu para RETIRAR (use os nomes de removableIngredients do produto)'),
+  substituteIngredients: z.array(z.object({ from: z.string().trim().max(60).describe('ingrediente da receita (substitutableIngredients)'), to: z.string().trim().max(60).describe('ingrediente real do restaurante que entra no lugar') })).max(10).optional(),
 });
 
 type ItemAdd = z.infer<typeof itemSchema>;
-// Checks one requested item against the real menu (exists, in stock, options belong to it and satisfy each group's minimum/maximum).
-export function buildItem(menu: MenuProduct[], add: ItemAdd): { ok: true; product: MenuProduct; chosen: string[]; names: string[] } | { ok: false; out: ToolOutput } {
+// Checks one requested item against the real menu (exists, in stock, options belong to it and satisfy each group's minimum/maximum) and
+// validates personalization changes against the product's recipe (§7), turning them into canonical notes the kitchen reads on the ticket.
+export function buildItem(menu: MenuProduct[], add: ItemAdd, ingredientNames?: string[]): { ok: true; product: MenuProduct; chosen: string[]; names: string[]; notes?: string } | { ok: false; out: ToolOutput } {
   const product = menu.find(item => item.id === add.productId);
   if (!product) return { ok: false, out: fail('PRODUCT_NOT_FOUND', `O produto "${add.productId}" não está no cardápio. Use o id retornado por search_menu.`) };
   if (!product.available) return { ok: false, out: fail('OUT_OF_STOCK', `${product.name} está indisponível no momento.`) };
@@ -169,7 +211,21 @@ export function buildItem(menu: MenuProduct[], add: ItemAdd): { ok: true; produc
   const known = new Set(product.groups.flatMap(group => group.options.map(option => option.id)));
   const stray = chosen.find(id => !known.has(id));
   if (stray) return { ok: false, out: fail('OPTION_NOT_FOUND', `A opção "${stray}" não existe para ${product.name}.`) };
-  return { ok: true, product, chosen, names: chosen.map(id => product.groups.flatMap(group => group.options).find(option => option.id === id)!.name) };
+  let personalizationNotes: string[] = [];
+  if (add.removeIngredients?.length || add.substituteIngredients?.length) {
+    const plan = planIngredientChanges({
+      rules: { allowIngredientRemoval: product.allowIngredientRemoval, allowIngredientSubstitution: product.allowIngredientSubstitution },
+      recipeIngredients: product.recipeIngredients,
+      catalogIngredientNames: ingredientNames,
+      changes: [
+        ...(add.removeIngredients ?? []).map(ingredient => ({ kind: 'REMOVE' as const, ingredient })),
+        ...(add.substituteIngredients ?? []).map(entry => ({ kind: 'SUBSTITUTE' as const, ingredient: entry.from, substitute: entry.to })),
+      ],
+    });
+    if (!plan.ok) return { ok: false, out: fail(plan.code, plan.message) };
+    personalizationNotes = plan.notes;
+  }
+  return { ok: true, product, chosen, names: chosen.map(id => product.groups.flatMap(group => group.options).find(option => option.id === id)!.name), notes: mergeNotes(add.notes, personalizationNotes) };
 }
 
 export const orderDraftSchema = z.object({
@@ -179,7 +235,7 @@ export const orderDraftSchema = z.object({
   fulfillment: z.enum(['DELIVERY', 'TAKEAWAY']).optional().describe('DELIVERY = entrega; TAKEAWAY = retirada no local'),
   address: z.string().trim().max(300).optional().describe('endereço completo de entrega'), neighborhood: z.string().trim().max(80).optional().describe('bairro/região de entrega'),
   paymentMethod: z.string().trim().max(60).optional().describe('forma de pagamento escolhida pelo cliente (id ou nome de list_payment_methods)'), changeFor: z.number().positive().max(99999).optional().describe('valor da nota para o troco, se pagar em dinheiro'),
-  notes: z.string().trim().max(300).optional().describe('observação geral do pedido'), couponCode: z.string().trim().max(40).optional().describe('cupom informado pelo cliente'),
+  notes: z.string().trim().max(300).optional().describe('observação geral do pedido'), couponCode: z.string().trim().max(40).optional().describe('cupom informado pelo cliente (string vazia remove o cupom do pedido)'),
   scheduledDate: dateField.optional().describe('para pedido agendado: dia'), scheduledTime: timeField.optional().describe('para pedido agendado: hora'), unschedule: z.boolean().optional().describe('true para cancelar o agendamento e pedir para agora'),
   contactPhone: z.string().trim().max(20).optional().describe('telefone do cliente, SOMENTE se o WhatsApp não revela o número'), customerName: z.string().trim().max(60).optional(),
   clear: z.boolean().optional().describe('true para esvaziar o rascunho do pedido'),
@@ -187,7 +243,7 @@ export const orderDraftSchema = z.object({
 
 export const updateOrderDraft = defineTool({
   name: 'update_order_draft', kind: 'MEMORY', capability: 'orders', schema: orderDraftSchema,
-  description: 'Monta e ajusta o pedido em andamento (rascunho). Valida cada item com o cardápio real, calcula preços, taxa de entrega e total, e informa o que ainda falta ("missing") para finalizar. Pode ser chamada várias vezes, a qualquer momento da conversa; nada é enviado à cozinha até o cliente confirmar. Para pedir algo "da mesma forma que antes", consulte get_my_orders.',
+  description: 'Monta e ajusta o pedido em andamento (rascunho). Valida cada item com o cardápio real (incluindo retirar/trocar ingredientes quando o produto permite), calcula preços, taxa de entrega e total, e informa o que ainda falta ("missing") para finalizar. Pode ser chamada várias vezes, a qualquer momento da conversa; nada é enviado à cozinha até o cliente confirmar. Para pedir algo "da mesma forma que antes", consulte get_my_orders.',
   async run(ctx, args) {
     const before = structuredClone({ order: ctx.memory.order, delivery: ctx.memory.delivery, payment: ctx.memory.payment, profile: ctx.memory.profile });
     const restore = () => { ctx.memory.order = before.order; ctx.memory.delivery = before.delivery; ctx.memory.payment = before.payment; ctx.memory.profile = before.profile; };
@@ -196,13 +252,16 @@ export const updateOrderDraft = defineTool({
     const draft = ctx.memory.order;
     if (args.addItems?.length) {
       const menu = await loadAgentMenu(ctx);
+      const ingredientNames = args.addItems.some(item => item.substituteIngredients?.length)
+        ? (await ctx.db.ingredient.findMany({ where: { tenantId: ctx.tenantId, active: true }, select: { name: true }, take: 1000 })).map(row => row.name)
+        : undefined;
       for (const add of args.addItems) {
-        const built = buildItem(menu, add);
+        const built = buildItem(menu, add, ingredientNames);
         if (!built.ok) { restore(); return built.out; }
-        const { product, chosen, names } = built;
-        const mergeable = !add.notes && !add.weightKg ? draft.items.find(item => item.productId === product.id && !item.notes && !item.weightKg && [...item.optionIds].sort().join() === [...chosen].sort().join()) : undefined;
+        const { product, chosen, names, notes } = built;
+        const mergeable = !notes && !add.weightKg ? draft.items.find(item => item.productId === product.id && !item.notes && !item.weightKg && [...item.optionIds].sort().join() === [...chosen].sort().join()) : undefined;
         if (mergeable) mergeable.quantity = Math.min(999, mergeable.quantity + add.quantity);
-        else draft.items.push({ id: lineId(), productId: product.id, name: product.name, quantity: add.quantity, ...(add.weightKg ? { weightKg: add.weightKg } : {}), optionIds: chosen, optionNames: names, ...(add.notes ? { notes: add.notes } : {}) });
+        else draft.items.push({ id: lineId(), productId: product.id, name: product.name, quantity: add.quantity, ...(add.weightKg ? { weightKg: add.weightKg } : {}), optionIds: chosen, optionNames: names, ...(notes ? { notes } : {}) });
       }
     }
     for (const removal of args.removeItems ?? []) draft.items = draft.items.filter(item => !(removal.lineId ? item.id === removal.lineId : removal.productId ? item.productId === removal.productId : false));
@@ -224,9 +283,10 @@ export const updateOrderDraft = defineTool({
     }
     if (args.changeFor) ctx.memory.payment = { ...ctx.memory.payment, changeFor: args.changeFor };
     if (args.notes) draft.notes = args.notes;
-    if (args.couponCode) {
+    if (args.couponCode !== undefined) {
       if (!ctx.agent.acceptCoupons) { restore(); return fail('COUPONS_NOT_ACCEPTED', 'Este restaurante não aceita cupom pelo atendimento automático. Explique com educação; se o cliente insistir, ofereça chamar um atendente.'); }
-      draft.couponCode = args.couponCode.toUpperCase();
+      // Empty string = the customer is removing the coupon; otherwise it is stored tentatively and only survives if the system validates it (below).
+      draft.couponCode = args.couponCode.trim().toUpperCase() || undefined;
     }
     if (args.unschedule) draft.scheduledFor = undefined;
     if (args.scheduledDate && args.scheduledTime) draft.scheduledFor = toInstant(args.scheduledDate, args.scheduledTime, tzOf(ctx)).toISOString();
@@ -236,7 +296,19 @@ export const updateOrderDraft = defineTool({
     draft.updatedAt = touch(ctx.now); ctx.memory.pending = ctx.memory.pending.filter(item => item.action !== 'place_order');
     const quoted = await quoteDraft(ctx);
     if (!quoted.ok) { restore(); return fail(quoted.code, quoted.message); }
-    return ok(draftView(ctx, quoted.quote), draft.items.length ? `Pedido em andamento: ${draft.items.length} linha(s), faltam: ${quoted.quote.missing.join(', ') || 'nada'}` : 'Pedido vazio');
+    let q = quoted.quote;
+    // A coupon the system rejects never stays in the draft (the order engine would refuse to create the order with it): it is dropped, the cart is
+    // requoted without it, and the model receives the reason so the customer hears WHY the discount did not apply.
+    let couponRejected: string | null = null;
+    if (args.couponCode !== undefined && !q.coupon) {
+      couponRejected = q.couponProblem;
+      draft.couponCode = undefined;
+      const again = await quoteDraft(ctx);
+      if (!again.ok) { restore(); return fail(again.code, again.message); }
+      q = again.quote;
+    }
+    const couponNote = q.coupon ? `; cupom ${q.coupon.code} aplicado (−${money(q.coupon.discount)})` : couponRejected ? `; cupom recusado: ${couponRejected}` : q.couponProblem ? `; cupom: ${q.couponProblem}` : '';
+    return ok({ ...draftView(ctx, q), ...(couponRejected ? { couponRejected } : {}) }, draft.items.length ? `Pedido em andamento: ${draft.items.length} linha(s), faltam: ${q.missing.join(', ') || 'nada'}${couponNote}` : `Pedido vazio${couponNote}`);
   },
 });
 

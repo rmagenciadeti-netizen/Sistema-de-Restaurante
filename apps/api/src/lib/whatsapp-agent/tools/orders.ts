@@ -13,7 +13,7 @@ import { consumePending, requireConfirmation } from './confirm';
 import { clip, describeInstant, fail, loadMyOrders, money, needPhone, num, ok, orderChangeability, orderRef, orderStatusTitle, tzOf, verifiedPhone, type OrderRow } from './common';
 import { buildItem, explainOrderError, loadAgentMenu, orderDraftSchema, quoteDraft, type DraftQuote } from './menu';
 
-const lineText = (line: DraftQuote['lines'][number]) => `${line.quantity}${line.weightKg ? ` (${line.weightKg} kg)` : 'x'} ${line.name}${line.options.length ? ` [${line.options.join(', ')}]` : ''} — ${money(line.total)}`;
+const lineText = (line: DraftQuote['lines'][number]) => `${line.quantity}${line.weightKg ? ` (${line.weightKg} kg)` : 'x'} ${line.name}${line.options.length ? ` [${line.options.join(', ')}]` : ''}${line.notes ? ` (${line.notes})` : ''} — ${money(line.total)}`;
 
 const orderView = (ctx: ToolContext, order: OrderRow) => {
   const change = orderChangeability(ctx, order);
@@ -56,6 +56,8 @@ export const placeOrder = defineTool({
     const when = d.scheduledFor ? describeInstant(new Date(d.scheduledFor), tzOf(ctx)).human : null;
     const summary = [
       ...q.lines.map(lineText), `Subtotal: ${money(q.subtotal)}`,
+      ...(q.coupon ? [`Cupom ${q.coupon.code}: −${money(q.coupon.discount)}`] : []),
+      ...(q.couponProblem ? [`O cupom informado NÃO foi aplicado: ${q.couponProblem} Diga isso ao cliente.`] : []),
       d.fulfillment === 'DELIVERY' ? `Entrega em: ${ctx.memory.delivery.address}${ctx.memory.delivery.zoneName ? ` (${ctx.memory.delivery.zoneName})` : ''} — taxa ${q.deliveryFee === 0 ? 'grátis' : money(q.deliveryFee ?? 0)}` : 'Retirada no local',
       `Total: ${money(total)}`, `Pagamento: ${q.paymentMethodName ?? 'a combinar'}${ctx.memory.payment.changeFor ? ` (troco para ${money(ctx.memory.payment.changeFor)})` : ''}`, ...(when ? [`Agendado para: ${when}`] : []), ...(d.notes ? [`Obs.: ${d.notes}`] : []),
     ].join('\n');
@@ -125,10 +127,13 @@ export const modifyOrder = defineTool({
     let lines: Line[] = original.filter(line => !drop.has(line.index)).map(({ index: _index, ...line }) => line);
     if (args.addItems?.length) {
       const menu = await loadAgentMenu(ctx);
+      const ingredientNames = args.addItems.some(item => item.substituteIngredients?.length)
+        ? (await ctx.db.ingredient.findMany({ where: { tenantId: ctx.tenantId, active: true }, select: { name: true }, take: 1000 })).map(row => row.name)
+        : undefined;
       for (const add of args.addItems) {
-        const built = buildItem(menu, add);
+        const built = buildItem(menu, add, ingredientNames);
         if (!built.ok) return built.out;
-        lines.push({ productId: built.product.id, quantity: add.quantity, ...(add.weightKg ? { weightKg: add.weightKg } : {}), ...(add.notes ? { notes: add.notes } : {}), ...(built.chosen.length ? { modifiers: built.chosen.map(optionId => ({ optionId, quantity: 1 })) } : {}) });
+        lines.push({ productId: built.product.id, quantity: add.quantity, ...(add.weightKg ? { weightKg: add.weightKg } : {}), ...(built.notes ? { notes: built.notes } : {}), ...(built.chosen.length ? { modifiers: built.chosen.map(optionId => ({ optionId, quantity: 1 })) } : {}) });
       }
     }
     if (lines.length === 0) return fail('EMPTY_ORDER', 'Todos os itens seriam removidos; para isso o pedido deve ser cancelado (cancel_order).');

@@ -1,6 +1,6 @@
 name: Backup PostgreSQL (agendado)
 
-# Backup lógico noturno do banco (Neon) para um bucket S3 compatível, além da janela de restauração (PITR) do provedor.
+# Backup lógico noturno do banco (Supabase) para um bucket S3 compatível, além da janela de restauração (PITR) do provedor.
 # Fica DESLIGADO até a variável de repositório BACKUP_ENABLED ser "true" e os segredos abaixo existirem (ver docs/BACKUP.md).
 # Só lê o banco (pg_dump). Não altera nada em produção.
 on:
@@ -21,7 +21,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      # Use a conexão DIRETA do Neon (sem -pooler): o pg_dump precisa de sessão completa.
+      # Use a conexão DIRETA do Supabase (host db.<ref>.supabase.co, sem pooler): o pg_dump precisa de sessão completa.
       DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
       BACKUP_ENCRYPT_PASSPHRASE: ${{ secrets.BACKUP_ENCRYPT_PASSPHRASE }}
       BACKUP_RETENTION_DAYS: '0'
