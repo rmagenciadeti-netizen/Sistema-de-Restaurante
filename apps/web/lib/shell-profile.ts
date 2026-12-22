@@ -15,6 +15,11 @@ export type ShellTenant = { name?: string; slug?: string; license?: { status: st
 export type ShellProfile = {
   ready: boolean;
   tenant: ShellTenant;
+  // Nome fantasia do PRÓPRIO estabelecimento (settings.company.tradeName) — o cabeçalho mostra "RM + nome fantasia";
+  // legalName/document ficam só para nunca confundir razão social/CNPJ com nome fantasia (escopo mestre, Parte E).
+  tradeName: string | null;
+  legalName: string | null;
+  document: string | null;
   // undefined = not known yet, null = unrestricted (company without a licence row), array = contracted modules.
   enabledModules: string[] | null | undefined;
   // null = not known yet; the API decides (licence AND permission).
@@ -25,9 +30,10 @@ export type ShellProfile = {
   // The user's permissions and units (group + individual exceptions). null = not known yet: screens wait for it instead of guessing. The API enforces them on every request.
   access: AccessSummary | null;
 };
-export const EMPTY_PROFILE: ShellProfile = { ready: false, tenant: undefined, enabledModules: undefined, aiDomains: null, menuHidden: null, sidebarLayout: null, hours: null, access: null };
+export const EMPTY_PROFILE: ShellProfile = { ready: false, tenant: undefined, tradeName: null, legalName: null, document: null, enabledModules: undefined, aiDomains: null, menuHidden: null, sidebarLayout: null, hours: null, access: null };
 
-type Persisted = Pick<ShellProfile, 'tenant' | 'enabledModules' | 'aiDomains' | 'menuHidden' | 'sidebarLayout' | 'hours' | 'access'>;
+type Persisted = Pick<ShellProfile, 'tenant' | 'tradeName' | 'legalName' | 'document' | 'enabledModules' | 'aiDomains' | 'menuHidden' | 'sidebarLayout' | 'hours' | 'access'>;
+const cleanText = (value: unknown): string | null => (typeof value === 'string' && value.trim() ? value.trim() : null);
 const CACHE_PREFIX = 'rm_shell_profile:';
 
 let state: ShellProfile = EMPTY_PROFILE;
@@ -49,8 +55,8 @@ function currentKey(): string | null {
 function set(patch: Partial<ShellProfile>) {
   state = { ...state, ...patch };
   if (cacheKey) {
-    const { tenant, enabledModules, aiDomains, menuHidden, sidebarLayout, hours, access } = state;
-    const data: Persisted = { tenant, enabledModules, aiDomains, menuHidden, sidebarLayout, hours, access };
+    const { tenant, tradeName, legalName, document: doc, enabledModules, aiDomains, menuHidden, sidebarLayout, hours, access } = state;
+    const data: Persisted = { tenant, tradeName, legalName, document: doc, enabledModules, aiDomains, menuHidden, sidebarLayout, hours, access };
     try { localStorage.setItem(cacheKey, JSON.stringify(data)); } catch { /* storage unavailable */ }
   }
   emit();
@@ -103,7 +109,7 @@ async function load() {
   else if (state.enabledModules === undefined) patch.enabledModules = null; // same as before: with no answer the menu is not restricted (the API enforces modules on every request)
   if (ai.ok) patch.aiDomains = ai.value.available.map(item => item.key);
   else if (ai.definitive) patch.aiDomains = [];
-  if (settings.ok) { patch.menuHidden = settings.value.settings.menuLayout.hidden; patch.sidebarLayout = settings.value.settings.company.sidebarLayout; patch.hours = settings.value.settings.hours; }
+  if (settings.ok) { const company = settings.value.settings.company; patch.menuHidden = settings.value.settings.menuLayout.hidden; patch.sidebarLayout = company?.sidebarLayout; patch.hours = settings.value.settings.hours; patch.tradeName = cleanText(company?.tradeName); patch.legalName = cleanText(company?.legalName); patch.document = cleanText(company?.document); }
   else if (state.menuHidden === null) patch.menuHidden = [];
   set({ ...patch, ready: true });
   if (me.ok || ai.ok || settings.ok) loadedAt = Date.now();
@@ -151,6 +157,14 @@ onAccessVersion(version => {
 
 export const getShellProfile = () => state;
 export function patchShellHours(hours: TenantSettings['hours']) { set({ hours }); }
+// Depois de salvar "Dados da empresa" (PUT /settings/company) o cabeçalho reflete o novo nome fantasia na hora, sem recarregar.
+export function patchShellCompany(company: { tradeName?: string | null; legalName?: string | null; document?: string | null }) {
+  const patch: Partial<ShellProfile> = {};
+  if (company.tradeName !== undefined) patch.tradeName = cleanText(company.tradeName);
+  if (company.legalName !== undefined) patch.legalName = cleanText(company.legalName);
+  if (company.document !== undefined) patch.document = cleanText(company.document);
+  set(patch);
+}
 
 export function useShellProfile(enabled = true): ShellProfile {
   const snapshot = useSyncExternalStore(subscribe, () => state, () => EMPTY_PROFILE);

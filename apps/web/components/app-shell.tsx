@@ -6,6 +6,7 @@ import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { api, clearSessionCookie, isAdminApp, tokenStorageKey, unitStorageKey, userStorageKey } from '../lib/api';
 import { alwaysVisibleHrefs, flows, hrefAllowed, hrefVisible, menuGroups, moduleIcon, moduleLabel, pathOf, topTabs, type MenuGroup } from '../lib/menu-catalog';
 import { RmLogo } from './rm-logo';
+import { headerBrand } from '../lib/tenant-display';
 import { NotificationBell } from './notification-bell';
 import { AlertCenter } from './alert-center';
 import { GuideHelp } from './guide-help';
@@ -105,7 +106,8 @@ export function AppShell({ title, children }: { title: string; children: React.R
 
   const related = masterMode ? [] : flows.filter(flow => flow.hrefs.includes(pathname)).map(flow => ({ ...flow, hrefs: flow.hrefs.filter(href => href === pathname || canOpen(access, href)) })).filter(flow => flow.hrefs.length > 1);
   const initials = user?.name?.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase() || 'RM';
-  const brand = masterMode ? 'RM Painel Admin' : profile.tenant?.name ?? 'RM Restaurant';
+  // Cabeçalho: "RM + nome fantasia" do próprio estabelecimento (nunca CNPJ/razão social) — ver lib/tenant-display.ts.
+  const brand = headerBrand({ master: masterMode, tradeName: profile.tradeName, tenantName: profile.tenant?.name, legalName: profile.legalName });
   const license = licenseNote(profile.tenant?.license);
   const sidebarVisible = mobileOpen ? 'block' : 'hidden';
 
@@ -116,7 +118,7 @@ export function AppShell({ title, children }: { title: string; children: React.R
         <button type="button" className="hidden h-10 w-10 shrink-0 place-items-center rounded-lg border border-white/15 text-brand-300 hover:bg-white/10 md:grid" onClick={() => setCollapsed(value => !value)} aria-label={collapsed ? 'Expandir menu' : 'Recolher menu'} aria-expanded={!collapsed}><MenuIcon /></button>
         <Link href="/dashboard" className="flex min-w-0 shrink-0 items-center gap-2.5 font-semibold" title={brand}>
           <RmLogo variant="mark" className="h-10 w-11 shrink-0" />
-          <span className="hidden max-w-44 truncate text-sm lg:block">{brand}</span>
+          <span className="max-w-36 truncate text-sm sm:max-w-56 lg:max-w-64" data-testid="header-brand">{brand}</span>
         </Link>
         {!masterMode && <nav aria-label="Acesso rápido" className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
           {!menuReady && [0, 1, 2].map(index => <span key={index} aria-hidden="true" className="rm-skeleton h-11 w-16 shrink-0 sm:w-20" />)}

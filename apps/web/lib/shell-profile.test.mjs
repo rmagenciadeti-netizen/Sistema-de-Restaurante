@@ -101,3 +101,16 @@ test('the unit a roaming user chose is kept only while the group still operates 
   storage.set(unitStorageKey, 'a'); answers = { ...full(), '/auth/me': { body: { user: { unitId: 'home', access: roaming } } } }; await refreshShellProfile();
   assert.equal(storage.get(unitStorageKey), undefined, 'a user with a unit of their own never roams');
 });
+
+test('nome fantasia do próprio estabelecimento vem do /settings e atualiza ao salvar a empresa', async () => {
+  const { patchShellCompany } = await import('./shell-profile.ts');
+  storage.set(userStorageKey, JSON.stringify({ id: 'u7' })); resetShellProfile(); hydrateShellProfile();
+  const withCompany = { settings: { menuLayout: { hidden: [] }, company: { sidebarLayout: 'CLASSIC', tradeName: 'Nosso Sabor Pastelaria', legalName: 'LUCAS FELIPE LTDA', document: '68.299.140/0001-00' }, hours: { mode: 'OPEN', weekly: [], timezone: 'America/Sao_Paulo' } } };
+  answers = { ...full(), '/settings': { body: withCompany } }; await refreshShellProfile();
+  const profile = getShellProfile();
+  assert.deepEqual([profile.tradeName, profile.legalName, profile.document], ['Nosso Sabor Pastelaria', 'LUCAS FELIPE LTDA', '68.299.140/0001-00']);
+  patchShellCompany({ tradeName: 'Hamburgueria' });
+  assert.equal(getShellProfile().tradeName, 'Hamburgueria');
+  patchShellCompany({ tradeName: '   ', legalName: '' });
+  assert.deepEqual([getShellProfile().tradeName, getShellProfile().legalName], [null, null]);
+});
