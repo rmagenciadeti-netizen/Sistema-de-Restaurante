@@ -142,8 +142,10 @@ commandCenterRoutes.get('/overview', async (req, res, next) => {
         GROUP BY date_trunc('day', "createdAt")
         ORDER BY day
       `), null, degraded),
+      // Customers are tenant-wide (the model has no unitId): spreading ctx.scope here would send unitId to a
+      // column that does not exist and every unit-scoped profile would see the section as unavailable forever.
       safeSection('Indicadores · clientes cadastrados', () => prisma.customer.count({ where: { tenantId: ctx.tenantId } }), null, degraded),
-      safeSection('Indicadores · clientes novos no período', () => prisma.customer.count({ where: { ...ctx.scope, createdAt: { gte: from, lte: now } } }), null, degraded),
+      safeSection('Indicadores · clientes novos no período', () => prisma.customer.count({ where: { tenantId: ctx.tenantId, createdAt: { gte: from, lte: now } } }), null, degraded),
       safeSection('Indicadores · clientes ativos no período', () => prisma.order.findMany({ where: { ...ctx.scope, ...notCancelled, createdAt: { gte: from, lte: now }, customerId: { not: null } }, distinct: ['customerId'], select: { customerId: true } }), null, degraded),
       safeSection('Indicadores · mesas ativas', () => prisma.restaurantTable.count({ where: { tenantId: ctx.tenantId, active: true, ...(ctx.unitId ? { unitId: ctx.unitId } : {}) } }), null, degraded),
       safeSection('Indicadores · mesas ocupadas', () => prisma.order.findMany({ where: { ...ctx.scope, ...open, tableId: { not: null } }, distinct: ['tableId'], select: { tableId: true } }), null, degraded),

@@ -31,6 +31,9 @@ export type ProviderBrandIdentity = { label: string; accent: string | null; logo
 
 export const PROVIDER_BRAND_IDENTITY: Record<string, ProviderBrandIdentity> = {
   ifood: { label: 'iFood', accent: '#EA1D2C', logo: '/brands/ifood.svg', wordmark: 'iFood' },
+  // Round 15 §2: the catalog slug is `99food` — the old `99` key made the real partner fall into the generic
+  // fallback (slug as title, grey tile). The correct key keeps the official colour and the honest wordmark.
+  '99food': { label: '99Food', accent: '#FFB100', logo: null, wordmark: '99Food' },
   mercadopago: { label: 'Mercado Pago', accent: '#00B1EA', logo: '/brands/mercadopago.svg', wordmark: 'Mercado Pago' },
   sumup: { label: 'SumUp', accent: '#1E1C1C', logo: '/brands/sumup.svg', wordmark: 'SumUp' },
   pagseguro: { label: 'PagSeguro', accent: '#FFC801', logo: '/brands/pagseguro.svg', wordmark: 'PagSeguro' },
@@ -38,7 +41,6 @@ export const PROVIDER_BRAND_IDENTITY: Record<string, ProviderBrandIdentity> = {
   picpay: { label: 'PicPay', accent: '#21C25E', logo: '/brands/picpay.svg', wordmark: 'PicPay' },
   rappi: { label: 'Rappi', accent: '#FF441F', logo: '/brands/rappi.svg', wordmark: 'Rappi' },
   'delivery-much': { label: 'Delivery Much', accent: '#00A868', logo: null, wordmark: 'Delivery Much' },
-  '99': { label: '99Food', accent: '#FFB100', logo: null, wordmark: '99Food' },
   getnet: { label: 'Getnet', accent: '#FFCC00', logo: null, wordmark: 'Getnet' },
   stone: { label: 'Stone', accent: '#111111', logo: '/brands/stone.svg', wordmark: 'Stone' },
   cielo: { label: 'Cielo', accent: null, logo: null, wordmark: 'Cielo' },
@@ -47,10 +49,25 @@ export const PROVIDER_BRAND_IDENTITY: Record<string, ProviderBrandIdentity> = {
   infinitepay: { label: 'InfinitePay', accent: null, logo: null, wordmark: 'InfinitePay' },
   aiqfome: { label: 'Aiqfome', accent: '#7A1FA2', logo: '/brands/aiqfome.svg', wordmark: 'aiqfome' },
   keeta: { label: 'KEETA', accent: null, logo: null, wordmark: 'KEETA' },
+  // Round 15 §2: every catalog partner has a human label here (title/alt never show the raw slug again) and the
+  // delivery hubs get honest, consistent wordmarks — no invented logos, no monograms in squares.
+  'delivery-direto': { label: 'Delivery Direto', accent: null, logo: null, wordmark: 'Delivery Direto' },
+  'anota-ai': { label: 'Anota AI', accent: null, logo: null, wordmark: 'Anota AI' },
+  'delivery-manager': { label: 'Delivery Manager', accent: null, logo: null, wordmark: 'Delivery Manager' },
+  helpness: { label: 'Helpness Entregas', accent: null, logo: null, wordmark: 'Helpness' },
+  primavera: { label: 'Primavera Delivery', accent: null, logo: null, wordmark: 'Primavera' },
+  'mt-entregas': { label: 'MT Entregas', accent: null, logo: null, wordmark: 'MT Entregas' },
+  nova: { label: 'Nova Entregas', accent: null, logo: null, wordmark: 'Nova Entregas' },
+  happy: { label: 'Happy Entregas', accent: null, logo: null, wordmark: 'Happy Entregas' },
 };
 
+// Round 15 §2: the fallback label is the slug with separators turned into spaces and the first letter capitalised —
+// a raw slug ("delivery-manager") never reaches the user even for a provider missing from the maps above.
 export const providerBrandFull = (provider: string): ProviderBrandIdentity =>
-  PROVIDER_BRAND_IDENTITY[provider] ?? { label: provider, accent: null, logo: null, wordmark: provider.slice(0, 2).toUpperCase() };
+  PROVIDER_BRAND_IDENTITY[provider] ?? { label: providerBrandLabel(provider), accent: null, logo: null, wordmark: provider.slice(0, 2).toUpperCase() };
+
+const providerBrandLabel = (provider: string): string =>
+  provider.replace(/[-_]+/g, ' ').replace(/^\w/, character => character.toUpperCase());
 
 // Builds the PUT payload from what the user typed. Only non-empty values of known field keys are sent (the API
 // refuses unknown keys), and keys explicitly cleared by the user go to clearCredentials so stored values are removed.
@@ -100,8 +117,9 @@ const BRAND_TILES: Record<string, ProviderTile> = {
   nubank: { bg: '#820AD1', ring: 'ring-black/20', logo: '/brands/nubank.svg' },
   picpay: { bg: '#21C25E', ring: 'ring-black/20', logo: '/brands/picpay.svg' },
   rappi: { bg: '#FFFFFF', ring: 'ring-black/15', logo: '/brands/rappi.svg' },
-  'delivery-much': { bg: '#FFFFFF', ring: 'ring-black/15', wordmark: { main: 'Delivery Much', glyph: { text: 'D', bg: '#00A868', color: '#FFFFFF' }, className: 'font-black leading-tight', color: '#0F172A' } },
-  '99': { bg: '#FFB100', ring: 'ring-black/20', wordmark: { main: '99', sub: 'Food', className: 'font-black leading-none', color: '#111111' } },
+  // Round 15 §2: no monogram-in-a-square — the scope forbids letters posing as the brand. Honest wordmarks only.
+  'delivery-much': { bg: '#FFFFFF', ring: 'ring-black/15', wordmark: { main: 'Delivery', sub: 'Much', className: 'font-black leading-tight tracking-tight', color: '#00A868' } },
+  '99food': { bg: '#FFB100', ring: 'ring-black/20', wordmark: { main: '99', sub: 'Food', className: 'font-black leading-none', color: '#111111' } },
   getnet: { bg: '#FFCC00', ring: 'ring-black/20', wordmark: { main: 'Getnet', className: 'font-black tracking-tight', color: '#111111' } },
   stone: { bg: '#FFFFFF', ring: 'ring-black/15', logo: '/brands/stone.svg' },
   cielo: { bg: '#E2E8F0', ring: 'ring-black/10', wordmark: { main: 'Cielo', className: 'font-black tracking-tight', color: '#1E293B' } },
@@ -109,10 +127,10 @@ const BRAND_TILES: Record<string, ProviderTile> = {
   pagbank: { bg: '#E2E8F0', ring: 'ring-black/10', wordmark: { main: 'PagBank', className: 'font-black tracking-tight', color: '#1E293B' } },
   infinitepay: { bg: '#E2E8F0', ring: 'ring-black/10', wordmark: { main: 'InfinitePay', className: 'font-black tracking-tight', color: '#1E293B' } },
   aiqfome: { bg: '#7A1FA2', ring: 'ring-black/20', logo: '/brands/aiqfome.svg' },
-  'delivery-direto': { bg: '#FFFFFF', ring: 'ring-black/15', wordmark: { main: 'Delivery Direto', glyph: { text: 'D', bg: '#F59E0B', color: '#111111' }, className: 'font-black leading-tight', color: '#0F172A' } },
+  'delivery-direto': { bg: '#FFFFFF', ring: 'ring-black/15', wordmark: { main: 'Delivery', sub: 'Direto', className: 'font-black leading-tight tracking-tight', color: '#B45309' } },
   'anota-ai': { bg: '#0F172A', ring: 'ring-white/25', wordmark: { main: 'Anota AI', className: 'font-black tracking-tight', color: '#FFFFFF' } },
   keeta: { bg: '#E2E8F0', ring: 'ring-black/10', wordmark: { main: 'KEETA', className: 'font-black tracking-widest', color: '#1E293B' } },
-  'delivery-manager': { bg: '#E2E8F0', ring: 'ring-black/10', wordmark: { main: 'Delivery Manager', className: 'font-black leading-tight', color: '#1E293B' } },
+  'delivery-manager': { bg: '#E2E8F0', ring: 'ring-black/10', wordmark: { main: 'Delivery', sub: 'Manager', className: 'font-black leading-tight tracking-tight', color: '#1E293B' } },
   helpness: { bg: '#FFFFFF', ring: 'ring-black/15', wordmark: { main: 'Helpness', sub: 'Entregas', className: 'font-black leading-tight', color: '#155E75' } },
   primavera: { bg: '#FFFFFF', ring: 'ring-black/15', wordmark: { main: 'Primavera', sub: 'Delivery', className: 'font-black leading-tight', color: '#15803D' } },
   'mt-entregas': { bg: '#E2E8F0', ring: 'ring-black/10', wordmark: { main: 'MT', sub: 'Entregas', className: 'font-black leading-none', color: '#1E293B' } },

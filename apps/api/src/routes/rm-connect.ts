@@ -628,13 +628,16 @@ rmConnectRoutes.post('/dda/boletos/:id/cancel', async (req, res, next) => {
 // Brazil's Open Finance requires the ESTABLISHMENT (not the software) to be accredited in the directory with a
 // registered client app; until that external accreditation exists the row honestly stays AWAITING_DIRECTORY and
 // the operational path remains the existing manual statement import (OFX/CSV). No bank password is ever asked.
-export const OPEN_FINANCE_INSTITUTIONS = ['Sicredi', 'Sicoob', 'Itaú', 'Bradesco', 'Banco do Brasil', 'Inter', 'Nubank', 'PicPay', 'InfinitePay'] as const;
+// The institution catalog is NOT served from here any more (round 15 §4.1): a hardcoded list diverged from the
+// institutions grid (it included InfinitePay and omitted Caixa/Santander/C6/BTG/Mercado Pago/PagBank). The ONE
+// catalog now lives in the web app (apps/web/lib/banking.ts · BANK_INSTITUTIONS) and feeds the grid, the manual
+// account form and this form alike; the API keeps accepting the institution label the screen sends.
 
 rmConnectRoutes.get('/bank-connections', async (req, res, next) => {
   try {
     if (!can(req, 'banking.connections:query')) return res.status(403).json({ message: 'Perfil sem permissão para consultar informações bancárias.' });
     const items = await prisma.bankConnection.findMany({ where: { tenantId: req.auth!.tenantId! }, orderBy: { updatedAt: 'desc' } });
-    return res.json({ items, institutions: OPEN_FINANCE_INSTITUTIONS });
+    return res.json({ items, institutions: [] });
   } catch (error) { return next(error); }
 });
 

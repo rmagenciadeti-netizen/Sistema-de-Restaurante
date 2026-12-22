@@ -37,6 +37,7 @@ jobs:
       - run: npm ci
       - run: npm audit --audit-level=moderate
       - run: node scripts/check-migrations.mjs "origin/${{ github.base_ref || 'main' }}"
+      - run: node scripts/verify-integration-scope.mjs
       - run: npm run db:validate
       - run: npm run db:generate
       - run: npm run db:deploy

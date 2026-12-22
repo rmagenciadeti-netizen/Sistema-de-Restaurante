@@ -274,12 +274,12 @@ function IntegrationsContent() {
             {/* eslint-disable-next-line @next/next/no-img-element -- decorative project asset from /public/store-models */}
             <img src="/store-models/hamburguer.jpg" alt="" className="h-28 w-44 rounded-2xl object-cover ring-1 ring-white/15" />
             <span className="absolute -left-5 -top-4 drop-shadow-lg"><BrandMark provider="ifood" size="md" /></span>
-            <span className="absolute -right-3 top-2 drop-shadow-lg"><BrandMark provider="99" size="md" /></span>
+            <span className="absolute -right-3 top-2 drop-shadow-lg"><BrandMark provider="99food" size="md" /></span>
             <span className="absolute -bottom-4 left-6 drop-shadow-lg"><BrandMark provider="rappi" size="md" /></span>
-            <span className="absolute -bottom-5 right-8 drop-shadow-lg"><BrandMark provider="delivery-much" size="md" /></span>
+            <span className="absolute -bottom-5 right-8 drop-shadow-lg"><BrandMark provider="99food" size="md" /></span>
           </div>
           <div className="flex items-center gap-1.5 md:hidden">
-            {['ifood', 'rappi', 'delivery-much', '99'].map(slug => <BrandMark key={slug} provider={slug} size="sm" />)}
+            {['ifood', 'rappi', 'delivery-much', '99food'].map(slug => <BrandMark key={slug} provider={slug} size="sm" />)}
           </div>
         </div>
       </div>

@@ -26,3 +26,23 @@ test('RM Connect: nenhum elemento "Enviar pedido" (master scope §4) — e o che
   const storefront = readFileSync(join(here, '../../components/storefront/storefront.tsx'), 'utf8');
   assert.ok(storefront.includes('Enviar Pedido'), 'checkout da loja digital preservado (operação legítima, não é RM Connect)');
 });
+
+test('rodada 15 §2: identidade visual de todos os parceiros com rótulo humano e sem monogramas falsos', () => {
+  const identity = readFileSync(join(here, '../../lib/marketplace-credentials.ts'), 'utf8');
+  const catalog = readFileSync(join(here, '../../../../apps/api/src/lib/marketplace-provider-config.ts'), 'utf8');
+  const slugs = [...catalog.matchAll(/^\s{2,}'?([\w-]+)'?: \{ label: '[^']+', category: '(?:MARKETPLACE|DELIVERY_HUB|ADQUIRER|BANK|PAYMENT)', mode:/gm)].map(match => match[1]);
+  assert.ok(slugs.length >= 14, `o catálogo tem ${slugs.length} parceiros`);
+  for (const slug of slugs) {
+    const mapped = identity.includes(`'${slug}': { label:`) || identity.includes(`${slug}: { label:`);
+    assert.ok(mapped, `parceiro ${slug} tem identidade com rótulo humano (nunca o slug cru)`);
+    const tiled = identity.includes(`'${slug}': { bg:`) || identity.includes(`${slug}: { bg:`);
+    assert.ok(tiled, `parceiro ${slug} tem tile próprio`);
+  }
+  // O slug do 99Food é 99food (a chave antiga 99 fazia o parceiro cair no fallback genérico).
+  assert.ok(identity.includes("'99food': { label: '99Food'"), '99Food mapeado pelo slug correto do catálogo');
+  assert.ok(!identity.includes("'99': { label:"), 'sem chave genérica 99');
+  // Nenhum monograma em quadrado posando de marca (o escopo veda letras no lugar de logotipo).
+  assert.doesNotMatch(identity, /glyph: \{ text: '[A-Za-z]'/, 'nenhum monograma falso');
+  // A vitrine e os chips do cabeçalho usam o slug do catálogo.
+  assert.ok(!source.includes('provider="99"'), 'o cabeçalho usa 99food, não 99');
+});

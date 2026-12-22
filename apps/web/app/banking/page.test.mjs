@@ -20,3 +20,28 @@ test('histórico de conciliações integrado como funcionalidade do módulo (mas
   assert.ok(source.includes('Histórico de conciliações'), 'painel presente na aba Conciliação');
   assert.ok(source.includes('Cada confirmação fica registrada na auditoria'), 'deixa claro que o registro vem da auditoria');
 });
+
+test('rodada 15 §4.1: UMA única fonte de catálogo de instituições (grade, formulário e Open Finance)', () => {
+  assert.ok(source.includes('BANK_INSTITUTIONS'), 'a página usa o catálogo único');
+  const ddaPanel = readFileSync(join(here, '../../components/banking/dda-panel.tsx'), 'utf8');
+  assert.ok(ddaPanel.includes("import { BANK_INSTITUTIONS } from '../../lib/banking';"), 'o Open Finance importa o MESMO catálogo');
+  assert.ok(!ddaPanel.includes('institutions.map'), 'o Open Finance não consome mais lista própria da API');
+  const apiRoute = readFileSync(join(here, '../../../../apps/api/src/routes/rm-connect.ts'), 'utf8');
+  assert.ok(!apiRoute.includes('OPEN_FINANCE_INSTITUTIONS'), 'a lista hardcoded divergente do backend foi eliminada');
+  // A grade e o formulário listam exatamente o catálogo: o select do formulário mapeia BANK_INSTITUTIONS.
+  assert.ok(source.includes('BANK_INSTITUTIONS.map(institution => <option'), 'o select de instituição do cadastro vem do catálogo único');
+});
+
+test('rodada 15 §4.2: "Adicionar conta" abre o cadastro de conta — NUNCA o DDA', () => {
+  assert.ok(source.includes('openNewAccount'), 'handler dedicado ao fluxo de cadastro');
+  assert.ok(/aria-label="Adicionar conta bancária"/.test(source), 'o botão da grade é de ADICIONAR CONTA');
+  // O formulário fica ANTES do DDA/Open Finance na página: o scroll de "Adicionar conta" não cai na área do DDA.
+  const beforeDashboard = source.split('Dashboard financeiro')[0] ?? '';
+  assert.ok(beforeDashboard.includes('id="nova-conta"'), 'formulário de conta acima dos dashboards');
+  assert.ok(beforeDashboard.includes('id="contas"'), 'gerenciamento de contas acima dos dashboards');
+  // O DDA é seção própria, com id e aria próprios (independente do cadastro de contas).
+  const ddaPanel = readFileSync(join(here, '../../components/banking/dda-panel.tsx'), 'utf8');
+  assert.ok(ddaPanel.includes('id="dda"') && ddaPanel.includes('aria-label="DDA — Débito Direto Autorizado"'), 'DDA é seção própria');
+  // O salvamento usa o endpoint oficial de contas bancárias.
+  assert.ok(source.includes("api('/financial/bank-accounts'"), 'salva pelo endpoint oficial');
+});

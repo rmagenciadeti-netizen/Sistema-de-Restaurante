@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, errorMessage, formatDateTime, formatMoney } from '../../lib/api';
 import { useAutoLoad } from '../../lib/use-auto-load';
+import { BANK_INSTITUTIONS } from '../../lib/banking';
 
 // RM Bancário · DDA (Débito Direto Autorizado) + Open Finance connections. Everything real: boletos enter through
 // the RM Connect bridge webhook or manual registration (dedupe by typeable line), suppliers are matched by
@@ -174,15 +175,16 @@ export function DdaPanel() {
 
 export function OpenFinancePanel() {
   const [items, setItems] = useState<Connection[] | null>(null);
-  const [institutions, setInstitutions] = useState<string[]>([]);
   const [institution, setInstitution] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ text: string; kind: 'success' | 'error' } | null>(null);
 
   const load = useCallback(async () => {
     try {
-      const list = await api<{ items: Connection[]; institutions: string[] }>('/rm-connect/bank-connections');
-      setItems(list.items); setInstitutions(list.institutions);
+      // Round 15 §4.1: the institution options come from the ONE catalog (apps/web/lib/banking.ts) — the same
+      // list the institutions grid and the manual account form use. The API no longer serves a second list.
+      const list = await api<{ items: Connection[] }>('/rm-connect/bank-connections');
+      setItems(list.items);
     } catch (error) { setNotice({ text: errorMessage(error, 'Erro ao carregar as conexões Open Finance'), kind: 'error' }); }
   }, []);
   useAutoLoad(load);
@@ -207,7 +209,7 @@ export function OpenFinancePanel() {
 
   return <section id="open-finance" aria-label="Open Finance" className={`${panel} mt-6 p-5`}>
     <h2 className={sectionTitle}>Open Finance · conexões bancárias</h2>
-    <p className="mt-1 text-[11px] text-amber-100/50">Fluxo por instituição: seleção → autorização → consentimento do titular → contas → sincronização → renovação/revogação. O credenciamento no diretório Open Finance é do estabelecimento (dependência externa); enquanto não existir, o status fica honesto como &quot;Aguardando credenciamento&quot; e a operação continua pela importação de extrato (OFX/CSV). Nunca solicitamos senha bancária.</p>
+    <p className="mt-1 text-[11px] text-amber-100/50">Fluxo por instituição: seleção → autorização → consentimento do titular → contas → sincronização → renovação/revogação. O credenciamento no diretório Open Finance é do estabelecimento (dependência externa); enquanto não existir, o status fica honesto como &quot;Aguardando credenciamento&quot; e a operação continua pela importação de extrato (OFX/CSV). Nunca solicitamos senha bancária. As instituições listadas são as MESMAS do catálogo único (grade e cadastro de conta) — listá-las aqui não significa conexão ativa.</p>
     {notice && <div className="mt-3 rounded-xl border p-3 text-xs"><span className={notice.kind === 'success' ? 'text-emerald-300' : 'text-red-300'}>{notice.text}</span></div>}
     <div className="mt-3 space-y-2">
       {(items ?? []).map(connection => <div key={connection.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-black/40 p-3 ring-1 ring-white/5">
@@ -221,7 +223,7 @@ export function OpenFinancePanel() {
       {items && items.length === 0 && <p className="text-xs text-amber-100/50">Nenhuma conexão registrada ainda.</p>}
     </div>
     <form onSubmit={add} className="mt-4 flex flex-wrap items-end gap-3 rounded-xl bg-black/40 p-4 ring-1 ring-white/5">
-      <label className="min-w-56 flex-1 text-[11px] font-bold text-amber-100/70">Instituição<select required value={institution} onChange={event => setInstitution(event.target.value)} className={`${inputClass} mt-1`}><option value="">Selecione</option>{institutions.map(name => <option key={name} value={name}>{name}</option>)}</select></label>
+      <label className="min-w-56 flex-1 text-[11px] font-bold text-amber-100/70">Instituição (catálogo único)<select required value={institution} onChange={event => setInstitution(event.target.value)} className={`${inputClass} mt-1`}><option value="">Selecione</option>{BANK_INSTITUTIONS.map(institutionItem => <option key={institutionItem.slug} value={institutionItem.label}>{institutionItem.label}</option>)}</select></label>
       <button type="submit" disabled={busy || !institution} className={primaryButton}>{busy ? 'Registrando…' : 'Iniciar fluxo de conexão'}</button>
     </form>
   </section>;

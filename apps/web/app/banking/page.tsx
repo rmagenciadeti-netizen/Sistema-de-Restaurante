@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, errorMessage, formatMoney, ListResponse } from '../../lib/api';
 import { useAutoLoad } from '../../lib/use-auto-load';
 import { AppShell } from '../../components/app-shell';
@@ -87,15 +87,18 @@ function CashflowChart({ points, degraded = false }: { points: { day: string; in
     <svg viewBox={`0 0 ${width} ${height}`} className="h-48 w-full" role="img" aria-label="Fluxo de caixa do período" onMouseLeave={() => setHover(null)}>
       {[0, max / 2, max].map(value => <g key={value}>
         <line x1={padX} x2={width - padX} y1={height - padY - barH(value)} y2={height - padY - barH(value)} stroke="rgba(255,255,255,0.07)" strokeDasharray="3 5" />
-        <text x={padX - 6} y={height - padY - barH(value) + 3} textAnchor="end" fontSize="9" fill="rgba(255,255,255,0.35)">{value >= 1000 ? `${Math.round(value / 1000)}k` : Math.round(value)}</text>
+        <text x={padX - 6} y={height - padY - barH(value) + 3} textAnchor="end" fontSize="9" fill="rgba(255,255,255,0.35)">{value >= 1000 ? `R$ ${Math.round(value / 1000)}k` : `R$ ${Math.round(value)}`}</text>
       </g>)}
       {points.map((point, index) => {
         const half = Math.max(stepX * 0.32, 2.5);
         const zero = height - padY;
+        // Dates stay readable on ANY period: on long ranges the labels thin out instead of disappearing.
+        const labelStep = Math.max(1, Math.ceil(points.length / 10));
+        const showLabel = points.length <= 16 || index % labelStep === 0 || index === points.length - 1;
         return <g key={point.day}>
           <rect x={xOf(index) - half} y={zero - barH(point.income)} width={half} height={barH(point.income)} fill="#f5b942" rx="1.5" opacity={hover === null || hover === index ? 0.95 : 0.35} />
           <rect x={xOf(index)} y={zero - barH(point.expense)} width={half} height={barH(point.expense)} fill="#f87171" rx="1.5" opacity={hover === null || hover === index ? 0.8 : 0.25} />
-          {points.length <= 16 && <text x={xOf(index)} y={height - 6} textAnchor="middle" fontSize="8" fill="rgba(255,255,255,0.4)">{label(point.day)}</text>}
+          {showLabel && <text x={xOf(index)} y={height - 6} textAnchor="middle" fontSize="8" fill="rgba(255,255,255,0.4)">{label(point.day)}</text>}
           <rect x={xOf(index) - stepX / 2} y={0} width={Math.max(stepX, 10)} height={height} fill="transparent" onMouseEnter={() => setHover(index)} />
         </g>;
       })}
@@ -191,6 +194,15 @@ export default function BankingPage() {
   };
   const totals = overview?.banking ?? { accounts: [], consolidated: 0 };
   const degraded = overview?.degraded ?? [];
+  // §4.2: "Adicionar banco" SEMPRE abre o cadastro de conta (nunca o DDA, nunca o Open Finance): rola até o
+  // formulário, pré-seleciona a instituição quando vem de um tile da grade e foca o primeiro campo.
+  const nameInputRef = useRef<HTMLInputElement | null>(null);
+  const openNewAccount = (preselectLabel?: string) => {
+    if (preselectLabel) setForm(current => ({ ...current, bank: preselectLabel }));
+    scrollTo('nova-conta');
+    window.setTimeout(() => nameInputRef.current?.focus(), 140);
+  };
+  const openAccounts = () => scrollTo('contas');
 
   return <AppShell title="RM Conexão Bancária">
     <div className="min-h-screen bg-[#0b0a08] p-4 text-amber-50 lg:p-8" style={{ backgroundImage: 'radial-gradient(ellipse at top, rgba(217,164,65,0.10), transparent 55%)' }}>
@@ -227,24 +239,75 @@ export default function BankingPage() {
         <div className={`${panel} p-3`}><p className="text-[10px] font-bold uppercase tracking-wider text-amber-100/50">Boletos (DDA)</p><p className="mt-1 text-xl font-black text-white">{overview?.dda ? `${overview.dda.pending + overview.dda.linked} em aberto` : '—'}</p><p className="text-[10px] text-amber-100/40">{overview?.dda ? `${overview.dda.overdue} vencido(s) · ${overview.dda.paid} pago(s)` : ''}</p></div>
       </section>
 
-      {/* 14 instituições (§4.2) — o estado é verdadeiro: cadastrada ≠ conectada */}
-      <section aria-label="Instituições financeiras" className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-7">
-        {BANK_INSTITUTIONS.map(institution => {
-          const own = (accounts ?? []).filter(account => slugOf(account) === institution.slug);
-          const state = connectionState(own.length > 0);
-          return <div key={institution.slug} className="flex flex-col gap-2 rounded-2xl border border-amber-500/15 bg-[#12100c]/90 p-3 shadow-lg shadow-black/30">
-            <div className="flex items-start justify-between gap-2">
-              <BrandTile label={institution.label} accent={institution.accent} logo={institution.logo} />
-              <Tag tone={state.tone} label={state.label} />
+      {/* Catálogo único de instituições (§4.1/§4.3): o MESMO catálogo alimenta a grade, o cadastro de conta e o
+          Open Finance. A ação de cada tile é coerente com o objetivo: com conta → ver as contas; sem conta →
+          abrir o cadastro com a instituição pré-selecionada. Cadastrada NUNCA significa conectada. */}
+      <section aria-label="Instituições financeiras" className="mb-6">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 className={sectionTitle}>Instituições · catálogo único</h2>
+          <p className="text-[10px] uppercase tracking-wider text-amber-100/40">Cadastrar conta é diferente de conectar banco — a conexão automática (Open Finance) depende de credenciamento externo</p>
+        </div>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-7">
+          {BANK_INSTITUTIONS.map(institution => {
+            const own = (accounts ?? []).filter(account => slugOf(account) === institution.slug);
+            const state = connectionState(own.length > 0);
+            return <div key={institution.slug} className="flex min-h-[124px] flex-col gap-2 rounded-2xl border border-amber-500/15 bg-[#12100c]/90 p-3.5 shadow-lg shadow-black/30 transition-colors hover:border-amber-500/35">
+              <div className="flex items-start justify-between gap-2">
+                <BrandTile label={institution.label} accent={institution.accent} logo={institution.logo} />
+                <Tag tone={state.tone} label={state.label} />
+              </div>
+              <p className="text-[13px] font-bold leading-tight text-white">{institution.label}</p>
+              <p className="text-[9px] font-bold uppercase tracking-wider text-amber-100/35">{institution.category === 'banco' ? 'Banco' : institution.category === 'fintech' ? 'Fintech' : 'Meios de pagamento'}</p>
+              <p className="text-[10px] leading-snug text-amber-100/50">{own.length > 0 ? `${own.length} conta(s) · saldo ${formatMoney(own.reduce((sum, account) => sum + account.balance, 0))}` : state.hint}</p>
+              <div className="mt-auto">
+                {own.length > 0
+                  ? <button type="button" onClick={openAccounts} className="w-full rounded-lg border border-amber-500/30 bg-amber-500/10 px-2 py-1.5 text-[10px] font-black uppercase tracking-wider text-amber-200 hover:bg-amber-500/20">Ver contas</button>
+                  : <button type="button" onClick={() => openNewAccount(institution.label)} className="w-full rounded-lg border border-amber-500/30 bg-black/40 px-2 py-1.5 text-[10px] font-black uppercase tracking-wider text-amber-200 hover:bg-amber-500/15">Cadastrar conta</button>}
+              </div>
+            </div>;
+          })}
+          <button type="button" onClick={() => openNewAccount()} className="flex min-h-[124px] flex-col items-center justify-center gap-1 rounded-2xl border border-dashed border-amber-500/40 bg-amber-500/5 text-amber-300 transition-colors hover:bg-amber-500/10" aria-label="Adicionar conta bancária">
+            <span className="text-2xl" aria-hidden="true">＋</span>
+            <span className="text-xs font-bold">Adicionar conta</span>
+            <span className="px-2 text-center text-[9px] leading-snug text-amber-100/40">Abre o cadastro de conta bancária — não é conexão nem DDA</span>
+          </button>
+        </div>
+      </section>
+
+      {/* §4.2/§4.3: cadastro e gerenciamento de CONTAS bancárias — fluxo próprio, ANTES do DDA e do Open Finance.
+          "Adicionar conta" (grade) rola até aqui com a instituição pré-selecionada; o salvamento usa o endpoint
+          oficial POST /financial/bank-accounts (criação, validação, edição e listagem existentes). */}
+      <section id="contas" aria-label="Contas bancárias" className={`${panel} mb-6 p-5`}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className={sectionTitle}>Contas bancárias · cadastro e gerenciamento</h2>
+          <p className="text-[10px] uppercase tracking-wider text-amber-100/40">Cadastro contábil real — não inicia conexão Open Finance nem DDA</p>
+        </div>
+        <div className="mt-3 grid gap-2">
+          {(accounts ?? []).map(account => <div key={account.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-black/40 p-3 ring-1 ring-white/5">
+            <div className="min-w-0">
+              <p className="truncate text-xs font-bold text-white">{account.name} <span className="font-normal text-amber-100/50">· {account.bank}{account.agency ? ` · ag. ${account.agency}` : ''}{account.accountNumber ? ` · ${account.accountNumber}` : ''}</span></p>
+              <p className="text-[10px] text-amber-100/50">{account.entries} movimentação(ões) · recebido {formatMoney(account.income)} · pago {formatMoney(account.expense)}{account.unreconciled > 0 ? ` · ${account.unreconciled} p/ conciliar` : ''}</p>
             </div>
-            <p className="text-xs font-bold text-white">{institution.label}</p>
-            <p className="text-[10px] leading-snug text-amber-100/50">{own.length > 0 ? `${own.length} conta(s) · saldo ${formatMoney(own.reduce((sum, account) => sum + account.balance, 0))}` : state.hint}</p>
-          </div>;
-        })}
-        <button onClick={() => scrollTo('nova-conta')} className="flex min-h-[92px] flex-col items-center justify-center gap-1 rounded-2xl border border-dashed border-amber-500/40 bg-amber-500/5 text-amber-300 transition-colors hover:bg-amber-500/10" aria-label="Adicionar banco">
-          <span className="text-2xl" aria-hidden="true">＋</span>
-          <span className="text-xs font-bold">Adicionar Banco</span>
-        </button>
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-black text-amber-300">{formatMoney(account.balance)}</span>
+              <button className={ghostButton} onClick={() => void toggle(account)}>{account.active ? 'Desativar' : 'Ativar'}</button>
+              <button className="rounded-lg border border-red-400/30 bg-red-400/10 px-3 py-2 text-xs font-bold text-red-300 hover:bg-red-400/20" onClick={() => void remove(account)}>Excluir</button>
+            </div>
+          </div>)}
+          {(accounts ?? []).length === 0 && <p className="text-xs text-amber-100/50">Nenhuma conta cadastrada ainda — use o formulário abaixo ou o botão “Adicionar conta” da grade de instituições.</p>}
+        </div>
+
+        <h3 className="mt-5 text-[11px] font-black uppercase tracking-wider text-amber-200/80">Nova conta bancária</h3>
+        <form id="nova-conta" onSubmit={create} className="mt-2 grid gap-3 rounded-xl bg-black/40 p-4 ring-1 ring-white/5 md:grid-cols-3" aria-label="Nova conta bancária">
+          <label className="text-[11px] font-bold text-amber-100/70">Instituição (catálogo único)<select value={form.bank} onChange={event => setForm({ ...form, bank: event.target.value })} className={`${inputClass} mt-1`}>{BANK_INSTITUTIONS.map(institution => <option key={institution.slug} value={institution.label}>{institution.label}</option>)}<option value="Outro">Outra instituição</option></select></label>
+          <label className="text-[11px] font-bold text-amber-100/70">Apelido da conta (como aparece nos relatórios)<input required minLength={2} maxLength={60} value={form.name} onChange={event => setForm({ ...form, name: event.target.value })} className={`${inputClass} mt-1`} placeholder="Ex.: Conta matriz — titular da empresa" ref={nameInputRef} /></label>
+          <label className="text-[11px] font-bold text-amber-100/70">Número · dígito (opcional)<input value={form.accountNumber} onChange={event => setForm({ ...form, accountNumber: event.target.value })} className={`${inputClass} mt-1`} placeholder="Ex.: 12345678-9" maxLength={30} /></label>
+          <label className="text-[11px] font-bold text-amber-100/70">Agência (opcional)<input value={form.agency} onChange={event => setForm({ ...form, agency: event.target.value })} className={`${inputClass} mt-1`} placeholder="Ex.: 1234" maxLength={20} /></label>
+          <label className="text-[11px] font-bold text-amber-100/70">Saldo inicial (R$)<input required type="number" step="0.01" value={form.initialBalance} onChange={event => setForm({ ...form, initialBalance: event.target.value })} className={`${inputClass} mt-1`} placeholder="0,00" /></label>
+          <label className="text-[11px] font-bold text-amber-100/70">Data do saldo inicial (opcional)<input type="date" value={form.initialBalanceAt} onChange={event => setForm({ ...form, initialBalanceAt: event.target.value })} className={`${inputClass} mt-1`} /></label>
+          <p className="text-[10px] leading-snug text-amber-100/40 md:col-span-3">Campos marcados como opcionais podem ficar vazios. O cadastro é contábil: o saldo real passa a ser saldo inicial + lançamentos pagos vinculados à conta. O dígito pode ser informado junto do número.</p>
+          <div className="md:col-span-3"><button type="submit" disabled={busy} className={primaryButton}>{busy ? 'Salvando…' : 'Cadastrar conta'}</button></div>
+        </form>
       </section>
 
       {/* Dashboard financeiro (§4.3) com filtros de período */}
@@ -381,34 +444,13 @@ export default function BankingPage() {
         <a href="/settings?tab=automations" className={`${primaryButton} mt-3 inline-block text-center`}>Configurar automações →</a>
       </section>}
 
-      {/* Contas cadastradas (CRUD preservado) */}
-      <section id="contas" aria-label="Contas cadastradas" className={`${panel} mb-4 p-5`}>
-        <h2 className={sectionTitle}>Saldo das contas · gerenciamento</h2>
-        <div className="mt-3 grid gap-2">
-          {(accounts ?? []).map(account => <div key={account.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-black/40 p-3 ring-1 ring-white/5">
-            <div className="min-w-0">
-              <p className="truncate text-xs font-bold text-white">{account.name} <span className="font-normal text-amber-100/50">· {account.bank}{account.agency ? ` · ag. ${account.agency}` : ''}{account.accountNumber ? ` · ${account.accountNumber}` : ''}</span></p>
-              <p className="text-[10px] text-amber-100/50">{account.entries} movimentação(ões) · recebido {formatMoney(account.income)} · pago {formatMoney(account.expense)}{account.unreconciled > 0 ? ` · ${account.unreconciled} p/ conciliar` : ''}</p>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-black text-amber-300">{formatMoney(account.balance)}</span>
-              <button className={ghostButton} onClick={() => void toggle(account)}>{account.active ? 'Desativar' : 'Ativar'}</button>
-              <button className="rounded-lg border border-red-400/30 bg-red-400/10 px-3 py-2 text-xs font-bold text-red-300 hover:bg-red-400/20" onClick={() => void remove(account)}>Excluir</button>
-            </div>
-          </div>)}
-          {(accounts ?? []).length === 0 && <p className="text-xs text-amber-100/50">Nenhuma conta cadastrada. Cadastre a primeira abaixo.</p>}
-        </div>
-
-        <form id="nova-conta" onSubmit={create} className="mt-5 grid gap-3 rounded-xl bg-black/40 p-4 ring-1 ring-white/5 md:grid-cols-3" aria-label="Nova conta bancária">
-          <label className="text-[11px] font-bold text-amber-100/70">Nome da conta<input required minLength={2} maxLength={60} value={form.name} onChange={event => setForm({ ...form, name: event.target.value })} className={`${inputClass} mt-1`} placeholder="Ex.: Conta matriz" /></label>
-          <label className="text-[11px] font-bold text-amber-100/70">Instituição<select value={form.bank} onChange={event => setForm({ ...form, bank: event.target.value })} className={`${inputClass} mt-1`}>{BANK_INSTITUTIONS.map(institution => <option key={institution.slug} value={institution.label}>{institution.label}</option>)}<option value="Outro">Outro</option></select></label>
-          <label className="text-[11px] font-bold text-amber-100/70">Saldo inicial (R$)<input required type="number" step="0.01" value={form.initialBalance} onChange={event => setForm({ ...form, initialBalance: event.target.value })} className={`${inputClass} mt-1`} placeholder="0,00" /></label>
-          <label className="text-[11px] font-bold text-amber-100/70">Agência<input value={form.agency} onChange={event => setForm({ ...form, agency: event.target.value })} className={`${inputClass} mt-1`} placeholder="Opcional" maxLength={20} /></label>
-          <label className="text-[11px] font-bold text-amber-100/70">Número da conta<input value={form.accountNumber} onChange={event => setForm({ ...form, accountNumber: event.target.value })} className={`${inputClass} mt-1`} placeholder="Opcional" maxLength={30} /></label>
-          <label className="text-[11px] font-bold text-amber-100/70">Data do saldo inicial<input type="date" value={form.initialBalanceAt} onChange={event => setForm({ ...form, initialBalanceAt: event.target.value })} className={`${inputClass} mt-1`} /></label>
-          <div className="md:col-span-3"><button type="submit" disabled={busy} className={primaryButton}>{busy ? 'Salvando…' : 'Cadastrar conta'}</button></div>
-        </form>
-      </section>
+      {/* §4.3: DDA e Open Finance são recursos PRÓPRIOS — rota, formulário e ações independentes do cadastro de
+          contas. Nunca são o destino de "Adicionar conta"; os atalhos abaixo deixam isso explícito. */}
+      <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-[10px] uppercase tracking-wider text-amber-100/35">
+        <span>DDA e Open Finance têm seção própria abaixo — o cadastro de contas bancárias fica acima</span>
+        <button type="button" onClick={() => scrollTo('dda')} className="font-bold text-amber-200/70 hover:text-amber-200">Ir para o DDA ↓</button>
+        <button type="button" onClick={() => scrollTo('open-finance')} className="font-bold text-amber-200/70 hover:text-amber-200">Ir para Open Finance ↓</button>
+      </div>
 
       {tab !== 'conciliacao' && <DdaPanel />}
       <OpenFinancePanel />
