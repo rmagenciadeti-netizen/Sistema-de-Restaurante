@@ -209,9 +209,16 @@ export default function CommandCenterPage() {
             </div>
             <div className="rounded-xl bg-black/40 p-3">
               <p className="text-[10px] font-bold uppercase tracking-wider text-amber-100/50">Canais no período</p>
-              {overview.channels && overview.channels.length > 0
-                ? <ul className="mt-1 space-y-0.5">{overview.channels.slice(0, 4).map(channel => <li key={channel.channel} className="flex items-center justify-between gap-2 text-[11px]"><span className="truncate text-amber-100/70">{channel.label}</span><span className="font-bold text-white">{channel.orders} · {formatMoney(channel.total)}</span></li>)}</ul>
-                : <p className="mt-1 text-[11px] text-amber-100/40">{overview.channels ? 'nenhuma venda concluída no período' : 'fonte de canais indisponível neste momento'}</p>}
+              {(() => {
+                const channels = overview.channels;
+                if (!channels) return <p className="mt-1 text-[11px] text-amber-100/40">fonte de canais indisponível neste momento</p>;
+                if (channels.length === 0) return <p className="mt-1 text-[11px] text-amber-100/40">nenhuma venda concluída no período</p>;
+                const maxOrders = Math.max(...channels.map(item => item.orders), 1);
+                return <ul className="mt-1 space-y-1">{channels.slice(0, 4).map(channel => <li key={channel.channel}>
+                  <div className="flex items-center justify-between gap-2 text-[11px]"><span className="truncate text-amber-100/70">{channel.label}</span><span className="font-bold text-white">{channel.orders} · {formatMoney(channel.total)}</span></div>
+                  <div className="mt-0.5 h-1.5 rounded-full bg-white/10" role="img" aria-label={`${channel.label}: ${channel.orders} pedido(s), ${formatMoney(channel.total)}`}><div className="h-1.5 rounded-full bg-amber-400/80" style={{ width: `${Math.max(4, Math.round((channel.orders / maxOrders) * 100))}%` }} /></div>
+                </li>)}</ul>;
+              })()}
             </div>
             <div className="rounded-xl bg-black/40 p-3">
               <p className="text-[10px] font-bold uppercase tracking-wider text-amber-100/50">Marketplaces (canais externos)</p>

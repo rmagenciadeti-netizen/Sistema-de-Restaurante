@@ -141,7 +141,7 @@ export function SalesChart({ points, degraded = false }: { points: TrendPoint[] 
       </defs>
       {gridValues.map(value => <g key={value}>
         <line x1={padX} x2={width - padX} y1={yOf(value)} y2={yOf(value)} stroke="rgba(255,255,255,0.07)" strokeDasharray="3 5" />
-        <text x={padX - 6} y={yOf(value) + 3} textAnchor="end" fontSize="9" fill="rgba(255,255,255,0.35)">{value >= 1000 ? `${Math.round(value / 1000)}k` : Math.round(value)}</text>
+        <text x={padX - 6} y={yOf(value) + 3} textAnchor="end" fontSize="9" fill="rgba(255,255,255,0.35)">{value >= 1000 ? `R$ ${Math.round(value / 1000)}k` : `R$ ${Math.round(value)}`}</text>
       </g>)}
       <path d={area} fill="url(#cc-area)" />
       <path d={line} fill="none" stroke="#f5b942" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
@@ -154,6 +154,7 @@ export function SalesChart({ points, degraded = false }: { points: TrendPoint[] 
     <span className="absolute top-1 rounded-full border border-amber-400/40 bg-black/80 px-2 py-0.5 text-[10px] font-black text-amber-300" style={{ left: `${(xOf(active) / width) * 100}%`, transform: 'translateX(-50%)' }}>
       {label(points[active]?.day ?? '')} · {formatMoney(points[active]?.total ?? 0)}
     </span>
+    <p className="mt-1 flex items-center gap-2 text-[9px] font-bold uppercase tracking-wider text-amber-100/40"><span aria-hidden="true" className="inline-block h-1.5 w-3 rounded-full bg-[#f5b942]"></span>Vendas concluídas por dia (R$) · dias sem vendas aparecem como zero</p>
   </div>;
 }
 
