@@ -47,7 +47,7 @@ export const finance = mod('finance', 'Financeiro', '💵', [
     }),
     feat('banking.connections', 'RM Conexão Bancária', { screens: ['/banking'], description: 'Contas bancárias da empresa, saldo real por conta, movimentações registradas e conciliação por importação de extrato (OFX/CSV). A conexão automática (Open Finance) depende de credenciamento externo e é exibida como "aguardando" até existir.', requires: ['financial:query'] }, {
       view: [FIN],
-      query: { legacy: FIN, routes: ['GET /financial/bank-accounts/balances'], label: 'Ver saldos e movimentações por conta' },
+      query: { legacy: FIN, routes: ['GET /financial/bank-accounts/balances', 'GET /financial/reconciliation/history'], label: 'Ver saldos, movimentações e o histórico de conciliações por conta' },
       register: [FIN, 'POST /financial/bank-accounts'],
       edit: [FIN, 'PATCH /financial/bank-accounts/:id'],
       delete: [FIN, 'DELETE /financial/bank-accounts/:id'],

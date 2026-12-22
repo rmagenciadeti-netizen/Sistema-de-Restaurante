@@ -165,7 +165,7 @@ integrationRoutes.post('/marketplace/ifood/poll', async (req, res, next) => {
     const stored = await loadMarketplaceProviderCredentials(tenantId, 'ifood');
     if (!stored) return res.status(409).json({ message: 'Cadastre as credenciais do iFood antes de consultar os eventos (Integrações › Marketplaces).' });
     const integration = await prisma.integration.findFirst({ where: { tenantId, provider: 'ifood', active: true }, select: { id: true, unitId: true }, orderBy: { createdAt: 'desc' } });
-    if (!integration?.unitId) return res.status(409).json({ message: 'Crie a integração de entrada do iFood (Integrações › Marketplaces e API) para definir a unidade que recebe os pedidos.' });
+    if (!integration?.unitId) return res.status(409).json({ message: 'Crie a integração de entrada do iFood (Integrações › APIs e ponte) para definir a unidade que recebe os pedidos.' });
     const result = await runIfoodPollCycle(prisma, { tenantId, unitId: integration.unitId, integrationId: integration.id, storedCredentials: stored, source: 'manual', actorUserId: req.auth!.userId });
     if (result.kind === 'skipped-lease') return res.status(409).json({ message: result.message });
     await prisma.auditLog.create({ data: { tenantId, actorUserId: req.auth!.userId, action: 'IFOOD_POLL', entityType: 'IfoodSyncRun', entityId: integration.id, metadata: result.kind === 'ran' ? { status: result.status, received: result.received, created: result.created.length, duplicates: result.duplicates.length, failed: result.failed.length, acknowledged: result.acknowledged } : { skipped: result.kind } } });
@@ -191,7 +191,7 @@ integrationRoutes.post('/marketplace/keeta/poll', async (req, res, next) => {
     const stored = await loadMarketplaceProviderCredentials(tenantId, 'keeta');
     if (!stored) return res.status(409).json({ message: 'Cadastre as credenciais da KEETA antes de consultar os eventos (Integrações › Marketplaces).' });
     const integration = await prisma.integration.findFirst({ where: { tenantId, provider: 'keeta', active: true }, select: { id: true, unitId: true }, orderBy: { createdAt: 'desc' } });
-    if (!integration?.unitId) return res.status(409).json({ message: 'Crie a integração de entrada da KEETA (Integrações › Marketplaces e API) para definir a unidade que recebe os pedidos.' });
+    if (!integration?.unitId) return res.status(409).json({ message: 'Crie a integração de entrada da KEETA (Integrações › APIs e ponte) para definir a unidade que recebe os pedidos.' });
     const result = await runKeetaPollCycle(prisma, { tenantId, unitId: integration.unitId, integrationId: integration.id, storedCredentials: stored, source: 'manual', actorUserId: req.auth!.userId });
     if (result.kind === 'skipped-lease') return res.status(409).json({ message: result.message });
     await prisma.auditLog.create({ data: { tenantId, actorUserId: req.auth!.userId, action: 'KEETA_POLL', entityType: 'PartnerSyncRun', entityId: integration.id, metadata: result.kind === 'ran' ? { status: result.status, received: result.received, created: result.created.length, duplicates: result.duplicates.length, failed: result.failed.length, acknowledged: result.acknowledged } : { skipped: result.kind } } });
@@ -214,7 +214,7 @@ integrationRoutes.post('/marketplace/rappi/poll', async (req, res, next) => {
     const stored = await loadMarketplaceProviderCredentials(tenantId, 'rappi');
     if (!stored) return res.status(409).json({ message: 'Cadastre as credenciais do Rappi antes de consultar os pedidos (Integrações › Marketplaces).' });
     const integration = await prisma.integration.findFirst({ where: { tenantId, provider: 'rappi', active: true }, select: { id: true, unitId: true }, orderBy: { createdAt: 'desc' } });
-    if (!integration?.unitId) return res.status(409).json({ message: 'Crie a integração de entrada do Rappi (Integrações › Marketplaces e API) para definir a unidade que recebe os pedidos.' });
+    if (!integration?.unitId) return res.status(409).json({ message: 'Crie a integração de entrada do Rappi (Integrações › APIs e ponte) para definir a unidade que recebe os pedidos.' });
     const result = await runRappiPollCycle(prisma, { tenantId, unitId: integration.unitId, integrationId: integration.id, storedCredentials: stored, source: 'manual', actorUserId: req.auth!.userId });
     if (result.kind === 'skipped-lease') return res.status(409).json({ message: result.message });
     await prisma.auditLog.create({ data: { tenantId, actorUserId: req.auth!.userId, action: 'RAPPI_POLL', entityType: 'PartnerSyncRun', entityId: integration.id, metadata: result.kind === 'ran' ? { status: result.status, received: result.received, created: result.created.length, duplicates: result.duplicates.length, failed: result.failed.length, accepted: result.accepted } : { skipped: result.kind } } });

@@ -186,7 +186,7 @@ function IntegrationsContent() {
   const [form, setForm] = useState({ provider: '', name: '', unitId: '' });
   const [created, setCreated] = useState<{ provider: string; name: string; key: string } | null>(null);
   const [origin, setOrigin] = useState('');
-  const [tab, setTab] = useState<'marketplaces' | 'payments' | 'pos' | 'tef'>(initialTab === 'payments' || initialTab === 'pos' || initialTab === 'tef' ? initialTab : 'marketplaces');
+  const [tab, setTab] = useState<'marketplaces' | 'api' | 'payments' | 'pos' | 'tef'>(initialTab === 'api' || initialTab === 'payments' || initialTab === 'pos' || initialTab === 'tef' ? initialTab : 'marketplaces');
   const [pos, setPos] = useState<PosDevice[]>([]); 
   const [posProviders, setPosProviders] = useState<{ items: string[]; adapters: string[] }>({ items: [], adapters: [] });
   const [posForm, setPosForm] = useState({ provider: 'Stone', name: '', serial: '', unitId: '' });
@@ -308,7 +308,8 @@ function IntegrationsContent() {
         value={tab} 
         onChange={setTab} 
         tabs={[
-          { key: 'marketplaces', label: 'Marketplaces e API' }, 
+          { key: 'marketplaces', label: 'Marketplace' }, 
+          { key: 'api', label: 'APIs e ponte' }, 
           { key: 'payments', label: 'PIX e fiscal' }, 
           { key: 'pos', label: 'POS (maquininhas)' }, 
           { key: 'tef', label: 'TEF' }
@@ -354,9 +355,9 @@ function IntegrationsContent() {
           <div className="flex items-end"><button className={buttonClass}>Adicionar</button></div>
         </form>
       </section>}
+      {/* §2: Marketplace e Integrações via API são áreas separadas — a ponte de entrada (APIs) tem a própria aba. */}
       {tab === 'marketplaces' && (
-        <div className="mt-8 grid gap-8 lg:grid-cols-2">
-          {/* Coluna Marketplaces */}
+        <div className="mt-8">
           <section className="rounded-3xl bg-[#14130e]/80 p-6 ring-1 ring-brand-500/25 backdrop-blur-sm">
             <SectionHeader icon="🛍️" title="Marketplaces" subtitle="Receba pedidos dos principais aplicativos de delivery." action="Ver todos →" onAction={() => scrollTo('marketplace-credentials')} />
 
@@ -372,48 +373,9 @@ function IntegrationsContent() {
               </button>
             </div>
           </section>
-
-          {/* Coluna APIs */}
-          <section className="rounded-3xl bg-[#14130e]/80 p-6 ring-1 ring-brand-500/25 backdrop-blur-sm">
-            <SectionHeader icon="⚡" title="APIs" subtitle="Integrações técnicas e conexões externas." action="Ver todas →" onAction={() => scrollTo('como-enviar')} />
-
-            <div className="grid gap-3 sm:grid-cols-3">
-              <ApiCard
-                title="API de Conexão"
-                description="Crie a integração de entrada e receba pedidos no seu endpoint."
-                tone="bg-gradient-to-br from-indigo-500 via-blue-600 to-blue-700"
-                icon={<ApiGlyph><path d="M7 18a4.5 4.5 0 1 1 .64-8.95A6 6 0 0 1 19 11.5a3.75 3.75 0 0 1-1.25 6.5H7Z" /><path d="M9.5 13.5h5M9.5 16h5" /></ApiGlyph>}
-                action="Configurar conexão"
-                onAction={() => scrollTo('nova-integracao')}
-              />
-              <ApiCard
-                title="Webhooks de entrada"
-                description="URL oficial de entrada com chave Bearer por provedor."
-                tone="bg-gradient-to-br from-sky-500 via-blue-500 to-indigo-600"
-                icon={<ApiGlyph><path d="M9 17H7A5 5 0 0 1 7 7h2" /><path d="M15 7h2a5 5 0 1 1 0 10h-2" /><path d="M8 12h8" /></ApiGlyph>}
-                action="Configurar"
-                onAction={() => scrollTo('como-enviar')}
-              />
-              <ApiCard
-                title="Documentação"
-                description="Guia técnico: payload, idempotência e produtos desconhecidos."
-                tone="bg-gradient-to-br from-emerald-500 via-green-600 to-emerald-700"
-                icon={<ApiGlyph><path d="M14 2H7a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7Z" /><path d="M14 2v5h5" /><path d="M9 13h6M9 17h4" /></ApiGlyph>}
-                action="Acessar"
-                onAction={() => scrollTo('como-enviar')}
-              />
-            </div>
-
-            <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-brand-500/20 bg-black/40 p-4">
-              <p className="text-[11px] text-slate-300">Gerencie chaves, tokens e consulte o histórico de requisições.</p>
-              <button onClick={() => scrollTo('como-enviar')} className="rounded-lg bg-brand-500 px-4 py-1.5 text-[10px] font-black text-black shadow-lg shadow-brand-500/20 hover:scale-105 transition-transform">
-                Acessar APIs ›
-              </button>
-            </div>
-          </section>
         </div>
       )}
-      {tab === 'marketplaces' && (
+      {(tab === 'marketplaces' || tab === 'api') && (
         <div className="mt-8 grid gap-4 md:grid-cols-2 xl:grid-cols-5">
           <button onClick={() => setTab('payments')} className="group flex items-center gap-4 rounded-2xl border border-brand-500/35 bg-[#14130e]/80 p-5 text-left transition-all hover:border-brand-400 hover:bg-[#1c1a13]">
             <span aria-hidden="true" className="grid h-12 w-12 shrink-0 place-items-center rounded-xl border border-brand-500/40 bg-brand-500/10 text-2xl">📱</span>
@@ -461,7 +423,50 @@ function IntegrationsContent() {
       {tab === 'marketplaces' && <IfoodPartnerPanel />}
       {tab === 'marketplaces' && <MarketplaceCredentialsPanel />}
 
-    <section id="nova-integracao" className={`${panelClass} mb-6 scroll-mt-24`}><h2 className="mb-4 text-lg font-semibold">Nova integração</h2>
+      {/* §2: área de Integrações via API — ponte de entrada com chave própria, chaves cadastradas e a documentação
+           técnica. §4: o antigo bloco solto de documentação de envio que ficava no rodapé da tela inteira agora vive
+           AQUI, na aba da ponte, como documentação do endpoint real (nenhum endpoint foi removido). */}
+      {tab === 'api' && (
+        <div className="mt-8">
+          <section className="rounded-3xl bg-[#14130e]/80 p-6 ring-1 ring-brand-500/25 backdrop-blur-sm">
+            <SectionHeader icon="⚡" title="APIs e ponte de entrada" subtitle="Integrações técnicas e conexões externas." action="Documentação →" onAction={() => scrollTo('ponte-documentacao')} />
+
+            <div className="grid gap-3 sm:grid-cols-3">
+              <ApiCard
+                title="API de Conexão"
+                description="Crie a integração de entrada e receba pedidos no seu endpoint."
+                tone="bg-gradient-to-br from-indigo-500 via-blue-600 to-blue-700"
+                icon={<ApiGlyph><path d="M7 18a4.5 4.5 0 1 1 .64-8.95A6 6 0 0 1 19 11.5a3.75 3.75 0 0 1-1.25 6.5H7Z" /><path d="M9.5 13.5h5M9.5 16h5" /></ApiGlyph>}
+                action="Configurar conexão"
+                onAction={() => scrollTo('nova-integracao')}
+              />
+              <ApiCard
+                title="Webhooks de entrada"
+                description="URL oficial de entrada com chave Bearer por provedor."
+                tone="bg-gradient-to-br from-sky-500 via-blue-500 to-indigo-600"
+                icon={<ApiGlyph><path d="M9 17H7A5 5 0 0 1 7 7h2" /><path d="M15 7h2a5 5 0 1 1 0 10h-2" /><path d="M8 12h8" /></ApiGlyph>}
+                action="Configurar"
+                onAction={() => scrollTo('ponte-documentacao')}
+              />
+              <ApiCard
+                title="Documentação"
+                description="Guia técnico: payload, idempotência e produtos desconhecidos."
+                tone="bg-gradient-to-br from-emerald-500 via-green-600 to-emerald-700"
+                icon={<ApiGlyph><path d="M14 2H7a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7Z" /><path d="M14 2v5h5" /><path d="M9 13h6M9 17h4" /></ApiGlyph>}
+                action="Acessar"
+                onAction={() => scrollTo('ponte-documentacao')}
+              />
+            </div>
+
+            <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-brand-500/20 bg-black/40 p-4">
+              <p className="text-[11px] text-slate-300">Gerencie chaves, tokens e consulte o histórico de requisições.</p>
+              <button onClick={() => scrollTo('nova-integracao')} className="rounded-lg bg-brand-500 px-4 py-1.5 text-[10px] font-black text-black shadow-lg shadow-brand-500/20 hover:scale-105 transition-transform">
+                Acessar APIs ›
+              </button>
+            </div>
+          </section>
+
+          <section id="nova-integracao" className={`${panelClass} mt-8 mb-6 scroll-mt-24`}><h2 className="mb-4 text-lg font-semibold">Nova integração</h2>
       <form onSubmit={create} className="grid gap-4 md:grid-cols-4">
         <Field label="Provedor (slug, ex.: ifood)" required pattern="[a-z0-9\-]{2,30}" title="2 a 30 caracteres: letras minúsculas, números e hífen" value={form.provider} onChange={e => setForm({ ...form, provider: e.target.value })} />
         <Field label="Nome" required minLength={2} maxLength={100} value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} />
@@ -469,12 +474,15 @@ function IntegrationsContent() {
         <div className="flex items-end"><button className={buttonClass}>Criar integração</button></div>
       </form></section>
 
-    <section className={`${panelClass} mb-6`}><h2 className="mb-4 text-lg font-semibold">Integrações ({items.length})</h2><div className="grid gap-3 md:grid-cols-2">{items.map(item => <article key={item.id} className="rounded-lg border border-white/10 bg-white/[0.03] p-4"><div className="flex items-start justify-between gap-3"><div><h3 className="font-semibold">{item.name} <span className="text-xs font-normal text-slate-400">({item.provider})</span> <span className={`text-xs ${item.active ? 'text-emerald-300' : 'text-red-300'}`}>{item.active ? 'ativa' : 'inativa'}</span></h3><p className="mt-1 text-sm text-slate-400">Unidade: {unitName(item.unitId)} · último uso: {formatDateTime(item.lastUsedAt)}</p><p className="mt-1 break-all text-xs text-slate-500">POST {inboundUrl(item.provider)}</p></div><button className={secondaryButtonClass} onClick={() => void toggle(item)}>{item.active ? 'Desativar' : 'Ativar'}</button></div></article>)}</div>{items.length === 0 && <p className="text-slate-400">Nenhuma integração cadastrada.</p>}</section>
+          <section className={`${panelClass} mb-6`}><h2 className="mb-4 text-lg font-semibold">Integrações ({items.length})</h2><div className="grid gap-3 md:grid-cols-2">{items.map(item => <article key={item.id} className="rounded-lg border border-white/10 bg-white/[0.03] p-4"><div className="flex items-start justify-between gap-3"><div><h3 className="font-semibold">{item.name} <span className="text-xs font-normal text-slate-400">({item.provider})</span> <span className={`text-xs ${item.active ? 'text-emerald-300' : 'text-red-300'}`}>{item.active ? 'ativa' : 'inativa'}</span></h3><p className="mt-1 text-sm text-slate-400">Unidade: {unitName(item.unitId)} · último uso: {formatDateTime(item.lastUsedAt)}</p><p className="mt-1 break-all text-xs text-slate-500">POST {inboundUrl(item.provider)}</p></div><button className={secondaryButtonClass} onClick={() => void toggle(item)}>{item.active ? 'Desativar' : 'Ativar'}</button></div></article>)}</div>{items.length === 0 && <p className="text-slate-400">Nenhuma integração cadastrada.</p>}</section>
 
-    <section id="como-enviar" className={`${panelClass} scroll-mt-24`}><h2 className="mb-2 text-lg font-semibold">Como enviar pedidos</h2>
-      <p className="text-sm text-slate-300">O marketplace deve chamar <code className="text-blue-300">POST {origin}{API_BASE}/inbound/&lt;provedor&gt;/orders</code> com <code className="text-blue-300">Authorization: Bearer &lt;chave&gt;</code>.</p>
-      <pre className="mt-3 overflow-x-auto rounded-lg bg-slate-950 p-4 text-xs text-slate-200">{example}</pre>
-    </section>
+          <section id="ponte-documentacao" className={`${panelClass} scroll-mt-24`}><h2 className="mb-2 text-lg font-semibold">Documentação da ponte de entrada (RM Connect Bridge)</h2>
+            <p className="text-sm text-slate-300">A loja integrada (ERP/parceiro) chama <code className="text-blue-300">POST {origin}{API_BASE}/inbound/&lt;provedor&gt;/orders</code> com <code className="text-blue-300">Authorization: Bearer &lt;chave&gt;</code>. A chave é criada em “Nova integração” acima e aparece uma única vez.</p>
+            <pre className="mt-3 overflow-x-auto rounded-lg bg-slate-950 p-4 text-xs text-slate-200">{example}</pre>
+            <p className="mt-3 text-xs text-slate-400">A entrada é idempotente por <code>externalId</code> (reenvio não duplica o pedido); produtos desconhecidos são registrados para conferência em vez de rejeitar o pedido inteiro. Os marketplaces com API oficial (iFood, KEETA, Rappi) não usam esta ponte: entram pelos adaptadores próprios e webhooks.</p>
+          </section>
+        </div>
+      )}
     </div>
   </AppShell>;
 }

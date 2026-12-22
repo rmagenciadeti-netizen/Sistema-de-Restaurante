@@ -370,7 +370,7 @@ function DocsTab({ item }: { item: PartnerCatalogItem }) {
   return <div className="space-y-2 text-[12px] text-slate-300">
     {item.site ? <p>Site oficial: <a href={item.site} target="_blank" rel="noopener noreferrer" className="font-bold text-brand-300 hover:underline">{item.site}</a></p> : <p className="text-slate-400">Site oficial não informado no catálogo.</p>}
     {item.docs ? <p>Documentação técnica: <a href={item.docs} target="_blank" rel="noopener noreferrer" className="font-bold text-brand-300 hover:underline">{item.docs}</a></p> : <p className="text-slate-400">Documentação de API ainda não publicada pelo parceiro (pendência registrada em docs/RM-INTEGRACOES).</p>}
-    <p>Guia de envio de pedidos (ponte RM Connect): seção “Como enviar pedidos” nesta página, com o endpoint <code className="text-brand-300">POST /inbound/{item.provider}/orders</code> e a chave Bearer da integração.</p>
+    <p>Guia de envio de pedidos (ponte RM Connect): aba “APIs e ponte” desta tela, seção “Documentação da ponte de entrada”, com o endpoint <code className="text-brand-300">POST /inbound/{item.provider}/orders</code> e a chave Bearer da integração.</p>
     <p>Requisitos de credenciamento: aba Configuração → “Solicitar integração ao parceiro”.</p>
   </div>;
 }

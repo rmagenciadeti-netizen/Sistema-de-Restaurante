@@ -7,7 +7,7 @@ import { AppShell } from '../../components/app-shell';
 import { accountBalance, bankInstitution, BANK_INSTITUTIONS, connectionState, matchBankInstitution } from '../../lib/banking';
 import { DdaPanel, OpenFinancePanel } from '../../components/banking/dda-panel';
 
-// RM Bancário — the owner's financial command screen (master scope §4): the header carries the consolidated
+// RM Conexão Bancária — the owner's financial command screen (master scope §4): the header carries the consolidated
 // balance, connected institutions and the pending-work counters; the dashboard answers the selected period with
 // REAL movements (income/expense/net, cash-flow series, open payables/receivables, DDA boletos, reconciliation
 // counters and the 30-day forecast of booked entries). The operational menu keeps the existing flows: statement
@@ -29,6 +29,14 @@ type Overview = {
   lastUpdatedAt: string | null;
   cashflow: { day: string; income: number; expense: number }[];
   degraded: { section: string; message: string }[];
+};
+// Histórico de conciliações (§4.6): exatamente o que a auditoria registrou — quem confirmou, quando e quantos
+// lançamentos foram conciliados em cada confirmação. Nada é reconstruído por inferência.
+type ReconHistory = {
+  items: { id: string; createdAt: string; actorName: string | null; count: number | null }[];
+  total: number;
+  lastReconciledAt: string | null;
+  unreconciled: number;
 };
 
 const gold = 'text-amber-400';
@@ -103,6 +111,7 @@ export default function BankingPage() {
   const [selected, setSelected] = useState<string | null>(null);
   const [entries, setEntries] = useState<Entry[] | null>(null);
   const [overview, setOverview] = useState<Overview | null>(null);
+  const [history, setHistory] = useState<ReconHistory | null>(null);
   const [period, setPeriod] = useState<PeriodKey>('30d');
   const [tab, setTab] = useState<'dashboard' | 'extrato' | 'conciliacao' | 'automacoes'>('dashboard');
   const [notice, setNotice] = useState<{ text: string; kind: 'success' | 'error' } | null>(null);
@@ -116,16 +125,18 @@ export default function BankingPage() {
   const days = PERIODS.find(item => item.key === period)?.days ?? 30;
 
   const load = useCallback(async () => {
-    // One settled round: the dashboard and the accounts never blank each other on a hiccup.
-    const [overviewResult, accountsResult] = await Promise.allSettled([
+    // One settled round: the dashboard, the accounts and the reconciliation history never blank each other on a hiccup.
+    const [overviewResult, accountsResult, historyResult] = await Promise.allSettled([
       api<Overview>(`/financial/overview?days=${days}`),
       api<ListResponse<Account>>('/financial/bank-accounts/balances'),
+      api<ReconHistory>('/financial/reconciliation/history'),
     ]);
     if (overviewResult.status === 'fulfilled') setOverview(overviewResult.value); else setOverview(null);
     if (accountsResult.status === 'fulfilled') {
       setAccounts(accountsResult.value.items);
       setSelected(current => (current && accountsResult.value.items.some(account => account.id === current) ? current : accountsResult.value.items[0]?.id ?? null));
     } else if (!accounts) setAccounts([]);
+    setHistory(historyResult.status === 'fulfilled' ? historyResult.value : null);
   }, [days]);
   useAutoLoad(load);
 
@@ -181,13 +192,13 @@ export default function BankingPage() {
   const totals = overview?.banking ?? { accounts: [], consolidated: 0 };
   const degraded = overview?.degraded ?? [];
 
-  return <AppShell title="RM Bancário">
+  return <AppShell title="RM Conexão Bancária">
     <div className="min-h-screen bg-[#0b0a08] p-4 text-amber-50 lg:p-8" style={{ backgroundImage: 'radial-gradient(ellipse at top, rgba(217,164,65,0.10), transparent 55%)' }}>
       <header className="mb-5 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-4">
           <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-b from-amber-300 to-amber-600 text-2xl shadow-lg shadow-amber-500/20" aria-hidden="true">🏛️</div>
           <div>
-            <h1 className="text-2xl font-black tracking-tight text-white lg:text-3xl">RM <span className={gold}>Bancário</span></h1>
+            <h1 className="text-2xl font-black tracking-tight text-white lg:text-3xl">RM <span className={gold}>Conexão Bancária</span></h1>
             <p className="text-sm text-amber-100/60">Saldo, movimentações, conciliação e boletos — a central financeira do RM Restaurant.</p>
           </div>
         </div>
@@ -333,11 +344,31 @@ export default function BankingPage() {
             <div className="rounded-xl bg-black/40 p-3"><dt className="text-[10px] font-bold uppercase tracking-wider text-amber-100/50">Boletos vencidos</dt><dd className="text-lg font-black text-red-300">{overview?.dda?.overdue ?? '—'}</dd></div>
           </dl>
         </section>
+        <section aria-label="Histórico de conciliações" className={`${panel} mb-4 p-5`}>
+          <h2 className={sectionTitle}>Histórico de conciliações</h2>
+          <p className="mt-2 text-[11px] text-amber-100/60">Cada confirmação fica registrada na auditoria: quem confirmou, quando e quantos lançamentos foram conciliados. A decisão é humana; o registro é automático.</p>
+          {history === null ? <p className="mt-3 text-xs text-amber-100/50">Histórico indisponível neste momento — os demais blocos continuam com dados reais.</p>
+            : <>
+              <dl className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                <div className="rounded-xl bg-black/40 p-3"><dt className="text-[10px] font-bold uppercase tracking-wider text-amber-100/50">Última conciliação</dt><dd className="text-lg font-black text-white">{history.lastReconciledAt ? formatDate(history.lastReconciledAt) : '—'}</dd></div>
+                <div className="rounded-xl bg-black/40 p-3"><dt className="text-[10px] font-bold uppercase tracking-wider text-amber-100/50">Confirmações registradas</dt><dd className="text-lg font-black text-emerald-300">{history.total}</dd></div>
+                <div className="rounded-xl bg-black/40 p-3"><dt className="text-[10px] font-bold uppercase tracking-wider text-amber-100/50">Sem conciliação</dt><dd className="text-lg font-black text-amber-300">{history.unreconciled}</dd></div>
+              </dl>
+              {history.items.length === 0 ? <p className="mt-3 text-xs text-amber-100/50">Nenhuma confirmação registrada ainda — importe o extrato na aba Extrato e confirme as correspondências.</p>
+                : <ul className="mt-3 space-y-1.5">
+                  {history.items.map(item => <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-black/40 px-3 py-2 ring-1 ring-white/5">
+                    <span className="text-xs text-amber-100/70">{new Date(item.createdAt).toLocaleString('pt-BR')}</span>
+                    <span className="text-xs font-bold text-white">{item.actorName ?? 'Operador'}</span>
+                    <span className="text-xs font-black text-emerald-300">{item.count ?? '—'} lançamento(s) conciliado(s)</span>
+                  </li>)}
+                </ul>}
+            </>}
+        </section>
         <DdaPanel />
       </>}
 
       {tab === 'automacoes' && <section aria-label="Automações bancárias" className={`${panel} mb-4 p-5`}>
-        <h2 className={sectionTitle}>Automações do RM Bancário</h2>
+        <h2 className={sectionTitle}>Automações do RM Conexão Bancária</h2>
         <p className="mt-2 text-[11px] leading-snug text-amber-100/60">Regras executadas pelo worker do RM com dedupe idempotente (cada regra avisa no máximo uma vez por dia; a previsão e o lembrete de importação, uma vez por semana) e histórico nas notificações.</p>
         <ul className="mt-3 grid gap-2 text-[11px] sm:grid-cols-2">
           <li className="rounded-xl bg-black/40 p-3"><b className="text-white">Boletos DDA a vencer (7 dias)</b><p className="text-amber-100/60">Avisa boletos com vencimento na semana, com o total a pagar.</p></li>

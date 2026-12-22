@@ -84,4 +84,24 @@ test('bank accounts: CRUD with audit, real balances per account, movement filter
     assert.equal((await call('GET', '/financial/bank-accounts/balances', A.cashierToken)).status, 403);
     assert.equal((await call('POST', '/financial/bank-accounts', A.cashierToken, { name: `Conta caixa ${suffix}`, bank: 'Sicredi', initialBalance: 0 })).status, 403);
   });
+
+  await t.test('reconciliation history comes from the audit trail, tenant-scoped and finance-only', async () => {
+    // The confirmations are seeded exactly the way POST /bank-reconciliation/confirm records them (AuditLog
+    // BANK_RECONCILED with { count }) — the history endpoint reads the audit trail, it never reconstructs it.
+    const adminA = await prisma.user.findFirst({ where: { tenantId: A.tenant.id, role: UserRole.ADMIN }, select: { id: true } });
+    const adminB = await prisma.user.findFirst({ where: { tenantId: B.tenant.id, role: UserRole.ADMIN }, select: { id: true } });
+    await prisma.auditLog.create({ data: { tenantId: A.tenant.id, actorUserId: adminA.id, action: 'BANK_RECONCILED', entityType: 'FinancialEntry', metadata: { count: 3 }, createdAt: new Date(Date.now() - 60_000) } });
+    await prisma.auditLog.create({ data: { tenantId: A.tenant.id, actorUserId: adminA.id, action: 'BANK_RECONCILED', entityType: 'FinancialEntry', metadata: { count: 1 }, createdAt: new Date() } });
+    await prisma.auditLog.create({ data: { tenantId: B.tenant.id, actorUserId: adminB.id, action: 'BANK_RECONCILED', entityType: 'FinancialEntry', metadata: { count: 5 }, createdAt: new Date() } });
+    const historyA = (await call('GET', '/financial/reconciliation/history', A.adminToken)).body;
+    assert.equal(historyA.total, 2, 'A sees exactly its two confirmations');
+    assert.equal(historyA.items.length, 2);
+    assert.deepEqual(historyA.items.map(item => item.count), [1, 3], 'newest first, with the recorded count of each confirmation');
+    assert.ok(historyA.items.every(item => item.actorName === 'ADMIN'), 'the confirming operator is named');
+    assert.equal(historyA.unreconciled, 2, 'the two PAID entries booked in this suite are the unreconciled ones');
+    const historyB = (await call('GET', '/financial/reconciliation/history', B.adminToken)).body;
+    assert.equal(historyB.total, 1, 'B sees only its own confirmation');
+    assert.deepEqual(historyB.items.map(item => item.count), [5]);
+    assert.equal((await call('GET', '/financial/reconciliation/history', A.cashierToken)).status, 403, 'finance-only gate');
+  });
 });
