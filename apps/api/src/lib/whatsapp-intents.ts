@@ -92,7 +92,8 @@ export function detectTopics(c: string): Detected[] {
 export const WEEKDAY_WORDS = ['domingo', 'segunda', 'terca', 'quarta', 'quinta', 'sexta', 'sabado'];
 export const weekdaysIn = (c: string): number[] => WEEKDAY_WORDS.flatMap((word, index) => (new RegExp(`\\b${word}`).test(c) ? [index] : []));
 
-const GREETING_TOKENS = new Set(['oi', 'oii', 'ola', 'oie', 'oiee', 'eae', 'eai', 'e', 'hey', 'hi', 'hello', 'opa', 'salve', 'fala', 'alo', 'bom', 'boa', 'dia', 'tarde', 'noite', 'tudo', 'bem', 'td', 'beleza', 'menu', 'inicio', 'opcoes', 'ajuda', 'ai', 'ae', 'galera', 'pessoal', 'gente']);
+// RM VENDEDOR IA 3.0: Expandido para incluir variações comuns (oka, okai, etc)
+const GREETING_TOKENS = new Set(['oi', 'oii', 'oie', 'oiee', 'oia', 'ola', 'olaa', 'oka', 'okaa', 'okai', 'eae', 'eai', 'e', 'hey', 'hi', 'hello', 'opa', 'opaa', 'salve', 'fala', 'falaa', 'alo', 'alou', 'bom', 'boa', 'dia', 'tarde', 'noite', 'tudo', 'bem', 'td', 'beleza', 'blz', 'blza', 'menu', 'inicio', 'opcoes', 'ajuda', 'ai', 'ae', 'galera', 'pessoal', 'gente', 'show', 'top', 'legal', 'joia', 'ok', 'okay', 'oks']);
 const tokens = (c: string) => c.replace(/[#:/.,-]/g, ' ').split(' ').filter(Boolean);
 // A greeting counts as "just a greeting" only when nothing else is asked, so "oi, qual o cardápio?" is answered as a question.
 export const isGreetingOnly = (c: string) => { const list = tokens(c); return list.length > 0 && list.every(word => GREETING_TOKENS.has(word)); };

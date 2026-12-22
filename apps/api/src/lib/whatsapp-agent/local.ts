@@ -33,7 +33,8 @@ export type LocalSellerResult = { handled: boolean; replies: string[]; intent: s
 
 const brl = (value: number) => `R$ ${value.toFixed(2).replace('.', ',')}`;
 const STOP = new Set(['de', 'do', 'da', 'dos', 'das', 'o', 'a', 'os', 'as', 'um', 'uma', 'uns', 'umas', 'com', 'sem', 'para', 'pra', 'por', 'e', 'no', 'na', 'em', 'se', 'que', 'ou', 'meu', 'minha', 'favor', 'ai', 'ae', 'quero', 'queria', 'gostaria', 'vou', 'vamos', 'tem', 'tens', 'voces', 'vcs', 'ta', 'esta', 'sao', 'eu', 'voce', 'mais', 'so', 'ja', 'agora', 'hoje', 'oi', 'ola', 'bom', 'boa', 'dia', 'tarde', 'noite', 'obrigado', 'obrigada', 'valeu', 'pode', 'poderia', 'me', 'mim', 'traz', 'coloca', 'adiciona', 'manda', 'pedir', 'pedido', 'quanto', 'custa', 'preco', 'valor', 'total', 'subtotal', 'fica', 'deu', 'the', 'isso', 'esse', 'essa', 'este', 'esta', 'outro', 'outra', 've', 'ver']);
-const SOCIAL_WORDS = new Set(['oi', 'oii', 'oie', 'ola', 'eai', 'eae', 'opa', 'salve', 'fala', 'alo', 'hey', 'hello', 'hi', 'bom', 'boa', 'dia', 'tarde', 'noite', 'tudo', 'bem', 'td', 'beleza', 'blz', 'show', 'top', 'certo', 'ok', 'okay', 'ta', 'como', 'vai', 'voce', 'vc', 'esta', 'tambem', 'tbm', 'e', 'ai', 'ae', 'obrigado', 'obrigada', 'valeu', 'vlw', 'brigado', 'brigada', 'de', 'tranquilo', 'tranquila', 'suave', 'legal', 'joia', 'perfeito', 'combinado', 'entendi', 'aham', 'uhum', 'hehe', 'rs', 'entao', 'pois', 'eh', 'ne', 'meu', 'minha', 'amigo', 'amiga']);
+// RM VENDEDOR IA 3.0: Expandido para incluir variações comuns de digitação e gírias
+const SOCIAL_WORDS = new Set(['oi', 'oii', 'oie', 'oia', 'oiee', 'ola', 'olaa', 'oka', 'okaa', 'okai', 'eai', 'eae', 'opa', 'opaa', 'salve', 'fala', 'falaa', 'alo', 'alou', 'hey', 'hello', 'hi', 'bom', 'boa', 'dia', 'tarde', 'noite', 'tudo', 'bem', 'td', 'beleza', 'blz', 'blza', 'show', 'showw', 'top', 'topp', 'certo', 'certinho', 'ok', 'okay', 'oks', 'ta', 'tah', 'como', 'vai', 'voce', 'vc', 'vcs', 'esta', 'tambem', 'tbm', 'tmb', 'e', 'eh', 'ai', 'ae', 'obrigado', 'obrigada', 'obgd', 'obgdo', 'valeu', 'vlw', 'brigado', 'brigada', 'de', 'tranquilo', 'tranquila', 'suave', 'sussa', 'legal', 'joia', 'joinha', 'perfeito', 'combinado', 'entendi', 'entendido', 'aham', 'ahan', 'uhum', 'hum', 'hmm', 'hehe', 'haha', 'rs', 'rsrs', 'entao', 'pois', 'ne', 'neh', 'meu', 'minha', 'amigo', 'amiga', 'brother', 'mano', 'cara']);
 const NUMBER_WORDS: Record<string, number> = { um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10, onze: 11, doze: 12 };
 
 const flatOf = (text: string) => text.replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -410,11 +411,14 @@ export async function runLocalSeller(args: LocalSellerArgs): Promise<LocalSeller
   async function socialReply(): Promise<LocalSellerResult> {
     const asksHow = /\b(tudo bem|tudo bom|tudo certo|tudo tranquilo|tudo beleza|como vai|como voce|como esta|beleza|de boa|tranquilo|suave|tudo joia)\b/.test(flat);
     const thanks = /\b(obrigad|valeu|brigad|agradec)\w*/.test(flat);
+    // RM VENDEDOR IA 3.0: Reconhecer respostas de continuidade social
+    const socialResponse = /^(estou bem|to bem|tudo bem|tudo certo|tudo otimo|tudo joia|beleza|tranquilo|de boa|ok|okay|sim|tudo|isso mesmo|legal|show|top|perfeito|certinho|combinado|entendi)$/i.test(flat);
     const hasWork = memory.order.items.length > 0 || Boolean(memory.local.awaiting) || memory.pending.some(item => item.action === 'place_order');
     const firstContact = Boolean(args.greetingDue) && !hasWork;
     const intro = firstContact ? ` Eu sou o atendimento do ${env.restaurant}.` : '';
     let line: string;
     if (thanks) line = `Por nada${who}! 💛`;
+    else if (socialResponse && !firstContact) line = `Que bom${who}! 😊`; // Resposta de continuidade
     else if (asksHow) line = `Tudo ótimo por aqui${who}! 😊 E com você?`;
     else if (/^bom dia\b/.test(flat)) line = `Bom dia${who}! 😊${intro}`;
     else if (/^boa tarde\b/.test(flat)) line = `Boa tarde${who}! 😊${intro}`;
@@ -915,7 +919,44 @@ export async function runLocalSeller(args: LocalSellerArgs): Promise<LocalSeller
 
   const outcome = await handle();
   track('local.turn', { intent: outcome?.intent ?? 'local_unhandled', handled: Boolean(outcome?.handled), tools: [...calledTools].slice(0, 8), dryRun, ms: Date.now() - startedAt });
-  if (!outcome || !outcome.handled) return { handled: false, replies: [], intent: 'local_unhandled', memory };
+  
+  // RM VENDEDOR IA 3.0: Fallback conversacional melhorado quando nada é reconhecido
+  if (!outcome || !outcome.handled) {
+    const products = await menu();
+    const hasQuestion = /\?/.test(raw);
+    
+    // Se catálogo vazio, avisar claramente
+    if (products.length === 0) {
+      track('catalog.empty_warning', { tenantId: ctx.tenantId, unitId: ctx.unitId });
+      return finish('no_products',
+        `Desculpe${who}, ainda não temos produtos cadastrados no sistema. 🤔\n\n` +
+        `Posso chamar um atendente para ajudar você? Digite *atendente* ou *sim*.`
+      );
+    }
+    
+    // Se é uma pergunta sem resposta conhecida, oferecer opções claras
+    if (hasQuestion) {
+      const categories = [...new Set(products.map(p => p.category))].filter(Boolean).slice(0, 6);
+      return finish('local_help',
+        `Posso ajudar com:\n` +
+        `• *Ver cardápio* - digite "cardápio" ou "menu"\n` +
+        `• *Fazer pedido* - me diga o que quer pedir\n` +
+        `• *Horário* - digite "horário"\n` +
+        `• *Entrega* - digite "entrega"\n` +
+        `• *Falar com atendente* - digite "atendente"\n\n` +
+        (categories.length ? `Temos: ${categories.join(', ')}.` : '')
+      );
+    }
+    
+    // Resposta genérica mais clara e acionável
+    const categories = [...new Set(products.map(p => p.category))].filter(Boolean).slice(0, 5);
+    return finish('local_unclear',
+      `Desculpe${who}, não entendi bem. Você quer fazer um pedido? 🛍️\n\n` +
+      (categories.length ? `Temos: ${categories.join(', ')}.\n\n` : '') +
+      `Digite *cardápio* para ver tudo ou *atendente* para falar com alguém.`
+    );
+  }
+  
   if (!dryRun && args.saveMemory) await Promise.resolve(args.saveMemory(memory)).catch(() => undefined);
   return outcome;
 }

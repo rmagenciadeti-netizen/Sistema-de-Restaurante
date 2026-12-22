@@ -153,6 +153,15 @@ export async function answerInbound(db: PrismaClient, input: InboundInput, store
       return { ...base, replies: turn.replies, intent: turn.handoff ? 'local_handoff' : turn.intent };
     };
     const gate = await agentGate(env);
+    // RM VENDEDOR IA 3.0: Telemetria melhorada de roteamento
+    track('whatsapp.routing_decision', {
+      tenantId: input.tenantId,
+      gate_available: gate.available,
+      gate_reason: gate.available ? null : gate.reason?.slice(0, 80),
+      agent_enabled: settings.whatsapp.agent.enabled,
+      route: gate.available ? 'agent_ia' : 'local_seller'
+    });
+    
     if (gate.available) {
       const recent = await db.whatsappChatMessage.count({ where: { conversationId: conversation.id, direction: 'IN', createdAt: { gte: new Date(now.getTime() - 10 * 60_000) } } });
       if (recent > AGENT_BURST_LIMIT) return { ...base, replies: [], intent: 'rate_limited' };
@@ -170,7 +179,7 @@ export async function answerInbound(db: PrismaClient, input: InboundInput, store
         return { ...base, replies: turn.replies, intent: turn.handoff ? 'agent_handoff' : 'agent' };
       }
       console.warn(`[agent] falha do atendente de IA nesta mensagem (${turn.code}); o atendente local assume`);
-      track('agent.fallback_local', { reason: `failed:${turn.code}` });
+      track('agent.fallback_local', { reason: `failed:${turn.code}`, code: turn.code });
     } else {
       console.warn(`[agent] atendente de IA indisponível (${gate.reason}); o atendente local assume`);
       track('agent.fallback_local', { reason: gate.reason ? gate.reason.slice(0, 60) : 'unavailable' });
