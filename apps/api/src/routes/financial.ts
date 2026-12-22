@@ -5,6 +5,7 @@ import { prisma } from '../lib/prisma';
 import { serializable } from '../lib/serializable';
 import { requireAuth, requireTenant } from '../middleware/auth';
 import { FINANCE_ROLES, requireRoles } from '../lib/permissions';
+import { safeSection } from '../lib/command-center';
 
 export const financialRoutes = Router();
 financialRoutes.use(requireAuth, requireTenant, requireRoles(...FINANCE_ROLES));
@@ -12,6 +13,95 @@ financialRoutes.get('/summary', async (req, res, next) => {
   try { const tenantId = req.auth!.tenantId!; const unitId = req.auth!.unitId; const base = { tenantId, ...(unitId ? { unitId } : {}), status: FinancialEntryStatus.PAID }; const [income, expenses, receivableEntries, openPayables, payments] = await Promise.all([prisma.financialEntry.aggregate({ where: { ...base, type: FinancialEntryType.INCOME }, _sum: { amount: true } }), prisma.financialEntry.aggregate({ where: { ...base, type: FinancialEntryType.EXPENSE }, _sum: { amount: true } }), prisma.financialEntry.findMany({ where: { tenantId, ...(unitId ? { unitId } : {}), type: FinancialEntryType.INCOME, status: FinancialEntryStatus.OPEN }, select: { amount: true, paidAmount: true } }), prisma.financialEntry.aggregate({ where: { tenantId, ...(unitId ? { unitId } : {}), type: FinancialEntryType.EXPENSE, status: FinancialEntryStatus.OPEN }, _sum: { amount: true } }), prisma.payment.aggregate({ where: { tenantId, ...(unitId ? { unitId } : {}), status: 'CONFIRMED' }, _sum: { amount: true }, _count: true })]); const revenue = income._sum.amount ?? new Prisma.Decimal(0); const expense = expenses._sum.amount ?? new Prisma.Decimal(0); const openReceivables = receivableEntries.reduce((sum, entry) => sum.add(entry.amount.sub(entry.paidAmount)), new Prisma.Decimal(0)); return res.json({ revenue, expenses: expense, net: revenue.sub(expense), openReceivables, openPayables: openPayables._sum.amount ?? 0, recordedPayments: payments._sum.amount ?? 0, paymentCount: payments._count }); }
   catch (error) { return next(error); }
 });
+// GET /financial/overview — the header + dashboard of the RM Bancário screen: consolidated balances, the period's
+// real movements, open payables/receivables (with overdue and due-soon buckets), the DDA boleto indicators, the
+// reconciliation counters, the per-day cash-flow series and the 30-day forecast of open entries. Every section
+// degrades alone (safeSection) — a pending migration never takes the whole dashboard down.
+financialRoutes.get('/overview', async (req, res, next) => {
+  try {
+    const tenantId = req.auth!.tenantId!;
+    const unitId = req.auth!.unitId;
+    const days = Math.min(180, Math.max(1, Number(req.query.days) || 30));
+    const from = new Date(Date.now() - days * 86_400_000);
+    const now = new Date();
+    const inSevenDays = new Date(now.getTime() + 7 * 86_400_000);
+    const scope = { tenantId, ...(unitId ? { unitId } : {}) };
+    const degraded: { section: string; message: string }[] = [];
+
+    const [balances, periodIncome, periodExpense, periodCount, openPayables, openReceivables, overduePayables, dueSoonPayables, overdueReceivables, boletos, unreconciled, reconciled30, lastMovement, cashflow] = await Promise.all([
+
+      safeSection('RM Bancário · saldos', () => prisma.bankAccount.findMany({ where: { tenantId }, orderBy: { name: 'asc' }, select: { id: true, name: true, bank: true, active: true, initialBalance: true } }).then(async accounts => {
+        if (accounts.length === 0) return { accounts: [] as { id: string; name: string; bank: string | null; active: boolean; balance: number }[], consolidated: 0 };
+        const movements = await prisma.financialEntry.groupBy({ by: ['bankAccountId', 'type'], where: { tenantId, status: FinancialEntryStatus.PAID, bankAccountId: { not: null } }, _sum: { paidAmount: true } });
+        const totals = new Map<string, number>();
+        for (const row of movements) totals.set(row.bankAccountId as string, (totals.get(row.bankAccountId as string) ?? 0) + (row.type === FinancialEntryType.INCOME ? Number(row._sum.paidAmount ?? 0) : -Number(row._sum.paidAmount ?? 0)));
+        const items = accounts.map(account => ({ id: account.id, name: account.name, bank: account.bank, active: account.active, balance: Number(account.initialBalance) + (totals.get(account.id) ?? 0) }));
+        return { accounts: items, consolidated: items.filter(account => account.active).reduce((sum, account) => sum + account.balance, 0) };
+      }), { accounts: [] as { id: string; name: string; bank: string | null; active: boolean; balance: number }[], consolidated: 0 } as { accounts: { id: string; name: string; bank: string | null; active: boolean; balance: number }[]; consolidated: number }, degraded),
+      safeSection('RM Bancário · entradas do período', () => prisma.financialEntry.aggregate({ where: { ...scope, type: FinancialEntryType.INCOME, status: FinancialEntryStatus.PAID, settledAt: { gte: from } }, _sum: { paidAmount: true } }), null, degraded),
+      safeSection('RM Bancário · saídas do período', () => prisma.financialEntry.aggregate({ where: { ...scope, type: FinancialEntryType.EXPENSE, status: FinancialEntryStatus.PAID, settledAt: { gte: from } }, _sum: { paidAmount: true } }), null, degraded),
+      safeSection('RM Bancário · movimentações do período', () => prisma.financialEntry.count({ where: { ...scope, status: FinancialEntryStatus.PAID, settledAt: { gte: from } } }), null, degraded),
+      safeSection('RM Bancário · contas a pagar', () => prisma.financialEntry.aggregate({ where: { ...scope, type: FinancialEntryType.EXPENSE, status: FinancialEntryStatus.OPEN }, _sum: { amount: true }, _count: { _all: true } }), null, degraded),
+      safeSection('RM Bancário · contas a receber', () => prisma.financialEntry.aggregate({ where: { ...scope, type: FinancialEntryType.INCOME, status: FinancialEntryStatus.OPEN }, _sum: { amount: true }, _count: { _all: true } }), null, degraded),
+      safeSection('RM Bancário · a pagar vencidas', () => prisma.financialEntry.aggregate({ where: { ...scope, type: FinancialEntryType.EXPENSE, status: FinancialEntryStatus.OPEN, dueAt: { lt: now } }, _sum: { amount: true }, _count: { _all: true } }), null, degraded),
+      safeSection('RM Bancário · a pagar vencendo', () => prisma.financialEntry.aggregate({ where: { ...scope, type: FinancialEntryType.EXPENSE, status: FinancialEntryStatus.OPEN, dueAt: { gte: now, lte: inSevenDays } }, _sum: { amount: true }, _count: { _all: true } }), null, degraded),
+      safeSection('RM Bancário · a receber vencidas', () => prisma.financialEntry.aggregate({ where: { ...scope, type: FinancialEntryType.INCOME, status: FinancialEntryStatus.OPEN, dueAt: { lt: now } }, _sum: { amount: true }, _count: { _all: true } }), null, degraded),
+
+      safeSection('RM Bancário · boletos DDA', async () => {
+        const rows = await prisma.ddaBoleto.groupBy({ by: ['status'], where: { tenantId, status: { not: 'CANCELLED' } }, _count: { _all: true }, _sum: { currentAmount: true, originalAmount: true } });
+        const pick = (list: string[]) => rows.filter(row => list.includes(row.status));
+        const total = (list: typeof rows) => list.reduce((sum, row) => sum + Number(row._sum.currentAmount ?? row._sum.originalAmount ?? 0), 0);
+        return { pending: pick(['PENDING', 'IDENTIFIED']).reduce((sum, row) => sum + row._count._all, 0), linked: pick(['LINKED']).reduce((sum, row) => sum + row._count._all, 0), overdue: pick(['OVERDUE']).reduce((sum, row) => sum + row._count._all, 0), paid: pick(['PAID']).reduce((sum, row) => sum + row._count._all, 0), pendingTotal: total(pick(['PENDING', 'IDENTIFIED'])), overdueTotal: total(pick(['OVERDUE'])) };
+      }, null, degraded),
+      safeSection('RM Bancário · conciliação pendente', () => prisma.financialEntry.count({ where: { tenantId, status: FinancialEntryStatus.PAID, reconciledAt: null, bankAccountId: { not: null } } }), null, degraded),
+      safeSection('RM Bancário · correspondências 30 dias', () => prisma.financialEntry.count({ where: { tenantId, reconciledAt: { gte: new Date(now.getTime() - 30 * 86_400_000) } } }), null, degraded),
+      safeSection('RM Bancário · última atualização', () => prisma.financialEntry.findFirst({ where: { tenantId }, orderBy: { updatedAt: 'desc' }, select: { updatedAt: true } }), null, degraded),
+      safeSection('RM Bancário · fluxo de caixa', () => prisma.$queryRaw<{ day: Date; type: string; total: Prisma.Decimal }[]>(Prisma.sql`
+        SELECT date_trunc('day', "settledAt") AS day, "type", COALESCE(SUM("paidAmount"), 0) AS total
+        FROM "FinancialEntry"
+        WHERE "tenantId" = ${tenantId} AND "status" = 'PAID' AND "settledAt" >= ${from}
+        ${unitId ? Prisma.sql`AND "unitId" = ${unitId}` : Prisma.empty}
+        GROUP BY 1, 2 ORDER BY 1`), [] as { day: Date; type: string; total: Prisma.Decimal }[], degraded),
+    ]);
+
+    // Open-entry forecast for the next 30 days (receivables + payables due) — only entries the company booked,
+    // never a projection of unknown receipts.
+    const forecast = await safeSection('RM Bancário · previsão 30 dias', async () => {
+      const rows = await prisma.financialEntry.groupBy({ by: ['type'], where: { ...scope, status: FinancialEntryStatus.OPEN, dueAt: { gte: now, lte: new Date(now.getTime() + 30 * 86_400_000) } }, _sum: { amount: true } });
+      const income = rows.find(row => row.type === FinancialEntryType.INCOME)?._sum.amount ?? new Prisma.Decimal(0);
+      const expense = rows.find(row => row.type === FinancialEntryType.EXPENSE)?._sum.amount ?? new Prisma.Decimal(0);
+      return { receivable: Number(income), payable: Number(expense), net: Number(income) - Number(expense) };
+    }, null, degraded);
+
+    const daily = new Map<string, { day: string; income: number; expense: number }>();
+    for (const row of cashflow) {
+      const key = (row.day instanceof Date ? row.day.toISOString() : String(row.day)).slice(0, 10);
+      const bucket = daily.get(key) ?? { day: key, income: 0, expense: 0 };
+      if (row.type === 'INCOME') bucket.income += Number(row.total); else bucket.expense += Number(row.total);
+      daily.set(key, bucket);
+    }
+    const series = Array.from({ length: days }, (_, index) => {
+      const key = new Date(from.getTime() + index * 86_400_000).toISOString().slice(0, 10);
+      return daily.get(key) ?? { day: key, income: 0, expense: 0 };
+    });
+
+    return res.json({
+      generatedAt: now.toISOString(),
+      window: { days, from: from.toISOString() },
+      banking: balances,
+      period: { income: Number(periodIncome?._sum.paidAmount ?? 0), expense: Number(periodExpense?._sum.paidAmount ?? 0), net: Number(periodIncome?._sum.paidAmount ?? 0) - Number(periodExpense?._sum.paidAmount ?? 0), movements: periodCount },
+      payables: { open: Number(openPayables?._sum.amount ?? 0), count: openPayables?._count._all ?? 0, overdue: Number(overduePayables?._sum.amount ?? 0), overdueCount: overduePayables?._count._all ?? 0, dueSoon: Number(dueSoonPayables?._sum.amount ?? 0), dueSoonCount: dueSoonPayables?._count._all ?? 0 },
+      receivables: { open: Number(openReceivables?._sum.amount ?? 0), count: openReceivables?._count._all ?? 0, overdue: Number(overdueReceivables?._sum.amount ?? 0), overdueCount: overdueReceivables?._count._all ?? 0 },
+      dda: boletos,
+      reconciliation: { unreconciled, matches30d: reconciled30 },
+      forecast,
+      lastUpdatedAt: lastMovement?.updatedAt?.toISOString() ?? null,
+      cashflow: series,
+      degraded,
+    });
+  } catch (error) { return next(error); }
+});
+
 financialRoutes.get('/entries', async (req, res, next) => {
   try {
     const query = z.object({

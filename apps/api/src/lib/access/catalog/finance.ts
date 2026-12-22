@@ -6,7 +6,7 @@ export const finance = mod('finance', 'Financeiro', '💵', [
   menu('finance.accounts', 'Contas a pagar e a receber', [
     feat('financial', 'Visão geral do financeiro e fluxo de caixa', { screens: ['/financial'], description: 'Resumo, fluxo de caixa e todos os lançamentos (contas a pagar e a receber).' }, {
       view: [FIN],
-      query: [FIN, 'GET /financial/summary', 'GET /financial/entries', 'GET /financial/bank-accounts', 'GET /financial/cost-centers'],
+      query: [FIN, 'GET /financial/summary', 'GET /financial/overview', 'GET /financial/entries', 'GET /financial/bank-accounts', 'GET /financial/cost-centers'],
       create: [FIN, 'POST /financial/entries'],
     }),
     feat('financial.payables', 'Contas a pagar (despesas)', { screens: ['/financial?type=EXPENSE'], description: 'A tela também mostra o resumo geral: inclua "Visão geral do financeiro — Consultar" para abri-la.', requires: ['financial:query', 'financial.categories:query'] }, {

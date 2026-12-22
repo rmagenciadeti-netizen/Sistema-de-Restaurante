@@ -1,0 +1,125 @@
+✔ catalog: every module, menu, feature and permission is declared exactly once and is well formed (4.8029ms)
+✔ catalog: it follows the real sources (report kinds, AI specialists, settings sections) so nothing new is open by omission (26.5886ms)
+✔ policy: the most specific rule wins and conditions refine it (1.6533ms)
+✔ policy: matching follows Express (case, trailing slash, HEAD) and anything undeclared is unmapped (2.4114ms)
+✔ screens: addresses map to the permission of their feature, universal pages stay open and unknown pages are closed (0.4302ms)
+✔ presets: the standard groups start from the previous role matrix and keep a clear order of authority (2.3523ms)
+✔ effective access: full access, group inheritance, individual grants and explicit denials follow one precedence (0.8069ms)
+✔ unit scope: own unit, selected units, other-unit reads and consolidated reports (0.5245ms)
+✔ hierarchy: nobody administers a peer or a superior, and the full-access group outranks everybody (0.3276ms)
+✔ catalog tree: the editor receives every module with its actions, in a stable shape (1.4403ms)
+✔ broader permissions: the overall financial view also opens the filtered payables and receivables, but stronger actions are never implied (0.4838ms)
+✔ assignment: profile and group are resolved together, the Administrador profile belongs to the full-access group, a collaborator needs a group (0.7481ms)
+✔ the web app copy of the screen permissions matches the catalog (regenerate with scripts/generate-access-screens.mjs when a screen or permission changes) (499.9067ms)
+✔ percentChange computes the growth between periods and refuses to invent a comparison (1.8857ms)
+✔ completeTrend fills the missing days with zeros in order (3.6259ms)
+✔ buildAlerts returns nothing when every source is healthy (0.6049ms)
+✔ buildAlerts derives the right severity and screen for each real source (0.5241ms)
+✔ pendingGroups counts only categories that have alerts, with their critical count (0.4972ms)
+✔ dda problems surface as banking alerts with the right actions (0.1885ms)
+✔ RM Connect partner problems surface as integration alerts deep-linking the partner screen (0.4468ms)
+✔ sortAlerts orders by severity rank (critical first, informational last) (0.403ms)
+[Keeta] Falha ao notificar status PREPARING do pedido ORD-1: Expected values to be strictly equal:
++ actual - expected
+
++ '4821'
+- '783441058793308'
+
+[Keeta] readyForPickup do pedido ORD-1: HTTP 202
+[Keeta] requestCancellation do pedido ORD-1: HTTP 202
+[Keeta] dispatch do pedido ORD-2: HTTP 202
+[Keeta] delivered do pedido ORD-2: HTTP 202
+[Keeta] Pedido ORD-3: entrega da Keeta — dispatch não se aplica (o evento DISPATCHED chega da plataforma).
+[Keeta] Pedido ORD-1: integração aguardando credenciais (developers.mykeeta.com); status PREPARING NÃO foi enviado à Keeta.
+✔ keeta: the signature is the Base64 HMAC-SHA256 of the body with the client secret (3.7621ms)
+✔ keeta: webhook verification accepts only the exact signature (timing-safe) (56.5615ms)
+✔ keeta: base URL follows the stored apiUrl or falls back to the official server (0.4647ms)
+✔ keeta: encrypted personal fields are found wherever they appear (1.5454ms)
+✔ keeta: the official order example maps into the shared inbound payload (0.9536ms)
+✔ keeta: takeout orders fall back to counter pickup and platform fees stay out (0.1817ms)
+✖ keeta: token, polling, order details with batchDecrypt and acknowledgment follow the official contract (13.336ms)
+✖ keeta: an empty polling window is 204 and acknowledges nothing (45.4368ms)
+✔ keeta: confirm, ready and cancellation hit the official endpoints with the official bodies (3.4047ms)
+✔ keeta: platform-owned deliveries never call merchant fulfill endpoints; merchant-owned ones do (1.6383ms)
+✖ keeta: a 401 refreshes the token once and retries the same request (1.7579ms)
+✔ keeta: without credentials nothing is called and nothing is claimed (0.2775ms)
+✔ the partner status derives from real facts, in precedence order (10.8359ms)
+✔ every derived status explains what is missing, who provides it and the action (39.2703ms)
+✔ the homologation protocol is stable in shape and unique in practice (1.3933ms)
+✔ establishment completeness requires CNPJ, legal name and the partner store code (0.3028ms)
+✔ the RM Connect catalog carries every partner the owner required, each with its own credential model (0.6186ms)
+ℹ tests 38
+ℹ suites 0
+ℹ pass 35
+ℹ fail 3
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1939.2382
+
+✖ failing tests:
+
+test at apps\api\src\lib\marketplace-keeta.test.ts:2:7293
+✖ keeta: token, polling, order details with batchDecrypt and acknowledgment follow the official contract (13.336ms)
+  AssertionError [ERR_ASSERTION]: the token request is signed with the client secret
+  + actual - expected
+  
+  + undefined
+  - 'xzhSH7SG18N8IBrcyonsZ718jcHZb6ImTdnkfvGsx+M='
+  
+      at Object.expect (C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\marketplace-keeta.test.ts:93:14)
+      at KeetaProvider.http (C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\marketplace-keeta.test.ts:78:26)
+      at KeetaProvider.accessToken (C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\marketplace-keeta.ts:68:33)
+      at KeetaProvider.call (C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\marketplace-keeta.ts:82:30)
+      at KeetaProvider.pollEvents (C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\marketplace-keeta.ts:105:31)
+      at TestContext.<anonymous> (C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\marketplace-keeta.test.ts:115:33)
+      at Test.runInAsyncScope (node:internal/test_runner/test:896:14)
+      at Test.run (node:internal/test_runner/test:1446:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:1018:18)
+      at Test.postRun (node:internal/test_runner/test:1588:19) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: 'xzhSH7SG18N8IBrcyonsZ718jcHZb6ImTdnkfvGsx+M=',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at apps\api\src\lib\marketplace-keeta.test.ts:2:10017
+✖ keeta: an empty polling window is 204 and acknowledges nothing (45.4368ms)
+  TypeError [Error]: Response constructor: Invalid response status code 204
+      at webidl.errors.exception (node:internal/deps/undici/undici:3343:14)
+      at initializeResponse (node:internal/deps/undici/undici:13534:31)
+      at new Response (node:internal/deps/undici/undici:13288:9)
+      at KeetaProvider.http (C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\marketplace-keeta.test.ts:79:12)
+      at request (C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\marketplace-keeta.ts:84:42)
+      at KeetaProvider.call (C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\marketplace-keeta.ts:94:26)
+      at async KeetaProvider.pollEvents (C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\marketplace-keeta.ts:105:20)
+      at async TestContext.<anonymous> (C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\marketplace-keeta.test.ts:129:20)
+      at async Test.run (node:internal/test_runner/test:1453:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1018:7)
+
+test at apps\api\src\lib\marketplace-keeta.test.ts:2:13394
+✖ keeta: a 401 refreshes the token once and retries the same request (1.7579ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + undefined
+  - 'Bearer NEW'
+  
+      at Object.expect (C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\marketplace-keeta.test.ts:179:35)
+      at KeetaProvider.http (C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\marketplace-keeta.test.ts:78:26)
+      at request (C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\marketplace-keeta.ts:84:42)
+      at KeetaProvider.call (C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\marketplace-keeta.ts:97:24)
+      at async KeetaProvider.pollEvents (C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\marketplace-keeta.ts:105:20)
+      at async TestContext.<anonymous> (C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\marketplace-keeta.test.ts:182:18)
+      at async Test.run (node:internal/test_runner/test:1453:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1018:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: 'Bearer NEW',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+EXIT=0 

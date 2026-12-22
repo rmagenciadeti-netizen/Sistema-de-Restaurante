@@ -1,0 +1,9 @@
+891:model RestaurantTable {
+1226:model FiscalDocument {
+1424:model IfoodSyncRun {
+2247:model PosDevice {
+2264:model StoreImage {
+2344:model ModuleHomologation {
+2372:model ModuleHomologationEvent {
+2744:model BankAccount {
+2961:model TefTransaction {

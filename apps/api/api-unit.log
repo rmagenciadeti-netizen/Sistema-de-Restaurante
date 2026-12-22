@@ -1,0 +1,399 @@
+✔ AI provider is only created when key and model are configured (1.7842ms)
+✔ OpenAI-compatible adapter sends system+question and returns trimmed text; errors propagate (178.8929ms)
+✔ personal preference wins over the restaurant default (4.1932ms)
+✔ restaurant default applies when the user has none or overrides are disabled (0.4472ms)
+✔ invalid stored preference falls back and no tenant yields the RM default (0.8976ms)
+✔ blocks after the maximum failures and frees after the window (1.7404ms)
+✔ reset clears the failures (0.3458ms)
+✔ parses OFX transactions with sign and date (28.8841ms)
+✔ parses Brazilian CSV statements (1.1405ms)
+✔ matches by signed amount within the date tolerance, one entry per line (2.2068ms)
+✔ price rounding modes (4.1458ms)
+✔ percent, fixed and set adjustments (3.0833ms)
+✔ skips items that become non-positive, lack cost or do not change (0.5475ms)
+✔ cost margin uses the updated cost and rounding (0.5824ms)
+✔ calculates a currency line total using decimal arithmetic (2.5623ms)
+✔ rejects invalid quantities (0.7895ms)
+✔ calculates cash drawer difference without floating-point arithmetic (0.9288ms)
+✔ normalizes BrasilAPI and enriches it with the state registrations from CNPJ.ws (228.9066ms)
+✔ keeps the leading zero of CNAE codes that providers send as numbers (Petrobras: 600001 -> 0600-0/01) (3.2772ms)
+✔ falls back to CNPJ.ws and then ReceitaWS when the primary service is down (5.5265ms)
+✔ maps invalid, unknown and unavailable answers to distinct errors so the screen can offer manual entry (6.4777ms)
+✔ caches answers and coalesces concurrent lookups of the same CNPJ (29.0319ms)
+✔ credentials stay on the server: sent only to their provider and never echoed (1.6956ms)
+﹣ live lookup against the public services (0.1503ms) # SKIP
+✔ validates CNPJ check digits, with or without mask (12.6456ms)
+✔ validates the alphanumeric CNPJ issued by the Receita Federal since July 2026 (9.6726ms)
+✔ percentChange computes the growth between periods and refuses to invent a comparison (1.7605ms)
+✔ completeTrend fills the missing days with zeros in order (3.7788ms)
+✔ buildAlerts returns nothing when every source is healthy (0.8959ms)
+✔ buildAlerts derives the right severity and screen for each real source (0.8472ms)
+✔ pendingGroups counts only categories that have alerts, with their critical count (0.7064ms)
+✔ dda problems surface as banking alerts with the right actions (0.2939ms)
+✔ RM Connect partner problems surface as integration alerts deep-linking the partner screen (0.4102ms)
+✔ sortAlerts orders by severity rank (critical first, informational last) (0.4185ms)
+✔ quote applies percent and fixed discounts over the recurring base and never discounts fees (3.0966ms)
+✔ add-ons price by period, honour promo window, free grants, discounts and dates (0.5698ms)
+✔ coupons are validated for validity, audience, plan, limits and minimum value (0.7335ms)
+✔ references prevent duplicates per competence and dates roll by month (0.7893ms)
+✔ entitlements respect tenant blocks, global blocks, dates and grace period (2.0148ms)
+✔ falls back to the flat percentage of the user and ignores people without sales (1.969ms)
+✔ person rule beats role rule, product rule beats sale rule, inactive rules are ignored (0.6267ms)
+✔ goal bonus is paid once when eligible sales reach the goal (1.7541ms)
+✔ customers are segmented by recency, frequency and spend (2.058ms)
+✔ the typeable line is the dedupe key: same boleto never enters twice (2.1044ms)
+✔ supplier identification matches by document only, with the same CNPJ root flagged (0.5406ms)
+✔ the settled value uses the informed amount or sums the fees the source sent (0.2848ms)
+✔ the payable draft carries the document reference and never invents fees (0.3281ms)
+✔ a boleto never generates two payable entries (0.2955ms)
+✔ a bank statement line pays the boleto only when the typeable line appears and the value matches (0.3012ms)
+✔ a complete production configuration passes without errors (3.5492ms)
+✔ example and weak secrets, bad keys, missing origins and Neon without SSL are refused; messages never contain values (0.9518ms)
+✔ backup variables only warn (the migration stays blocked), a malformed backup key is an error (0.4454ms)
+✔ the worker only needs the database, the encryption key and the store URL; API-only settings are not required (0.3783ms)
+✔ a worker without database or key, or with a bad one, is refused; messages never contain values (0.4339ms)
+✔ worker warnings: missing store URL and half-configured optional channels (0.336ms)
+✖ API environment loads the root file without overriding existing values (63.8323ms)
+✔ parses an A1 certificate, extracts its CNPJ and validates the private key (214.2221ms)
+✔ rejects wrong passwords and certificates belonging to another company (170.2917ms)
+✔ allows an e-CNPJ certificate from the issuer branch with the same root and warns clearly (295.4356ms)
+✔ only NF-e to another state is interstate (1.7713ms)
+✔ natures apply only when every defined criterion matches (0.4563ms)
+✔ CFOP follows rule, nature, company default and model default in that order (0.4155ms)
+✔ interstate and return operations use their own CFOPs and never borrow an internal model default (0.3189ms)
+✔ document amounts are spread over items in cents without losing the remainder (3.6624ms)
+✔ Focus payload carries numbering, recipient, IBS/CBS only when configured and payment codes (1.9491ms)
+✔ an already used reference is resolved by consultation, never by a new emission (47.5514ms)
+✔ access key check digit (mod 11) matches an authorized key (1.7486ms)
+✔ NFC-e is built, signed, gets QR Code v3 (homologação) and is authorized with nfeProc (190.5327ms)
+✔ NF-e (production, QR-less) keeps freight, recipient and validates; QR v2 hash uses the CSC (10.053ms)
+✔ lost answer keeps the key/XML for consultation; contingency NFC-e is signed off-line with tpEmis 9 (14.2335ms)
+✔ consultation, cancellation, CC-e and inutilization speak the official layouts (18.3956ms)
+✔ the homologation flow follows the order of the owner: request, analysis, decision, publication (3.4682ms)
+✔ rejection needs the module to be in review and reanalysis reopens decided flows (0.2822ms)
+✔ illegal transitions are refused with a readable message, never silently (0.394ms)
+✔ reject, request-changes and suspend always demand a written justification (1.4979ms)
+✔ every state has a Portuguese label for the panel (0.4077ms)
+✔ the command-center module requires an explicit grant even without a license row (2.0998ms)
+✔ support stays reachable in every license situation, as before (0.3328ms)
+﹣ iFood polling worker: lease, idempotency, isolation, backoff and the no-credentials guarantee (2.5185ms) # SKIP
+﹣ createInboundMarketplaceOrder: creates, maps by externalCode, is idempotent and logs without leaking (2.2588ms) # SKIP
+✔ integration credentials are sealed with AES-256-GCM, tamper-evident and provider-bound (6.3608ms)
+✔ sales analysis reports real totals, channels, peak hours and best day (64.1821ms)
+✔ forecast is only produced with enough history and is flagged as an estimate (11.3877ms)
+✔ goal progress and weekly trend (10.5931ms)
+✔ questions are mapped to intents and amounts are parsed (15.4024ms)
+✔ tenants without a license keep unrestricted access (2.8827ms)
+✔ inactive or expired licenses deny access while core routes need only an active license (0.5353ms)
+✔ modules are enforced from the request path (0.2541ms)
+✔ points follow the configured rate and never go negative (1.7336ms)
+✔ redeem value is rounded to cents (0.3249ms)
+✔ idle expiry only applies with a validity and a previous purchase (1.8181ms)
+✔ birthday month is read from the calendar date (0.5569ms)
+✔ days since and coupon code format (1.9721ms)
+✔ bridge webhook guard is fail-closed: without the configured token every request is refused (1.9166ms)
+✔ bridge webhook guard accepts only the exact configured token (timing-safe comparison) (0.5903ms)
+[iFood] confirm do pedido order-1: HTTP 202 ({"status":"ACCEPTED"})
+[iFood] startPreparation do pedido order-1: HTTP 202 ({"status":"ACCEPTED"})
+[iFood] readyToPickup do pedido order-1: HTTP 202 ({"status":"ACCEPTED"})
+[iFood] Pedido order-2: conclusão registrada internamente (o iFood gera o evento CONCLUDED).
+[iFood] Pedido order-2: status interno INVENTED_STATUS não corresponde a nenhuma ação da API oficial.
+[iFood] dispatch do pedido order-3: HTTP 202 ({"status":"ACCEPTED"})
+[iFood] Pedido order-4: integração aguardando credenciais (Portal do Desenvolvedor › Meus apps); status PREPARING NÃO foi enviado ao iFood.
+[iFood] Pedido order-4: integração aguardando credenciais (Portal do Desenvolvedor › Meus apps); status CANCELLED NÃO foi enviado ao iFood.
+[iFood] Pedido order-5: integração aguardando credenciais (Portal do Desenvolvedor › Meus apps); status READY NÃO foi enviado ao iFood.
+[iFood] requestCancellation(reason=503) do pedido order-6: HTTP 202 ({})
+[iFood] Pedido order-6: cancelamento aceito para processamento; o desfecho oficial chega como evento CANCELLED ou CANCELLATION_REQUEST_FAILED.
+[iFood] requestCancellation(reason=501) do pedido order-7: HTTP 202 ({})
+[iFood] Pedido order-7: cancelamento aceito para processamento; o desfecho oficial chega como evento CANCELLED ou CANCELLATION_REQUEST_FAILED.
+[iFood] Catálogo — preço do produto BURGER_001: HTTP 202 ({"batchId":"batch-1","url":"/v2.0/merchants/m1/batch/batch-1"})
+[iFood] Pedido order-8: cancelamento NÃO solicitado — a lista oficial de motivos veio vazia/ilegível.
+[iFood] Catálogo — disponibilidade do produto BURGER_001: HTTP 202 ({"batchId":"batch-1","url":"/v2.0/merchants/m1/batch/batch-1"})
+[iFood] Catálogo — preço do produto BURGER_001: HTTP 202 ({"batchId":"batch-1","url":"/v2.0/merchants/m1/batch/batch-1"})
+[iFood] Catálogo — disponibilidade do produto BURGER_001: HTTP 202 ({"batchId":"batch-1","url":"/v2.0/merchants/m1/batch/batch-1"})
+[iFood] Produto X: sincronização de catálogo requer o merchantId da loja cadastrado nas credenciais; nada foi enviado.
+[iFood] Produto X: integração aguardando credenciais; nada foi enviado ao catálogo do iFood.
+[iFood] Catálogo — preço do produto X falhou: HTTP 500 {"message":"boom"}
+[iFood] Catálogo — disponibilidade do produto X falhou: HTTP 500 {"message":"boom"}
+[iFood] Falha ao notificar status READY do pedido order-9: iFood auth falhou (500); confira clientId/clientSecret e o credenciamento do aplicativo.
+[iFood] confirm do pedido order-10: HTTP 409 ({"code":"ALREADY","message":"order already confirmed"}) — provavelmente já processado; verificar no Portal do Parceiro.
+✔ iFood adapter: token requested once per tenant (cache) and statuses hit the official endpoints in order (121.7302ms)
+✔ iFood adapter: COMPLETED sends nothing (CONCLUDED is emitted by iFood) and unknown statuses are a no-op (0.4868ms)
+✔ iFood adapter: 401 refreshes the token once and retries the same request exactly once (2.0147ms)
+✔ iFood adapter: without credentials nothing is sent and no request leaves the server (0.4354ms)
+✔ iFood adapter: incomplete credentials (secret missing) behave exactly like no credentials (0.3631ms)
+✔ iFood adapter: cancellation fetches the official reason list and uses the configured code (default 501) (3.3308ms)
+▶ iFood adapter: empty official reason list cancels nothing (no invented reason is ever sent)
+  ▶ iFood catalog sync: official Catalog v2.0 batch endpoints by externalCode, with price and availability
+    ✔ iFood polling: official polling endpoint, event normalization and acknowledgment of exactly the processed ids (2.545ms)
+    ✔ iFood polling: an empty poll (204) means zero events, and a provider failure throws for the caller to log (1.869ms)
+    ✔ iFood order details: official details endpoint by orderId (1.0224ms)
+  ✔ iFood catalog sync: official Catalog v2.0 batch endpoints by externalCode, with price and availability (8.8434ms)
+  ✔ iFood catalog sync without merchantId sends nothing (no invented merchant addressing) (0.5202ms)
+  ✔ iFood catalog sync failures are logged, never thrown (product save is not blocked) (2.086ms)
+✔ iFood adapter: empty official reason list cancels nothing (no invented reason is ever sent) (12.6596ms)
+✔ iFood adapter: a provider failure is logged, never thrown (sales flow is not blocked) (0.6513ms)
+✔ iFood adapter: 409/400 answers are accepted as already-processed (idempotency), without retry storms (0.9219ms)
+[Keeta] confirm do pedido ORD-1: HTTP 202
+[Keeta] readyForPickup do pedido ORD-1: HTTP 202
+[Keeta] requestCancellation do pedido ORD-1: HTTP 202
+[Keeta] dispatch do pedido ORD-2: HTTP 202
+[Keeta] delivered do pedido ORD-2: HTTP 202
+[Keeta] Pedido ORD-3: entrega da Keeta — dispatch não se aplica (o evento DISPATCHED chega da plataforma).
+[Keeta] Pedido ORD-1: integração aguardando credenciais (developers.mykeeta.com); status PREPARING NÃO foi enviado à Keeta.
+✔ keeta: the signature is the Base64 HMAC-SHA256 of the body with the client secret (3.9219ms)
+✔ keeta: webhook verification accepts only the exact signature (timing-safe) (78.5619ms)
+✔ keeta: base URL follows the stored apiUrl or falls back to the official server (0.6337ms)
+✔ keeta: encrypted personal fields are found wherever they appear (1.7769ms)
+✔ keeta: the official order example maps into the shared inbound payload (1.146ms)
+✔ keeta: takeout orders fall back to counter pickup and platform fees stay out (0.345ms)
+✔ keeta: token, polling, order details with batchDecrypt and acknowledgment follow the official contract (76.8497ms)
+✔ keeta: an empty polling window is 204 and acknowledges nothing (1.0337ms)
+✔ keeta: confirm, ready and cancellation hit the official endpoints with the official bodies (8.7578ms)
+✔ keeta: platform-owned deliveries never call merchant fulfill endpoints; merchant-owned ones do (2.8483ms)
+✔ keeta: a 401 refreshes the token once and retries the same request (2.0265ms)
+✔ keeta: without credentials nothing is called and nothing is claimed (16.7062ms)
+✔ TOTP follows RFC 6238 truncation and accepts a narrow clock window (4.5029ms)
+✔ TOTP secrets are encrypted and authenticated with the configured 256-bit key (2.4482ms)
+✔ recovery codes are random, hashed, and locate exactly one matching entry (1.0104ms)
+✔ money input accepts only finite Decimal(12,2) values (3.33ms)
+✔ card paid through TEF reports tpIntegra 1 with the REAL acquirer CNPJ, brand and authorisation (6.6213ms)
+✔ card typed by hand stays not integrated (tpIntegra 2) and never receives made-up data (1.0004ms)
+✔ integrated card with missing provider data stops the document instead of presuming values (4.6979ms)
+✔ PIX integrated, cash and mixed payments are reported per payment and sum to the total (2.65ms)
+✔ an unpaid or partly paid NFC-e is refused: no "Outros" (99) line is invented; NF-e without payment is "sem pagamento" (90) (2.192ms)
+✔ voucher paid through TEF is an integrated card-family payment with the provider's real data (1.2557ms)
+✔ access key check digit is validated (2.0289ms)
+✔ NF-e XML is parsed into supplier, totals and items (4.9358ms)
+✔ invalid or hostile XML is rejected (1.1642ms)
+✔ issue date keeps the issuer calendar day for evening notes (0.8428ms)
+✔ hostile unclosed tags are parsed in linear time (43.165ms)
+✔ settings fall back to defaults per section and keep valid ones (36.1076ms)
+✔ scheduling enforces lead, horizon, blocked period and weekly slots in the restaurant time zone (55.0249ms)
+✔ orders scheduled close to now are released immediately; prep time can extend the lead (3.9618ms)
+✔ local time and opening hours use the configured time zone (1.647ms)
+✔ scale barcodes round-trip weight and price and reject bad check digits (1.7913ms)
+✔ scale files list every product and strip accents (1.3071ms)
+✔ promotions pick the lowest live price and never go below zero (1.2754ms)
+✔ production ticket wraps long lines to the paper width and lists notes (7.3576ms)
+✔ coupon discounts round to cents and never exceed the order base (1.8825ms)
+✔ phone normalization keeps digits and rejects implausible numbers (0.3265ms)
+✔ free unit prices override promotions only for enabled POS products (3.1598ms)
+✔ production tickets preserve fractional quantities to three decimal places (0.3964ms)
+✔ tracking state: what the customer is told at each moment of the order (1.9561ms)
+✔ tracking state: held orders wait for the restaurant, scheduled ones for their time, refused ones say so (1.9034ms)
+✔ tracking steps: delivery, pickup and table have their own last stages, with the restaurant's names (3.0722ms)
+✔ tracking token: opens one order and nothing else (1.4953ms)
+✔ the partner status derives from real facts, in precedence order (2.9203ms)
+✔ every derived status explains what is missing, who provides it and the action (63.1338ms)
+✔ the homologation protocol is stable in shape and unique in practice (1.6801ms)
+✔ establishment completeness requires CNPJ, legal name and the partner store code (0.3701ms)
+✔ the RM Connect catalog carries every partner the owner required, each with its own credential model (0.8331ms)
+✔ requires a long password with multiple character types within bcrypt byte limits (4.0126ms)
+✔ pix: the CRC is the standard CRC-16/CCITT-FALSE and matches the example of the Central Bank manual (3.8765ms)
+✔ pix: keys are accepted in the five kinds the banks know, normalized as the bank wants them (3.0247ms)
+✔ pix: the code carries the key, the value of the order, the restaurant and the order code, and is sealed by its CRC (2.6008ms)
+✔ pix: an order gets a code only when the restaurant has a valid key (0.5802ms)
+✔ margin is applied on the cost: R$100 cost and 30% give R$30 profit and a R$130 base price (no other charges) (6.4448ms)
+✔ percentages on the selling price are added "por dentro" and the desired R$30 is preserved (1.7672ms)
+✔ acquisition costs and fixed operating cost are part of the base; nothing is counted twice (0.988ms)
+✔ current, simulated and recommended prices are compared; status flags negative, and below target (10.4503ms)
+✔ rounding is always upwards so the desired profit is never lost (1.5122ms)
+✔ invalid situations are explained instead of producing a price (0.3813ms)
+✔ product overrides win over company defaults; a null override inherits (1.4876ms)
+✔ valid images round-trip (5.663ms)
+✔ wrong type, spoofed bytes, oversize and non-images are rejected (3.162ms)
+✔ sizes are sold "a partir de" the cheapest one and billed as the difference to it (4.9734ms)
+✔ açaí: ml sizes become options with price differences, groups get their defaults and required groups are enforced (13.8962ms)
+✔ model rules answer in Portuguese: required groups, ml, duplicates, limits and unknown roles (10.0913ms)
+✔ pastel: type and recipe are resolved, ml is ignored and a missing recipe is left alone (9.1807ms)
+✔ payload validation: prices, quantities and stock links (4.1444ms)
+✔ group names stay readable, unique per product and within 100 characters (0.3862ms)
+✔ the stored model config is read defensively and sizes in ml are recognised by name (0.845ms)
+✔ revenue, receipts and profit are kept apart and costs come only from registered data (3.6727ms)
+✔ commissions can be turned off and empty periods do not divide by zero (0.5507ms)
+✔ grouping reports profit only for costed items and the coverage (0.6655ms)
+✔ price suggestion from cost and desired margin (2.0131ms)
+[Cielo] Cobrança pay-1: status oficial 99 não mapeado; mantendo pendente para revisão.
+[Cielo] Consulta da cobrança pay-1: não encontrada na Cielo; mantendo pendente.
+✔ Cielo PIX createCharge: official payload (Cielo2), MerchantId/Key headers, amount in cents, sanitized MerchantOrderId (67.9831ms)
+✔ Cielo createCharge refuses card methods (no card data in the charge flow) and never calls the API (1.1111ms)
+✔ Cielo createCharge surfaces provider refusals as errors (the route marks the charge FAILED) (1.1421ms)
+✔ Cielo webhooks are unsigned: parseWebhook always returns null (money state only via authenticated query) (0.3884ms)
+✔ Cielo query: PAID only for the official status 2, pending stays pending, unknown status is never invented (4.4092ms)
+✔ Cielo factory: registered only with both credentials; environment defaults to SANDBOX and honours PRODUCTION (0.6133ms)
+✔ pdf: cross-reference table points at every object (structural check without external readers) (63.8513ms)
+✔ xlsx: archive carries the workbook parts and escapes markup (8.08ms)
+﹣ xlsx: valid workbook with typed cells, bold totals and no formula injection (0.1462ms) # SKIP
+﹣ pdf: valid document, paginated, Latin-1 text preserved and unsupported characters replaced (0.1249ms) # SKIP
+✔ export format whitelist (0.271ms)
+PrismaClientInitializationError: 
+Invalid `prisma.saaSModule.findMany()` invocation in
+C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\middleware\auth.ts:81:89
+
+  78 }
+  79 if (user.role !== UserRole.MASTER_ADMIN && (!user.tenantId || !user.tenant || !['ACTIVE', 'TRIAL'].includes(user.tenant.status))) return res.status(403).json({ message: 'Tenant is not active' });
+  80 if (user.role !== UserRole.MASTER_ADMIN && user.tenant) {
+→ 81   const blocked = await globallyBlockedModules(async () => (await prisma.saaSModule.findMany(
+error: Environment variable not found: DATABASE_URL.
+  -->  schema.prisma:7
+   | 
+ 6 |   provider = "postgresql"
+ 7 |   url      = env("DATABASE_URL")
+   | 
+
+Validation Error Count: 1
+    at $n.handleRequestError (C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\node_modules\@prisma\client\runtime\library.js:121:7615)
+    at $n.handleAndLogRequestError (C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\node_modules\@prisma\client\runtime\library.js:121:6623)
+    at $n.request (C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\node_modules\@prisma\client\runtime\library.js:121:6307)
+    at async l (C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\node_modules\@prisma\client\runtime\library.js:130:9633)
+    at async <anonymous> (C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\middleware\auth.ts:81:65)
+    at async globallyBlockedModules (C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\licensing.ts:60:34)
+    at async requireAuth (C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\middleware\auth.ts:81:23) {
+  clientVersion: '5.22.0',
+  errorCode: undefined
+}
+✖ API security controls and tenant authentication (6494.3286ms)
+Master user configured: master@example.com
+✔ master seed creates only new accounts and never promotes or resets existing users (1731.7818ms)
+✖ retries serialization conflicts, but not other errors, with a bounded limit (8.5675ms)
+✔ scheduling blocked period and slots are validated (6.51ms)
+✔ weekly hours need start before end (1.1222ms)
+✔ SMTP provider is absent when unconfigured and rejects partial or invalid settings (6.9842ms)
+✔ SMTP provider uses configured transport options without sending until requested (1.8426ms)
+✔ purchase suggestion: below minimum, low coverage and nothing to buy (3.4288ms)
+✔ expiry is compared by calendar day and keeps the earliest date on the shelf (32.821ms)
+✔ price comparison ranks suppliers by last price and measures the gap (0.925ms)
+✔ receiving conference flags shortages, excess, missing items and price changes (0.6417ms)
+✔ invoice items are matched to ingredients by shared words, never blindly (1.0829ms)
+✔ access code: six digits, the same inside a window, different for another phone or restaurant (3.7017ms)
+✔ access code: valid for its window and the next one, never before or after, never for someone else (66.5239ms)
+✔ customer session: a token of its own that staff routes never accept, and staff tokens never open an account (16.0824ms)
+✔ stock view: products without stock control are always available up to the line limit (3.8546ms)
+✔ stock view: sold out at zero or below one whole unit, never above the line limit, exact stock only when running low (2.0294ms)
+✔ category image: favorite first, then best seller, then name; products without photo never lend their picture (28.8362ms)
+✔ company address: only what was filled in, in the usual Brazilian order (0.3877ms)
+✔ loyalty view: cashback percentage is points per real times what a point is worth (0.4614ms)
+✔ promotions: the cheapest live promotion wins and is named; expired or foreign ones are ignored (3.8955ms)
+✔ store settings: the new storefront texts default to empty and are trimmed and limited (33.4327ms)
+✔ sends an approved template with ordered body parameters and returns the provider message id (78.0717ms)
+✔ unknown templates and API errors are surfaced instead of being treated as sent (1.4749ms)
+✔ provider is only created when fully configured (0.4995ms)
+✔ slang, abbreviations and typos are read as the words they stand for (4.2491ms)
+✔ one message can carry several subjects, answered in the order they were asked (7.3293ms)
+✔ subjects that would be answered wrongly together are kept apart (7.9119ms)
+✔ numbers of people are understood in everyday phrasing and never taken from the clock (4.9276ms)
+✔ yes, no, stop and resume phrases (3.1737ms)
+✔ greetings only count when nothing else is asked; numbered options map to subjects (1.3618ms)
+✔ date and time arrive together or in pieces, in everyday phrasing (67.1334ms)
+✔ items are listed the way a customer would check them: quantity, extras, remarks, weight, and never more than a screenful (2.8855ms)
+✔ a delivery order tells every step with the details the customer cares about (39.7541ms)
+✔ a pickup order says it is for pickup, with its own estimate and no delivery fee or courier (5.9059ms)
+✔ nothing is invented: no estimate unless the restaurant uses one, none for a scheduled order, no address before there is one, no code-like holes (74.1731ms)
+✔ every order message is on by default and each variable it uses can be used in the restaurant's own text (1.7801ms)
+✔ normalisation strips accents and punctuation; keyword matching uses whole words (3.2004ms)
+✔ phones match with or without country code and the ninth digit (0.5869ms)
+✔ product matching needs the distinctive words of the query (0.827ms)
+✔ reservation date parsing understands local time zones, relative days and rejects bad input (65.3455ms)
+✔ templates replace known variables and drop unknown ones; long replies are chunked (1.0905ms)
+✔ a plain text message from a phone number becomes an inbound message with the number, name, id and time (4.1166ms)
+✔ a customer whose number is private (LID) is answered at the LID and keeps the phone when WhatsApp gives it (0.6635ms)
+✔ messages WhatsApp delivered from its offline queue ("append") are customer messages too, marked as such (0.6177ms)
+✔ what the customer wrote is found inside every wrapper WhatsApp uses (1.3016ms)
+✔ media without text is kept as a placeholder so the history is complete; a caption wins over the placeholder (1.9007ms)
+✔ bookkeeping between devices, reactions, groups, status updates and channels never reach the robot (0.7978ms)
+✔ a message that arrived but could not be decrypted is told apart from an empty one (0.2527ms)
+✔ what the restaurant typed on its own phone is reported separately from customer messages (1.7183ms)
+✔ timestamps come as numbers, strings or 64-bit objects (0.9046ms)
+✔ a burst made only of media gets one note asking for text; real text next to media is answered normally (1.9625ms)
+✔ log lines never carry phone numbers, LIDs or long tokens, and a repeated line is written once a minute (8.7984ms)
+✔ the transport hands the robot both live ("notify") and queued ("append") customer messages, and counts what it saw (33.0357ms)
+✔ a private-number customer gets the phone number from the library mapping when the message itself has none (7.8143ms)
+✔ a message that cannot be decrypted is counted and written to the log without the number in clear (10.0763ms)
+✔ the robot never mistakes its own replies (echoed back by WhatsApp) for staff typing on the phone, but sees the phone itself (20.4693ms)
+✔ the library can re-send a reply when the customer's phone asks, because it can look the text up (memory first, then the database) (1.1776ms)
+✔ groups, status updates and channels are skipped by the library itself; the connection does not announce the number as online (0.4336ms)
+✔ delivery receipts become message statuses; closes carry the reason code and a logout is recognised (35.7048ms)
+✔ outbox is left untouched when no provider is configured (3.1021ms)
+✔ provider results are persisted per message and failures do not stop the batch (4.2779ms)
+✔ no heartbeat ever recorded: the worker is reported as absent (126.9089ms)
+✔ a fresh heartbeat with every task succeeding is up and exposes progress counters (5.9122ms)
+✔ the WhatsApp sockets prove themselves with counters (messages seen, stored, answered, closes) and nothing that identifies a restaurant or a customer (2.7946ms)
+✔ a stale heartbeat means down, and so does a worker that announced it stopped (0.8376ms)
+✔ alive but not processing is degraded: a failing task or one that stopped succeeding (1.4282ms)
+✔ a task that has not run yet is pending during start-up and stale afterwards (0.5326ms)
+✔ a heartbeat row without usable details is degraded, never trusted (0.3763ms)
+✔ the monitor counts runs, reports recoveries and keeps the last error only while failing (0.6724ms)
+✔ describeError keeps the code and the first useful line, and stays short (0.4456ms)
+✔ creates a deflated ZIP entry with a valid CRC32 checksum (5.753ms)
+ℹ tests 266
+ℹ suites 0
+ℹ pass 258
+ℹ fail 3
+ℹ cancelled 0
+ℹ skipped 5
+ℹ todo 0
+ℹ duration_ms 19009.5784
+
+✖ failing tests:
+
+test at src\lib\env.test.ts:2:1154
+✖ API environment loads the root file without overriding existing values (63.8323ms)
+  Error: EPERM: operation not permitted, symlink 'C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\node_modules' -> 'C:\Users\Ecson\AppData\Local\Temp\rm-api-env-0xuVie\node_modules'
+      at symlinkSync (node:fs:2366:11)
+      at TestContext.<anonymous> (C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\env.test.ts:15:5)
+      at Test.runInAsyncScope (node:internal/test_runner/test:896:14)
+      at Test.run (node:internal/test_runner/test:1446:25)
+      at Test.start (node:internal/test_runner/test:1306:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:363:17) {
+    errno: -4048,
+    code: 'EPERM',
+    syscall: 'symlink',
+    path: 'C:\\Users\\Ecson\\Documents\\GitHub\\Sistema-de-Restaurante\\node_modules',
+    dest: 'C:\\Users\\Ecson\\AppData\\Local\\Temp\\rm-api-env-0xuVie\\node_modules'
+  }
+
+test at src\lib\security.test.ts:2:1166
+✖ API security controls and tenant authentication (6494.3286ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  500 !== 200
+  
+      at TestContext.<anonymous> (C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\security.test.ts:64:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1453:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:363:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 500,
+    expected: 200,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at src\lib\serializable.test.ts:2:1070
+✖ retries serialization conflicts, but not other errors, with a bounded limit (8.5675ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+      isolationLevel: 'Serializable',
+  +   maxWait: 10000,
+  +   timeout: 30000
+    }
+  
+      at Object.$transaction (C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\serializable.test.ts:10:12)
+      at serializable (C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\serializable.ts:10:27)
+      at TestContext.<anonymous> (C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\serializable.test.ts:14:22)
+      at Test.runInAsyncScope (node:internal/test_runner/test:896:14)
+      at Test.run (node:internal/test_runner/test:1446:25)
+      at Test.start (node:internal/test_runner/test:1306:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:363:17) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { isolationLevel: 'Serializable', maxWait: 10000, timeout: 30000 },
+    expected: { isolationLevel: 'Serializable' },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+EXIT=0  

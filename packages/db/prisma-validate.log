@@ -1,0 +1,26 @@
+
+> @rm-restaurant/db@1.0.0 db:validate
+> prisma validate
+
+Prisma schema loaded from prisma\schema.prisma
+Error: Prisma schema validation - (get-config wasm)
+Error code: P1012
+error: Environment variable not found: DATABASE_URL.
+  -->  prisma\schema.prisma:7
+   | 
+ 6 |   provider = "postgresql"
+ 7 |   url      = env("DATABASE_URL")
+   | 
+
+Validation Error Count: 1
+[Context: getConfig]
+
+Prisma CLI Version : 5.22.0
+npm error Lifecycle script `db:validate` failed with error:
+npm error code 1
+npm error path C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\packages\db
+npm error workspace @rm-restaurant/db@1.0.0
+npm error location C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\packages\db
+npm error command failed
+npm error command C:\Windows\system32\cmd.exe /d /s /c prisma validate
+DONE  

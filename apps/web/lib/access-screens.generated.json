@@ -158,6 +158,8 @@
   "access.groups:view": "Grupos e perfis de permissões — Visualizar",
   "access.history:query": "Histórico de permissões — Consultar",
   "access.history:view": "Histórico de permissões — Visualizar",
+  "alerts:query": "Central global de alertas (todas as telas) — Consultar",
+  "alerts:view": "Central global de alertas (todas as telas) — Visualizar",
   "audit:query": "Auditoria geral do sistema — Consultar",
   "audit:view": "Auditoria geral do sistema — Visualizar",
   "automations:manage": "Alertas e automações — Gerenciar",

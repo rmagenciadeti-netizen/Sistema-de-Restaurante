@@ -61,9 +61,10 @@ test('the RM Connect catalog carries every partner the owner required, each with
     assert.ok(typeof entry.note === 'string' && entry.note.length > 10, `${provider} must say what is pending`);
     assert.ok(Array.isArray(entry.requestChannel.requirements) && entry.requestChannel.requirements.length > 0, `${provider} must state how to request the integration`);
   }
-  // The only DIRECT adapter is the one really implemented; everything else states how it works today.
+  // The DIRECT adapters are the ones really implemented (iFood Merchant API, KEETA Open Delivery); everything
+  // else states how it works today.
   assert.equal(RM_CONNECT_PARTNERS.ifood.mode, 'DIRECT');
-  assert.ok(RM_CONNECT_PARTNERS.keeta.mode !== 'DIRECT');
+  assert.equal(RM_CONNECT_PARTNERS.keeta.mode, 'DIRECT', 'the KEETA Open Delivery adapter is implemented per the official v1.0.7 spec');
   assert.ok(RM_CONNECT_PARTNERS.helpness.mode === 'PENDING_PARTNER');
   assert.ok(RM_CONNECT_PARTNERS.primavera.mode === 'PENDING_PARTNER');
   // No partner shares the iFood field model (each authentication is its own).
@@ -72,4 +73,9 @@ test('the RM Connect catalog carries every partner the owner required, each with
     if (provider === 'ifood') continue;
     assert.notEqual(MARKETPLACE_PROVIDER_FIELDS[provider].fields.map(field => field.key).join(','), ifoodKeys, `${provider} must not copy the iFood form`);
   }
+  // The KEETA model follows the official Open Delivery auth (clientId/clientSecret + the Software Service
+  // merchantId); there is no separate webhook secret — the signature is HMAC with the client secret.
+  const keetaKeys = MARKETPLACE_PROVIDER_FIELDS.keeta.fields.map(field => field.key);
+  for (const key of ['clientId', 'clientSecret', 'merchantId']) assert.ok(keetaKeys.includes(key), `keeta needs ${key}`);
+  assert.ok(!keetaKeys.includes('webhookSecret'), 'keeta signs webhooks with the client secret (no separate webhook secret)');
 });

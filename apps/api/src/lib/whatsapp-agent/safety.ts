@@ -13,13 +13,14 @@ export function cleanReply(raw: string): string {
 // Name shown by WhatsApp is chosen by the customer: it is data, never an instruction. One short line of plain text.
 export const safeName = (name: string | null | undefined) => (name ?? '').replace(/[\r\n\t]+/g, ' ').replace(/[^\p{L}\p{N} .'-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 40) || null;
 
-export type Executed = { tool: string; kind: 'READ' | 'MEMORY' | 'WRITE'; ok: boolean; wrote?: 'reservation' | 'order' | 'cancel' | 'modify'; data?: unknown };
-type Domain = 'reservation' | 'order' | 'cancel' | 'modify';
+export type Executed = { tool: string; kind: 'READ' | 'MEMORY' | 'WRITE'; ok: boolean; wrote?: 'reservation' | 'order' | 'cancel' | 'modify' | 'coupon'; data?: unknown };
+type Domain = 'reservation' | 'order' | 'cancel' | 'modify' | 'coupon';
 const CLAIMS: { domain: Domain; re: RegExp }[] = [
   { domain: 'reservation', re: /\b(reservei|(fiz|registrei|anotei|agendei|criei) (a |uma )?(sua )?reserva|sua reserva (foi|ficou) (feita|realizada|criada|registrada|efetuada|agendada|confirmada)|reserva (feita|realizada|criada|registrada|efetuada) com sucesso)\b/ },
   { domain: 'order', re: /\b((fiz|registrei|anotei|enviei) (o |um )?(seu )?pedido|seu pedido (foi|ficou) (feito|realizado|registrado|criado|efetuado|confirmado|enviado)|pedido (feito|realizado|registrado|criado|efetuado|confirmado) com sucesso)\b/ },
   { domain: 'cancel', re: /\b(cancelei|cancelamos|(sua reserva|seu pedido) foi cancelad[oa]|cancelad[oa] com sucesso)\b/ },
   { domain: 'modify', re: /\b((alterei|atualizei|modifiquei|troquei|inclui|adicionei|removi) (o|seu|sua|a) (pedido|reserva|item)|(pedido|reserva) (foi )?(alterad[oa]|atualizad[oa]|modificad[oa]) com sucesso)\b/ },
+  { domain: 'coupon', re: /\b(resgatei|converti) (seus |os )?pontos|(gerei|criei|ativei) (um |o |seu )?cupom|cupom (foi )?(gerado|criado|aplicado) com sucesso|resgate (foi )?(feito|realizado|conclu[íi]do) com sucesso\b/ },
 ];
 
 // The attendant may only say an operation happened when the backend did it in this very turn (or when it just read the real record). Returns the unbacked claims.
@@ -32,6 +33,7 @@ export function unbackedClaims(text: string, executed: Executed[], known: { orde
     order: wrote('order') || read('get_my_orders') || Boolean(known.order),
     cancel: wrote('cancel') || read('get_my_reservations') || read('get_my_orders'),
     modify: wrote('modify') || read('get_my_reservations') || read('get_my_orders'),
+    coupon: wrote('coupon') || read('get_loyalty_summary'),
   };
   return CLAIMS.filter(claim => claim.re.test(normalized) && !backed[claim.domain]).map(claim => claim.domain);
 }
@@ -103,5 +105,6 @@ export function receiptFor(executed: Executed[]): string | null {
   if (done.wrote === 'order') return `✅ Pedido ${d.ref} registrado! Total ${brl(d.total)}${d.scheduledFor ? `, agendado para ${d.scheduledFor}` : ''}. Vamos avisar por aqui quando houver novidades.`;
   if (done.wrote === 'cancel') return `✅ Cancelamento realizado${d.ref ? ` (pedido ${d.ref})` : ''}.`;
   if (done.wrote === 'modify') return `✅ Alteração realizada${d.ref ? ` no pedido ${d.ref}` : ''}${d.newTotal ? `. Novo total: ${brl(d.newTotal)}` : d.when ? `. Nova data: ${d.when}` : ''}.`;
+  if (done.wrote === 'coupon') return `✅ Resgate realizado: cupom ${d.code} de ${brl(d.couponValue)}${d.balance !== undefined ? `. Saldo atual: ${d.balance} pontos` : ''}.`;
   return null;
 }

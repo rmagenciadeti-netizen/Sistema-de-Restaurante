@@ -104,6 +104,17 @@ const ApiCard = ({ title, description, icon, action, tone, onAction }: { title: 
 
 
 type PosDevice = { id: string; provider: string; name: string; serial: string; unitId: string | null; active: boolean; unit?: { name: string } | null };
+// Header indicators of the RM Connect screen (master scope §3.1): connected channels, partner totals, failing
+// integrations, partners awaiting accreditation, orders received per channel and the last sync — all from
+// /rm-connect/overview, which aggregates the same real sources the catalog and the worker use.
+type PartnerOverview = {
+  partners: { total: number; connected: number; operational: number; awaitingCredentials: number; awaitingExternal: number; failing: number; notConfigured: number };
+  ordersBySource: { source: string; orders: number }[];
+  ordersTotal: number;
+  lastSync: { at: string | null; status: string | null; provider: string | null; consecutiveFailures: number } | null;
+  webhook: { total7d: number; failed7d: number };
+  inbound: { active: number };
+};
 
 const example = `{
   "externalId": "PEDIDO-123",
@@ -127,6 +138,7 @@ function IntegrationsContent() {
   const [posProviders, setPosProviders] = useState<{ items: string[]; adapters: string[] }>({ items: [], adapters: [] });
   const [posForm, setPosForm] = useState({ provider: 'Stone', name: '', serial: '', unitId: '' });
   const [providers, setProviders] = useState<{ payment: string[]; fiscal: string[]; email: string[] } | null>(null);
+  const [partnerOverview, setPartnerOverview] = useState<PartnerOverview | null>(null);
   const [stats, setStats] = useState<IntegrationStats>({
     total: 0, connected: 0, disconnected: 0, paused: 0, failed: 0, pending: 0, ordersReceived: 0, ordersSent: 0, lastSync: null
   });
@@ -138,6 +150,7 @@ function IntegrationsContent() {
     try {
       const [list, unitList] = await Promise.all([api<ListResponse<Integration>>('/integrations'), api<ListResponse<Unit>>('/units')]);
       setItems(list.items); setUnits(unitList.items);
+      api<PartnerOverview>('/rm-connect/overview?days=30').then(setPartnerOverview).catch(() => setPartnerOverview(null));
       setProviders(await api<{ payment: string[]; fiscal: string[]; email: string[] }>('/integrations/providers').catch(() => null));
       setOrigin(window.location.origin);
       const [devices, kinds] = await Promise.all([api<ListResponse<PosDevice>>('/integrations/pos').catch(() => null), api<{ items: string[]; adapters: string[] }>('/integrations/pos/providers').catch(() => null)]);
@@ -218,19 +231,21 @@ function IntegrationsContent() {
         </div>
       </div>
 
-      {/* Stats Grid */}
+      {/* Stats Grid — real indicators of the RM Connect screen (connected channels, partner flow states, orders
+           received per channel, webhook health and the last sync). The overview failing degrades this block only. */}
       <div className="mb-8 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
         {[
-          { label: 'Total', value: stats.total, color: 'text-white' },
-          { label: 'Conectadas', value: stats.connected, color: 'text-emerald-400' },
-          { label: 'Falhas', value: stats.failed, color: 'text-red-400' },
-          { label: 'Pedidos Rec.', value: stats.ordersReceived, color: 'text-brand-400' },
-          { label: 'Pedidos Env.', value: stats.ordersSent, color: 'text-blue-400' },
-          { label: 'Última Sinc.', value: stats.lastSync ? new Date(stats.lastSync).toLocaleTimeString() : '--:--', color: 'text-slate-400' },
+          { label: 'Canais conectados', value: partnerOverview ? partnerOverview.partners.connected : null, hint: partnerOverview ? `de ${partnerOverview.partners.total} parceiros` : 'indicadores indisponíveis', color: 'text-emerald-400' },
+          { label: 'Aguardando credenciamento', value: partnerOverview ? partnerOverview.partners.awaitingExternal : null, hint: partnerOverview ? `+ ${partnerOverview.partners.awaitingCredentials} sem credenciais` : null, color: 'text-amber-400' },
+          { label: 'Falhas', value: partnerOverview ? partnerOverview.partners.failing : null, hint: partnerOverview?.webhook ? `${partnerOverview.webhook.failed7d} webhook(s) com erro em 7 dias` : null, color: 'text-red-400' },
+          { label: 'Pedidos Recebidos (30 dias)', value: partnerOverview ? partnerOverview.ordersTotal : null, hint: partnerOverview && partnerOverview.ordersBySource.length > 0 ? partnerOverview.ordersBySource.slice(0, 2).map(row => `${providerBrandFull(row.source).label}: ${row.orders}`).join(' · ') : 'nenhum pedido externo no período', color: 'text-brand-400' },
+          { label: 'Canais de entrada ativos', value: partnerOverview ? partnerOverview.inbound.active : null, hint: 'integrações de entrada ativas', color: 'text-blue-400' },
+          { label: 'Última Sincronização', value: partnerOverview?.lastSync?.at ? new Date(partnerOverview.lastSync.at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '--:--', hint: partnerOverview?.lastSync ? `${partnerOverview.lastSync.status ?? 'sem status'}${partnerOverview.lastSync.consecutiveFailures > 0 ? ` · ${partnerOverview.lastSync.consecutiveFailures} falha(s)` : ''}` : 'sem ciclo registrado', color: 'text-slate-400' },
         ].map((stat, i) => (
           <div key={i} className="rounded-xl bg-white/5 p-3 ring-1 ring-white/10">
             <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">{stat.label}</p>
-            <p className={`mt-1 text-xl font-black ${stat.color}`}>{stat.value}</p>
+            <p className={`mt-1 text-xl font-black ${stat.color}`}>{stat.value ?? '—'}</p>
+            {stat.hint && <p className="mt-0.5 line-clamp-2 text-[10px] text-slate-500">{stat.hint}</p>}
           </div>
         ))}
       </div>

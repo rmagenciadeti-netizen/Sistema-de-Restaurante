@@ -2,7 +2,7 @@
 export type Slot = { day: number; start: string; end: string };
 
 export type AgentTone = 'FRIENDLY' | 'FORMAL' | 'CASUAL' | 'CONCISE';
-export type WhatsappAgentSettings = { enabled: boolean; assistantName: string; tone: AgentTone; emojis: boolean; instructions: string; allowReservations: boolean; allowOrders: boolean; allowOrderChanges: boolean; autoConfirmReservations: boolean; maxPartySize: number; maxOrderTotal: number; orderChangeWindowMinutes: number };
+export type WhatsappAgentSettings = { enabled: boolean; assistantName: string; tone: AgentTone; emojis: boolean; instructions: string; allowReservations: boolean; allowOrders: boolean; allowOrderChanges: boolean; autoConfirmReservations: boolean; maxPartySize: number; maxOrderTotal: number; orderChangeWindowMinutes: number; greeting: string; greetingByPeriod: boolean; awayMessage: string; outsideHoursMessage: string; handoffMessage: string; returnMessage: string; showPrices: boolean; showAddonPrices: boolean; offerAddons: boolean; suggestCombos: boolean; acceptCoupons: boolean; useLoyalty: boolean };
 export type TenantSettings = {
   company: { legalName: string; tradeName: string; document: string; activity: string; slogan: string; phone: string; whatsapp: string; zip: string; state: string; city: string; district: string; address: string; number: string; email: string; responsibleName: string; dpoName: string; dpoEmail: string; sidebarLayout: 'CLASSIC' | 'COMPACT' };
   hours: { timezone: string; mode: 'OPEN' | 'CLOSED' | 'SCHEDULE'; weekly: Slot[] };

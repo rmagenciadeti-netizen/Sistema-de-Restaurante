@@ -29,6 +29,22 @@ const whatsappAgentSection = z.object({
   maxOrderTotal: z.number().min(0).max(99999).default(500),
   // Customers may change or cancel an order by themselves only while it is still open and this recent (minutes).
   orderChangeWindowMinutes: z.number().int().min(0).max(240).default(10),
+  // Personalized messages of the restaurant (empty = the platform's natural default). Variables {{nome}} and {{restaurante}} are replaced when used as the
+  // handoff/return message; the greeting is used (adapted) by the model on the first contact.
+  greeting: z.string().max(300).default(''),
+  greetingByPeriod: z.boolean().default(true),
+  awayMessage: z.string().max(300).default(''),
+  outsideHoursMessage: z.string().max(300).default(''),
+  handoffMessage: z.string().max(300).default(''),
+  returnMessage: z.string().max(300).default(''),
+  // Commercial presentation switches. They shape what the attendant offers (prompt) and what the tools accept; none of them creates data by itself.
+  showPrices: z.boolean().default(true),
+  showAddonPrices: z.boolean().default(true),
+  offerAddons: z.boolean().default(true),
+  suggestCombos: z.boolean().default(true),
+  acceptCoupons: z.boolean().default(true),
+  // Loyalty points/cashback: the attendant may quote the real balance and redeem points as a coupon (the same engine the store uses) when allowed.
+  useLoyalty: z.boolean().default(true),
 });
 
 export const SETTINGS_SECTIONS = {
@@ -131,7 +147,11 @@ export const SETTINGS_SECTIONS = {
       lowStock: z.boolean().default(true), payables: z.boolean().default(true), receivables: z.boolean().default(true), delayedOrders: z.boolean().default(true),
       cashDivergence: z.boolean().default(true), expiring: z.boolean().default(true), salesDrop: z.boolean().default(true), lowMargin: z.boolean().default(false),
       waste: z.boolean().default(false), goalReached: z.boolean().default(true), belowGoal: z.boolean().default(false), dailySummary: z.boolean().default(true), weeklyReport: z.boolean().default(true),
-    }).default({ lowStock: true, payables: true, receivables: true, delayedOrders: true, cashDivergence: true, expiring: true, salesDrop: true, lowMargin: false, waste: false, goalReached: true, belowGoal: false, dailySummary: true, weeklyReport: true }),
+      // RM Bancário (master scope §4.8): boletos DDA a vencer/vencidos, lançamentos pagos sem conciliação, lembrete
+      // semanal de importação de extrato e a previsão bancária semanal. Tudo derivado de dados reais do tenant.
+      ddaDueSoon: z.boolean().default(true), ddaOverdue: z.boolean().default(true), bankUnreconciled: z.boolean().default(true),
+      bankImportReminder: z.boolean().default(true), bankForecast: z.boolean().default(false),
+    }).default({ lowStock: true, payables: true, receivables: true, delayedOrders: true, cashDivergence: true, expiring: true, salesDrop: true, lowMargin: false, waste: false, goalReached: true, belowGoal: false, dailySummary: true, weeklyReport: true, ddaDueSoon: true, ddaOverdue: true, bankUnreconciled: true, bankImportReminder: true, bankForecast: false }),
     emailTo: z.array(z.string().trim().toLowerCase().email().max(160)).max(5).default([]),
     summaryHour: z.number().int().min(0).max(23).default(8),
   }),

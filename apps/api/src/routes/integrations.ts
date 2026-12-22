@@ -10,6 +10,9 @@ import { OrderEngineError } from '../lib/order-engine';
 import { applyStatusSideEffects } from '../lib/order-effects';
 import { emailProviders, fiscalProviders, paymentProviders } from '../lib/providers';
 import { runIfoodPollCycle } from '../lib/ifood-poll';
+import { runKeetaPollCycle } from '../lib/keeta-poll';
+import { runRappiPollCycle } from '../lib/rappi-poll';
+import { mapKeetaOrderPayload, verifyKeetaWebhook } from '../lib/marketplace-keeta';
 import { createInboundMarketplaceOrder, mapIfoodOrderPayload } from '../lib/inbound-orders';
 import { MARKETPLACE_PROVIDER_FIELDS, SUPPORTED_MARKETPLACE_PROVIDERS, listMarketplaceProviderConfigs, loadMarketplaceProviderCredentials, marketplaceFieldKeys, upsertMarketplaceProviderCredentials, type SupportedMarketplaceProvider } from '../lib/marketplace-provider-config';
 import { webhookTokenOk } from '../lib/marketplace-config';
@@ -176,6 +179,53 @@ integrationRoutes.get('/marketplace/ifood/runs', async (req, res, next) => {
   try {
     const tenantId = req.auth!.tenantId!;
     const rows = await prisma.ifoodSyncRun.findMany({ where: { tenantId }, orderBy: { updatedAt: 'desc' }, take: 50, select: { id: true, unitId: true, running: true, lastStartedAt: true, lastFinishedAt: true, lastStatus: true, lastError: true, eventsReceived: true, ordersCreated: true, duplicates: true, failed: true, ignored: true, acknowledged: true, runs: true, totalCreated: true, consecutiveFailures: true, nextAttemptAt: true, updatedAt: true } });
+    return res.json({ items: rows, total: rows.length });
+  } catch (error) { return next(error); }
+});
+
+// ---- KEETA Open Delivery (official spec v1.0.7, api-docs.mykeeta.com) ----
+// One polling cycle with the same engine the worker uses (lease, backoff, ack of processed events only).
+integrationRoutes.post('/marketplace/keeta/poll', async (req, res, next) => {
+  try {
+    const tenantId = req.auth!.tenantId!;
+    const stored = await loadMarketplaceProviderCredentials(tenantId, 'keeta');
+    if (!stored) return res.status(409).json({ message: 'Cadastre as credenciais da KEETA antes de consultar os eventos (Integrações › Marketplaces).' });
+    const integration = await prisma.integration.findFirst({ where: { tenantId, provider: 'keeta', active: true }, select: { id: true, unitId: true }, orderBy: { createdAt: 'desc' } });
+    if (!integration?.unitId) return res.status(409).json({ message: 'Crie a integração de entrada da KEETA (Integrações › Marketplaces e API) para definir a unidade que recebe os pedidos.' });
+    const result = await runKeetaPollCycle(prisma, { tenantId, unitId: integration.unitId, integrationId: integration.id, storedCredentials: stored, source: 'manual', actorUserId: req.auth!.userId });
+    if (result.kind === 'skipped-lease') return res.status(409).json({ message: result.message });
+    await prisma.auditLog.create({ data: { tenantId, actorUserId: req.auth!.userId, action: 'KEETA_POLL', entityType: 'PartnerSyncRun', entityId: integration.id, metadata: result.kind === 'ran' ? { status: result.status, received: result.received, created: result.created.length, duplicates: result.duplicates.length, failed: result.failed.length, acknowledged: result.acknowledged } : { skipped: result.kind } } });
+    return res.json(result);
+  } catch (error) { return next(error); }
+});
+
+integrationRoutes.get('/marketplace/keeta/runs', async (req, res, next) => {
+  try {
+    const tenantId = req.auth!.tenantId!;
+    const rows = await prisma.partnerSyncRun.findMany({ where: { tenantId, provider: 'keeta' }, orderBy: { updatedAt: 'desc' }, take: 50, select: { id: true, unitId: true, running: true, lastStartedAt: true, lastFinishedAt: true, lastStatus: true, lastError: true, eventsReceived: true, ordersCreated: true, duplicates: true, failed: true, ignored: true, acknowledged: true, runs: true, totalCreated: true, consecutiveFailures: true, nextAttemptAt: true, updatedAt: true } });
+    return res.json({ items: rows, total: rows.length });
+  } catch (error) { return next(error); }
+});
+
+// ---- RAPPI Restaurants Public API (dev-portal.rappi.com/pt) ----
+integrationRoutes.post('/marketplace/rappi/poll', async (req, res, next) => {
+  try {
+    const tenantId = req.auth!.tenantId!;
+    const stored = await loadMarketplaceProviderCredentials(tenantId, 'rappi');
+    if (!stored) return res.status(409).json({ message: 'Cadastre as credenciais do Rappi antes de consultar os pedidos (Integrações › Marketplaces).' });
+    const integration = await prisma.integration.findFirst({ where: { tenantId, provider: 'rappi', active: true }, select: { id: true, unitId: true }, orderBy: { createdAt: 'desc' } });
+    if (!integration?.unitId) return res.status(409).json({ message: 'Crie a integração de entrada do Rappi (Integrações › Marketplaces e API) para definir a unidade que recebe os pedidos.' });
+    const result = await runRappiPollCycle(prisma, { tenantId, unitId: integration.unitId, integrationId: integration.id, storedCredentials: stored, source: 'manual', actorUserId: req.auth!.userId });
+    if (result.kind === 'skipped-lease') return res.status(409).json({ message: result.message });
+    await prisma.auditLog.create({ data: { tenantId, actorUserId: req.auth!.userId, action: 'RAPPI_POLL', entityType: 'PartnerSyncRun', entityId: integration.id, metadata: result.kind === 'ran' ? { status: result.status, received: result.received, created: result.created.length, duplicates: result.duplicates.length, failed: result.failed.length, accepted: result.accepted } : { skipped: result.kind } } });
+    return res.json(result);
+  } catch (error) { return next(error); }
+});
+
+integrationRoutes.get('/marketplace/rappi/runs', async (req, res, next) => {
+  try {
+    const tenantId = req.auth!.tenantId!;
+    const rows = await prisma.partnerSyncRun.findMany({ where: { tenantId, provider: 'rappi' }, orderBy: { updatedAt: 'desc' }, take: 50, select: { id: true, unitId: true, running: true, lastStartedAt: true, lastFinishedAt: true, lastStatus: true, lastError: true, eventsReceived: true, ordersCreated: true, duplicates: true, failed: true, ignored: true, acknowledged: true, runs: true, totalCreated: true, consecutiveFailures: true, nextAttemptAt: true, updatedAt: true } });
     return res.json({ items: rows, total: rows.length });
   } catch (error) { return next(error); }
 });

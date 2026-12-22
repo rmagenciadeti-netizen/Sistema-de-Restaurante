@@ -1,0 +1,384 @@
+{
+ "BatchDecryptRequest": {
+  "type": "object",
+  "description": "Solicitação para descriptografar dados pessoais do pedido.",
+  "required": [
+   "cipherInfos"
+  ],
+  "properties": {
+   "cipherInfos": {
+    "type": "array",
+    "description": "Lista de dados criptografados a serem descriptografados.",
+    "items": {
+     "type": "object",
+     "required": [
+      "cipherText"
+     ],
+     "properties": {
+      "cipherText": {
+       "type": "string",
+       "description": "Texto criptografado no formato de uma string que começa com `ENC_`.",
+       "example": "ENC_#MQesaE=#1#"
+      }
+     }
+    }
+   }
+  }
+ },
+ "BatchDecryptResponse": {
+  "type": "object",
+  "description": "Resultado do processamento dos dados descriptografados.",
+  "required": [
+   "plainInfos"
+  ],
+  "properties": {
+   "plainInfos": {
+    "type": "array",
+    "description": "Lista de dados descriptografados com os resultados do processamento.",
+    "items": {
+     "type": "object",
+     "required": [
+      "errorMsg",
+      "plainText",
+      "errorCode",
+      "cipherText"
+     ],
+     "properties": {
+      "errorMsg": {
+       "type": "string",
+       "description": "Mensagem de erro deste item de descriptografia.",
+       "example": "success"
+      },
+      "plainText": {
+       "type": "string",
+       "description": "Resultado do texto descriptografado.",
+       "example": "Bob"
+      },
+      "errorCode": {
+       "type": "integer",
+       "description": "Código de erro deste item de descriptografia.",
+       "example": 0
+      },
+      "cipherText": {
+       "type": "string",
+       "description": "Texto criptografado original processado.",
+       "example": "ENC_#MQesaE=#1#"
+      }
+     }
+    }
+   }
+  }
+ },
+ "WebhookNotification": {
+  "type": "object",
+  "required": [
+   "clientId",
+   "authId",
+   "opType",
+   "shopId",
+   "shopName",
+   "createTime"
+  ],
+  "properties": {
+   "clientId": {
+    "type": "integer",
+    "format": "int64",
+    "description": "ID do aplicativo que identifica o aplicativo do Software Service",
+    "example": 2666245991
+   },
+   "authId": {
+    "type": "string",
+    "description": "ID de autorização que identifica exclusivamente uma sessão de autorização. <br> Cada autorização gera um authId único. Há duas formas de obter o authId: <br> 1. Redirecionamento de autorização do merchant: o authId é incluído na URL de redirecionamento <br> 2. Webhook de autorização da Keeta: o authId é enviado no payload do webhook <br> Consulte o fluxo específico em: [Autorização Self-serve do Merchant](/apis/opendelivery/merchant-self-serve-authorization)",
+    "example": "41008"
+   },
+   "opType": {
+    "type": "integer",
+    "description": "Tipo de operação: 1 = adicionar autorização, 2 = cancelar autorização",
+    "enum": [
+     1,
+     2
+    ],
+    "example": 1
+   },
+   "shopId": {
+    "type": "integer",
+    "format": "int64",
+    "description": "ID da loja",
+    "example": 478268
+   },
+   "shopName": {
+    "type": "string",
+    "description": "Nome da loja",
+    "example": "10 Shanghai"
+   },
+   "createTime": {
+    "type": "integer",
+    "format": "int64",
+    "description": "Timestamp do evento em milissegundos",
+    "example": 1753151456973
+   }
+  }
+ },
+ "WebhookResponse": {
+  "type": "object",
+  "required": [
+   "status",
+   "title"
+  ],
+  "properties": {
+   "status": {
+    "type": "integer",
+    "description": "Código de resposta; 0 indica sucesso",
+    "example": 0
+   },
+   "title": {
+    "type": "string",
+    "description": "Mensagem de resposta",
+    "example": "success"
+   }
+  }
+ },
+ "AckEvents": {
+  "type": "object",
+  "title": "Ack Events",
+  "description": "Evento confirmado pelo Software Service após o recebimento.",
+  "required": [
+   "id",
+   "orderId",
+   "eventType"
+  ],
+  "properties": {
+   "id": {
+    "type": "string",
+    "description": "Identificador único do evento."
+   },
+   "orderId": {
+    "type": "string",
+    "description": "Identificador único do pedido. O ID do pedido é gerado pela Keeta."
+   },
+   "eventType": {
+    "type": "string",
+    "description": "Tipo do evento. Consulte a definição de cada tipo em [Eventos de pedidos](#operation/pollingEvents).",
+    "enum": [
+     "CREATED",
+     "CONFIRMED",
+     "DISPATCHED",
+     "READY_FOR_PICKUP",
+     "PICKED_UP",
+     "DELIVERED",
+     "CONCLUDED",
+     "CANCELLATION_REQUESTED",
+     "CANCELLED",
+     "USER_REFUND_REQUEST",
+     "REFUNDED",
+     "REFUND_FAILED",
+     "RECOMMENDED_PREPARATION_START"
+    ]
+   }
+  }
+ },
+ "Event": {
+  "type": "object",
+  "title": "Event",
+  "description": "Evento de pedido enviado por polling ou webhook.",
+  "required": [
+   "eventId",
+   "eventType",
+   "orderId",
+   "orderURL",
+   "createdAt"
+  ],
+  "discriminator": {
+   "propertyName": "eventType",
+   "mapping": {
+    "CREATED": "#/components/schemas/EventMetadata",
+    "CONFIRMED": "#/components/schemas/EventMetadata",
+    "DISPATCHED": "#/components/schemas/EventMetadata",
+    "READY_FOR_PICKUP": "#/components/schemas/EventMetadata",
+    "PICKUP_ONGOING": "#/components/schemas/EventMetadataPickupOngoing",
+    "PICKED_UP": "#/components/schemas/EventMetadata",
+    "DELIVERED": "#/components/schemas/EventMetadata",
+    "CONCLUDED": "#/components/schemas/EventMetadata",
+    "CANCELLATION_REQUESTED": "#/components/schemas/EventMetadata",
+    "CANCELLED": "#/components/schemas/EventMetadataCancel",
+    "USER_REFUND_REQUEST": "#/components/schemas/SendRefundRequest",
+    "REFUNDED": "#/components/schemas/Refunded",
+    "REFUND_FAILED": "#/components/schemas/RefundFailed",
+    "RIDER_ARRIVED_AT_STORE": "#/components/schemas/EventMetadata",
+    "ORDER_COLLECTED": "#/components/schemas/EventMetadata",
+    "RECOMMENDED_PREPARATION_START": "#/components/schemas/EventMetadataRecommendedPreparationStart"
+   }
+  },
+  "properties": {
+   "eventId": {
+    "type": "string",
+    "description": "Identificador único do evento."
+   },
+   "eventType": {
+    "type": "string",
+    "description": "Tipo do evento. Consulte a definição de cada tipo em [Eventos de pedidos](#operation/pollingEvents).",
+    "enum": [
+     "CREATED",
+     "CONFIRMED",
+     "DISPATCHED",
+     "READY_FOR_PICKUP",
+     "PICKUP_ONGOING",
+     "PICKED_UP",
+     "DELIVERED",
+     "CONCLUDED",
+     "CANCELLATION_REQUESTED",
+     "CANCELLED",
+     "USER_REFUND_REQUEST",
+     "REFUNDED",
+     "REFUND_FAILED",
+     "RIDER_ARRIVED_AT_STORE",
+     "ORDER_COLLECTED",
+     "RECOMMENDED_PREPARATION_START"
+    ]
+   },
+   "orderId": {
+    "type": "string",
+    "description": "Identificador único do pedido. O ID do pedido é gerado pela Keeta."
+   },
+   "orderURL": {
+    "type": "string",
+    "format": "uri",
+    "description": "URL para obter os detalhes do pedido."
+   },
+   "createdAt": {
+    "type": "string",
+    "format": "date-time",
+    "description": "Data e hora UTC de criação do pedido."
+   },
+   "sourceAppId": {
+    "type": "string",
+    "description": "AppId da Keeta que originou o pedido. Ajuda aplicações que atuam como Hub e intermediam as solicitações entre a Keeta e o Software Service."
+   },
+   "virtualBrand": {
+    "type": "string",
+    "description": "ID alternativo do merchant quando o mesmo merchant possui identificações ou marcas diferentes, como dark kitchens. A Keeta ou o Software Hub deve conhecer este ID previamente."
+   }
+  }
+ },
+ "OrderEventPollingResponse": {
+  "type": "array",
+  "items": {
+   "$ref": "#/components/schemas/Event"
+  },
+  "maxItems": 1000,
+  "description": "Lista de eventos retornada pelo polling."
+ },
+ "TokenResponse": {
+  "type": "object",
+  "title": "TokenResponse",
+  "required": [
+   "access_token",
+   "token_type"
+  ],
+  "properties": {
+   "access_token": {
+    "type": "string",
+    "description": "Código que representa o token de acesso."
+   },
+   "token_type": {
+    "type": "string",
+    "description": "Tipo do token. Atualmente, o único tipo aceito é `bearer`.",
+    "enum": [
+     "bearer"
+    ]
+   },
+   "expires_in": {
+    "type": "number",
+    "format": "Long",
+    "example": 21600,
+    "description": "Tempo de expiração do token, em segundos."
+   },
+   "refresh_token": {
+    "type": "string",
+    "description": "Código que representa o refresh token."
+   }
+  }
+ },
+ "MerchantAPIInfo": {
+  "type": "object",
+  "required": [
+   "keetaMerchantId"
+  ],
+  "description": "Informações sobre os endpoints hospedados no **Software Service**.",
+  "properties": {
+   "getMerchantURL": {
+    "type": "object",
+    "description": "Informações de acesso ao [GET /v1/merchant](#operation/getMerchant) do Software Service do merchant. A Keeta usa este endpoint para obter os dados do merchant.",
+    "required": [
+     "baseURL"
+    ],
+    "properties": {
+     "baseURL": {
+      "type": "string",
+      "format": "uri",
+      "description": "URL de acesso ao endpoint."
+     },
+     "apiKey": {
+      "type": "string",
+      "description": "API key para acessar o endpoint. Consulte a seção [Autenticação](#tag/authentication)."
+     }
+    }
+   },
+   "ordersWebhookURL": {
+    "type": "string",
+    "format": "uri",
+    "description": "URL do webhook [POST /v1/newEvent](#operation/newEvent) do Software Service. A Keeta envia os eventos do pedido para este endereço."
+   },
+   "keetaMerchantId": {
+    "type": "number",
+    "description": "ID do merchant na Keeta, gerado pela Keeta e obtido no **Merchant Portal**."
+   }
+  }
+ },
+ "AuthorizedShop": {
+  "type": "object",
+  "required": [
+   "id",
+   "name",
+   "address",
+   "longitude",
+   "latitude",
+   "timeZone"
+  ],
+  "properties": {
+   "id": {
+    "type": "integer",
+    "format": "int64",
+    "description": "Identificador único da loja",
+    "example": 159416882
+   },
+   "name": {
+    "type": "string",
+    "description": "Nome da loja",
+    "example": "stbaxi3 - API Test store"
+   },
+   "address": {
+    "type": "string",
+    "description": "Endereço da loja",
+    "example": "Rua Augusta, 500, São Paulo, SP, Brasil"
+   },
+   "longitude": {
+    "type": "number",
+    "format": "double",
+    "description": "Coordenada de longitude",
+    "example": 46.049568
+   },
+   "latitude": {
+    "type": "number",
+    "format": "double",
+    "description": "Coordenada de latitude",
+    "example": -18.770281
+   },
+   "timeZone": {
+    "type": "string",
+    "description": "Informações do fuso horário",
+    "example": "America/Sao_Paulo"
+   }
+  }
+ }
+}

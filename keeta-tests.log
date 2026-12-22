@@ -1,0 +1,28 @@
+[Keeta] confirm do pedido ORD-1: HTTP 202
+[Keeta] readyForPickup do pedido ORD-1: HTTP 202
+[Keeta] requestCancellation do pedido ORD-1: HTTP 202
+[Keeta] dispatch do pedido ORD-2: HTTP 202
+[Keeta] delivered do pedido ORD-2: HTTP 202
+[Keeta] Pedido ORD-3: entrega da Keeta — dispatch não se aplica (o evento DISPATCHED chega da plataforma).
+[Keeta] Pedido ORD-1: integração aguardando credenciais (developers.mykeeta.com); status PREPARING NÃO foi enviado à Keeta.
+✔ keeta: the signature is the Base64 HMAC-SHA256 of the body with the client secret (2.1488ms)
+✔ keeta: webhook verification accepts only the exact signature (timing-safe) (34.2392ms)
+✔ keeta: base URL follows the stored apiUrl or falls back to the official server (0.7906ms)
+✔ keeta: encrypted personal fields are found wherever they appear (1.8042ms)
+✔ keeta: the official order example maps into the shared inbound payload (1.0705ms)
+✔ keeta: takeout orders fall back to counter pickup and platform fees stay out (0.315ms)
+✔ keeta: token, polling, order details with batchDecrypt and acknowledgment follow the official contract (30.4023ms)
+✔ keeta: an empty polling window is 204 and acknowledges nothing (0.5284ms)
+✔ keeta: confirm, ready and cancellation hit the official endpoints with the official bodies (2.337ms)
+✔ keeta: platform-owned deliveries never call merchant fulfill endpoints; merchant-owned ones do (1.2073ms)
+✔ keeta: a 401 refreshes the token once and retries the same request (0.7797ms)
+✔ keeta: without credentials nothing is called and nothing is claimed (0.1954ms)
+ℹ tests 12
+ℹ suites 0
+ℹ pass 12
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 469.6109
+EXIT=0 

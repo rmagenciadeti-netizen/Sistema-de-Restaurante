@@ -2,6 +2,18 @@
 
 > Levantamento real em 20/12/2026. "Adaptador" significa código no repositório que chama a API oficial. Nada aqui implica homologação.
 
+## Rodada 9 — adaptadores reais implementados (21/12/2026)
+
+Especificações oficiais arquivadas em `docs/RM-INTEGRACOES/vendor/`:
+
+| Parceiro | Especificação obtida | Adaptador implementado | Arquivos |
+| --- | --- | --- | --- |
+| KEETA | `vendor/keeta-opendelivery-1.0.7.json` (OpenAPI oficial v1.0.7, 351 KB, baixada de api-docs.mykeeta.com em 21/12/2026) | **DIRECT completo**: OAuth `POST /oauth/token` (app_level_token; retry único em 401) assinado com `X-App-Signature` (HMAC-SHA256 do corpo, Base64); polling `GET /v1/events:polling` (204 = vazio) + acknowledgment `POST /v1/events/acknowledgment`; detalhes do pedido `GET /v1/orders/{id}` com descriptografia oficial dos campos `ENC_#` via `POST /v1/batchDecrypt`; ações `confirm`/`readyForPickup`/`requestCancellation`; merchant fulfill (dispatch/delivered) só quando `delivery.deliveredBy='MERCHANT'` e `sendDelivered`; webhooks oficiais implementados por nós: `POST /inbound/keeta/newEvent` (204) e `POST /inbound/keeta/authorization` (1301/1302) | `lib/marketplace-keeta.ts`, `lib/keeta-poll.ts`, `routes/keeta-webhook.ts` |
+| Rappi | `vendor/rappi-orders-reference.md` (portal oficial dev-portal.rappi.com/pt, capturado em 21/12/2026) | **DIRECT completo**: token `POST {domain}/restaurants/auth/v1/token/login/integrations/` ({client_id, client_secret}; válido 1 semana) com header oficial `x-authorization: Bearer`; polling `GET /api/v2/restaurants-integrations-public-api/orders`; aceite oficial `PUT /orders/{id}/take/{cookingTime}`; pronto `POST /orders/{id}/ready-for-pickup` (máx. 3); webhooks `POST /inbound/rappi/events` com validação HMAC oficial `t=…,sign=…` (NEW_ORDER, ORDER_EVENT_CANCEL, PING); itens casados por `sku` | `lib/marketplace-rappi.ts`, `lib/rappi-poll.ts`, `routes/rappi-webhook.ts` |
+| iFood | `developer.ifood.com.br` (Merchant API + Catalog v2.0) | Adaptador completo pré-existente (polling agendado, ack, confirmação, cancelamento, catálogo) | `lib/marketplace-ifood.ts`, `lib/ifood-poll.ts` |
+| 99Food | developer-food.99app.com (DiDi Food Open Platform, SPA); aderente Open Delivery | Entrada pelo RM Connect Bridge; a API segue o MESMO padrão Open Delivery da KEETA — o adaptador genérico Open Delivery pode ser apontado para o 99Food assim que o credenciamento fornecer clientId/secret e o domínio base | Bridge + base pronta em `marketplace-keeta.ts` (baseUrl configurável por credencial) |
+| Aiqfome, Delivery Direto, Anota AI, Delivery Manager, Helpness, Primavera, MT, Nova, Happy | Portais não acessíveis/API não publicada (verificação 21/12/2026) | Entrada pelo RM Connect Bridge + fluxo de credenciamento com canal oficial e requisitos reais | catálogo `requestChannel` |
+
 ## Rodada 8 — verificação oficial de documentação e correção QITA → KEETA (21/12/2026)
 
 Fontes oficiais consultadas nesta rodada (data da verificação: 21/12/2026). Só entra aqui o que foi verificado de verdade; o que não respondeu fica como pendência declarada.
@@ -20,22 +32,30 @@ Fontes oficiais consultadas nesta rodada (data da verificação: 21/12/2026). S�
 
 **Correção QITA → KEETA:** o catálogo carregava o parceiro `qita` ("QITA") como hub de entregas — nome incorreto. A verificação oficial confirma que a marca é **KEETA** (marketplace internacional do grupo Meituan) e que ela é um **canal de pedido com API própria** (Open Delivery), não um hub logístico. A migração `20261222010000_keeta_rename` renomeia as linhas existentes de `qita` para `keeta` preservando cadastro, credenciais e histórico (quando já existe uma linha `keeta` deliberada, a linha antiga é descartada sem merge cego dos segredos, que são lacrados por provedor).
 
-## Identidade visual dos parceiros (rodadas 6 e 8)
+## Identidade visual dos parceiros (rodadas 6, 8 e 9)
 
-Arquivos de marca em `apps/web/public/brands/`, usados pelo `BrandMark` (`apps/web/components/integrations/brand-mark.tsx`) e mapeados em `PROVIDER_BRAND_IDENTITY` (`apps/web/lib/marketplace-credentials.ts`):
+Arquivos de marca em `apps/web/public/brands/`, usados pelo `BrandMark` (`apps/web/components/integrations/brand-mark.tsx`) e mapeados em `PROVIDER_BRAND_IDENTITY` (`apps/web/lib/marketplace-credentials.ts`) e `BANK_INSTITUTIONS` (`apps/web/lib/banking.ts`). Data das verificações: 21/12/2026.
 
-| Marca | Asset usado | Origem |
+| Marca | Asset usado | Origem (verificada nesta data) |
 | --- | --- | --- |
 | iFood | `ifood.svg` (símbolo oficial, vermelho #EA1D2C) | Simple Icons (forma e cor oficiais extraídas do brand guide) |
-| Aiqfome | `aiqfome.svg` (símbolo oficial, roxo #7A1FA2 — cor oficial confirmada pelo arquivo de marca do Simple Icons em 21/12/2026) | Simple Icons (rodada 8: substitui o wordmark com cor estimada da rodada 6 — a cor anterior #0EA5A0 era estimada e foi corrigida) |
-| Mercado Pago | `mercadopago.svg` (azul #00B1EA) | idem |
-| SumUp | `sumup.svg` (preto #1E1C1C) | idem |
-| PagSeguro | `pagseguro.svg` (amarelo #FFC801) | idem |
-| Nubank | `nubank.svg` (roxo #820AD1) | idem |
-| PicPay | `picpay.svg` (verde #21C25E) | idem |
-| Rappi, Delivery Much, 99Food, Getnet, Stone | wordmark tipográfico sobre tile neutro (cor de marca confirmada usada apenas como faixa/acento) | assets oficiais INACESSÍVEIS na sessão (rappi.com.br 403, 99app.com 429, stone.co SPA sem assets estáticos; Simple Icons: sem entrada para Rappi/99Food — verificado 21/12/2026) — substituir pelo arquivo oficial quando o press kit for acessível |
-| Cielo, Rede, PagBank, InfinitePay | wordmark tipográfico neutro (sem cor/shape) | assets oficiais inacessíveis na sessão — nenhuma cor ou símbolo inventado |
-| KEETA | wordmark tipográfico neutro | sites oficiais (mykeeta.com, developers.mykeeta.com) são SPAs sem asset estático acessível; Simple Icons sem entrada "keeta" (21/12/2026) — pendência: kit de imprensa oficial |
+| Aiqfome | `aiqfome.svg` (símbolo oficial, roxo #7A1FA2) | Simple Icons |
+| Mercado Pago | `mercadopago.svg` (azul #00B1EA) | Simple Icons |
+| SumUp | `sumup.svg` (preto #1E1C1C) | Simple Icons |
+| PagSeguro | `pagseguro.svg` (amarelo #FFC801) | Simple Icons |
+| Nubank | `nubank.svg` (roxo #820AD1) | Simple Icons |
+| PicPay | `picpay.svg` (verde #21C25E) | Simple Icons |
+| Rappi | `rappi.svg` (logo oficial colorido) | Wikimedia Commons — `File:Rappi logo.svg` (https://commons.wikimedia.org/wiki/File:Rappi_logo.svg) |
+| Santander | `santander.svg` (logo oficial do Grupo Santander) | Wikimedia Commons — `File:Grupo Santander Logo.svg` (https://commons.wikimedia.org/wiki/File:Grupo_Santander_Logo.svg) |
+| Bradesco | `bradesco.svg` (logo oficial) | Wikimedia Commons — `File:Banco Bradesco logo.svg` (https://commons.wikimedia.org/wiki/File:Banco_Bradesco_logo.svg) |
+| Banco do Brasil | `bancodobrasil.svg` (logo oficial) | Wikimedia Commons — `File:Banco do Brasil Logo.svg` (https://commons.wikimedia.org/wiki/File:Banco_do_Brasil_Logo.svg) |
+| Delivery Much, 99Food, Getnet | wordmark tipográfico sobre tile neutro (cor de marca confirmada usada apenas como faixa/acento) | assets oficiais INACESSÍVEIS na sessão (Simple Icons sem entrada — catálogo oficial baixado e conferido; Commons sob rate-limit 429 na busca) — substituir pelo arquivo oficial quando o press kit for acessível |
+| Stone | `stone.svg` (logo oficial) | Wikimedia Commons — `File:Stone logo.svg` (título verificado no log da busca, data 21/12/2026) |
+| Cielo, Rede, PagBank, InfinitePay | wordmark tipográfico neutro (sem cor/shape) | idem — nenhuma cor ou símbolo inventado |
+| KEETA | wordmark tipográfico neutro | sites oficiais (mykeeta.com, developers.mykeeta.com) são SPAs sem asset estático acessível; Simple Icons sem entrada "keeta" — pendência: kit de imprensa oficial |
+| Sicredi, Sicoob, Caixa, Itaú, C6 | wordmark tipográfico (com cor pública de marca) | Simple Icons sem entrada e Commons sob rate-limit — pendência: press kit institucional |
+| Inter | `inter.svg` (logo oficial) | Wikimedia Commons — `File:Inter logo.svg` (título verificado no log da busca, data 21/12/2026) |
+| BTG Pactual | `btg.svg` (logo oficial) | Wikimedia Commons — `File:BTG Pactual logo.svg` (título verificado no log da busca, data 21/12/2026) |
 
 Regras aplicadas: nenhum logo inventado; nenhuma distorção (SVG oficial com `object-contain` em tile branco); parceiro sem API confirmada aparece como "A validar", nunca "Conectado". Os logos NÃO são prova de integração — o status real vem sempre da API (`/integrations`, `/payments/providers`).
 

@@ -166,7 +166,7 @@ export async function runAgentTurn(args: AgentTurnArgs): Promise<AgentTurnResult
   if (!finalText) {
     const receipt = receiptFor(executed);
     if (receipt) finalText = receipt;
-    else if (handoff) finalText = renderTemplate(env.templates('handoff').body, { nome: (args.customer.name ?? 'cliente').split(' ')[0], restaurante: env.restaurant });
+    else if (handoff) finalText = renderTemplate(agent.handoffMessage.trim() || env.templates('handoff').body, { nome: (args.customer.name ?? 'cliente').split(' ')[0], restaurante: env.restaurant });
   }
   if (!finalText) return finish({ ok: false, code: failure?.code ?? 'NO_ANSWER', reason: failure?.reason ?? 'O atendente de IA não chegou a uma resposta.' });
   return finish({ ok: true, text: finalText });

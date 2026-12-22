@@ -1,0 +1,595 @@
+node:internal/modules/esm/resolve:989
+    throw error;
+    ^
+
+Error [ERR_MODULE_NOT_FOUND]: Cannot find module 'C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\access\types' imported from C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\src\lib\access\catalog\index.ts
+    at finalizeResolution (node:internal/modules/esm/resolve:241:11)
+    at moduleResolve (node:internal/modules/esm/resolve:846:10)
+    at defaultResolve (node:internal/modules/esm/resolve:973:11)
+    at #cachedDefaultResolve (node:internal/modules/esm/loader:758:20)
+    at #resolveAndMaybeBlockOnLoaderThread (node:internal/modules/esm/loader:778:38)
+    at ModuleLoader.resolveSync (node:internal/modules/esm/loader:816:56)
+    at ModuleLoader.getOrCreateModuleJob (node:internal/modules/esm/loader:655:27)
+    at ModuleJobSync.syncLink (node:internal/modules/esm/module_job:328:33)
+    at ModuleJobSync.link (node:internal/modules/esm/module_job:626:17)
+    at new ModuleJobSync (node:internal/modules/esm/module_job:616:26) {
+  code: 'ERR_MODULE_NOT_FOUND',
+  url: 'file:///C:/Users/Ecson/Documents/GitHub/Sistema-de-Restaurante/apps/api/src/lib/access/types'
+}
+
+Node.js v26.15.1
+✖ lib\access-ui.test.mjs (246.355ms)
+node:internal/modules/esm/assert:110
+        throw new ERR_IMPORT_ATTRIBUTE_MISSING(url, 'type', validType);
+        ^
+
+TypeError [ERR_IMPORT_ATTRIBUTE_MISSING]: Module "file:///C:/Users/Ecson/Documents/GitHub/Sistema-de-Restaurante/apps/web/lib/access-screens.generated.json" needs an import attribute of "type: json"
+    at validateAttributes (node:internal/modules/esm/assert:110:15)
+    at defaultLoadSync (node:internal/modules/esm/load:161:3)
+    at #loadAndMaybeBlockOnLoaderThread (node:internal/modules/esm/loader:859:12)
+    at #loadSync (node:internal/modules/esm/loader:891:53)
+    at ModuleLoader.load (node:internal/modules/esm/loader:840:26)
+    at ModuleLoader.loadAndTranslate (node:internal/modules/esm/loader:540:31)
+    at #getOrCreateModuleJobAfterResolve (node:internal/modules/esm/loader:606:36)
+    at afterResolve (node:internal/modules/esm/loader:662:52)
+    at ModuleLoader.getOrCreateModuleJob (node:internal/modules/esm/loader:668:12)
+    at ModuleJobSync.syncLink (node:internal/modules/esm/module_job:328:33) {
+  code: 'ERR_IMPORT_ATTRIBUTE_MISSING'
+}
+
+Node.js v26.15.1
+✖ lib\access.test.mjs (249.3809ms)
+(node:15028) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///C:/Users/Ecson/Documents/GitHub/Sistema-de-Restaurante/apps/web/lib/alert-sounds.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to \\?\C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\web\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ os quatro sons da operação (e a falha) têm padrões distintos, identificáveis sem olhar a tela (118.1815ms)
+✔ preferências de som: padrão ligado, volume limitado a 0–1 e gravação segura sem localStorage (node) (1.0427ms)
+(node:19056) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///C:/Users/Ecson/Documents/GitHub/Sistema-de-Restaurante/apps/web/lib/api.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to \\?\C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\web\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✖ 401 on the login screen or on public calls never redirects (140.7418ms)
+✖ 401 on an authenticated call clears the session and redirects to /login once (19.2146ms)
+✖ refusals of the permission engine become a readable Portuguese message; other 403s keep their own text (23.6301ms)
+✖ the unit chosen by a roaming user travels in every authenticated call, never in public ones, and is forgotten when the API refuses it (19.5095ms)
+✖ the permission version of every answer reaches the listener, even a refusal; answers without it are ignored (20.4801ms)
+(node:5392) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///C:/Users/Ecson/Documents/GitHub/Sistema-de-Restaurante/apps/web/lib/assistant.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to \\?\C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\web\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✖ the reply is appended and the memory returned by the server travels with the next message (130.4888ms)
+✖ a failure becomes a friendly message without the technical error, and the conversation goes on (7.8082ms)
+✖ only one message is in flight and a page that is not an in-app path is never sent (17.3544ms)
+✖ another sign-in starts a new conversation and the late reply of the previous one is discarded (7.2302ms)
+✖ restarting the conversation forgets the memory and drops the reply still on its way (13.817ms)
+(node:19240) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///C:/Users/Ecson/Documents/GitHub/Sistema-de-Restaurante/apps/web/lib/banking.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to \\?\C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\web\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ banking: all fourteen institutions are registered, each with a display name and no invented logos (3.156ms)
+✔ banking: a free-text bank name matches its institution accent-insensitively (0.4409ms)
+✔ banking: connection states are honest — registered is NOT connected (2.5387ms)
+✔ banking: the real balance is the opening balance plus paid movements (2.2942ms)
+(node:3444) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///C:/Users/Ecson/Documents/GitHub/Sistema-de-Restaurante/apps/web/lib/charges-display.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to \\?\C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\web\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ charges: statuses speak Portuguese and carry the right colour (2.2117ms)
+✔ charges: only a pending charge of a provider with authenticated consultation can be synced (0.3434ms)
+✔ charges: the PIX code appears only while pending, ready to be copied (0.2013ms)
+✔ charges: the providers list marks which ones offer authenticated consultation (1.7246ms)
+(node:5064) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///C:/Users/Ecson/Documents/GitHub/Sistema-de-Restaurante/apps/web/lib/cnpj.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to \\?\C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\web\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ CNPJ validation and mask (3.0068ms)
+✔ alphanumeric CNPJ (Receita Federal, July 2026) validates and masks (0.4711ms)
+node:internal/modules/esm/resolve:989
+    throw error;
+    ^
+
+Error [ERR_MODULE_NOT_FOUND]: Cannot find module 'C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\web\lib\cnpj' imported from C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\web\lib\contracts.ts
+    at finalizeResolution (node:internal/modules/esm/resolve:241:11)
+    at moduleResolve (node:internal/modules/esm/resolve:846:10)
+    at defaultResolve (node:internal/modules/esm/resolve:973:11)
+    at #cachedDefaultResolve (node:internal/modules/esm/loader:758:20)
+    at #resolveAndMaybeBlockOnLoaderThread (node:internal/modules/esm/loader:778:38)
+    at ModuleLoader.resolveSync (node:internal/modules/esm/loader:816:56)
+    at ModuleLoader.getOrCreateModuleJob (node:internal/modules/esm/loader:655:27)
+    at ModuleJobSync.syncLink (node:internal/modules/esm/module_job:328:33)
+    at ModuleJobSync.link (node:internal/modules/esm/module_job:626:17)
+    at new ModuleJobSync (node:internal/modules/esm/module_job:616:26) {
+  code: 'ERR_MODULE_NOT_FOUND',
+  url: 'file:///C:/Users/Ecson/Documents/GitHub/Sistema-de-Restaurante/apps/web/lib/cnpj'
+}
+
+Node.js v26.15.1
+✖ lib\contracts.test.mjs (362.3706ms)
+(node:9124) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///C:/Users/Ecson/Documents/GitHub/Sistema-de-Restaurante/apps/web/lib/fetch-cache.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to \\?\C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\web\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ simultaneous identical GETs share one request and each caller can read its own body (151.0953ms)
+✔ small reference endpoints are reused briefly, per user, and a write clears them (84.7037ms)
+✔ other URLs and aborted/forced requests are untouched (78.3502ms)
+✔ JSON GETs are revalidated with If-None-Match: a 304 reuses the last body, a changed ETag brings the new one (32.5605ms)
+(node:13956) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///C:/Users/Ecson/Documents/GitHub/Sistema-de-Restaurante/apps/web/lib/marketplace-credentials.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to \\?\C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\web\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ marketplace credentials: the payload sends only known, non-empty values and explicit clearances (2.8825ms)
+✔ marketplace credentials: re-saving the same key removes it from the clearance list (merge wins) (0.2927ms)
+✔ marketplace credentials: the summary never shows values, only what is configured and what is missing (0.7675ms)
+✔ marketplace credentials: brand identity per provider (colour + monogram) with a neutral fallback (0.4309ms)
+✖ marketplace credentials: official logos only for brands whose asset was reachable; the rest get an honest wordmark (1.9103ms)
+✔ marketplace credentials: homologation is honestly pending until the provider certifies the app (0.2721ms)
+✔ marketplace credentials: the save button only lights up when something was typed (0.3449ms)
+node:internal/modules/esm/resolve:989
+    throw error;
+    ^
+
+Error [ERR_MODULE_NOT_FOUND]: Cannot find module 'C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\web\lib\access' imported from C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\web\lib\menu-catalog.ts
+    at finalizeResolution (node:internal/modules/esm/resolve:241:11)
+    at moduleResolve (node:internal/modules/esm/resolve:846:10)
+    at defaultResolve (node:internal/modules/esm/resolve:973:11)
+    at #cachedDefaultResolve (node:internal/modules/esm/loader:758:20)
+    at #resolveAndMaybeBlockOnLoaderThread (node:internal/modules/esm/loader:778:38)
+    at ModuleLoader.resolveSync (node:internal/modules/esm/loader:816:56)
+    at ModuleLoader.getOrCreateModuleJob (node:internal/modules/esm/loader:655:27)
+    at ModuleJobSync.syncLink (node:internal/modules/esm/module_job:328:33)
+    at ModuleJobSync.link (node:internal/modules/esm/module_job:626:17)
+    at new ModuleJobSync (node:internal/modules/esm/module_job:616:26) {
+  code: 'ERR_MODULE_NOT_FOUND',
+  url: 'file:///C:/Users/Ecson/Documents/GitHub/Sistema-de-Restaurante/apps/web/lib/access'
+}
+
+Node.js v26.15.1
+✖ lib\menu-catalog.test.mjs (293.0713ms)
+(node:5096) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///C:/Users/Ecson/Documents/GitHub/Sistema-de-Restaurante/apps/web/lib/offline-queue.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to \\?\C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\web\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ request keys satisfy the API format and are unique (9.0311ms)
+✔ failures: network and transient statuses retry, definitive 4xx answers block (0.6175ms)
+✔ flush sends in order with the idempotency key and removes what was delivered (37.527ms)
+✔ a server that already had the order answers duplicate and the entry is still cleared (0.5661ms)
+✔ a lost connection stops the flush and keeps every unsent order (21.1407ms)
+✔ a rejected order is blocked for review without stopping the others, and can be retried or discarded (14.8761ms)
+✔ orders of another restaurant are never sent by the current user (1.8034ms)
+✔ malformed keys are rejected before reaching the device storage (4.7456ms)
+node:internal/modules/esm/resolve:989
+    throw error;
+    ^
+
+Error [ERR_MODULE_NOT_FOUND]: Cannot find module 'C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\web\lib\types-ops' imported from C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\web\lib\payment-display.ts
+    at finalizeResolution (node:internal/modules/esm/resolve:241:11)
+    at moduleResolve (node:internal/modules/esm/resolve:846:10)
+    at defaultResolve (node:internal/modules/esm/resolve:973:11)
+    at #cachedDefaultResolve (node:internal/modules/esm/loader:758:20)
+    at #resolveAndMaybeBlockOnLoaderThread (node:internal/modules/esm/loader:778:38)
+    at ModuleLoader.resolveSync (node:internal/modules/esm/loader:816:56)
+    at ModuleLoader.getOrCreateModuleJob (node:internal/modules/esm/loader:655:27)
+    at ModuleJobSync.syncLink (node:internal/modules/esm/module_job:328:33)
+    at ModuleJobSync.link (node:internal/modules/esm/module_job:626:17)
+    at new ModuleJobSync (node:internal/modules/esm/module_job:616:26) {
+  code: 'ERR_MODULE_NOT_FOUND',
+  url: 'file:///C:/Users/Ecson/Documents/GitHub/Sistema-de-Restaurante/apps/web/lib/types-ops'
+}
+
+Node.js v26.15.1
+✖ lib\payment-display.test.mjs (278.9818ms)
+(node:17316) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///C:/Users/Ecson/Documents/GitHub/Sistema-de-Restaurante/apps/web/lib/product-models.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to \\?\C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\web\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:17316) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///C:/Users/Ecson/Documents/GitHub/Sistema-de-Restaurante/apps/api/src/lib/product-models.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to \\?\C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api\package.json.
+✔ each model asks for the groups the API stores, with the same limits, and offers the requested starting points (487.0723ms)
+✔ sizes are sold "a partir de" the cheapest one: the preview and the difference math use cents, not floats (2.9223ms)
+✔ the ficha técnica cost comes from the average cost of each ingredient and says when it is incomplete (0.9631ms)
+✔ the form is validated in Portuguese with the same rules as the server, pointing at the tab that has the problem (4.3299ms)
+✔ what the form sends is accepted by the API rules and reopens identical (açaí with 4 sizes, every group, stock links, recipe and margin) (16.06ms)
+✔ pastel: type, flavors, fillings and extras with their own prices, and a blank margin goes back to the company default (2.7234ms)
+(node:10636) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///C:/Users/Ecson/Documents/GitHub/Sistema-de-Restaurante/apps/web/lib/product-templates.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to \\?\C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\web\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✖ product templates are consistent and attach only missing groups (97.6289ms)
+✖ the selector offers the eight models in the requested order, each with its emoji or its own illustration (5.8234ms)
+✖ the açaí and pastel illustrations are stored in the app (not temporary URLs) and are real 640x640 WebP files (9.6289ms)
+✖ the selector shows every model as a radio option with its picture, and the form of açaí and pastel opens with a header that identifies it (75.5388ms)
+node:internal/modules/esm/resolve:989
+    throw error;
+    ^
+
+Error [ERR_MODULE_NOT_FOUND]: Cannot find module 'C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\node_modules\next\server' imported from C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\web\lib\session-guard.test.mjs
+Did you mean to import "next/server.js"?
+    at finalizeResolution (node:internal/modules/esm/resolve:241:11)
+    at moduleResolve (node:internal/modules/esm/resolve:846:10)
+    at defaultResolve (node:internal/modules/esm/resolve:973:11)
+    at #cachedDefaultResolve (node:internal/modules/esm/loader:758:20)
+    at #resolveAndMaybeBlockOnLoaderThread (node:internal/modules/esm/loader:778:38)
+    at ModuleLoader.resolveSync (node:internal/modules/esm/loader:816:56)
+    at ModuleLoader.getOrCreateModuleJob (node:internal/modules/esm/loader:655:27)
+    at ModuleJobSync.syncLink (node:internal/modules/esm/module_job:328:33)
+    at ModuleJobSync.link (node:internal/modules/esm/module_job:626:17)
+    at new ModuleJobSync (node:internal/modules/esm/module_job:616:26) {
+  code: 'ERR_MODULE_NOT_FOUND',
+  url: 'file:///C:/Users/Ecson/Documents/GitHub/Sistema-de-Restaurante/node_modules/next/server'
+}
+
+Node.js v26.15.1
+✖ lib\session-guard.test.mjs (167.1465ms)
+node:internal/modules/esm/resolve:989
+    throw error;
+    ^
+
+Error [ERR_MODULE_NOT_FOUND]: Cannot find module 'C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\web\lib\api' imported from C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\web\lib\settings-helpers.ts
+    at finalizeResolution (node:internal/modules/esm/resolve:241:11)
+    at moduleResolve (node:internal/modules/esm/resolve:846:10)
+    at defaultResolve (node:internal/modules/esm/resolve:973:11)
+    at #cachedDefaultResolve (node:internal/modules/esm/loader:758:20)
+    at #resolveAndMaybeBlockOnLoaderThread (node:internal/modules/esm/loader:778:38)
+    at ModuleLoader.resolveSync (node:internal/modules/esm/loader:816:56)
+    at ModuleLoader.getOrCreateModuleJob (node:internal/modules/esm/loader:655:27)
+    at ModuleJobSync.syncLink (node:internal/modules/esm/module_job:328:33)
+    at ModuleJobSync.link (node:internal/modules/esm/module_job:626:17)
+    at new ModuleJobSync (node:internal/modules/esm/module_job:616:26) {
+  code: 'ERR_MODULE_NOT_FOUND',
+  url: 'file:///C:/Users/Ecson/Documents/GitHub/Sistema-de-Restaurante/apps/web/lib/api'
+}
+
+Node.js v26.15.1
+✖ lib\settings-helpers.test.mjs (249.0264ms)
+node:internal/modules/esm/resolve:241
+    throw new ERR_MODULE_NOT_FOUND(
+          ^
+
+Error [ERR_MODULE_NOT_FOUND]: Cannot find module 'C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\web\lib\api' imported from C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\web\lib\shell-profile.ts
+    at finalizeResolution (node:internal/modules/esm/resolve:241:11)
+    at moduleResolve (node:internal/modules/esm/resolve:846:10)
+    at defaultResolve (node:internal/modules/esm/resolve:973:11)
+    at #cachedDefaultResolve (node:internal/modules/esm/loader:758:20)
+    at #resolveAndMaybeBlockOnLoaderThread (node:internal/modules/esm/loader:778:38)
+    at ModuleLoader.resolveSync (node:internal/modules/esm/loader:816:56)
+    at ModuleLoader.getOrCreateModuleJob (node:internal/modules/esm/loader:655:27)
+    at ModuleJobSync.syncLink (node:internal/modules/esm/module_job:328:33)
+    at ModuleJobSync.link (node:internal/modules/esm/module_job:626:17)
+    at new ModuleJobSync (node:internal/modules/esm/module_job:616:26) {
+  code: 'ERR_MODULE_NOT_FOUND',
+  url: 'file:///C:/Users/Ecson/Documents/GitHub/Sistema-de-Restaurante/apps/web/lib/api'
+}
+
+Node.js v26.15.1
+✖ lib\shell-profile.test.mjs (248.2276ms)
+node:internal/modules/esm/resolve:989
+    throw error;
+    ^
+
+Error [ERR_MODULE_NOT_FOUND]: Cannot find module 'C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\web\lib\access' imported from C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\web\lib\api.ts
+    at finalizeResolution (node:internal/modules/esm/resolve:241:11)
+    at moduleResolve (node:internal/modules/esm/resolve:846:10)
+    at defaultResolve (node:internal/modules/esm/resolve:973:11)
+    at #cachedDefaultResolve (node:internal/modules/esm/loader:758:20)
+    at #resolveAndMaybeBlockOnLoaderThread (node:internal/modules/esm/loader:778:38)
+    at ModuleLoader.resolveSync (node:internal/modules/esm/loader:816:56)
+    at ModuleLoader.getOrCreateModuleJob (node:internal/modules/esm/loader:655:27)
+    at ModuleJobSync.syncLink (node:internal/modules/esm/module_job:328:33)
+    at ModuleJobSync.link (node:internal/modules/esm/module_job:626:17)
+    at new ModuleJobSync (node:internal/modules/esm/module_job:616:26) {
+  code: 'ERR_MODULE_NOT_FOUND',
+  url: 'file:///C:/Users/Ecson/Documents/GitHub/Sistema-de-Restaurante/apps/web/lib/access'
+}
+
+Node.js v26.15.1
+✖ lib\signing.test.mjs (236.5733ms)
+ℹ tests 60
+ℹ suites 0
+ℹ pass 36
+ℹ fail 24
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1343.4496
+
+✖ failing tests:
+
+test at lib\access-ui.test.mjs:1:1
+✖ lib\access-ui.test.mjs (246.355ms)
+  'test failed'
+
+test at lib\access.test.mjs:1:1
+✖ lib\access.test.mjs (249.3809ms)
+  'test failed'
+
+test at lib\api.test.mjs:14:1
+✖ 401 on the login screen or on public calls never redirects (140.7418ms)
+  Error [ERR_MODULE_NOT_FOUND]: Cannot find module 'C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\web\lib\access' imported from C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\web\lib\api.ts
+      at finalizeResolution (node:internal/modules/esm/resolve:241:11)
+      at moduleResolve (node:internal/modules/esm/resolve:846:10)
+      at defaultResolve (node:internal/modules/esm/resolve:973:11)
+      at #cachedDefaultResolve (node:internal/modules/esm/loader:758:20)
+      at #resolveAndMaybeBlockOnLoaderThread (node:internal/modules/esm/loader:778:38)
+      at ModuleLoader.resolveSync (node:internal/modules/esm/loader:816:56)
+      at ModuleLoader.getOrCreateModuleJob (node:internal/modules/esm/loader:655:27)
+      at ModuleJobSync.syncLink (node:internal/modules/esm/module_job:328:33)
+      at ModuleJobSync.link (node:internal/modules/esm/module_job:626:17)
+      at new ModuleJobSync (node:internal/modules/esm/module_job:616:26) {
+    code: 'ERR_MODULE_NOT_FOUND',
+    url: 'file:///C:/Users/Ecson/Documents/GitHub/Sistema-de-Restaurante/apps/web/lib/access'
+  }
+
+test at lib\api.test.mjs:25:1
+✖ 401 on an authenticated call clears the session and redirects to /login once (19.2146ms)
+  Error [ERR_MODULE_NOT_FOUND]: Cannot find module 'C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\web\lib\access' imported from C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\web\lib\api.ts
+      at finalizeResolution (node:internal/modules/esm/resolve:241:11)
+      at moduleResolve (node:internal/modules/esm/resolve:846:10)
+      at defaultResolve (node:internal/modules/esm/resolve:973:11)
+      at #cachedDefaultResolve (node:internal/modules/esm/loader:758:20)
+      at #resolveAndMaybeBlockOnLoaderThread (node:internal/modules/esm/loader:778:38)
+      at ModuleLoader.resolveSync (node:internal/modules/esm/loader:816:56)
+      at ModuleLoader.getOrCreateModuleJob (node:internal/modules/esm/loader:655:27)
+      at ModuleJobSync.syncLink (node:internal/modules/esm/module_job:328:33)
+      at ModuleJobSync.link (node:internal/modules/esm/module_job:626:17)
+      at new ModuleJobSync (node:internal/modules/esm/module_job:616:26) {
+    code: 'ERR_MODULE_NOT_FOUND',
+    url: 'file:///C:/Users/Ecson/Documents/GitHub/Sistema-de-Restaurante/apps/web/lib/access'
+  }
+
+test at lib\api.test.mjs:41:1
+✖ refusals of the permission engine become a readable Portuguese message; other 403s keep their own text (23.6301ms)
+  Error [ERR_MODULE_NOT_FOUND]: Cannot find module 'C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\web\lib\access' imported from C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\web\lib\api.ts
+      at finalizeResolution (node:internal/modules/esm/resolve:241:11)
+      at moduleResolve (node:internal/modules/esm/resolve:846:10)
+      at defaultResolve (node:internal/modules/esm/resolve:973:11)
+      at #cachedDefaultResolve (node:internal/modules/esm/loader:758:20)
+      at #resolveAndMaybeBlockOnLoaderThread (node:internal/modules/esm/loader:778:38)
+      at ModuleLoader.resolveSync (node:internal/modules/esm/loader:816:56)
+      at ModuleLoader.getOrCreateModuleJob (node:internal/modules/esm/loader:655:27)
+      at ModuleJobSync.syncLink (node:internal/modules/esm/module_job:328:33)
+      at ModuleJobSync.link (node:internal/modules/esm/module_job:626:17)
+      at new ModuleJobSync (node:internal/modules/esm/module_job:616:26) {
+    code: 'ERR_MODULE_NOT_FOUND',
+    url: 'file:///C:/Users/Ecson/Documents/GitHub/Sistema-de-Restaurante/apps/web/lib/access'
+  }
+
+test at lib\api.test.mjs:58:1
+✖ the unit chosen by a roaming user travels in every authenticated call, never in public ones, and is forgotten when the API refuses it (19.5095ms)
+  Error [ERR_MODULE_NOT_FOUND]: Cannot find module 'C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\web\lib\access' imported from C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\web\lib\api.ts
+      at finalizeResolution (node:internal/modules/esm/resolve:241:11)
+      at moduleResolve (node:internal/modules/esm/resolve:846:10)
+      at defaultResolve (node:internal/modules/esm/resolve:973:11)
+      at #cachedDefaultResolve (node:internal/modules/esm/loader:758:20)
+      at #resolveAndMaybeBlockOnLoaderThread (node:internal/modules/esm/loader:778:38)
+      at ModuleLoader.resolveSync (node:internal/modules/esm/loader:816:56)
+      at ModuleLoader.getOrCreateModuleJob (node:internal/modules/esm/loader:655:27)
+      at ModuleJobSync.syncLink (node:internal/modules/esm/module_job:328:33)
+      at ModuleJobSync.link (node:internal/modules/esm/module_job:626:17)
+      at new ModuleJobSync (node:internal/modules/esm/module_job:616:26) {
+    code: 'ERR_MODULE_NOT_FOUND',
+    url: 'file:///C:/Users/Ecson/Documents/GitHub/Sistema-de-Restaurante/apps/web/lib/access'
+  }
+
+test at lib\api.test.mjs:79:1
+✖ the permission version of every answer reaches the listener, even a refusal; answers without it are ignored (20.4801ms)
+  Error [ERR_MODULE_NOT_FOUND]: Cannot find module 'C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\web\lib\access' imported from C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\web\lib\api.ts
+      at finalizeResolution (node:internal/modules/esm/resolve:241:11)
+      at moduleResolve (node:internal/modules/esm/resolve:846:10)
+      at defaultResolve (node:internal/modules/esm/resolve:973:11)
+      at #cachedDefaultResolve (node:internal/modules/esm/loader:758:20)
+      at #resolveAndMaybeBlockOnLoaderThread (node:internal/modules/esm/loader:778:38)
+      at ModuleLoader.resolveSync (node:internal/modules/esm/loader:816:56)
+      at ModuleLoader.getOrCreateModuleJob (node:internal/modules/esm/loader:655:27)
+      at ModuleJobSync.syncLink (node:internal/modules/esm/module_job:328:33)
+      at ModuleJobSync.link (node:internal/modules/esm/module_job:626:17)
+      at new ModuleJobSync (node:internal/modules/esm/module_job:616:26) {
+    code: 'ERR_MODULE_NOT_FOUND',
+    url: 'file:///C:/Users/Ecson/Documents/GitHub/Sistema-de-Restaurante/apps/web/lib/access'
+  }
+
+test at lib\assistant.test.mjs:25:1
+✖ the reply is appended and the memory returned by the server travels with the next message (130.4888ms)
+  Error [ERR_MODULE_NOT_FOUND]: Cannot find module 'C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\web\lib\api' imported from C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\web\lib\assistant.ts
+      at finalizeResolution (node:internal/modules/esm/resolve:241:11)
+      at moduleResolve (node:internal/modules/esm/resolve:846:10)
+      at defaultResolve (node:internal/modules/esm/resolve:973:11)
+      at #cachedDefaultResolve (node:internal/modules/esm/loader:758:20)
+      at #resolveAndMaybeBlockOnLoaderThread (node:internal/modules/esm/loader:778:38)
+      at ModuleLoader.resolveSync (node:internal/modules/esm/loader:816:56)
+      at ModuleLoader.getOrCreateModuleJob (node:internal/modules/esm/loader:655:27)
+      at ModuleJobSync.syncLink (node:internal/modules/esm/module_job:328:33)
+      at ModuleJobSync.link (node:internal/modules/esm/module_job:626:17)
+      at new ModuleJobSync (node:internal/modules/esm/module_job:616:26) {
+    code: 'ERR_MODULE_NOT_FOUND',
+    url: 'file:///C:/Users/Ecson/Documents/GitHub/Sistema-de-Restaurante/apps/web/lib/api'
+  }
+
+test at lib\assistant.test.mjs:41:1
+✖ a failure becomes a friendly message without the technical error, and the conversation goes on (7.8082ms)
+  Error [ERR_MODULE_NOT_FOUND]: Cannot find module 'C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\web\lib\api' imported from C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\web\lib\assistant.ts
+      at finalizeResolution (node:internal/modules/esm/resolve:241:11)
+      at moduleResolve (node:internal/modules/esm/resolve:846:10)
+      at defaultResolve (node:internal/modules/esm/resolve:973:11)
+      at #cachedDefaultResolve (node:internal/modules/esm/loader:758:20)
+      at #resolveAndMaybeBlockOnLoaderThread (node:internal/modules/esm/loader:778:38)
+      at ModuleLoader.resolveSync (node:internal/modules/esm/loader:816:56)
+      at ModuleLoader.getOrCreateModuleJob (node:internal/modules/esm/loader:655:27)
+      at ModuleJobSync.syncLink (node:internal/modules/esm/module_job:328:33)
+      at ModuleJobSync.link (node:internal/modules/esm/module_job:626:17)
+      at new ModuleJobSync (node:internal/modules/esm/module_job:616:26) {
+    code: 'ERR_MODULE_NOT_FOUND',
+    url: 'file:///C:/Users/Ecson/Documents/GitHub/Sistema-de-Restaurante/apps/web/lib/api'
+  }
+
+test at lib\assistant.test.mjs:55:1
+✖ only one message is in flight and a page that is not an in-app path is never sent (17.3544ms)
+  Error [ERR_MODULE_NOT_FOUND]: Cannot find module 'C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\web\lib\api' imported from C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\web\lib\assistant.ts
+      at finalizeResolution (node:internal/modules/esm/resolve:241:11)
+      at moduleResolve (node:internal/modules/esm/resolve:846:10)
+      at defaultResolve (node:internal/modules/esm/resolve:973:11)
+      at #cachedDefaultResolve (node:internal/modules/esm/loader:758:20)
+      at #resolveAndMaybeBlockOnLoaderThread (node:internal/modules/esm/loader:778:38)
+      at ModuleLoader.resolveSync (node:internal/modules/esm/loader:816:56)
+      at ModuleLoader.getOrCreateModuleJob (node:internal/modules/esm/loader:655:27)
+      at ModuleJobSync.syncLink (node:internal/modules/esm/module_job:328:33)
+      at ModuleJobSync.link (node:internal/modules/esm/module_job:626:17)
+      at new ModuleJobSync (node:internal/modules/esm/module_job:616:26) {
+    code: 'ERR_MODULE_NOT_FOUND',
+    url: 'file:///C:/Users/Ecson/Documents/GitHub/Sistema-de-Restaurante/apps/web/lib/api'
+  }
+
+test at lib\assistant.test.mjs:68:1
+✖ another sign-in starts a new conversation and the late reply of the previous one is discarded (7.2302ms)
+  Error [ERR_MODULE_NOT_FOUND]: Cannot find module 'C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\web\lib\api' imported from C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\web\lib\assistant.ts
+      at finalizeResolution (node:internal/modules/esm/resolve:241:11)
+      at moduleResolve (node:internal/modules/esm/resolve:846:10)
+      at defaultResolve (node:internal/modules/esm/resolve:973:11)
+      at #cachedDefaultResolve (node:internal/modules/esm/loader:758:20)
+      at #resolveAndMaybeBlockOnLoaderThread (node:internal/modules/esm/loader:778:38)
+      at ModuleLoader.resolveSync (node:internal/modules/esm/loader:816:56)
+      at ModuleLoader.getOrCreateModuleJob (node:internal/modules/esm/loader:655:27)
+      at ModuleJobSync.syncLink (node:internal/modules/esm/module_job:328:33)
+      at ModuleJobSync.link (node:internal/modules/esm/module_job:626:17)
+      at new ModuleJobSync (node:internal/modules/esm/module_job:616:26) {
+    code: 'ERR_MODULE_NOT_FOUND',
+    url: 'file:///C:/Users/Ecson/Documents/GitHub/Sistema-de-Restaurante/apps/web/lib/api'
+  }
+
+test at lib\assistant.test.mjs:81:1
+✖ restarting the conversation forgets the memory and drops the reply still on its way (13.817ms)
+  Error [ERR_MODULE_NOT_FOUND]: Cannot find module 'C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\web\lib\api' imported from C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\web\lib\assistant.ts
+      at finalizeResolution (node:internal/modules/esm/resolve:241:11)
+      at moduleResolve (node:internal/modules/esm/resolve:846:10)
+      at defaultResolve (node:internal/modules/esm/resolve:973:11)
+      at #cachedDefaultResolve (node:internal/modules/esm/loader:758:20)
+      at #resolveAndMaybeBlockOnLoaderThread (node:internal/modules/esm/loader:778:38)
+      at ModuleLoader.resolveSync (node:internal/modules/esm/loader:816:56)
+      at ModuleLoader.getOrCreateModuleJob (node:internal/modules/esm/loader:655:27)
+      at ModuleJobSync.syncLink (node:internal/modules/esm/module_job:328:33)
+      at ModuleJobSync.link (node:internal/modules/esm/module_job:626:17)
+      at new ModuleJobSync (node:internal/modules/esm/module_job:616:26) {
+    code: 'ERR_MODULE_NOT_FOUND',
+    url: 'file:///C:/Users/Ecson/Documents/GitHub/Sistema-de-Restaurante/apps/web/lib/api'
+  }
+
+test at lib\contracts.test.mjs:1:1
+✖ lib\contracts.test.mjs (362.3706ms)
+  'test failed'
+
+test at lib\marketplace-credentials.test.mjs:45:1
+✖ marketplace credentials: official logos only for brands whose asset was reachable; the rest get an honest wordmark (1.9103ms)
+  AssertionError [ERR_ASSERTION]: no invented symbol when the official asset was unreachable
+  + actual - expected
+  
+  + '/brands/rappi.svg'
+  - null
+  
+      at TestContext.<anonymous> (file:///C:/Users/Ecson/Documents/GitHub/Sistema-de-Restaurante/apps/web/lib/marketplace-credentials.test.mjs:48:10)
+      at Test.runInAsyncScope (node:internal/test_runner/test:896:14)
+      at Test.run (node:internal/test_runner/test:1446:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:1018:18)
+      at Test.postRun (node:internal/test_runner/test:1588:19)
+      at Test.run (node:internal/test_runner/test:1511:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1018:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: '/brands/rappi.svg',
+    expected: null,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at lib\menu-catalog.test.mjs:1:1
+✖ lib\menu-catalog.test.mjs (293.0713ms)
+  'test failed'
+
+test at lib\payment-display.test.mjs:1:1
+✖ lib\payment-display.test.mjs (278.9818ms)
+  'test failed'
+
+test at lib\product-templates.test.mjs:4:1
+✖ product templates are consistent and attach only missing groups (97.6289ms)
+  Error [ERR_MODULE_NOT_FOUND]: Cannot find module 'C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\web\lib\api' imported from C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\web\lib\product-templates.ts
+      at finalizeResolution (node:internal/modules/esm/resolve:241:11)
+      at moduleResolve (node:internal/modules/esm/resolve:846:10)
+      at defaultResolve (node:internal/modules/esm/resolve:973:11)
+      at #cachedDefaultResolve (node:internal/modules/esm/loader:758:20)
+      at #resolveAndMaybeBlockOnLoaderThread (node:internal/modules/esm/loader:778:38)
+      at ModuleLoader.resolveSync (node:internal/modules/esm/loader:816:56)
+      at ModuleLoader.getOrCreateModuleJob (node:internal/modules/esm/loader:655:27)
+      at ModuleJobSync.syncLink (node:internal/modules/esm/module_job:328:33)
+      at ModuleJobSync.link (node:internal/modules/esm/module_job:626:17)
+      at new ModuleJobSync (node:internal/modules/esm/module_job:616:26) {
+    code: 'ERR_MODULE_NOT_FOUND',
+    url: 'file:///C:/Users/Ecson/Documents/GitHub/Sistema-de-Restaurante/apps/web/lib/api'
+  }
+
+test at lib\product-templates.test.mjs:34:1
+✖ the selector offers the eight models in the requested order, each with its emoji or its own illustration (5.8234ms)
+  Error [ERR_MODULE_NOT_FOUND]: Cannot find module 'C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\web\lib\api' imported from C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\web\lib\product-templates.ts
+      at finalizeResolution (node:internal/modules/esm/resolve:241:11)
+      at moduleResolve (node:internal/modules/esm/resolve:846:10)
+      at defaultResolve (node:internal/modules/esm/resolve:973:11)
+      at #cachedDefaultResolve (node:internal/modules/esm/loader:758:20)
+      at #resolveAndMaybeBlockOnLoaderThread (node:internal/modules/esm/loader:778:38)
+      at ModuleLoader.resolveSync (node:internal/modules/esm/loader:816:56)
+      at ModuleLoader.getOrCreateModuleJob (node:internal/modules/esm/loader:655:27)
+      at ModuleJobSync.syncLink (node:internal/modules/esm/module_job:328:33)
+      at ModuleJobSync.link (node:internal/modules/esm/module_job:626:17)
+      at new ModuleJobSync (node:internal/modules/esm/module_job:616:26) {
+    code: 'ERR_MODULE_NOT_FOUND',
+    url: 'file:///C:/Users/Ecson/Documents/GitHub/Sistema-de-Restaurante/apps/web/lib/api'
+  }
+
+test at lib\product-templates.test.mjs:49:1
+✖ the açaí and pastel illustrations are stored in the app (not temporary URLs) and are real 640x640 WebP files (9.6289ms)
+  Error [ERR_MODULE_NOT_FOUND]: Cannot find module 'C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\web\lib\api' imported from C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\web\lib\product-templates.ts
+      at finalizeResolution (node:internal/modules/esm/resolve:241:11)
+      at moduleResolve (node:internal/modules/esm/resolve:846:10)
+      at defaultResolve (node:internal/modules/esm/resolve:973:11)
+      at #cachedDefaultResolve (node:internal/modules/esm/loader:758:20)
+      at #resolveAndMaybeBlockOnLoaderThread (node:internal/modules/esm/loader:778:38)
+      at ModuleLoader.resolveSync (node:internal/modules/esm/loader:816:56)
+      at ModuleLoader.getOrCreateModuleJob (node:internal/modules/esm/loader:655:27)
+      at ModuleJobSync.syncLink (node:internal/modules/esm/module_job:328:33)
+      at ModuleJobSync.link (node:internal/modules/esm/module_job:626:17)
+      at new ModuleJobSync (node:internal/modules/esm/module_job:616:26) {
+    code: 'ERR_MODULE_NOT_FOUND',
+    url: 'file:///C:/Users/Ecson/Documents/GitHub/Sistema-de-Restaurante/apps/web/lib/api'
+  }
+
+test at lib\product-templates.test.mjs:63:1
+✖ the selector shows every model as a radio option with its picture, and the form of açaí and pastel opens with a header that identifies it (75.5388ms)
+  TypeError [ERR_UNKNOWN_FILE_EXTENSION]: Unknown file extension ".tsx" for C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\web\components\product-models\template-picker.tsx
+      at Object.getFileProtocolModuleFormat [as file:] (node:internal/modules/esm/get_format:247:9)
+      at defaultGetFormat (node:internal/modules/esm/get_format:287:36)
+      at defaultLoadSync (node:internal/modules/esm/load:159:16)
+      at #loadAndMaybeBlockOnLoaderThread (node:internal/modules/esm/loader:859:12)
+      at #loadSync (node:internal/modules/esm/loader:891:53)
+      at ModuleLoader.load (node:internal/modules/esm/loader:840:26)
+      at ModuleLoader.loadAndTranslate (node:internal/modules/esm/loader:540:31)
+      at #getOrCreateModuleJobAfterResolve (node:internal/modules/esm/loader:606:36)
+      at afterResolve (node:internal/modules/esm/loader:662:52)
+      at ModuleLoader.getOrCreateModuleJob (node:internal/modules/esm/loader:668:12) {
+    code: 'ERR_UNKNOWN_FILE_EXTENSION'
+  }
+
+test at lib\session-guard.test.mjs:1:1
+✖ lib\session-guard.test.mjs (167.1465ms)
+  'test failed'
+
+test at lib\settings-helpers.test.mjs:1:1
+✖ lib\settings-helpers.test.mjs (249.0264ms)
+  'test failed'
+
+test at lib\shell-profile.test.mjs:1:1
+✖ lib\shell-profile.test.mjs (248.2276ms)
+  'test failed'
+
+test at lib\signing.test.mjs:1:1
+✖ lib\signing.test.mjs (236.5733ms)
+  'test failed'
+EXIT=0  

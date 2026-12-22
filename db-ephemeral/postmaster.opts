@@ -1,0 +1,1 @@
+C:/Users/Ecson/Documents/GitHub/Sistema-de-Restaurante/node_modules/@embedded-postgres/windows-x64/native/bin/postgres.exe "-D" "C:/Users/Ecson/Documents/GitHub/Sistema-de-Restaurante/db-ephemeral" "-p" "5433"

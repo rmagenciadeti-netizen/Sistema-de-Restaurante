@@ -2,12 +2,13 @@ import { z } from 'zod';
 import type { ToolSpec } from '../../ai/chat';
 import type { AgentSettings, ToolDef } from '../types';
 import { infoTools } from './info';
+import { loyaltyTools } from './loyalty';
 import { menuTools } from './menu';
 import { orderTools } from './orders';
 import { reservationTools } from './reservations';
 import { supportTools } from './support';
 
-const ALL: ToolDef[] = [...infoTools, ...menuTools, ...reservationTools, ...orderTools, ...supportTools];
+const ALL: ToolDef[] = [...infoTools, ...menuTools, ...reservationTools, ...orderTools, ...loyaltyTools, ...supportTools];
 
 // Only the tools the restaurant allows exist for the model; a switched-off capability is not merely discouraged in the prompt, it is absent.
 export function toolsFor(agent: AgentSettings): ToolDef[] {
@@ -15,6 +16,7 @@ export function toolsFor(agent: AgentSettings): ToolDef[] {
     if (tool.capability === 'reservations') return agent.allowReservations;
     if (tool.capability === 'orders') return agent.allowOrders;
     if (tool.capability === 'orderChanges') return agent.allowOrders && agent.allowOrderChanges;
+    if (tool.capability === 'loyalty') return agent.useLoyalty;
     return true;
   });
 }

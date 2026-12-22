@@ -45,8 +45,8 @@ test('marketplace credentials: brand identity per provider (colour + monogram) w
 test('marketplace credentials: official logos only for brands whose asset was reachable; the rest get an honest wordmark', () => {
   assert.equal(providerBrandFull('ifood').logo, '/brands/ifood.svg', 'official iFood brand file');
   assert.equal(providerBrandFull('mercadopago').accent, '#00B1EA', 'colour taken from the official brand file');
-  assert.equal(providerBrandFull('rappi').logo, null, 'no invented symbol when the official asset was unreachable');
-  assert.equal(providerBrandFull('rappi').wordmark, 'Rappi', 'typographic wordmark instead');
+  assert.equal(providerBrandFull('rappi').logo, '/brands/rappi.svg', 'official Rappi logo file installed (Wikimedia Commons, official logo file — fonte em INVENTARIO.md)');
+  assert.equal(providerBrandFull('rappi').wordmark, 'Rappi', 'display name kept for aria/title');
   assert.equal(providerBrandFull('cielo').accent, null, 'unconfirmed brand colour stays neutral instead of guessing');
   assert.equal(providerBrandFull('desconhecido').wordmark, 'DE', 'unknown providers use a neutral monogram');
   for (const [slug, brand] of Object.entries(PROVIDER_BRAND_IDENTITY)) {

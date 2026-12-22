@@ -92,6 +92,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -109,8 +121,10 @@
     "Nova conversa",
     "Enviar",
     "Marcar todas como lidas",
-    "Fechar",
-    "Tentar novamente"
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
+    "Fechar"
    ]
   },
   {
@@ -160,6 +174,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -197,6 +223,9 @@
     "Enviar",
     "Excluir",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Fechar",
     "Estimar consumo",
     "Consultando…",
@@ -254,6 +283,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -274,6 +315,9 @@
     "Anterior",
     "Próxima",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Fechar"
    ]
   },
@@ -331,6 +375,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -348,6 +404,9 @@
     "Nova conversa",
     "Enviar",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Fechar"
    ]
   },
@@ -441,6 +500,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -470,6 +541,9 @@
     "Gerenciar →",
     "Excluir",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Fechar",
     "Identificar fornecedor",
     "Gerar conta a pagar",
@@ -543,6 +617,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -564,6 +650,9 @@
     "Voltar",
     "Voltar à prévia",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Fechar"
    ]
   },
@@ -621,6 +710,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -643,6 +744,9 @@
     "Editar",
     "Excluir",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Fechar",
     "Salvando…",
     "Salvar"
@@ -702,6 +806,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -729,6 +845,9 @@
     "Cancelar cobrança",
     "Copiar código",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Desfazer cobrança",
     "Processando...",
     "Registrar pagamento"
@@ -830,6 +949,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -855,6 +986,9 @@
     "Salvar adicionais",
     "Salvar combo",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Fechar"
    ]
   },
@@ -900,6 +1034,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -919,6 +1065,9 @@
     "Cancelar",
     "Editar",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Fechar",
     "Salvar",
     "Adicionar categoria"
@@ -963,6 +1112,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -984,6 +1145,9 @@
     "Dia todo",
     "Copiar para todos os dias",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Fechar"
    ]
   },
@@ -1029,6 +1193,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -1046,6 +1222,9 @@
     "Nova conversa",
     "Enviar",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Fechar",
     "Salvando...",
     "Salvar nova senha"
@@ -1107,6 +1286,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -1131,6 +1322,9 @@
     "Nova conversa",
     "Enviar",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Fechar",
     "Aceitar e enviar à cozinha",
     "Recusar",
@@ -1218,6 +1412,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -1235,6 +1441,9 @@
     "Nova conversa",
     "Enviar",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Fechar"
    ]
   },
@@ -1280,6 +1489,18 @@
     },
     {
      "label": "RM Restaurant"
+    },
+    {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
     },
     {
      "label": "Ajuda: aprender a usar esta tela"
@@ -1468,6 +1689,9 @@
     "Cancelar edição",
     "Confirmar pagamento",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Fechar",
     "Atualizar",
     "Exportar CSV",
@@ -1561,6 +1785,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -1583,6 +1819,9 @@
     "Editar",
     "Excluir",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Fechar",
     "Salvar alterações",
     "Adicionar regra"
@@ -1650,6 +1889,18 @@
     },
     {
      "label": "RM Restaurant"
+    },
+    {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
     },
     {
      "label": "Ajuda: aprender a usar esta tela"
@@ -1764,6 +2015,9 @@
     "Editar",
     "Contratos",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Adicionar CNAE",
     "Calcular multa",
     "Descartar",
@@ -1850,6 +2104,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -1882,6 +2148,9 @@
     "Consultar todos os pendentes",
     "Exportar XML",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Baixar XML",
     "Registrando...",
     "Iniciar contingência"
@@ -1939,6 +2208,18 @@
     },
     {
      "label": "RM Restaurant"
+    },
+    {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
     },
     {
      "label": "Ajuda: aprender a usar esta tela"
@@ -2067,6 +2348,9 @@
     "Visualizar",
     "Próxima ›",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Descartar alterações",
     "Aprovar revisão jurídica",
     "Enviando…",
@@ -2143,6 +2427,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -2161,6 +2457,9 @@
     "Nova conversa",
     "Enviar",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Fechar"
    ]
   },
@@ -2222,6 +2521,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -2246,6 +2557,9 @@
     "Editar",
     "Excluir",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Salvando…",
     "Salvar"
    ]
@@ -2305,6 +2619,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -2327,6 +2653,9 @@
     "Editar",
     "Excluir",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Fechar",
     "Salvando…",
     "Salvar"
@@ -2381,6 +2710,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -2433,6 +2774,9 @@
     "Ajustar",
     "Voltar",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Fechar",
     "Exportar CSV",
     "Aguarde..."
@@ -2489,6 +2833,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -2511,6 +2867,9 @@
     "Editar",
     "Excluir",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Fechar",
     "Salvando…",
     "Salvar"
@@ -2582,6 +2941,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -2608,6 +2979,9 @@
     "Anterior",
     "Próxima",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Salvar cliente",
     "Adicionar cliente"
    ]
@@ -2726,6 +3100,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -2746,6 +3132,9 @@
     "Nova conversa",
     "Enviar",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Fechar",
     ":"
    ]
@@ -2821,6 +3210,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -2844,6 +3245,9 @@
     "Salvar taxa",
     "Desativar",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Fechar",
     "Aceitar e enviar à cozinha",
     "Recusar",
@@ -2914,6 +3318,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -2931,6 +3347,9 @@
     "Nova conversa",
     "Enviar",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Fechar"
    ]
   },
@@ -2985,6 +3404,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -3003,6 +3434,9 @@
     "Nova conversa",
     "Enviar",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Fechar"
    ]
   },
@@ -3076,6 +3510,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -3097,6 +3543,9 @@
     "Anterior",
     "Próxima",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Fechar"
    ]
   },
@@ -3156,6 +3605,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -3178,6 +3639,9 @@
     "Editar",
     "Excluir",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Fechar",
     "Salvando…",
     "Salvar"
@@ -3320,6 +3784,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -3364,6 +3840,9 @@
     "XML do evento",
     "Imprimir / salvar PDF",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Processando...",
     "Salvando...",
     "Salvar"
@@ -3448,6 +3927,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -3475,7 +3966,10 @@
     "XML da semana",
     "XML do mês",
     "Visualizar",
-    "Marcar todas como lidas"
+    "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente"
    ]
   },
   {
@@ -3514,6 +4008,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -3531,6 +4037,9 @@
     "Nova conversa",
     "Enviar",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Fechar",
     "Enviando...",
     "Enviar link de recuperação"
@@ -3589,6 +4098,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -3612,6 +4133,9 @@
     "Imprimir",
     "Próxima ›",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Fechar",
     "Buscando…",
     "Filtrar"
@@ -3683,6 +4207,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -3700,6 +4236,9 @@
     "Nova conversa",
     "Enviar",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Fechar",
     "Registrando…",
     "SOLICITAR HOMOLOGAÇÃO"
@@ -3783,6 +4322,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -3802,6 +4353,9 @@
     "Nova conversa",
     "Enviar",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Fechar"
    ]
   },
@@ -3928,6 +4482,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -3968,6 +4534,9 @@
     "Sair da conta",
     "Salvar automações",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Fechar",
     "Verificar agora"
    ]
@@ -4066,6 +4635,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -4104,6 +4685,9 @@
     "Remover",
     "Adicionar ingrediente",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Fechar",
     "Salvar contagem",
     "Concluir e ajustar estoque",
@@ -4184,6 +4768,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -4212,6 +4808,9 @@
     "Dispensar",
     "Atualizar agora",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Fechar"
    ]
   },
@@ -4287,6 +4886,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -4333,6 +4944,9 @@
     "Enviar",
     "Voltar",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Fechar",
     "Suspender assinatura",
     "Reativar assinatura",
@@ -4391,6 +5005,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -4409,6 +5035,9 @@
     "Enviar",
     "Salvei os códigos e continuar",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Fechar",
     "Entrando...",
     "Entrar",
@@ -4477,6 +5106,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -4497,6 +5138,9 @@
     "Abrir",
     "Próximas ›",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Fechar"
    ]
   },
@@ -4539,6 +5183,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -4559,6 +5215,9 @@
     "Marcar todos",
     "Desfazer",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Fechar"
    ]
   },
@@ -4611,6 +5270,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -4659,6 +5330,9 @@
     "Gerar NFC-e",
     "Ticket de retirada",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Fechar",
     "Remover",
     "Aceitar e enviar à cozinha",
@@ -4746,6 +5420,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -4768,6 +5454,9 @@
     "Editar",
     "Excluir",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Fechar",
     "Salvando…",
     "Salvar"
@@ -4833,6 +5522,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -4852,6 +5553,9 @@
     "Comparar",
     "Salvar",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Fechar"
    ]
   },
@@ -5095,6 +5799,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -5119,6 +5835,9 @@
     "Gerar outra",
     "Remover senha",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Fechar"
    ]
   },
@@ -5203,6 +5922,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -5228,6 +5959,9 @@
     "Cancelar",
     "Fechar",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Aceitar e enviar à cozinha",
     "Recusar",
     "Atendido",
@@ -5319,6 +6053,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -5342,6 +6088,9 @@
     "Editar",
     "Excluir",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Fechar",
     "Salvando…",
     "Salvar"
@@ -5479,6 +6228,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -5533,6 +6294,9 @@
     "Tentar de novo",
     "Descartar",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Atualizar",
     "Cancelar cobrança",
     "Copiar código",
@@ -5623,6 +6387,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -5652,6 +6428,9 @@
     "Arquivar",
     "Fechar",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Aguarde..."
    ]
   },
@@ -5721,6 +6500,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -5741,6 +6532,9 @@
     "Testar conexão",
     "Remover do painel",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Fechar"
    ]
   },
@@ -5836,6 +6630,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -5855,6 +6661,9 @@
     "Salvar padrões",
     "Simular",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Fechar"
    ]
   },
@@ -5968,6 +6777,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -5994,6 +6815,8 @@
     "Atualizar",
     "Tentar novamente",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
     "Fechar",
     "Salvar setor",
     "Adicionar setor",
@@ -6185,6 +7008,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -6257,6 +7092,9 @@
     "Próxima",
     "Atualizar lista",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Fechar",
     "Salvar custos e margens",
     "Adicionar ingrediente",
@@ -6384,6 +7222,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -6407,6 +7257,9 @@
     "Simular",
     "Aplicar custo ao produto",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Fechar",
     "Aguarde..."
    ]
@@ -6491,6 +7344,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -6513,6 +7378,9 @@
     "Editar",
     "Excluir",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Fechar",
     "Salvando...",
     "Salvar promoção"
@@ -6551,6 +7419,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -6569,6 +7449,9 @@
     "Enviar",
     "Atualizar",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Fechar"
    ]
   },
@@ -6647,6 +7530,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -6676,6 +7571,9 @@
     "Receber",
     "Cancelar",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Fechar",
     "Concluir",
     "Recebendo…",
@@ -6767,6 +7665,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -6790,6 +7700,9 @@
     "Lançar entrada",
     "Cancelar",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Fechar",
     "Registrando..."
    ]
@@ -6851,6 +7764,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -6869,6 +7794,9 @@
     "Nova conversa",
     "Enviar",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Fechar"
    ]
   },
@@ -6917,6 +7845,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -6937,6 +7877,9 @@
     "Limpar",
     "Próxima ›",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Fechar"
    ]
   },
@@ -7087,6 +8030,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -7104,6 +8059,9 @@
     "Nova conversa",
     "Enviar",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Fechar",
     "Carregando…",
     "Atualizar",
@@ -7173,6 +8131,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -7192,6 +8162,9 @@
     "Enviar",
     "Limpar filtro",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Fechar"
    ]
   },
@@ -7234,6 +8207,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -7251,6 +8236,9 @@
     "Nova conversa",
     "Enviar",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Fechar",
     "Salvando...",
     "Redefinir senha"
@@ -7298,6 +8286,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -7315,6 +8315,9 @@
     "Nova conversa",
     "Enviar",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Fechar"
    ]
   },
@@ -7382,6 +8385,18 @@
     },
     {
      "label": "RM Restaurant"
+    },
+    {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
     },
     {
      "label": "Ajuda: aprender a usar esta tela"
@@ -7599,6 +8614,9 @@
     "Enviar",
     "Exportar layout (JSON)",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Fechar",
     "Copiar",
     "Importar layout",
@@ -7656,6 +8674,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -7683,6 +8713,9 @@
     "Reagendar",
     "Próxima ›",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Fechar",
     "Validando…",
     "Liberar"
@@ -7781,6 +8814,18 @@
     },
     {
      "label": "RM Restaurant"
+    },
+    {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
     },
     {
      "label": "Ajuda: aprender a usar esta tela"
@@ -8205,6 +9250,9 @@
     "Cancelar",
     "Buscar",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Fechar",
     "Copiar",
     "Importar layout",
@@ -8280,6 +9328,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -8302,6 +9362,9 @@
     "Editar",
     "Excluir",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Fechar",
     "Salvar escala",
     "Criar escala"
@@ -8398,6 +9461,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -8441,6 +9516,8 @@
     "Concluir",
     "Próxima ›",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
     "Atualizando…",
     "↻ Atualizar",
     "Aguarde...",
@@ -8501,6 +9578,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -8521,6 +9610,9 @@
     "Fechar loja",
     "Seguir horário de funcionamento",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Fechar"
    ]
   },
@@ -8602,6 +9694,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -8623,6 +9727,9 @@
     "Fechar",
     "Abrir",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Aguarde..."
    ]
   },
@@ -8688,6 +9795,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -8716,6 +9835,9 @@
     "Editar",
     "Girar QR",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Aceitar e enviar à cozinha",
     "Recusar",
     "Atendido",
@@ -8845,6 +9967,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -8869,6 +10003,9 @@
     "Desvincular",
     "Limpar",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Fechar",
     "Salvando…",
     "Salvar"
@@ -8922,6 +10059,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -8960,6 +10109,9 @@
     "Enviar",
     "Salvar taxas",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Fechar",
     "Atualizar"
    ]
@@ -9015,6 +10167,18 @@
     },
     {
      "label": "RM Restaurant"
+    },
+    {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
     },
     {
      "label": "Ajuda: aprender a usar esta tela"
@@ -9147,6 +10311,9 @@
     "Limpar filtros",
     "+ Novo usuário",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Fechar",
     "Recarregar o grupo",
     "Duplicar",
@@ -9248,6 +10415,18 @@
      "label": "RM Restaurant"
     },
     {
+     "label": "Fechar aviso"
+    },
+    {
+     "label": "Fechar sons"
+    },
+    {
+     "label": "Configurar sons"
+    },
+    {
+     "label": "Fechar central"
+    },
+    {
      "label": "Ajuda: aprender a usar esta tela"
     },
     {
@@ -9265,6 +10444,9 @@
     "Nova conversa",
     "Enviar",
     "Marcar todas como lidas",
+    "Testar",
+    "Marcar atendido",
+    "Tentar novamente",
     "Fechar"
    ]
   }

@@ -1,0 +1,66 @@
+
+> @rm-restaurant/db@1.0.0 db:deploy
+> prisma migrate deploy
+
+Prisma schema loaded from prisma\schema.prisma
+Datasource "db": PostgreSQL database "rm", schema "public" at "localhost:5433"
+
+72 migrations found in prisma/migrations
+
+Applying migration `20261117014958_init`
+Applying migration `20261117030633_production_printing_crm_purchasing`
+Applying migration `20261117031524_modifiers_and_combos`
+Applying migration `20261117032038_order_creator`
+Applying migration `20261117032716_providers_shifts_reversal`
+Applying migration `20261117041500_print_job_claim_owner`
+Applying migration `20261117042000_user_employee_link`
+Applying migration `20261117051000_usernames_forced_password_change`
+Applying migration `20261117060000_tenant_licenses_modules`
+Applying migration `20261117070000_saas_plans_provisioning`
+Applying migration `20261117071000_license_price_snapshot`
+Applying migration `20261117072000_master_mfa`
+Applying migration `20261117073000_password_recovery`
+Applying migration `20261117080000_operations_catalog_settings`
+Applying migration `20261117090000_whatsapp_bot`
+Applying migration `20261117090500_whatsapp_manager`
+Applying migration `20261117135749_fiscal_registries`
+Applying migration `20261117144807_product_image`
+Applying migration `20261117145725_product_flags`
+Applying migration `20261117150000_nfce_numbering`
+Applying migration `20261117154804_pos_devices`
+Applying migration `20261117155038_store_images`
+Applying migration `20261117155412_product_type_notes`
+Applying migration `20261117160000_windows_printers`
+Applying migration `20261117170000_product_free_price`
+Applying migration `20261117171000_product_description_visibility`
+Applying migration `20261117172000_fractional_product_quantities`
+Applying migration `20261117173000_product_pickup_ticket`
+Applying migration `20261117183500_product_stock_control`
+Applying migration `20261117192000_product_stock_tracking`
+Applying migration `20261117193000_product_packaging`
+Applying migration `20261117200000_order_promissory_receivable`
+Applying migration `20261117210000_fiscal_module`
+Applying migration `20261117220000_fiscal_certificates_cfop`
+Applying migration `20261118000000_commercial_management`
+Error: P3018
+
+A migration failed to apply. New migrations cannot be applied before the error is recovered from. Read more about how to resolve migration issues in a production database: https://pris.ly/d/migrate-resolve
+
+Migration name: 20261118000000_commercial_management
+
+Database error code: 22P05
+
+Database error:
+ERROR: character with byte sequence 0xf0 0x9f 0x96 0xa5 in encoding "UTF8" has no equivalent in encoding "WIN1252"
+
+DbError { severity: "ERROR", parsed_severity: Some(Error), code: SqlState(E22P05), message: "character with byte sequence 0xf0 0x9f 0x96 0xa5 in encoding \"UTF8\" has no equivalent in encoding \"WIN1252\"", detail: None, hint: None, position: None, where_: None, schema: None, table: None, column: None, datatype: None, constraint: None, file: Some("mbutils.c"), line: Some(1902), routine: Some("report_untranslatable_char") }
+
+
+npm error Lifecycle script `db:deploy` failed with error:
+npm error code 1
+npm error path C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\packages\db
+npm error workspace @rm-restaurant/db@1.0.0
+npm error location C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\packages\db
+npm error command failed
+npm error command C:\Windows\system32\cmd.exe /d /s /c prisma migrate deploy
+EXIT=0  

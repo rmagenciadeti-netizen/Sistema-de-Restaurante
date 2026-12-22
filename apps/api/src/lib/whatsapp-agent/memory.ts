@@ -7,7 +7,7 @@ const draftItem = z.object({
   id: z.string().max(40), productId: z.string().max(60), name: text(120), quantity: z.number().positive().max(999), weightKg: z.number().positive().max(999.999).optional(),
   optionIds: z.array(z.string().max(60)).max(20).default([]), optionNames: z.array(text(80)).max(20).default([]), notes: text(200).optional(),
 });
-export const PENDING_ACTIONS = ['place_order', 'cancel_order', 'modify_order', 'cancel_reservation'] as const;
+export const PENDING_ACTIONS = ['place_order', 'cancel_order', 'modify_order', 'cancel_reservation', 'redeem_points'] as const;
 const pending = z.object({ id: z.string().max(40), action: z.enum(PENDING_ACTIONS), targetId: z.string().max(60).optional(), hash: z.string().max(80), summary: text(700), proposedAtMessageId: z.string().max(60), expiresAt: z.string().max(40) });
 const stamp = z.string().max(40).optional();
 

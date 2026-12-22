@@ -9,8 +9,8 @@ import { readWorkerHealth, WORKER_ROW_ID, WorkerMonitor } from '../lib/worker-he
 const enabled = process.env.RUN_DB_TESTS === '1';
 const sfx = () => randomBytes(4).toString('hex');
 
-const monitorFor = (instance: string, embedded: boolean) => new WorkerMonitor({ instance, commit: 'test123', beatMs: 10_000, intervalMs: 10_000, automationsEveryMs: 3_600_000, outboxEnabled: false, sessionsMode: 'auto', embedded, ifoodEveryMs: 60_000, ifoodEnabled: true });
-const runtimeFor = (instance: string, embedded: boolean) => createWorkerRuntime({ prisma, monitor: monitorFor(instance, embedded), manager: null, cloud: null, intervalMs: 10_000, automationsEveryMs: 3_600_000, summaryEveryMs: 3_600_000, beatMs: 10_000, log: () => undefined, ifoodEveryMs: 60_000, ifoodEnabled: true });
+const monitorFor = (instance: string, embedded: boolean) => new WorkerMonitor({ instance, commit: 'test123', beatMs: 10_000, intervalMs: 10_000, automationsEveryMs: 3_600_000, outboxEnabled: false, sessionsMode: 'auto', embedded, ifoodEveryMs: 60_000, ifoodEnabled: true, keetaEveryMs: 60_000, keetaEnabled: true, rappiEveryMs: 60_000, rappiEnabled: true });
+const runtimeFor = (instance: string, embedded: boolean) => createWorkerRuntime({ prisma, monitor: monitorFor(instance, embedded), manager: null, cloud: null, intervalMs: 10_000, automationsEveryMs: 3_600_000, summaryEveryMs: 3_600_000, beatMs: 10_000, log: () => undefined, ifoodEveryMs: 60_000, ifoodEnabled: true, keetaEveryMs: 60_000, keetaEnabled: true, rappiEveryMs: 60_000, rappiEnabled: true });
 
 test('the worker tasks run inside the API process when there is no worker service, and yield to a dedicated worker', { skip: !enabled }, async t => {
   const id = sfx();

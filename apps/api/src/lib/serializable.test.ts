@@ -7,7 +7,7 @@ test('retries serialization conflicts, but not other errors, with a bounded limi
   const conflict = new Prisma.PrismaClientKnownRequestError('conflict', { code: 'P2034', clientVersion: 'test' });
   let attempts = 0;
   const client = { $transaction: async (operation: () => Promise<string>, options: unknown) => {
-    assert.deepEqual(options, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    assert.deepEqual(options, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, maxWait: 10000, timeout: 30000 });
     if (++attempts < 3) throw conflict;
     return operation();
   } } as unknown as PrismaClient;

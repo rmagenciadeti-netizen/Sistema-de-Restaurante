@@ -6,6 +6,8 @@ import { tefAdapters } from './lib/tef/adapter';
 import { createMockAdapter } from './lib/tef/mock-adapter';
 import { RmConnectProvider } from './lib/marketplace-rm-connect';
 import { IfoodProvider } from './lib/marketplace-ifood';
+import { KeetaProvider } from './lib/marketplace-keeta';
+import { RappiProvider } from './lib/marketplace-rappi';
 import { createCieloProviderFromEnv } from './lib/providers-cielo';
 
 
@@ -26,7 +28,13 @@ export function registerProviders() {
   // Marketplaces. RmConnect uses RM_CONNECT_* env configuration; iFood is the official Merchant API adapter
   // (developer.ifood.com.br): it only calls iFood after the company registers its own app credentials
   // (PUT /integrations/marketplace/ifood/credentials, sealed at rest) — without them it sends nothing.
+  // Keeta is the official Open Delivery adapter (api-docs.mykeeta.com, spec v1.0.7 archived in
+  // docs/RM-INTEGRACOES/vendor): same credential-sealing rule, polling + webhook + order actions per the spec.
+  // Rappi is the official Restaurants Public API adapter (dev-portal.rappi.com/pt) with the x-authorization token,
+  // the take/reject/ready actions and the signed NEW_ORDER/CANCEL webhooks.
   marketplaceProviders.register(new RmConnectProvider());
   marketplaceProviders.register(new IfoodProvider());
+  marketplaceProviders.register(new KeetaProvider());
+  marketplaceProviders.register(new RappiProvider());
 
 }

@@ -1,19 +1,35 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { api, errorMessage, formatMoney, ListResponse } from '../../lib/api';
 import { useAutoLoad } from '../../lib/use-auto-load';
 import { AppShell } from '../../components/app-shell';
 import { accountBalance, bankInstitution, BANK_INSTITUTIONS, connectionState, matchBankInstitution } from '../../lib/banking';
 import { DdaPanel, OpenFinancePanel } from '../../components/banking/dda-panel';
 
-// RM Conexão Bancária — own identity (dark + gold, per the approved reference). Everything on this screen is real:
-// accounts are bookkeeping rows (BankAccount), balances are computed from PAID movements, and the reconciliation
-// reuses the existing OFX/CSV import. No bank is shown as connected/syncing: automatic connections depend on an
-// external accreditation (Open Finance directory) that no institution has yet.
+// RM Bancário — the owner's financial command screen (master scope §4): the header carries the consolidated
+// balance, connected institutions and the pending-work counters; the dashboard answers the selected period with
+// REAL movements (income/expense/net, cash-flow series, open payables/receivables, DDA boletos, reconciliation
+// counters and the 30-day forecast of booked entries). The operational menu keeps the existing flows: statement
+// import (OFX/CSV), balances, reconciliation and the audit log. No bank is shown as connected — Open Finance
+// depends on the establishment's own directory accreditation, and the screen says so.
 
 type Account = { id: string; name: string; bank: string; agency: string | null; accountNumber: string | null; initialBalance: number; initialBalanceAt: string | null; active: boolean; income: number; expense: number; balance: number; entries: number; unreconciled: number };
 type Entry = { id: string; description: string; type: 'INCOME' | 'EXPENSE'; status: 'OPEN' | 'PAID'; amount: string; paidAmount: string; settledAt: string | null; reconciledAt: string | null; dueAt: string | null };
+type Overview = {
+  generatedAt: string;
+  window: { days: number };
+  banking: { accounts: { id: string; name: string; bank: string | null; active: boolean; balance: number }[]; consolidated: number };
+  period: { income: number; expense: number; net: number; movements: number | null };
+  payables: { open: number; count: number; overdue: number; overdueCount: number; dueSoon: number; dueSoonCount: number };
+  receivables: { open: number; count: number; overdue: number; overdueCount: number };
+  dda: { pending: number; linked: number; overdue: number; paid: number; pendingTotal: number; overdueTotal: number } | null;
+  reconciliation: { unreconciled: number | null; matches30d: number | null };
+  forecast: { receivable: number; payable: number; net: number } | null;
+  lastUpdatedAt: string | null;
+  cashflow: { day: string; income: number; expense: number }[];
+  degraded: { section: string; message: string }[];
+};
 
 const gold = 'text-amber-400';
 const panel = 'rounded-2xl border border-amber-500/15 bg-[#12100c]/90 shadow-lg shadow-black/40';
@@ -21,6 +37,15 @@ const sectionTitle = 'text-sm font-bold uppercase tracking-wider text-amber-400'
 const inputClass = 'w-full rounded-lg border border-amber-500/20 bg-black/50 px-3 py-2 text-sm text-amber-50 placeholder:text-amber-100/30 focus:border-amber-400 focus:outline-none';
 const primaryButton = 'rounded-lg bg-gradient-to-b from-amber-400 to-amber-500 px-4 py-2 text-xs font-black text-black transition-transform hover:scale-[1.03] disabled:opacity-50';
 const ghostButton = 'rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs font-bold text-amber-200 hover:bg-amber-500/20';
+
+const PERIODS = [
+  { key: 'today', label: 'Hoje', days: 1 },
+  { key: '7d', label: '7 dias', days: 7 },
+  { key: '15d', label: '15 dias', days: 15 },
+  { key: '30d', label: '30 dias', days: 30 },
+  { key: 'quarter', label: 'Trimestre', days: 90 },
+] as const;
+type PeriodKey = (typeof PERIODS)[number]['key'];
 
 function BrandTile({ label, accent, logo, size = 'md' }: { label: string; accent: string | null; logo: string | null; size?: 'sm' | 'md' | 'lg' }) {
   const box = size === 'lg' ? 'h-14 w-14' : 'h-9 w-9';
@@ -30,30 +55,78 @@ function BrandTile({ label, accent, logo, size = 'md' }: { label: string; accent
   </span>;
 }
 
-function Tag({ tone, label }: { tone: 'green' | 'slate' | 'amber'; label: string }) {
-  const tones = { green: 'bg-emerald-500/20 text-emerald-300 ring-emerald-400/30', slate: 'bg-white/5 text-amber-100/70 ring-white/10', amber: 'bg-amber-400/20 text-amber-200 ring-amber-400/30' } as const;
+function Tag({ tone, label }: { tone: 'green' | 'slate' | 'amber' | 'red'; label: string }) {
+  const tones = { green: 'bg-emerald-500/20 text-emerald-300 ring-emerald-400/30', slate: 'bg-white/5 text-amber-100/70 ring-white/10', amber: 'bg-amber-400/20 text-amber-200 ring-amber-400/30', red: 'bg-red-500/20 text-red-300 ring-red-400/30' } as const;
   return <span className={`rounded-full px-2 py-0.5 text-[9px] font-black uppercase tracking-wider ring-1 ${tones[tone]}`}>{label}</span>;
 }
 
 const scrollTo = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
+// Cash-flow chart of the dashboard: golden bars for income, red for expense, per-day grid and a hover tooltip.
+// Pure SVG — the same approach the RM Central de Comando already uses. `degraded` says the source failed.
+function CashflowChart({ points, degraded = false }: { points: { day: string; income: number; expense: number }[] | null; degraded?: boolean }) {
+  const [hover, setHover] = useState<number | null>(null);
+  if (degraded) return <p className="p-6 text-center text-xs font-bold text-amber-300">⚠️ Fonte de movimentações indisponível neste momento — os demais blocos continuam com dados reais.</p>;
+  if (!points || points.length === 0) return <p className="p-6 text-center text-xs text-amber-100/40">Sem movimentações pagas no período.</p>;
+  const width = 640; const height = 190; const padX = 30; const padY = 22;
+  const max = Math.max(...points.map(point => Math.max(point.income, point.expense)), 1);
+  const stepX = points.length > 1 ? (width - padX * 2) / (points.length - 1) : width - padX * 2;
+  const xOf = (index: number) => padX + index * stepX;
+  const barH = (value: number) => (value / max) * (height - padY * 2);
+  const label = (day: string) => day.slice(8, 10) + '/' + day.slice(5, 7);
+  const active = hover ?? Math.floor(points.length / 2);
+  return <div className="relative">
+    <svg viewBox={`0 0 ${width} ${height}`} className="h-48 w-full" role="img" aria-label="Fluxo de caixa do período" onMouseLeave={() => setHover(null)}>
+      {[0, max / 2, max].map(value => <g key={value}>
+        <line x1={padX} x2={width - padX} y1={height - padY - barH(value)} y2={height - padY - barH(value)} stroke="rgba(255,255,255,0.07)" strokeDasharray="3 5" />
+        <text x={padX - 6} y={height - padY - barH(value) + 3} textAnchor="end" fontSize="9" fill="rgba(255,255,255,0.35)">{value >= 1000 ? `${Math.round(value / 1000)}k` : Math.round(value)}</text>
+      </g>)}
+      {points.map((point, index) => {
+        const half = Math.max(stepX * 0.32, 2.5);
+        const zero = height - padY;
+        return <g key={point.day}>
+          <rect x={xOf(index) - half} y={zero - barH(point.income)} width={half} height={barH(point.income)} fill="#f5b942" rx="1.5" opacity={hover === null || hover === index ? 0.95 : 0.35} />
+          <rect x={xOf(index)} y={zero - barH(point.expense)} width={half} height={barH(point.expense)} fill="#f87171" rx="1.5" opacity={hover === null || hover === index ? 0.8 : 0.25} />
+          {points.length <= 16 && <text x={xOf(index)} y={height - 6} textAnchor="middle" fontSize="8" fill="rgba(255,255,255,0.4)">{label(point.day)}</text>}
+          <rect x={xOf(index) - stepX / 2} y={0} width={Math.max(stepX, 10)} height={height} fill="transparent" onMouseEnter={() => setHover(index)} />
+        </g>;
+      })}
+    </svg>
+    <span className="absolute top-1 rounded-full border border-amber-400/40 bg-black/80 px-2 py-0.5 text-[10px] font-black text-amber-300" style={{ left: `${(xOf(active) / width) * 100}%`, transform: 'translateX(-50%)' }}>
+      {label(points[active]?.day ?? '')} · +{formatMoney(points[active]?.income ?? 0)} / −{formatMoney(points[active]?.expense ?? 0)}
+    </span>
+  </div>;
+}
+
 export default function BankingPage() {
   const [accounts, setAccounts] = useState<Account[] | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [entries, setEntries] = useState<Entry[] | null>(null);
+  const [overview, setOverview] = useState<Overview | null>(null);
+  const [period, setPeriod] = useState<PeriodKey>('30d');
+  const [tab, setTab] = useState<'dashboard' | 'extrato' | 'conciliacao' | 'automacoes'>('dashboard');
   const [notice, setNotice] = useState<{ text: string; kind: 'success' | 'error' } | null>(null);
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState({ name: '', bank: 'Itaú', agency: '', accountNumber: '', initialBalance: '0', initialBalanceAt: '' });
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiText, setAiText] = useState<string | null>(null);
+  const [aiGenerative, setAiGenerative] = useState(false);
   const ok = (text: string) => setNotice({ text, kind: 'success' });
   const fail = (error: unknown, fallback: string) => setNotice({ text: errorMessage(error, fallback), kind: 'error' });
+  const days = PERIODS.find(item => item.key === period)?.days ?? 30;
 
   const load = useCallback(async () => {
-    try {
-      const list = await api<ListResponse<Account>>('/financial/bank-accounts/balances');
-      setAccounts(list.items);
-      setSelected(current => (current && list.items.some(account => account.id === current) ? current : list.items[0]?.id ?? null));
-    } catch (error) { fail(error, 'Erro ao carregar as contas bancárias'); }
-  }, []);
+    // One settled round: the dashboard and the accounts never blank each other on a hiccup.
+    const [overviewResult, accountsResult] = await Promise.allSettled([
+      api<Overview>(`/financial/overview?days=${days}`),
+      api<ListResponse<Account>>('/financial/bank-accounts/balances'),
+    ]);
+    if (overviewResult.status === 'fulfilled') setOverview(overviewResult.value); else setOverview(null);
+    if (accountsResult.status === 'fulfilled') {
+      setAccounts(accountsResult.value.items);
+      setSelected(current => (current && accountsResult.value.items.some(account => account.id === current) ? current : accountsResult.value.items[0]?.id ?? null));
+    } else if (!accounts) setAccounts([]);
+  }, [days]);
   useAutoLoad(load);
 
   useEffect(() => {
@@ -61,11 +134,24 @@ export default function BankingPage() {
     let stale = false;
     api<ListResponse<Entry>>(`/financial/entries?bankAccountId=${selected}&pageSize=15`)
       .then(list => { if (!stale) setEntries(list.items); })
-      .catch(error => { if (!stale) fail(error, 'Erro ao carregar as movimentações'); });
+      .catch(() => { if (!stale) setEntries([]); });
     return () => { stale = true; };
   }, [selected, accounts]);
 
-  const totals = useMemo(() => (accounts ?? []).reduce(({ income, expense, balance }, account) => ({ income: income + account.income, expense: expense + account.expense, balance: balance + account.balance }), { income: 0, expense: 0, balance: 0 }), [accounts]);
+  // RM Intelligence (the EXISTING ai pipeline — no new API): the deterministic specialist answer carries the real
+  // figures it can see; the generative model is optional and only sent when the user asks for it (the backend
+  // still enforces the tenant's own external-consent setting before any model call).
+  const askIntelligence = async () => {
+    setAiBusy(true); setAiText(null);
+    try {
+      const question = overview && (overview.reconciliation.unreconciled ?? 0) > 0
+        ? `Conciliação bancária: ${overview.reconciliation.unreconciled} lançamento(s) pago(s) sem conciliação e ${overview.payables.overdueCount} conta(s) a pagar vencida(s). Explique as divergências mais prováveis e o que conferir primeiro.`
+        : 'Conciliação bancária e contas a pagar: resuma a situação atual do caixa, o que está conciliado, o que falta conciliar e os próximos vencimentos.';
+      const result = await api<{ answer: string; ai?: { text: string } | null }>('/ai/ask', { method: 'POST', body: JSON.stringify({ question, domain: 'finance', useAi: aiGenerative }) });
+      setAiText([result.answer, result.ai?.text].filter(Boolean).join('\n'));
+    } catch (error) { setAiText(errorMessage(error, 'A RM Intelligence não conseguiu responder agora.')); }
+    finally { setAiBusy(false); }
+  };
 
   const create = async (event: React.FormEvent) => {
     event.preventDefault(); setBusy(true); setNotice(null);
@@ -92,28 +178,48 @@ export default function BankingPage() {
     const date = new Date(value);
     return Number.isNaN(date.getTime()) ? '—' : date.toLocaleDateString('pt-BR');
   };
+  const totals = overview?.banking ?? { accounts: [], consolidated: 0 };
+  const degraded = overview?.degraded ?? [];
 
-  return <AppShell title="RM Conexão Bancária">
+  return <AppShell title="RM Bancário">
     <div className="min-h-screen bg-[#0b0a08] p-4 text-amber-50 lg:p-8" style={{ backgroundImage: 'radial-gradient(ellipse at top, rgba(217,164,65,0.10), transparent 55%)' }}>
-      <header className="mb-6 flex flex-wrap items-center justify-between gap-4">
+      <header className="mb-5 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-4">
           <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-b from-amber-300 to-amber-600 text-2xl shadow-lg shadow-amber-500/20" aria-hidden="true">🏛️</div>
           <div>
-            <h1 className="text-2xl font-black tracking-tight text-white lg:text-3xl">RM <span className={gold}>Conexão Bancária</span></h1>
-            <p className="text-sm text-amber-100/60">Conecte seu restaurante aos bancos e gerencie suas movimentações.</p>
+            <h1 className="text-2xl font-black tracking-tight text-white lg:text-3xl">RM <span className={gold}>Bancário</span></h1>
+            <p className="text-sm text-amber-100/60">Saldo, movimentações, conciliação e boletos — a central financeira do RM Restaurant.</p>
           </div>
         </div>
-        <span className="rounded-xl border border-emerald-400/30 bg-emerald-400/10 px-3 py-2 text-center text-[10px] font-bold uppercase tracking-wider text-emerald-300">
-          <span className="mr-1 inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" aria-hidden="true"></span>
-          Sistema online · {new Date().toLocaleString('pt-BR')}
-        </span>
+        <div className="flex flex-col items-end gap-1">
+          <span className="rounded-xl border border-emerald-400/30 bg-emerald-400/10 px-3 py-2 text-center text-[10px] font-bold uppercase tracking-wider text-emerald-300">
+            <span className="mr-1 inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" aria-hidden="true"></span>
+            {overview ? 'Dados carregados' : 'Carregando…'} · {overview ? new Date(overview.generatedAt).toLocaleTimeString('pt-BR') : new Date().toLocaleTimeString('pt-BR')}
+          </span>
+          {overview?.lastUpdatedAt && <span className="text-[10px] text-amber-100/40">Última movimentação registrada: {formatDate(overview.lastUpdatedAt)}</span>}
+        </div>
       </header>
 
       {notice && <div className={`mb-4 rounded-xl border p-3 text-sm ${notice.kind === 'success' ? 'border-emerald-400/30 bg-emerald-400/10 text-emerald-200' : 'border-red-400/30 bg-red-400/10 text-red-200'}`} role="status">{notice.text}</div>}
+      {degraded.length > 0 && <div className="mb-4 rounded-xl border border-amber-400/30 bg-amber-400/10 p-3" role="status">
+        <p className="text-xs font-black uppercase tracking-wider text-amber-300">Alguns blocos estão degradados (os demais continuam com dados reais)</p>
+        <ul className="mt-1 space-y-0.5 text-[12px] text-amber-100/80">{degraded.map(item => <li key={item.section}><b>{item.section}:</b> {item.message}</li>)}</ul>
+      </div>}
 
+      {/* Cabeçalho de indicadores (§4.1) — saldo consolidado, instituições, conciliações, contas e boletos */}
+      <section aria-label="Indicadores financeiros" className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+        <div className={`${panel} p-3`}><p className="text-[10px] font-bold uppercase tracking-wider text-amber-100/50">Saldo consolidado</p><p className="mt-1 text-xl font-black text-amber-300">{overview ? formatMoney(totals.consolidated) : '—'}</p><p className="text-[10px] text-amber-100/40">{totals.accounts.length} conta(s) · origem: lançamentos pagos</p></div>
+        <div className={`${panel} p-3`}><p className="text-[10px] font-bold uppercase tracking-wider text-amber-100/50">Instituições</p><p className="mt-1 text-xl font-black text-white">{BANK_INSTITUTIONS.length}</p><p className="text-[10px] text-amber-100/40">{new Set((accounts ?? []).map(account => slugOf(account)).filter(Boolean)).size} com conta cadastrada</p></div>
+        <div className={`${panel} p-3`}><p className="text-[10px] font-bold uppercase tracking-wider text-amber-100/50">Conciliações pendentes</p><p className={`mt-1 text-xl font-black ${(overview?.reconciliation.unreconciled ?? 0) > 0 ? 'text-amber-300' : 'text-emerald-300'}`}>{overview?.reconciliation.unreconciled ?? '—'}</p><p className="text-[10px] text-amber-100/40">{overview ? `${overview.reconciliation.matches30d ?? 0} correspondência(s) em 30 dias` : ''}</p></div>
+        <div className={`${panel} p-3`}><p className="text-[10px] font-bold uppercase tracking-wider text-amber-100/50">Contas a pagar</p><p className="mt-1 text-xl font-black text-red-300">{overview ? formatMoney(overview.payables.open) : '—'}</p><p className="text-[10px] text-amber-100/40">{overview ? `${overview.payables.overdueCount} vencida(s) · ${overview.payables.dueSoonCount} vencem em 7 dias` : ''}</p></div>
+        <div className={`${panel} p-3`}><p className="text-[10px] font-bold uppercase tracking-wider text-amber-100/50">Contas a receber</p><p className="mt-1 text-xl font-black text-emerald-300">{overview ? formatMoney(overview.receivables.open) : '—'}</p><p className="text-[10px] text-amber-100/40">{overview ? `${overview.receivables.overdueCount} vencida(s)` : ''}</p></div>
+        <div className={`${panel} p-3`}><p className="text-[10px] font-bold uppercase tracking-wider text-amber-100/50">Boletos (DDA)</p><p className="mt-1 text-xl font-black text-white">{overview?.dda ? `${overview.dda.pending + overview.dda.linked} em aberto` : '—'}</p><p className="text-[10px] text-amber-100/40">{overview?.dda ? `${overview.dda.overdue} vencido(s) · ${overview.dda.paid} pago(s)` : ''}</p></div>
+      </section>
+
+      {/* 14 instituições (§4.2) — o estado é verdadeiro: cadastrada ≠ conectada */}
       <section aria-label="Instituições financeiras" className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-7">
         {BANK_INSTITUTIONS.map(institution => {
-          const own = accounts?.filter(account => slugOf(account) === institution.slug) ?? [];
+          const own = (accounts ?? []).filter(account => slugOf(account) === institution.slug);
           const state = connectionState(own.length > 0);
           return <div key={institution.slug} className="flex flex-col gap-2 rounded-2xl border border-amber-500/15 bg-[#12100c]/90 p-3 shadow-lg shadow-black/30">
             <div className="flex items-start justify-between gap-2">
@@ -121,7 +227,7 @@ export default function BankingPage() {
               <Tag tone={state.tone} label={state.label} />
             </div>
             <p className="text-xs font-bold text-white">{institution.label}</p>
-            <p className="text-[10px] leading-snug text-amber-100/50">{own.length > 0 ? `${own.length} conta(s) · saldo ${formatMoney(own.reduce((sum, account) => sum + account.balance, 0))}` : 'Aguardando credenciamento'}</p>
+            <p className="text-[10px] leading-snug text-amber-100/50">{own.length > 0 ? `${own.length} conta(s) · saldo ${formatMoney(own.reduce((sum, account) => sum + account.balance, 0))}` : state.hint}</p>
           </div>;
         })}
         <button onClick={() => scrollTo('nova-conta')} className="flex min-h-[92px] flex-col items-center justify-center gap-1 rounded-2xl border border-dashed border-amber-500/40 bg-amber-500/5 text-amber-300 transition-colors hover:bg-amber-500/10" aria-label="Adicionar banco">
@@ -130,111 +236,151 @@ export default function BankingPage() {
         </button>
       </section>
 
-      <section id="extrato" aria-label="Extrato bancário" className={`${panel} p-5 xl:col-span-2`}>
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <h2 className={sectionTitle}>Extrato bancário · movimentações registradas</h2>
-          <select value={selected ?? ''} onChange={event => setSelected(event.target.value)} className={`${inputClass} max-w-56 text-xs`} aria-label="Conta">
-            {(accounts ?? []).map(account => <option key={account.id} value={account.id}>{account.name} · {account.bank}</option>)}
-          </select>
-        </div>
-        <p className="mb-3 text-[11px] text-amber-100/50">Movimentações reais lançadas no RM e vinculadas à conta. O extrato oficial do banco chega por importação (OFX/CSV) até a conexão automática ser credenciada.</p>
-        {entries === null ? <p className="text-xs text-amber-100/50">Carregando…</p> : entries.length === 0 ? <p className="text-xs text-amber-100/50">Nenhuma movimentação vinculada a esta conta ainda.</p> : <div className="overflow-x-auto">
-          <table className="w-full min-w-[560px] text-left text-xs">
-            <thead className="text-[10px] uppercase tracking-wider text-amber-100/40"><tr><th className="pb-2 pr-3">Data</th><th className="pb-2 pr-3">Descrição</th><th className="pb-2 pr-3 text-right">Valor</th><th className="pb-2">Status</th></tr></thead>
-            <tbody className="divide-y divide-white/5">
-              {entries.map(entry => {
-                const income = entry.type === 'INCOME';
-                return <tr key={entry.id}>
-                  <td className="py-2 pr-3 text-amber-100/70">{formatDate(entry.settledAt ?? entry.dueAt)}</td>
-                  <td className="py-2 pr-3 text-white">{entry.description}</td>
-                  <td className={`py-2 pr-3 text-right font-bold ${income ? 'text-emerald-300' : 'text-red-300'}`}>{income ? '+' : '−'} {formatMoney(Number(income ? entry.paidAmount || entry.amount : entry.amount))}</td>
-                  <td className="py-2">{entry.reconciledAt ? <Tag tone="green" label="Conciliado" /> : <Tag tone={entry.status === 'PAID' ? 'amber' : 'slate'} label={entry.status === 'PAID' ? 'Pago' : 'Em aberto'} />}</td>
-                </tr>;
-              })}
-            </tbody>
-          </table>
-        </div>}
-      </section>
-
-      <section id="movimentacoes" aria-label="Movimentações" className={`${panel} flex flex-col p-5`}>
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className={sectionTitle}>Movimentações</h2>
-          <Tag tone="green" label="Dados reais" />
-        </div>
-        <dl className="grid gap-3">
-          <div className="rounded-xl bg-black/40 p-3 ring-1 ring-white/5"><dt className="text-[10px] font-bold uppercase tracking-wider text-amber-100/50">Total recebido (pago)</dt><dd className="text-xl font-black text-emerald-300">{formatMoney(totals.income)}</dd></div>
-          <div className="rounded-xl bg-black/40 p-3 ring-1 ring-white/5"><dt className="text-[10px] font-bold uppercase tracking-wider text-amber-100/50">Total pago</dt><dd className="text-xl font-black text-red-300">{formatMoney(totals.expense)}</dd></div>
-          <div className="rounded-xl bg-amber-500/10 p-3 ring-1 ring-amber-400/30"><dt className="text-[10px] font-bold uppercase tracking-wider text-amber-200/80">Saldo consolidado</dt><dd className="text-2xl font-black text-amber-300">{formatMoney(totals.balance)}</dd></div>
-        </dl>
-        <p className="mt-3 text-[10px] text-amber-100/40">Saldo = saldo inicial + recebimentos pagos − pagamentos efetuados, por conta. Nada é projetado.</p>
-        <button className={`${primaryButton} mt-auto w-full`} onClick={() => scrollTo('extrato')}>Ver Detalhes →</button>
-      </section>
-
-      <section id="conciliacao" aria-label="Conciliação bancária" className={`${panel} p-5`}>
-        <h2 className={sectionTitle}>Conciliação Bancária</h2>
-        <p className="mt-2 text-[11px] leading-snug text-amber-100/60">Correspondência entre o extrato importado (OFX/CSV) e os lançamentos pagos. Manual e auditada; confirmar apenas marca o lançamento como conciliado.</p>
-        <p className="mt-2 rounded-lg bg-black/40 p-2 text-[10px] text-amber-100/50">Sincronização automática: <span className="font-bold text-amber-200">aguardando credenciamento</span> (Open Finance — Diretório + contrato com a instituição).</p>
-        <a href="/bank-reconciliation" className={`${primaryButton} mt-4 inline-block text-center`}>Iniciar Conciliação →</a>
-      </section>
-
-      <section id="acoes" aria-label="Ações rápidas" className={`${panel} p-5`}>
-        <h2 className={sectionTitle}>Ações Rápidas</h2>
-        <div className="mt-3 grid grid-cols-2 gap-2">
-          <a href="/bank-reconciliation" className="rounded-xl border border-amber-500/25 bg-black/40 p-3 text-center text-[11px] font-bold text-amber-100 hover:bg-amber-500/10">📄 Conciliar Extrato</a>
-          <button onClick={() => scrollTo('contas')} className="rounded-xl border border-amber-500/25 bg-black/40 p-3 text-center text-[11px] font-bold text-amber-100 hover:bg-amber-500/10">📊 Saldo das Contas</button>
-          <button onClick={() => scrollTo('nova-conta')} className="rounded-xl border border-amber-500/25 bg-black/40 p-3 text-center text-[11px] font-bold text-amber-100 hover:bg-amber-500/10">⚙️ Configurar Bancos</button>
-          <a href="/audit" className="rounded-xl border border-amber-500/25 bg-black/40 p-3 text-center text-[11px] font-bold text-amber-100 hover:bg-amber-500/10">📋 Ver Log</a>
-        </div>
-      </section>
-
-      <section id="conexoes" aria-label="Status das conexões" className={`${panel} p-5`}>
-        <div className="mb-3 flex items-center justify-between gap-2">
-          <h2 className={sectionTitle}>Status das Conexões</h2>
-          <button onClick={() => scrollTo('contas')} className="rounded-lg bg-amber-500/15 px-2 py-1 text-[10px] font-bold text-amber-200">Gerenciar →</button>
-        </div>
-        <ul className="grid gap-1.5">
-          {(accounts ?? []).slice(0, 6).map(account => {
-            const institution = institutionOf(account);
-            return <li key={account.id} className="flex items-center justify-between gap-2 rounded-lg bg-black/30 px-2 py-1.5">
-              <span className="flex min-w-0 items-center gap-2">{institution ? <BrandTile label={institution.label} accent={institution.accent} logo={institution.logo} /> : null}<span className="min-w-0"><span className="block truncate text-[11px] font-bold text-white">{account.name}</span><span className="block text-[9px] text-amber-100/50">{account.bank}</span></span></span>
-              <span className="flex shrink-0 items-center gap-1.5"><Tag tone="green" label={account.active ? 'Cadastrada' : 'Inativa'} />{account.unreconciled > 0 && <span className="text-[9px] text-amber-300/80">{account.unreconciled} p/ conciliar</span>}</span>
-            </li>;
-          })}
-          {(accounts ?? []).length === 0 && <li className="text-[11px] text-amber-100/50">Nenhuma conta cadastrada ainda.</li>}
-        </ul>
-        <p className="mt-2 text-[10px] text-amber-100/40">Cadastrada = conta real no RM (contábil + conciliação por importação). &quot;Conectado&quot; só existirá após o credenciamento Open Finance de cada instituição.</p>
-      </section>
-
-      <section id="contas" aria-label="Contas cadastradas" className={`${panel} mt-6 p-5`}>
-      <h2 className={sectionTitle}>Saldo das contas · gerenciamento</h2>
-      <div className="mt-3 grid gap-2">
-        {(accounts ?? []).map(account => <div key={account.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-black/40 p-3 ring-1 ring-white/5">
-          <div className="min-w-0">
-            <p className="truncate text-xs font-bold text-white">{account.name} <span className="font-normal text-amber-100/50">· {account.bank}{account.agency ? ` · ag. ${account.agency}` : ''}{account.accountNumber ? ` · ${account.accountNumber}` : ''}</span></p>
-            <p className="text-[10px] text-amber-100/50">{account.entries} movimentação(ões) · recebido {formatMoney(account.income)} · pago {formatMoney(account.expense)}{account.unreconciled > 0 ? ` · ${account.unreconciled} p/ conciliar` : ''}</p>
+      {/* Dashboard financeiro (§4.3) com filtros de período */}
+      <nav className="mb-4 flex flex-wrap items-center gap-2" aria-label="Período do dashboard">
+        {PERIODS.map(item => <button key={item.key} type="button" onClick={() => setPeriod(item.key)}
+          className={`rounded-lg px-3 py-1.5 text-xs font-black uppercase tracking-wider transition-colors ${period === item.key ? 'bg-gradient-to-b from-amber-400 to-amber-500 text-black' : 'border border-amber-500/25 bg-black/40 text-amber-200 hover:bg-amber-500/10'}`}>
+          {item.label}
+        </button>)}
+        <span className="ml-auto text-[10px] uppercase tracking-wider text-amber-100/40">Período personalizado e exportação ficam no RM Financeiro</span>
+      </nav>
+      <div className="mb-6 grid gap-4 lg:grid-cols-3">
+        <section className={`${panel} p-5 lg:col-span-2`} aria-label="Fluxo de caixa do período">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h2 className={sectionTitle}>Fluxo de caixa · entradas × saídas pagas</h2>
+            <div className="flex gap-3 text-[10px] font-bold uppercase tracking-wider"><span className="text-amber-300">■ Entradas</span><span className="text-red-300">■ Saídas</span></div>
           </div>
-          <div className="flex items-center gap-2">
-            <span className="text-sm font-black text-amber-300">{formatMoney(account.balance)}</span>
-            <button className={ghostButton} onClick={() => void toggle(account)}>{account.active ? 'Desativar' : 'Ativar'}</button>
-            <button className="rounded-lg border border-red-400/30 bg-red-400/10 px-3 py-2 text-xs font-bold text-red-300 hover:bg-red-400/20" onClick={() => void remove(account)}>Excluir</button>
+          <CashflowChart points={overview?.cashflow ?? null} degraded={degraded.some(item => item.section.includes('fluxo de caixa'))} />
+          <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <div className="rounded-xl bg-black/40 p-3"><p className="text-[10px] font-bold uppercase tracking-wider text-amber-100/50">Entradas</p><p className="text-lg font-black text-emerald-300">{overview ? formatMoney(overview.period.income) : '—'}</p></div>
+            <div className="rounded-xl bg-black/40 p-3"><p className="text-[10px] font-bold uppercase tracking-wider text-amber-100/50">Saídas</p><p className="text-lg font-black text-red-300">{overview ? formatMoney(overview.period.expense) : '—'}</p></div>
+            <div className="rounded-xl bg-black/40 p-3"><p className="text-[10px] font-bold uppercase tracking-wider text-amber-100/50">Resultado</p><p className={`text-lg font-black ${(overview?.period.net ?? 0) >= 0 ? 'text-emerald-300' : 'text-red-300'}`}>{overview ? formatMoney(overview.period.net) : '—'}</p></div>
+            <div className="rounded-xl bg-black/40 p-3"><p className="text-[10px] font-bold uppercase tracking-wider text-amber-100/50">Movimentações</p><p className="text-lg font-black text-white">{overview?.period.movements ?? '—'}</p></div>
           </div>
-        </div>)}
-        {(accounts ?? []).length === 0 && <p className="text-xs text-amber-100/50">Nenhuma conta cadastrada. Cadastre a primeira abaixo.</p>}
+        </section>
+        <section className={`${panel} flex flex-col p-5`} aria-label="Previsão financeira">
+          <h2 className={sectionTitle}>Previsão (30 dias)</h2>
+          {overview?.forecast ? <dl className="mt-3 grid gap-2">
+            <div className="rounded-xl bg-black/40 p-3"><dt className="text-[10px] font-bold uppercase tracking-wider text-amber-100/50">A receber (vencendo)</dt><dd className="text-lg font-black text-emerald-300">{formatMoney(overview.forecast.receivable)}</dd></div>
+            <div className="rounded-xl bg-black/40 p-3"><dt className="text-[10px] font-bold uppercase tracking-wider text-amber-100/50">A pagar (vencendo)</dt><dd className="text-lg font-black text-red-300">{formatMoney(overview.forecast.payable)}</dd></div>
+            <div className="rounded-xl bg-amber-500/10 p-3 ring-1 ring-amber-400/30"><dt className="text-[10px] font-bold uppercase tracking-wider text-amber-200/80">Projeção do saldo</dt><dd className={`text-lg font-black ${overview.forecast.net >= 0 ? 'text-amber-300' : 'text-red-300'}`}>{formatMoney(totals.consolidated + overview.forecast.net)}</dd></div>
+          </dl> : <p className="mt-3 text-xs text-amber-100/50">Previsão indisponível neste momento.</p>}
+          <p className="mt-3 text-[10px] text-amber-100/40">Considera apenas lançamentos em aberto com vencimento nos próximos 30 dias — nada é presumido como recebimento.</p>
+        </section>
       </div>
 
-      <form id="nova-conta" onSubmit={create} className="mt-5 grid gap-3 rounded-xl bg-black/40 p-4 ring-1 ring-white/5 md:grid-cols-3" aria-label="Nova conta bancária">
-        <label className="text-[11px] font-bold text-amber-100/70">Nome da conta<input required minLength={2} maxLength={60} value={form.name} onChange={event => setForm({ ...form, name: event.target.value })} className={`${inputClass} mt-1`} placeholder="Ex.: Conta matriz" /></label>
-        <label className="text-[11px] font-bold text-amber-100/70">Instituição<select value={form.bank} onChange={event => setForm({ ...form, bank: event.target.value })} className={`${inputClass} mt-1`}>{BANK_INSTITUTIONS.map(institution => <option key={institution.slug} value={institution.label}>{institution.label}</option>)}<option value="Outro">Outro</option></select></label>
-        <label className="text-[11px] font-bold text-amber-100/70">Saldo inicial (R$)<input required type="number" step="0.01" value={form.initialBalance} onChange={event => setForm({ ...form, initialBalance: event.target.value })} className={`${inputClass} mt-1`} placeholder="0,00" /></label>
-        <label className="text-[11px] font-bold text-amber-100/70">Agência<input value={form.agency} onChange={event => setForm({ ...form, agency: event.target.value })} className={`${inputClass} mt-1`} placeholder="Opcional" maxLength={20} /></label>
-        <label className="text-[11px] font-bold text-amber-100/70">Número da conta<input value={form.accountNumber} onChange={event => setForm({ ...form, accountNumber: event.target.value })} className={`${inputClass} mt-1`} placeholder="Opcional" maxLength={30} /></label>
-        <label className="text-[11px] font-bold text-amber-100/70">Data do saldo inicial<input type="date" value={form.initialBalanceAt} onChange={event => setForm({ ...form, initialBalanceAt: event.target.value })} className={`${inputClass} mt-1`} /></label>
-        <div className="md:col-span-3"><button type="submit" disabled={busy} className={primaryButton}>{busy ? 'Salvando…' : 'Cadastrar conta'}</button></div>
-      </form>
-    </section>
+      {/* Menu operacional (§4.4): Dashboard · Extrato · Conciliação · Automações */}
+      <nav className="mb-4 flex flex-wrap items-center gap-2" aria-label="Menu operacional">
+        {([['dashboard', 'Dashboard'], ['extrato', 'Extrato'], ['conciliacao', 'Conciliação'], ['automacoes', 'Automações']] as const).map(([key, label]) => (
+          <button key={key} type="button" onClick={() => setTab(key)}
+            className={`rounded-lg px-3 py-1.5 text-xs font-black uppercase tracking-wider transition-colors ${tab === key ? 'bg-gradient-to-b from-amber-400 to-amber-500 text-black' : 'border border-amber-500/25 bg-black/40 text-amber-200 hover:bg-amber-500/10'}`}>
+            {label}
+          </button>
+        ))}
+        <a href="/audit" className="ml-auto rounded-lg border border-amber-500/25 bg-black/40 px-3 py-1.5 text-xs font-bold text-amber-200 hover:bg-amber-500/10">📋 Log de auditoria</a>
+      </nav>
 
-    <DdaPanel />
-    <OpenFinancePanel />
+      {tab === 'extrato' && <>
+        <section id="extrato" aria-label="Extrato bancário" className={`${panel} mb-4 p-5`}>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <h2 className={sectionTitle}>Extrato · movimentações da conta</h2>
+            <select value={selected ?? ''} onChange={event => setSelected(event.target.value)} className={`${inputClass} max-w-56 text-xs`} aria-label="Conta">
+              {(accounts ?? []).map(account => <option key={account.id} value={account.id}>{account.name} · {account.bank}</option>)}
+            </select>
+          </div>
+          <p className="mb-3 text-[11px] text-amber-100/50">Movimentações reais lançadas no RM e vinculadas à conta. O extrato oficial do banco entra por importação (OFX/CSV) até a conexão automática ser credenciada.</p>
+          {entries === null ? <p className="text-xs text-amber-100/50">Carregando…</p> : entries.length === 0 ? <p className="text-xs text-amber-100/50">Nenhuma movimentação vinculada a esta conta ainda.</p> : <div className="overflow-x-auto">
+            <table className="w-full min-w-[560px] text-left text-xs">
+              <thead className="text-[10px] uppercase tracking-wider text-amber-100/40"><tr><th className="pb-2 pr-3">Data</th><th className="pb-2 pr-3">Descrição</th><th className="pb-2 pr-3 text-right">Valor</th><th className="pb-2">Status</th></tr></thead>
+              <tbody className="divide-y divide-white/5">
+                {entries.map(entry => {
+                  const income = entry.type === 'INCOME';
+                  return <tr key={entry.id}>
+                    <td className="py-2 pr-3 text-amber-100/70">{formatDate(entry.settledAt ?? entry.dueAt)}</td>
+                    <td className="py-2 pr-3 text-white">{entry.description}</td>
+                    <td className={`py-2 pr-3 text-right font-bold ${income ? 'text-emerald-300' : 'text-red-300'}`}>{income ? '+' : '−'} {formatMoney(Number(income ? entry.paidAmount || entry.amount : entry.amount))}</td>
+                    <td className="py-2">{entry.reconciledAt ? <Tag tone="green" label="Conciliado" /> : <Tag tone={entry.status === 'PAID' ? 'amber' : 'slate'} label={entry.status === 'PAID' ? 'Pago' : 'Em aberto'} />}</td>
+                  </tr>;
+                })}
+              </tbody>
+            </table>
+          </div>}
+        </section>
+        <section aria-label="Importar extrato" className={`${panel} mb-4 p-5`}>
+          <h2 className={sectionTitle}>Importar extrato (OFX / CSV)</h2>
+          <p className="mt-2 text-[11px] text-amber-100/60">O importador compara o arquivo com os lançamentos pagos e sugere as correspondências — nada é alterado sem confirmação.</p>
+          <a href="/bank-reconciliation" className={`${primaryButton} mt-3 inline-block text-center`}>Abrir importação de extrato →</a>
+        </section>
+      </>}
+
+      {tab === 'conciliacao' && <>
+        <section aria-label="Conciliação inteligente" className={`${panel} mb-4 p-5`}>
+          <h2 className={sectionTitle}>Conciliação inteligente</h2>
+          <p className="mt-2 text-[11px] leading-snug text-amber-100/60">O motor de correspondência compara datas e valores dos lançamentos pagos com o extrato importado e sugere casamentos; a RM Intelligence explica as divergências com os números reais do seu perfil. A baixa definitiva (marcar como conciliado) continua sendo decisão sua, auditada.</p>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <button type="button" onClick={() => void askIntelligence()} disabled={aiBusy} className={primaryButton}>{aiBusy ? 'Analisando…' : '🧠 Explicar divergências com a RM Intelligence'}</button>
+            <label className="flex items-center gap-2 text-[11px] text-amber-100/70">
+              <input type="checkbox" checked={aiGenerative} onChange={event => setAiGenerative(event.target.checked)} className="h-4 w-4 accent-amber-500" />
+              usar IA generativa (respeita o consentimento externo da empresa)
+            </label>
+            <a href="/bank-reconciliation" className={ghostButton}>Abrir tela de conciliação →</a>
+          </div>
+          {aiText && <div className="mt-3 whitespace-pre-line rounded-xl border border-amber-500/25 bg-black/50 p-3 text-[12px] leading-snug text-amber-100/90" role="status">{aiText}</div>}
+          <dl className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <div className="rounded-xl bg-black/40 p-3"><dt className="text-[10px] font-bold uppercase tracking-wider text-amber-100/50">Sem conciliação</dt><dd className="text-lg font-black text-amber-300">{overview?.reconciliation.unreconciled ?? '—'}</dd></div>
+            <div className="rounded-xl bg-black/40 p-3"><dt className="text-[10px] font-bold uppercase tracking-wider text-amber-100/50">Correspondências 30d</dt><dd className="text-lg font-black text-emerald-300">{overview?.reconciliation.matches30d ?? '—'}</dd></div>
+            <div className="rounded-xl bg-black/40 p-3"><dt className="text-[10px] font-bold uppercase tracking-wider text-amber-100/50">Boletos pendentes</dt><dd className="text-lg font-black text-white">{overview?.dda ? overview.dda.pending + overview.dda.linked : '—'}</dd></div>
+            <div className="rounded-xl bg-black/40 p-3"><dt className="text-[10px] font-bold uppercase tracking-wider text-amber-100/50">Boletos vencidos</dt><dd className="text-lg font-black text-red-300">{overview?.dda?.overdue ?? '—'}</dd></div>
+          </dl>
+        </section>
+        <DdaPanel />
+      </>}
+
+      {tab === 'automacoes' && <section aria-label="Automações bancárias" className={`${panel} mb-4 p-5`}>
+        <h2 className={sectionTitle}>Automações do RM Bancário</h2>
+        <p className="mt-2 text-[11px] leading-snug text-amber-100/60">Regras executadas pelo worker do RM com dedupe idempotente (cada regra avisa no máximo uma vez por dia; a previsão e o lembrete de importação, uma vez por semana) e histórico nas notificações.</p>
+        <ul className="mt-3 grid gap-2 text-[11px] sm:grid-cols-2">
+          <li className="rounded-xl bg-black/40 p-3"><b className="text-white">Boletos DDA a vencer (7 dias)</b><p className="text-amber-100/60">Avisa boletos com vencimento na semana, com o total a pagar.</p></li>
+          <li className="rounded-xl bg-black/40 p-3"><b className="text-white">Boletos DDA vencidos</b><p className="text-amber-100/60">Avisa vencidos sem pagamento, com o total acumulado.</p></li>
+          <li className="rounded-xl bg-black/40 p-3"><b className="text-white">Lançamentos pagos sem conciliação</b><p className="text-amber-100/60">Avisa movimentações pagas fora do casamento bancário.</p></li>
+          <li className="rounded-xl bg-black/40 p-3"><b className="text-white">Importação de extrato (semanal)</b><p className="text-amber-100/60">Lembre de importar e conferir o extrato OFX/CSV da semana.</p></li>
+          <li className="rounded-xl bg-black/40 p-3"><b className="text-white">Previsão bancária (semanal)</b><p className="text-amber-100/60">Saldo atual + a receber/a pagar vencendo em 30 dias (dos lançamentos em aberto).</p></li>
+        </ul>
+        <p className="mt-3 text-[10px] text-amber-100/40">O resultado e os erros de cada execução ficam no histórico de notificações e no log do worker; a leitura é sempre dos dados reais.</p>
+        <a href="/settings?tab=automations" className={`${primaryButton} mt-3 inline-block text-center`}>Configurar automações →</a>
+      </section>}
+
+      {/* Contas cadastradas (CRUD preservado) */}
+      <section id="contas" aria-label="Contas cadastradas" className={`${panel} mb-4 p-5`}>
+        <h2 className={sectionTitle}>Saldo das contas · gerenciamento</h2>
+        <div className="mt-3 grid gap-2">
+          {(accounts ?? []).map(account => <div key={account.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-black/40 p-3 ring-1 ring-white/5">
+            <div className="min-w-0">
+              <p className="truncate text-xs font-bold text-white">{account.name} <span className="font-normal text-amber-100/50">· {account.bank}{account.agency ? ` · ag. ${account.agency}` : ''}{account.accountNumber ? ` · ${account.accountNumber}` : ''}</span></p>
+              <p className="text-[10px] text-amber-100/50">{account.entries} movimentação(ões) · recebido {formatMoney(account.income)} · pago {formatMoney(account.expense)}{account.unreconciled > 0 ? ` · ${account.unreconciled} p/ conciliar` : ''}</p>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-black text-amber-300">{formatMoney(account.balance)}</span>
+              <button className={ghostButton} onClick={() => void toggle(account)}>{account.active ? 'Desativar' : 'Ativar'}</button>
+              <button className="rounded-lg border border-red-400/30 bg-red-400/10 px-3 py-2 text-xs font-bold text-red-300 hover:bg-red-400/20" onClick={() => void remove(account)}>Excluir</button>
+            </div>
+          </div>)}
+          {(accounts ?? []).length === 0 && <p className="text-xs text-amber-100/50">Nenhuma conta cadastrada. Cadastre a primeira abaixo.</p>}
+        </div>
+
+        <form id="nova-conta" onSubmit={create} className="mt-5 grid gap-3 rounded-xl bg-black/40 p-4 ring-1 ring-white/5 md:grid-cols-3" aria-label="Nova conta bancária">
+          <label className="text-[11px] font-bold text-amber-100/70">Nome da conta<input required minLength={2} maxLength={60} value={form.name} onChange={event => setForm({ ...form, name: event.target.value })} className={`${inputClass} mt-1`} placeholder="Ex.: Conta matriz" /></label>
+          <label className="text-[11px] font-bold text-amber-100/70">Instituição<select value={form.bank} onChange={event => setForm({ ...form, bank: event.target.value })} className={`${inputClass} mt-1`}>{BANK_INSTITUTIONS.map(institution => <option key={institution.slug} value={institution.label}>{institution.label}</option>)}<option value="Outro">Outro</option></select></label>
+          <label className="text-[11px] font-bold text-amber-100/70">Saldo inicial (R$)<input required type="number" step="0.01" value={form.initialBalance} onChange={event => setForm({ ...form, initialBalance: event.target.value })} className={`${inputClass} mt-1`} placeholder="0,00" /></label>
+          <label className="text-[11px] font-bold text-amber-100/70">Agência<input value={form.agency} onChange={event => setForm({ ...form, agency: event.target.value })} className={`${inputClass} mt-1`} placeholder="Opcional" maxLength={20} /></label>
+          <label className="text-[11px] font-bold text-amber-100/70">Número da conta<input value={form.accountNumber} onChange={event => setForm({ ...form, accountNumber: event.target.value })} className={`${inputClass} mt-1`} placeholder="Opcional" maxLength={30} /></label>
+          <label className="text-[11px] font-bold text-amber-100/70">Data do saldo inicial<input type="date" value={form.initialBalanceAt} onChange={event => setForm({ ...form, initialBalanceAt: event.target.value })} className={`${inputClass} mt-1`} /></label>
+          <div className="md:col-span-3"><button type="submit" disabled={busy} className={primaryButton}>{busy ? 'Salvando…' : 'Cadastrar conta'}</button></div>
+        </form>
+      </section>
+
+      {tab !== 'conciliacao' && <DdaPanel />}
+      <OpenFinancePanel />
     </div>
   </AppShell>;
 }

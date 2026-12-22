@@ -1,0 +1,8 @@
+ apps/api/src/lib/access/catalog/admin.ts |  4 +-
+ apps/api/src/routes/rm-connect.ts        | 91 +++++++++++++++++++++++++++++++-
+ 2 files changed, 92 insertions(+), 3 deletions(-)
+apps/api/src/routes/rm-connect.ts:25:// polling history. The raw inputs stay honest: no field is assumed. Every lookup degrades independently — a
+apps/api/src/routes/rm-connect.ts:86:// GET /rm-connect/overview — the header indicators of the RM Connect screen. Everything is aggregated from the
+apps/api/src/routes/rm-connect.ts:90:rmConnectRoutes.get('/overview', async (req, res, next) => {
+apps/api/src/routes/rm-connect.ts:148:// GET /rm-connect/:provider/history — everything the platform recorded about this partner: the audit trail of the
+apps/api/src/routes/rm-connect.ts:151:rmConnectRoutes.get('/:provider/history', async (req, res, next) => {

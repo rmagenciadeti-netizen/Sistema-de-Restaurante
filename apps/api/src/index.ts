@@ -61,6 +61,7 @@ import { printingRoutes } from './routes/printing';
 import { printAgentRoutes } from './routes/print-agent';
 import { tableRoutes } from './routes/tables';
 import { tableRequestRoutes } from './routes/table-requests';
+import { alertRoutes } from './routes/alerts';
 import { notificationRoutes } from './routes/notifications';
 import { commissionRoutes } from './routes/commissions';
 import { networkRoutes } from './routes/network';
@@ -80,6 +81,8 @@ import { paymentRoutes, paymentWebhookRoutes } from './routes/payments';
 import { fiscalRoutes } from './routes/fiscal';
 import { fiscalRegistryRoutes } from './routes/fiscal-registry';
 import { inboundRoutes, integrationRoutes } from './routes/integrations';
+import { keetaWebhookRoutes } from './routes/keeta-webhook';
+import { rappiWebhookRoutes } from './routes/rappi-webhook';
 import { rmConnectRoutes } from './routes/rm-connect';
 import { auditRoutes } from './routes/audit';
 import { accessRoutes } from './routes/access';
@@ -142,6 +145,11 @@ app.use('/api/v1/public', rateLimit({ windowMs: 15 * 60 * 1000, limit: 100, stan
 app.use('/api/v1/public', rateLimit({ windowMs: 15 * 60 * 1000, limit: 1000, standardHeaders: 'draft-7', legacyHeaders: false, message: limiterMessage, skip: req => !productImagePath.test(req.path) }));
 // Webhook signatures are verified over the exact bytes received, so this path must bypass JSON parsing.
 app.use('/api/v1/payments/webhook', express.raw({ type: () => true, limit: '256kb' }), paymentWebhookRoutes);
+// Keeta Open Delivery webhooks (POST /inbound/keeta/newEvent and /inbound/keeta/authorization): the official
+// X-App-Signature is the HMAC of the RAW body, so this path also bypasses the JSON parser.
+app.use('/api/v1/inbound/keeta', express.raw({ type: () => true, limit: '256kb' }), keetaWebhookRoutes);
+// Rappi webhooks (POST /inbound/rappi/events): the official signature covers "{timestamp}.{rawBody}", same rule.
+app.use('/api/v1/inbound/rappi', express.raw({ type: () => true, limit: '256kb' }), rappiWebhookRoutes);
 app.use(express.json({ limit: '1mb' }));
 registerProviders();
 // `commit` lets a deploy be proven from outside: it is the release the Render instance is actually running.
@@ -195,6 +203,8 @@ app.use('/api/v1/printing', printingRoutes);
 app.use('/api/v1/print-agent', printAgentRoutes);
 app.use('/api/v1/tables', tableRoutes);
 app.use('/api/v1/table-requests', tableRequestRoutes);
+// Central Global de Atendimento e Alertas: feed único que a camada global consome em qualquer tela do RM Restaurant.
+app.use('/api/v1/alerts', alertRoutes);
 app.use('/api/v1/notifications', notificationRoutes);
 app.use('/api/v1/commissions', commissionRoutes);
 app.use('/api/v1/network', networkRoutes);

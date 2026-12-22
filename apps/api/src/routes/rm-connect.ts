@@ -6,7 +6,7 @@ import { requireAuth, requireTenant } from '../middleware/auth';
 import { MANAGEMENT_ROLES, requireRoles } from '../lib/permissions';
 import { can } from '../lib/access/can';
 import { MARKETPLACE_PROVIDER_FIELDS, RM_CONNECT_PARTNERS, SUPPORTED_MARKETPLACE_PROVIDERS, loadMarketplaceProviderCredentials, upsertMarketplaceProviderCredentials, type SupportedMarketplaceProvider } from '../lib/marketplace-provider-config';
-import { establishmentComplete, derivePartnerStatus, homologationProtocol, type ExternalStatus, type PartnerStatusInput } from '../lib/partner-setup';
+import { establishmentComplete, derivePartnerStatus, homologationProtocol, type ExternalStatus, type PartnerStatusInput, type PartnerStatus } from '../lib/partner-setup';
 import { DDA_STATUS_LABEL, boletoToInput, dedupeKeyOf, duplicateProblem, payableAlreadyExists, payableDraft, rankSuppliers, settledValue, type DdaBoletoInput } from '../lib/dda';
 import { runIfoodPollCycle } from '../lib/ifood-poll';
 import { safeSection, type DegradedSection } from '../lib/command-center';
@@ -81,6 +81,95 @@ rmConnectRoutes.get('/catalog', async (req, res, next) => {
       };
     }));
     return res.json({ items, degraded });
+  } catch (error) { return next(error); }
+});
+// GET /rm-connect/overview — the header indicators of the RM Connect screen. Everything is aggregated from the
+// same real sources the catalog and the worker use: the derived partner statuses, the external orders actually
+// received (ExternalOrder), the last poller cycle (iFood/PartnerSyncRun), the webhook log of the last 7 days and
+// the active inbound channels. A source that fails degrades alone (safeSection) — never the whole header.
+rmConnectRoutes.get('/overview', async (req, res, next) => {
+  try {
+    const tenantId = req.auth!.tenantId!;
+    const degraded: DegradedSection[] = [];
+    const days = Math.min(90, Math.max(1, Number(req.query.days) || 30));
+    const from = new Date(Date.now() - days * 86_400_000);
+    const sevenDaysAgo = new Date(Date.now() - 7 * 86_400_000);
+
+    const derivedList = await Promise.all(SUPPORTED_MARKETPLACE_PROVIDERS.map(provider => deriveForProvider(tenantId, provider, degraded)));
+    const statuses = derivedList.map(item => item.derived.status);
+    const count = (list: PartnerStatus[]) => statuses.filter(status => list.includes(status)).length;
+    const OPERATIONAL_GROUP: PartnerStatus[] = ['OPERATIONAL', 'PRODUCTION_RELEASED'];
+    const CONNECTED_GROUP: PartnerStatus[] = ['OPERATIONAL', 'PRODUCTION_RELEASED', 'HOMOLOGATED', 'CONNECTION_VALIDATED'];
+    const AWAITING_EXTERNAL_GROUP: PartnerStatus[] = ['HOMOLOGATION_REQUESTED', 'IN_PARTNER_ANALYSIS', 'AWAITING_EXTERNAL_APPROVAL'];
+    const FAILING_GROUP: PartnerStatus[] = ['ERROR', 'REJECTED', 'DEGRADED'];
+    const AWAITING_CREDENTIALS_GROUP: PartnerStatus[] = ['AWAITING_CREDENTIALS', 'AWAITING_DATA'];
+    const notConfigured = statuses.filter(status => status === 'NOT_CONFIGURED').length;
+    // The derived statuses already carry failing integrations (ERROR comes from a failed test; DEGRADED from a
+    // failed cycle), so nothing is counted twice here.
+    const failing = statuses.filter(status => FAILING_GROUP.includes(status)).length;
+
+    const [ordersBySource, ifoodLast, partnerLast, webhookTotal, webhookFailed, inboundActive] = await Promise.all([
+      safeSection('RM Connect · pedidos por canal', () => prisma.externalOrder.groupBy({ by: ['source'], where: { tenantId, createdAt: { gte: from } }, _count: { _all: true }, orderBy: { _count: { source: 'desc' } } }), [] as { source: string; _count: { _all: number } }[], degraded),
+      safeSection('RM Connect · último ciclo iFood', () => prisma.ifoodSyncRun.findFirst({ where: { tenantId }, orderBy: { updatedAt: 'desc' }, select: { lastFinishedAt: true, lastStatus: true, consecutiveFailures: true } }), null, degraded),
+      safeSection('RM Connect · último ciclo de parceiros', () => prisma.partnerSyncRun.findFirst({ where: { tenantId }, orderBy: { updatedAt: 'desc' }, select: { provider: true, lastFinishedAt: true, lastStatus: true, consecutiveFailures: true } }), null, degraded),
+      safeSection('RM Connect · webhooks 7 dias', () => prisma.webhookLog.count({ where: { tenantId, createdAt: { gte: sevenDaysAgo } } }), 0, degraded),
+      safeSection('RM Connect · falhas de webhook', () => prisma.webhookLog.count({ where: { tenantId, createdAt: { gte: sevenDaysAgo }, status: { gte: 400 } } }), 0, degraded),
+      safeSection('RM Connect · canais de entrada ativos', () => prisma.integration.count({ where: { tenantId, active: true, provider: { in: [...SUPPORTED_MARKETPLACE_PROVIDERS] } } }), 0, degraded),
+    ]);
+
+    const lastFinished = [ifoodLast?.lastFinishedAt ?? null, partnerLast?.lastFinishedAt ?? null].filter((value): value is Date => value instanceof Date);
+    const lastSyncAt = lastFinished.length > 0 ? new Date(Math.max(...lastFinished.map(value => value.getTime()))) : null;
+    const newestCycle = ifoodLast && (!partnerLast?.lastFinishedAt || (ifoodLast.lastFinishedAt ?? 0) >= (partnerLast!.lastFinishedAt ?? 0)) ? ifoodLast : partnerLast;
+
+    return res.json({
+      generatedAt: new Date().toISOString(),
+      window: { days, from: from.toISOString() },
+      partners: {
+        total: SUPPORTED_MARKETPLACE_PROVIDERS.length,
+        connected: count(CONNECTED_GROUP),
+        operational: count(OPERATIONAL_GROUP),
+        awaitingCredentials: count(AWAITING_CREDENTIALS_GROUP),
+        awaitingExternal: count(AWAITING_EXTERNAL_GROUP),
+        failing: Math.max(failing, 0),
+        notConfigured,
+      },
+      ordersBySource: (ordersBySource as { source: string; _count: { _all: number } }[]).map(row => ({ source: row.source, orders: row._count._all })),
+      ordersTotal: (ordersBySource as { source: string; _count: { _all: number } }[]).reduce((sum, row) => sum + row._count._all, 0),
+      lastSync: newestCycle ? { at: lastSyncAt?.toISOString() ?? null, status: newestCycle.lastStatus ?? null, provider: newestCycle === ifoodLast ? 'ifood' : (newestCycle as { provider?: string } | null)?.provider ?? null, consecutiveFailures: newestCycle.consecutiveFailures } : null,
+      webhook: { total7d: webhookTotal, failed7d: webhookFailed },
+      inbound: { active: inboundActive },
+      degraded,
+    });
+  } catch (error) { return next(error); }
+});
+
+
+
+// GET /rm-connect/:provider/history — everything the platform recorded about this partner: the audit trail of the
+// homologation flow (who did what, when), the poller cycles (iFood/PartnerSyncRun) and the webhook log entries of
+// that source. Real events only — an empty list means the flow simply has not recorded anything yet.
+rmConnectRoutes.get('/:provider/history', async (req, res, next) => {
+  try {
+    const provider = req.params.provider;
+    if (!isSupported(provider)) return res.status(404).json({ message: 'Parceiro não cadastrado no catálogo do RM Connect.' });
+    const tenantId = req.auth!.tenantId!;
+    const degraded: DegradedSection[] = [];
+    const [audit, pollRuns, webhooks] = await Promise.all([
+      safeSection('Histórico · auditoria do parceiro', () => prisma.auditLog.findMany({
+        where: { tenantId, entityType: 'PartnerSetup', entityId: provider },
+        orderBy: { createdAt: 'desc' }, take: 50,
+        select: { id: true, action: true, createdAt: true, metadata: true, actor: { select: { name: true } } },
+      }), [] as { id: string; action: string; createdAt: Date; metadata: unknown; actor: { name: string | null } | null }[], degraded),
+      safeSection('Histórico · ciclos de integração', () => provider === 'ifood'
+        ? prisma.ifoodSyncRun.findMany({ where: { tenantId }, orderBy: { updatedAt: 'desc' }, take: 12, select: { unitId: true, lastStartedAt: true, lastFinishedAt: true, lastStatus: true, lastError: true, eventsReceived: true, ordersCreated: true, duplicates: true, failed: true, consecutiveFailures: true, totalCreated: true } })
+        : prisma.partnerSyncRun.findMany({ where: { tenantId, provider }, orderBy: { updatedAt: 'desc' }, take: 12, select: { unitId: true, lastStartedAt: true, lastFinishedAt: true, lastStatus: true, lastError: true, eventsReceived: true, ordersCreated: true, duplicates: true, failed: true, consecutiveFailures: true, totalCreated: true } }), [] as Record<string, unknown>[], degraded),
+      safeSection('Histórico · webhooks do parceiro', () => prisma.webhookLog.findMany({
+        where: { tenantId, source: provider },
+        orderBy: { createdAt: 'desc' }, take: 20,
+        select: { id: true, event: true, status: true, duration: true, createdAt: true },
+      }), [] as { id: string; event: string; status: number; duration: number; createdAt: Date }[], degraded),
+    ]);
+    return res.json({ provider, audit, pollRuns, webhooks, degraded });
   } catch (error) { return next(error); }
 });
 

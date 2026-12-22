@@ -78,6 +78,44 @@ export function AgentTab({ settings, canEdit, saving, onSave }: { settings: What
     </section>
 
     <section className={panelClass}>
+      <h2 className="text-lg font-semibold text-slate-900">Mensagens do restaurante</h2>
+      <p className="text-sm text-slate-600">Textos opcionais que o atendente usa como base. Em branco, ele conversa naturalmente no estilo escolhido acima. Variáveis disponíveis nas mensagens de transferência/retorno: <code>{'{nome}'}</code> e <code>{'{restaurante}'}</code>.</p>
+      <div className="mt-3 grid gap-4 sm:grid-cols-2">
+        <label className="block text-sm font-medium text-slate-700">Saudação inicial (opcional)
+          <textarea rows={2} maxLength={300} value={form.greeting} disabled={!canEdit} className={textareaClass} placeholder="Ex.: Olá! Aqui é o Léo, do Bom Sabor. Como posso ajudar?" onChange={event => set('greeting', event.target.value)} />
+        </label>
+        <div className="grid content-start gap-3">
+          <Toggle label="Cumprimentar pelo horário" hint="Bom dia, boa tarde ou boa noite conforme o horário do restaurante, quando não houver saudação cadastrada." checked={form.greetingByPeriod} disabled={!canEdit} onChange={value => set('greetingByPeriod', value)} />
+          <label className="block text-sm font-medium text-slate-700">Mensagem de ausência da equipe (opcional)
+            <textarea rows={2} maxLength={300} value={form.awayMessage} disabled={!canEdit} className={textareaClass} placeholder="Usada quando a equipe está fora do horário de atendimento humano." onChange={event => set('awayMessage', event.target.value)} />
+          </label>
+        </div>
+        <label className="block text-sm font-medium text-slate-700">Mensagem fora do horário (opcional)
+          <textarea rows={2} maxLength={300} value={form.outsideHoursMessage} disabled={!canEdit} className={textareaClass} placeholder="Ex.: Estamos fechados agora, mas já posso anotar seu pedido." onChange={event => set('outsideHoursMessage', event.target.value)} />
+        </label>
+        <label className="block text-sm font-medium text-slate-700">Mensagem de transferência para atendente (opcional)
+          <textarea rows={2} maxLength={300} value={form.handoffMessage} disabled={!canEdit} className={textareaClass} placeholder="Ex.: {nome}, vou chamar um atendente do {restaurante} para continuar com você." onChange={event => set('handoffMessage', event.target.value)} />
+        </label>
+        <label className="block text-sm font-medium text-slate-700">Mensagem de retomada da conversa (opcional)
+          <textarea rows={2} maxLength={300} value={form.returnMessage} disabled={!canEdit} className={textareaClass} placeholder="Ex.: Oi {nome}! Sou eu de novo, do {restaurante}. Continuamos de onde paramos?" onChange={event => set('returnMessage', event.target.value)} />
+        </label>
+      </div>
+    </section>
+
+    <section className={panelClass}>
+      <h2 className="text-lg font-semibold text-slate-900">Venda e ofertas</h2>
+      <p className="text-sm text-slate-600">O que o atendente mostra e oferece na conversa. Os valores continuam vindo sempre dos seus dados reais — nada é inventado.</p>
+      <div className="mt-3 grid gap-3 md:grid-cols-2">
+        <Toggle label="Mostrar preços na conversa" hint="Desligado, os valores aparecem só no resumo antes da confirmação." checked={form.showPrices} disabled={!canEdit} onChange={value => set('showPrices', value)} />
+        <Toggle label="Mostrar preço dos adicionais" hint="Desligado, o valor dos extras entra apenas no resumo do pedido." checked={form.showAddonPrices} disabled={!canEdit} onChange={value => set('showAddonPrices', value)} />
+        <Toggle label="Oferecer adicionais" hint="Sugere os grupos de opções do produto com naturalidade, sem insistir após recusa." checked={form.offerAddons} disabled={!canEdit} onChange={value => set('offerAddons', value)} />
+        <Toggle label="Sugerir combos e promoções" hint="Cita combos, promoções e complementos reais quando fizer sentido." checked={form.suggestCombos} disabled={!canEdit} onChange={value => set('suggestCombos', value)} />
+        <Toggle label="Aceitar cupons" hint="Desligado, o atendente recusa cupom informado no WhatsApp e explica." checked={form.acceptCoupons} disabled={!canEdit} onChange={value => set('acceptCoupons', value)} />
+        <Toggle label="Cashback/pontos (fidelidade)" hint="Consulta o saldo real do cliente e converte pontos em cupom, com confirmação, pelo mesmo motor da loja." checked={form.useLoyalty} disabled={!canEdit} onChange={value => set('useLoyalty', value)} />
+      </div>
+    </section>
+
+    <section className={panelClass}>
       <h2 className="text-lg font-semibold text-slate-900">O que o atendente pode fazer</h2>
       <div className="mt-3 grid gap-3 md:grid-cols-2">
         <Toggle label="Reservas" hint="Consulta a disponibilidade de mesas e horários, cria, altera e cancela as reservas do próprio cliente." checked={form.allowReservations} disabled={!canEdit} onChange={value => set('allowReservations', value)} />

@@ -4,7 +4,7 @@ import { WorkerMonitor, describeError, evaluateWorkerHealth, summarizeSessions, 
 
 const t0 = new Date('2026-11-21T12:00:00.000Z');
 const at = (seconds: number) => new Date(t0.getTime() + seconds * 1000);
-const config: MonitorConfig = { instance: 'srv-1:10', commit: 'abc1234', beatMs: 10_000, intervalMs: 10_000, automationsEveryMs: 900_000, outboxEnabled: false, sessionsMode: 'auto', ifoodEveryMs: 60_000, ifoodEnabled: true };
+const config: MonitorConfig = { instance: 'srv-1:10', commit: 'abc1234', beatMs: 10_000, intervalMs: 10_000, automationsEveryMs: 900_000, outboxEnabled: false, sessionsMode: 'auto', ifoodEveryMs: 60_000, ifoodEnabled: true, keetaEveryMs: 60_000, keetaEnabled: true, rappiEveryMs: 60_000, rappiEnabled: true };
 const rowFrom = (monitor: WorkerMonitor, heartbeatAt: Date, stoppedAt: Date | null = null) => ({ commit: monitor.commit, startedAt: monitor.startedAt, heartbeatAt, stoppedAt, details: JSON.parse(JSON.stringify(monitor.details())) });
 
 test('no heartbeat ever recorded: the worker is reported as absent', () => {
@@ -73,8 +73,8 @@ test('alive but not processing is degraded: a failing task or one that stopped s
   const late = evaluateWorkerHealth(rowFrom(stalled, at(400)), at(401));
   assert.equal(late.status, 'degraded'); assert.equal(late.tasks?.scheduling.status, 'stale'); assert.equal(late.tasks?.automations.status, 'ok', 'automations run every 15 min, so 6 min is fine');
 
-  stalled.success('scheduling', 0, at(400)); stalled.success('ifood', 0, at(400));
-  assert.equal(evaluateWorkerHealth(rowFrom(stalled, at(401)), at(402)).status, 'up', 'recovers as soon as the task succeeds again');
+  stalled.success('scheduling', 0, at(400)); stalled.success('ifood', 0, at(400)); stalled.success('keeta', 0, at(400)); stalled.success('rappi', 0, at(400));
+  assert.equal(evaluateWorkerHealth(rowFrom(stalled, at(401)), at(402)).status, 'up', 'recovers as soon as every task succeeds again');
 });
 
 test('a task that has not run yet is pending during start-up and stale afterwards', () => {

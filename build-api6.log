@@ -1,0 +1,21 @@
+
+> @rm-restaurant/api@1.0.0 build
+> tsc
+
+src/lib/marketplace-rappi.ts(58,14): error TS2420: Class 'RappiProvider' incorrectly implements interface 'MarketplaceProvider'.
+  Type 'RappiProvider' is missing the following properties from type 'MarketplaceProvider': sendStatusUpdate, syncProduct
+src/lib/marketplace-rappi.ts(109,10): error TS2339: Property 'logOutcome' does not exist on type 'RappiProvider'.
+src/lib/marketplace-rappi.ts(116,10): error TS2339: Property 'logOutcome' does not exist on type 'RappiProvider'.
+src/lib/rappi-poll.ts(3,41): error TS2724: '"./inbound-orders"' has no exported member named 'mapRappiOrderPayload'. Did you mean 'mapIfoodOrderPayload'?
+src/providers.config.ts(38,33): error TS2345: Argument of type 'RappiProvider' is not assignable to parameter of type 'MarketplaceProvider'.
+  Type 'RappiProvider' is missing the following properties from type 'MarketplaceProvider': sendStatusUpdate, syncProduct
+src/routes/rappi-webhook.ts(6,41): error TS2724: '"../lib/inbound-orders"' has no exported member named 'mapRappiOrderPayload'. Did you mean 'mapIfoodOrderPayload'?
+src/routes/rappi-webhook.ts(67,30): error TS2339: Property 'order_detail' does not exist on type 'Record<string, any> | { event?: string | undefined; store_id?: string | number | undefined; order_id?: string | number | undefined; data?: Record<string, any> | undefined; }'.
+  Property 'order_detail' does not exist on type '{ event?: string | undefined; store_id?: string | number | undefined; order_id?: string | number | undefined; data?: Record<string, any> | undefined; }'.
+npm error Lifecycle script `build` failed with error:
+npm error code 2
+npm error path C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api
+npm error workspace @rm-restaurant/api@1.0.0
+npm error location C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api
+npm error command failed
+npm error command C:\Windows\system32\cmd.exe /d /s /c tsc

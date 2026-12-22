@@ -1,0 +1,29 @@
+
+> @rm-restaurant/api@1.0.0 build
+> tsc
+
+src/lib/keeta-poll.ts(2,41): error TS2305: Module '"./inbound-orders"' has no exported member 'mapKeetaOrderPayload'.
+src/lib/marketplace-keeta.ts(81,85): error TS2741: Property 'method' is missing in type '{}' but required in type '{ method: "GET" | "POST"; body?: unknown; }'.
+src/lib/worker-health.test.ts(7,7): error TS2739: Type '{ instance: string; commit: string; beatMs: number; intervalMs: number; automationsEveryMs: number; outboxEnabled: false; sessionsMode: string; ifoodEveryMs: number; ifoodEnabled: true; }' is missing the following properties from type 'MonitorConfig': keetaEveryMs, keetaEnabled
+src/routes/alerts.ts(48,24): error TS2353: Object literal may only specify known properties, and 'updatedAt' does not exist in type 'PrintJobOrderByWithRelationInput | PrintJobOrderByWithRelationInput[]'.
+src/routes/alerts.ts(49,94): error TS2353: Object literal may only specify known properties, and 'updatedAt' does not exist in type 'PrintJobSelect<DefaultArgs>'.
+src/routes/alerts.ts(66,98): error TS2551: Property 'order' does not exist on type '{ error: string | null; status: PrintJobStatus; id: string; createdAt: Date; tenantId: string; kind: PrintJobKind; content: string; unitId: string | null; ... 8 more ...; dedupKey: string | null; }'. Did you mean 'orderId'?
+src/routes/alerts.ts(66,122): error TS2551: Property 'order' does not exist on type '{ error: string | null; status: PrintJobStatus; id: string; createdAt: Date; tenantId: string; kind: PrintJobKind; content: string; unitId: string | null; ... 8 more ...; dedupKey: string | null; }'. Did you mean 'orderId'?
+src/routes/alerts.ts(66,143): error TS2551: Property 'order' does not exist on type '{ error: string | null; status: PrintJobStatus; id: string; createdAt: Date; tenantId: string; kind: PrintJobKind; content: string; unitId: string | null; ... 8 more ...; dedupKey: string | null; }'. Did you mean 'orderId'?
+src/routes/alerts.ts(66,219): error TS2551: Property 'printer' does not exist on type '{ error: string | null; status: PrintJobStatus; id: string; createdAt: Date; tenantId: string; kind: PrintJobKind; content: string; unitId: string | null; ... 8 more ...; dedupKey: string | null; }'. Did you mean 'printerId'?
+src/routes/alerts.ts(66,254): error TS2551: Property 'sector' does not exist on type '{ error: string | null; status: PrintJobStatus; id: string; createdAt: Date; tenantId: string; kind: PrintJobKind; content: string; unitId: string | null; ... 8 more ...; dedupKey: string | null; }'. Did you mean 'sectorId'?
+src/routes/keeta-webhook.ts(6,41): error TS2305: Module '"../lib/inbound-orders"' has no exported member 'mapKeetaOrderPayload'.
+src/routes/keeta-webhook.ts(71,72): error TS2345: Argument of type 'Record<string, string>' is not assignable to parameter of type 'KeetaCredentials'.
+  Type 'Record<string, string>' is missing the following properties from type 'KeetaCredentials': clientId, clientSecret
+src/routes/worker-runtime.integration.test.ts(12,79): error TS2345: Argument of type '{ instance: string; commit: string; beatMs: number; intervalMs: number; automationsEveryMs: number; outboxEnabled: false; sessionsMode: string; embedded: boolean; ifoodEveryMs: number; ifoodEnabled: true; }' is not assignable to parameter of type 'MonitorConfig'.
+  Type '{ instance: string; commit: string; beatMs: number; intervalMs: number; automationsEveryMs: number; outboxEnabled: false; sessionsMode: string; embedded: boolean; ifoodEveryMs: number; ifoodEnabled: true; }' is missing the following properties from type 'MonitorConfig': keetaEveryMs, keetaEnabled
+src/routes/worker-runtime.integration.test.ts(13,81): error TS2345: Argument of type '{ prisma: PrismaClient<Prisma.PrismaClientOptions, never, DefaultArgs>; monitor: WorkerMonitor; manager: null; cloud: null; intervalMs: number; ... 5 more ...; ifoodEnabled: true; }' is not assignable to parameter of type 'WorkerRuntimeOptions'.
+  Type '{ prisma: PrismaClient<PrismaClientOptions, never, DefaultArgs>; monitor: WorkerMonitor; manager: null; cloud: null; ... 6 more ...; ifoodEnabled: true; }' is missing the following properties from type 'WorkerRuntimeOptions': keetaEveryMs, keetaEnabled
+npm error Lifecycle script `build` failed with error:
+npm error code 2
+npm error path C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api
+npm error workspace @rm-restaurant/api@1.0.0
+npm error location C:\Users\Ecson\Documents\GitHub\Sistema-de-Restaurante\apps\api
+npm error command failed
+npm error command C:\Windows\system32\cmd.exe /d /s /c tsc
+EXIT=0  

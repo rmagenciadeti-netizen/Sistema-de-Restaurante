@@ -1,0 +1,7 @@
+.env.example:121:# Polling iFood pelo worker (ou modo embutido): a cada IFOOD_POLL_INTERVAL_MS o worker consulta os eventos de cada
+.env.example:123:# O lease (IFOOD_POLL_LEASE_MS) garante uma única execução por empresa+loja; após falhas, o retorno dobra até
+.env.example:124:# IFOOD_POLL_BACKOFF_MAX_MS (backoff exponencial a partir de IFOOD_POLL_BACKOFF_BASE_MS).
+.env.example:125:# IFOOD_POLL_INTERVAL_MS=60000
+.env.example:126:# IFOOD_POLL_LEASE_MS=90000
+.env.example:127:# IFOOD_POLL_BACKOFF_BASE_MS=30000
+.env.example:128:# IFOOD_POLL_BACKOFF_MAX_MS=600000

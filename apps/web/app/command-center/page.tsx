@@ -17,23 +17,26 @@ type AiDomain = { key: string; name: string; icon: string; description: string; 
 type Overview = {
   generatedAt: string;
   window: { days: number; from: string; through: string };
+  // Health per source: OK = real data; PERMISSION = the profile cannot see it; DEGRADED = the lookup failed and the
+  // value is NOT shown (never a fake zero for a failed source).
+  sectionStatus: Record<string, 'OK' | 'PERMISSION' | 'DEGRADED'>;
   cards: {
-    salesToday: { value: number; orders: number };
-    salesMonth: { value: number };
-    salesPeriod: { value: number; change: number | null };
-    ordersPeriod: { count: number; change: number | null };
-    openOrders: number;
-    customers: { total: number; new: number; active: number };
-    averageTicket: { value: number };
+    salesToday: { value: number; orders: number } | null;
+    salesMonth: { value: number } | null;
+    salesPeriod: { value: number; change: number | null } | null;
+    ordersPeriod: { count: number; change: number | null } | null;
+    openOrders: number | null;
+    customers: { total: number; new: number; active: number } | null;
+    averageTicket: { value: number } | null;
     estimatedProfit: { value: number } | null;
     receivables: { open: number; overdue: { count: number; value: number }; dueSoon: { count: number; value: number } } | null;
     payables: { open: number } | null;
     banking: { accounts: BankAccountCard[]; consolidated: number; unreconciled: number } | null;
     stock: { controlled: number; low: { count: number; items: { name: string; stock: number; minimum: number }[] }; out: { count: number } } | null;
-    tables: { active: number; occupied: number; available: number };
+    tables: { active: number; occupied: number; available: number } | null;
   };
-  salesTrend: TrendPoint[];
-  channels: Channel[];
+  salesTrend: TrendPoint[] | null;
+  channels: Channel[] | null;
   fiscal: { authorized: number; pending: number; rejected: number; contingency: number; environment: string; provider: string | null } | null;
   ai: AiDomain[];
   degraded: DegradedSection[];
@@ -79,10 +82,12 @@ function Locked({ label }: { label: string }) {
 }
 
 // Sales chart of the reference image: golden line + soft area, day grid and a hover tooltip with the day's total.
-// Pure SVG — one more dependency would buy nothing here.
-function SalesChart({ points }: { points: TrendPoint[] }) {
+// Pure SVG — one more dependency would buy nothing here. `degraded` says the source failed: the panel states it
+// instead of pretending there were no sales.
+function SalesChart({ points, degraded = false }: { points: TrendPoint[] | null; degraded?: boolean }) {
   const [hover, setHover] = useState<number | null>(null);
-  if (points.length === 0) return <p className="p-6 text-center text-xs text-amber-100/40">Sem vendas registradas no período.</p>;
+  if (degraded) return <p className="p-6 text-center text-xs font-bold text-amber-300">⚠️ Fonte de vendas indisponível neste momento — os demais blocos continuam com dados reais.</p>;
+  if (!points || points.length === 0) return <p className="p-6 text-center text-xs text-amber-100/40">Sem vendas registradas no período.</p>;
   const width = 640; const height = 200; const padX = 34; const padY = 24;
   const max = Math.max(...points.map(point => point.total), 1);
   const stepX = points.length > 1 ? (width - padX * 2) / (points.length - 1) : 0;
@@ -124,17 +129,21 @@ function SalesChart({ points }: { points: TrendPoint[] }) {
   </div>;
 }
 
-// Top card of the reference: golden icon tile, big value and the growth arrow against the previous period.
-function StatCard({ icon, title, value, hint, change, href }: { icon: string; title: string; value: string; hint?: string; change?: number | null; href: string }) {
-  return <a href={href} className={`group flex items-center gap-3 p-4 transition-transform hover:scale-[1.02] ${panel}`}>
-    <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-b from-amber-300 to-amber-600 text-2xl shadow-lg shadow-amber-500/20" aria-hidden="true">{icon}</span>
+// Top card of the reference: golden icon tile, big value and the growth arrow against the previous period. The
+// value is null when the source failed or the profile lacks permission — the card then says exactly why instead of
+// showing a fake zero.
+function StatCard({ icon, title, value, hint, change, status = 'OK', permissionLabel, href }: { icon: string; title: string; value: string | null; hint?: string; change?: number | null; status?: 'OK' | 'PERMISSION' | 'DEGRADED'; permissionLabel?: string; href: string }) {
+  const display = value ?? '—';
+  const statusHint = status === 'DEGRADED' ? 'Fonte indisponível neste momento' : status === 'PERMISSION' && permissionLabel ? `Requer permissão de ${permissionLabel.toLowerCase()}` : undefined;
+  return <a href={href} className={`group flex items-center gap-3 p-4 transition-transform hover:scale-[1.02] ${panel} ${status === 'DEGRADED' ? 'opacity-80 ring-1 ring-amber-500/30' : ''}`}>
+    <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-b from-amber-300 to-amber-600 text-2xl shadow-lg shadow-amber-500/20" aria-hidden="true">{status === 'DEGRADED' ? '⚠️' : icon}</span>
     <span className="min-w-0">
       <span className="block text-[10px] font-black uppercase tracking-wider text-amber-100/50">{title}</span>
-      <span className="block truncate text-lg font-black tracking-tight text-white">{value}</span>
+      <span className={`block truncate text-lg font-black tracking-tight ${value ? 'text-white' : 'text-amber-100/40'}`}>{display}</span>
       <span className="mt-0.5 flex items-center gap-2 text-[10px]">
         {typeof change === 'number' && <span className={`font-black ${change >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{change >= 0 ? '↑' : '↓'} {Math.abs(change)}%</span>}
         {change === null && <span className="text-amber-100/30">sem comparativo</span>}
-        {hint && <span className="truncate text-amber-100/40">{hint}</span>}
+        {(statusHint || hint) && <span className={`truncate ${statusHint ? 'font-bold text-amber-300/80' : 'text-amber-100/40'}`}>{statusHint ?? hint}</span>}
       </span>
     </span>
   </a>;
@@ -195,6 +204,30 @@ export default function CommandCenterPage() {
   const database = services?.services.find(service => service.key === 'database');
   const online: boolean | null = database ? database.status === 'ONLINE' : null;
 
+  // RM Intelligence executive summary (§5.5): the EXISTING /ai/ask pipeline with the management specialist — the
+  // answer reads only what the user's profile is allowed to see, and the generative model is optional (the backend
+  // enforces the tenant's external-consent setting). Nothing here claims an action was executed.
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiText, setAiText] = useState<string | null>(null);
+  const [aiGenerative, setAiGenerative] = useState(false);
+  const askExecutive = async () => {
+    setAiBusy(true); setAiText(null);
+    try {
+      const result = await api<{ answer: string; ai?: { text: string } | null }>('/ai/ask', {
+        method: 'POST',
+        body: JSON.stringify({
+          question: 'Resumo executivo de agora: como estão vendas, caixa, estoque e integrações? O que precisa de atenção primeiro?',
+          domain: 'management',
+          useAi: aiGenerative,
+          from: overview ? overview.window.from.slice(0, 10) : undefined,
+          to: overview ? overview.window.through.slice(0, 10) : undefined,
+        }),
+      });
+      setAiText([result.answer, result.ai?.text].filter(Boolean).join('\n'));
+    } catch (error) { setAiText(errorMessage(error, 'A RM Intelligence não conseguiu responder agora.')); }
+    finally { setAiBusy(false); }
+  };
+
   return <AppShell title="RM Central de Comando">
     <div className="min-h-screen bg-[#0b0a08] p-4 text-amber-50 lg:p-8" style={{ backgroundImage: 'radial-gradient(1200px 500px at 20% -10%, rgba(217,164,65,0.12), transparent 60%), radial-gradient(900px 400px at 90% 0%, rgba(217,164,65,0.07), transparent 55%)' }}>
       <header className="mb-6 flex flex-wrap items-center justify-between gap-4">
@@ -240,14 +273,14 @@ export default function CommandCenterPage() {
 
       {!overview ? <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">{Array.from({ length: 8 }, (_, index) => <div key={index} className={`${panel} h-20 animate-pulse`} />)}</div> : <>
         <section aria-label="Indicadores" className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard icon="🛒" title={`Vendas Hoje`} value={formatMoney(cards!.salesToday.value)} hint={`${cards!.salesToday.orders} pedido(s) hoje`} href="/history" />
-          <StatCard icon="🍽️" title={`Pedidos (${days === 1 ? 'hoje' : `${days} dias`})`} value={String(cards!.ordersPeriod.count)} change={cards!.ordersPeriod.change} hint={`${cards!.openOrders} em andamento`} href="/monitor" />
-          <StatCard icon="👥" title="Clientes Ativos" value={String(cards!.customers.active)} hint={`${cards!.customers.new} novo(s) no período · ${cards!.customers.total} cadastrados`} href="/customers" />
-          <StatCard icon="💰" title="Lucro Estimado (período)" value={cards!.estimatedProfit ? formatMoney(cards!.estimatedProfit.value) : '—'} hint={cards!.estimatedProfit ? 'Recebido − pago no período' : 'Requer permissão financeira'} href="/financial" />
-          <StatCard icon="📈" title="Vendas do Mês" value={formatMoney(cards!.salesMonth.value)} href="/reports" />
-          <StatCard icon="🎯" title="Ticket Médio (período)" value={formatMoney(cards!.averageTicket.value)} href="/reports?r=profit-margin" />
-          <StatCard icon="🏦" title="Saldo Bancário Consolidado" value={cards!.banking ? formatMoney(cards!.banking.consolidated) : '—'} hint={cards!.banking ? `${cards!.banking.accounts.length} conta(s) · ${cards!.banking.unreconciled} sem conciliação` : 'Requer permissão bancária'} href="/banking" />
-          <StatCard icon="📦" title="Estoque Baixo" value={cards!.stock ? `${cards!.stock.low.count} produto(s)` : '—'} hint={cards!.stock ? `${cards!.stock.out.count} zerado(s) de ${cards!.stock.controlled} controlados` : 'Requer permissão de estoque'} href="/inventory" />
+          <StatCard icon="🛒" title="Vendas Hoje" value={cards?.salesToday ? formatMoney(cards.salesToday.value) : null} status={overview.sectionStatus.sales} permissionLabel="Financeiro/Operação" hint={cards?.salesToday ? `${cards.salesToday.orders} pedido(s) hoje` : undefined} href="/history" />
+          <StatCard icon="🍽️" title={`Pedidos (${days === 1 ? 'hoje' : `${days} dias`})`} value={cards?.ordersPeriod ? String(cards.ordersPeriod.count) : null} status={overview.sectionStatus.orders} permissionLabel="Operação" change={cards?.ordersPeriod?.change ?? undefined} hint={cards?.ordersPeriod && cards.openOrders !== null ? `${cards.openOrders} em andamento` : undefined} href="/monitor" />
+          <StatCard icon="👥" title="Clientes Ativos" value={cards?.customers ? String(cards.customers.active) : null} status={overview.sectionStatus.customers} permissionLabel="Operação" hint={cards?.customers ? `${cards.customers.new} novo(s) no período · ${cards.customers.total} cadastrados` : undefined} href="/customers" />
+          <StatCard icon="💰" title="Lucro Estimado (período)" value={cards?.estimatedProfit ? formatMoney(cards.estimatedProfit.value) : null} status={overview.sectionStatus.finance} permissionLabel="Financeiro" hint={cards?.estimatedProfit ? 'Recebido − pago no período' : undefined} href="/financial" />
+          <StatCard icon="📈" title="Vendas do Mês" value={cards?.salesMonth ? formatMoney(cards.salesMonth.value) : null} status={overview.sectionStatus.sales} permissionLabel="Operação" href="/reports" />
+          <StatCard icon="🎯" title="Ticket Médio (período)" value={cards?.averageTicket ? formatMoney(cards.averageTicket.value) : null} status={overview.sectionStatus.sales} permissionLabel="Operação" href="/reports?r=profit-margin" />
+          <StatCard icon="🏦" title="Saldo Bancário Consolidado" value={cards?.banking ? formatMoney(cards.banking.consolidated) : null} status={overview.sectionStatus.banking} permissionLabel="Financeiro (bancário)" hint={cards?.banking ? `${cards.banking.accounts.length} conta(s) · ${cards.banking.unreconciled} sem conciliação` : undefined} href="/banking" />
+          <StatCard icon="📦" title="Estoque Baixo" value={cards?.stock ? `${cards.stock.low.count} produto(s)` : null} status={overview.sectionStatus.stock} permissionLabel="Estoque" hint={cards?.stock ? `${cards.stock.out.count} zerado(s) de ${cards.stock.controlled} controlados` : undefined} href="/inventory" />
         </section>
 
         <section className="mb-5 grid gap-4 lg:grid-cols-3">
@@ -256,9 +289,9 @@ export default function CommandCenterPage() {
               <h2 className={panelTitle}>📊 Vendas dos Últimos 7 Dias</h2>
               <PanelLink href="/reports" label="Ver Detalhes" />
             </div>
-            <SalesChart points={overview.salesTrend} />
+            <SalesChart points={overview.salesTrend} degraded={overview.sectionStatus.sales === 'DEGRADED'} />
             <p className="mt-2 text-[10px] text-amber-100/40">
-              Canais no período: {overview.channels.length > 0 ? overview.channels.map(channel => `${channel.label} ${formatMoney(channel.total)} (${channel.orders})`).join(' · ') : 'nenhuma venda concluída no período'}.
+              Canais no período: {overview.channels ? (overview.channels.length > 0 ? overview.channels.map(channel => `${channel.label} ${formatMoney(channel.total)} (${channel.orders})`).join(' · ') : 'nenhuma venda concluída no período') : 'fonte de canais indisponível neste momento'}.
             </p>
           </div>
 
@@ -330,7 +363,9 @@ export default function CommandCenterPage() {
                   </span>
                 </li>)}
               </ul>
-            : <Locked label="Financeiro (bancário)" />}
+            : overview.sectionStatus.banking === 'DEGRADED'
+              ? <p className="rounded-xl border border-amber-400/30 bg-amber-400/10 p-3 text-xs font-bold text-amber-200">⚠️ Fonte bancária indisponível neste momento — veja o diagnóstico abaixo.</p>
+              : <Locked label="Financeiro (bancário)" />}
             <p className="mt-3 text-[10px] text-amber-100/40">Conciliação automática depende de credenciamento externo (Open Finance); hoje a conciliação é feita por extrato importado.</p>
           </div>
 
@@ -351,7 +386,9 @@ export default function CommandCenterPage() {
                 <li>🧯 {overview.fiscal.contingency} em contingência</li>
                 <li>⚙️ Provedor: {overview.fiscal.provider ?? 'não configurado'} · ambiente {overview.fiscal.environment.toLowerCase()}</li>
               </ul>
-            </div> : <Locked label="Fiscal" />}
+            </div> : overview.sectionStatus.fiscal === 'DEGRADED'
+              ? <p className="rounded-xl border border-amber-400/30 bg-amber-400/10 p-3 text-xs font-bold text-amber-200">⚠️ Fonte fiscal indisponível neste momento — veja o diagnóstico abaixo.</p>
+              : <Locked label="Fiscal" />}
           </div>
         </section>
 
@@ -416,6 +453,11 @@ export default function CommandCenterPage() {
               </li>)}
             </ul>
             <p className="mt-3 text-[10px] text-amber-100/40">Os especialistas usam os dados reais do restaurante e respeitam a permissão de cada perfil.</p>
+            <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-white/5 pt-2">
+              <button type="button" onClick={() => void askExecutive()} disabled={aiBusy} className={linkMore}>{aiBusy ? 'Analisando…' : '🧠 Resumo executivo agora'}</button>
+              <label className="flex items-center gap-1.5 text-[10px] text-amber-100/60"><input type="checkbox" checked={aiGenerative} onChange={event => setAiGenerative(event.target.checked)} className="h-3 w-3 accent-amber-500" />usar IA generativa</label>
+            </div>
+            {aiText && <div className="mt-2 whitespace-pre-line rounded-xl border border-amber-500/25 bg-black/50 p-2.5 text-[11px] leading-snug text-amber-100/90" role="status">{aiText}</div>}
           </div>
         </section>
       </>}

@@ -23,6 +23,13 @@ export const AUTOMATION_RULES: { key: RuleKey; label: string; financial: boolean
   { key: 'belowGoal', label: 'Projeção abaixo da meta', financial: true },
   { key: 'dailySummary', label: 'Resumo diário', financial: true },
   { key: 'weeklyReport', label: 'Relatório semanal', financial: true },
+  // RM Bancário (master scope §4.8): boletos do DDA, conciliação pendente, lembrete de importação de extrato e a
+  // previsão bancária. Executadas pelo mesmo worker, com o mesmo dedupe idempotente e histórico nas notificações.
+  { key: 'ddaDueSoon', label: 'Boletos DDA a vencer (7 dias)', financial: true },
+  { key: 'ddaOverdue', label: 'Boletos DDA vencidos', financial: true },
+  { key: 'bankUnreconciled', label: 'Lançamentos pagos sem conciliação bancária', financial: true },
+  { key: 'bankImportReminder', label: 'Lembrete semanal: importar extrato (OFX/CSV)', financial: true },
+  { key: 'bankForecast', label: 'Previsão bancária semanal (30 dias)', financial: true },
 ];
 export const FINANCIAL_RULE_KEYS = AUTOMATION_RULES.filter(rule => rule.financial).map(rule => rule.key as string);
 
@@ -70,11 +77,63 @@ export function planAutomations(insights: Insights, settings: TenantSettingsData
 
 const escapeHtml = (text: string) => text.replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char] as string));
 
+// ---- RM Bancário automations (master scope §4.8) ----
+// Banking rules read the REAL state (DDA boletos, reconciliation counters, balances) right here, one cheap indexed
+// query per rule, and follow the same idempotent dedupe as the rest: a rule notifies at most once per day
+// (once per ISO week for the weekly banking report/forecast).
+async function bankCandidates(db: PrismaClient, tenantId: string, settings: TenantSettingsData, now: Date): Promise<Candidate[]> {
+  const config = settings.automations;
+  if (!config.enabled) return [];
+  const rules = config.rules;
+  const today = localParts(now, settings.hours.timezone).day;
+  const isoWeek = `${today.slice(0, 4)}-W${Math.ceil((Number(today.slice(8, 10)) + 6) / 7)}`;
+  const inSevenDays = new Date(now.getTime() + 7 * 86_400_000);
+  const out: Candidate[] = [];
+
+  if (rules.ddaOverdue) {
+    const overdue = await prismaDdaGroup(db, tenantId, ['OVERDUE']);
+    if (overdue.count > 0) out.push({ ruleKey: 'ddaOverdue', dedupeKey: `ddaOverdue:${today}`, severity: 'CRITICAL', title: `${overdue.count} boleto(s) DDA vencido(s)`, body: `Total vencido: ${brl(overdue.total)}. Confirme o pagamento no DDA do RM Bancário ou renegocie com o fornecedor.`, href: '/banking' });
+  }
+  if (rules.ddaDueSoon) {
+    const dueSoon = await db.ddaBoleto.groupBy({ by: ['status'], where: { tenantId, status: { in: ['PENDING', 'IDENTIFIED', 'LINKED'] }, dueAt: { gte: now, lte: inSevenDays } }, _count: { _all: true }, _sum: { currentAmount: true, originalAmount: true } });
+    const count = dueSoon.reduce((sum, row) => sum + row._count._all, 0);
+    const total = dueSoon.reduce((sum, row) => sum + Number(row._sum.currentAmount ?? row._sum.originalAmount ?? 0), 0);
+    if (count > 0) out.push({ ruleKey: 'ddaDueSoon', dedupeKey: `ddaDueSoon:${today}`, severity: 'WARNING', title: `${count} boleto(s) DDA vencem em até 7 dias`, body: `Total a pagar: ${brl(total)}. Programe o pagamento; o boleto entra na conciliação quando o débito aparecer no extrato.`, href: '/banking' });
+  }
+  if (rules.bankUnreconciled) {
+    const unreconciled = await db.financialEntry.count({ where: { tenantId, status: 'PAID', reconciledAt: null, bankAccountId: { not: null } } });
+    if (unreconciled > 0) out.push({ ruleKey: 'bankUnreconciled', dedupeKey: `bankUnreconciled:${today}`, severity: 'WARNING', title: `${unreconciled} lançamento(s) pago(s) sem conciliação`, body: 'Movimentações pagas ainda não casadas com o extrato importado. Rode a conciliação (OFX/CSV) para fechar o mês sem divergências.', href: '/bank-reconciliation' });
+  }
+  if (rules.bankImportReminder) {
+    const accounts = await db.bankAccount.count({ where: { tenantId, active: true } });
+    if (accounts > 0) out.push({ ruleKey: 'bankImportReminder', dedupeKey: `bankImportReminder:${isoWeek}`, severity: 'INFO', title: 'Importação de extrato da semana', body: `${accounts} conta(s) ativa(s) aguardam a conferência semanal. Importe o extrato (OFX/CSV) no RM Bancário e confirme as correspondências.`, href: '/bank-reconciliation' });
+  }
+  if (rules.bankForecast) {
+    const [payables, receivables, accounts] = await Promise.all([
+      db.financialEntry.aggregate({ where: { tenantId, type: 'EXPENSE', status: 'OPEN', dueAt: { gte: now, lte: new Date(now.getTime() + 30 * 86_400_000) } }, _sum: { amount: true } }),
+      db.financialEntry.aggregate({ where: { tenantId, type: 'INCOME', status: 'OPEN', dueAt: { gte: now, lte: new Date(now.getTime() + 30 * 86_400_000) } }, _sum: { amount: true } }),
+      db.bankAccount.findMany({ where: { tenantId, active: true }, select: { initialBalance: true } }),
+    ]);
+    const movements = await db.financialEntry.groupBy({ by: ['bankAccountId', 'type'], where: { tenantId, status: 'PAID', bankAccountId: { not: null } }, _sum: { paidAmount: true } });
+    const delta = movements.reduce((sum, row) => sum + (row.type === 'INCOME' ? Number(row._sum.paidAmount ?? 0) : -Number(row._sum.paidAmount ?? 0)), 0);
+    const consolidated = accounts.reduce((sum, account) => sum + Number(account.initialBalance), 0) + delta;
+    const payable = Number(payables._sum.amount ?? 0); const receivable = Number(receivables._sum.amount ?? 0);
+    out.push({ ruleKey: 'bankForecast', dedupeKey: `bankForecast:${isoWeek}`, severity: 'INFO', title: 'Previsão bancária dos próximos 30 dias', body: `Saldo atual ${brl(consolidated)}; a receber ${brl(receivable)}, a pagar ${brl(payable)} (saldo final projetado ${brl(consolidated + receivable - payable)}). Valores de lançamentos em aberto — não são receitas presumidas.`, href: '/banking' });
+  }
+  return out;
+}
+
+// DDA overdue counters with the settled total (same formula the DDA panel uses).
+async function prismaDdaGroup(db: PrismaClient, tenantId: string, statuses: string[]): Promise<{ count: number; total: number }> {
+  const rows = await db.ddaBoleto.groupBy({ by: ['status'], where: { tenantId, status: { in: statuses } }, _count: { _all: true }, _sum: { currentAmount: true, originalAmount: true } });
+  return { count: rows.reduce((sum, row) => sum + row._count._all, 0), total: rows.reduce((sum, row) => sum + Number(row._sum.currentAmount ?? row._sum.originalAmount ?? 0), 0) };
+}
+
 export async function runAutomations(db: PrismaClient, tenantId: string, now = new Date()) {
   const settings = await loadSettings(db, tenantId);
   if (!settings.automations.enabled) return { created: 0, emailed: 0 };
   const insights = await loadInsights({ tenantId }, settings, now);
-  const candidates = planAutomations(insights, settings, now);
+  const candidates = [...planAutomations(insights, settings, now), ...(await bankCandidates(db, tenantId, settings, now))];
   const emailProvider = settings.automations.emailTo.length ? emailProviders.get('smtp') : undefined;
   let created = 0; let emailed = 0;
   for (const candidate of candidates) {

@@ -1,0 +1,8 @@
+src/lib/keeta-poll.ts(2,41): error TS2305: Module '"./inbound-orders"' has no exported member 'mapKeetaOrderPayload'.
+src/lib/marketplace-keeta.ts(81,85): error TS2741: Property 'method' is missing in type '{}' but required in type '{ method: "GET" | "POST"; body?: unknown; }'.
+src/lib/marketplace-rappi.ts(58,14): error TS2420: Class 'RappiProvider' incorrectly implements interface 'MarketplaceProvider'.
+  Type 'RappiProvider' is missing the following properties from type 'MarketplaceProvider': sendStatusUpdate, syncProduct
+src/lib/marketplace-rappi.ts(109,10): error TS2339: Property 'logOutcome' does not exist on type 'RappiProvider'.
+src/lib/marketplace-rappi.ts(116,10): error TS2339: Property 'logOutcome' does not exist on type 'RappiProvider'.
+src/lib/rappi-poll.ts(3,41): error TS2724: '"./inbound-orders"' has no exported member named 'mapRappiOrderPayload'. Did you mean 'mapIfoodOrderPayload'?
+src/lib/worker-health.test.ts(7,7): error TS2739: Type '{ instance: string; commit: string; beatMs: number; intervalMs: number; automationsEveryMs: number; outboxEnabled: false; sessionsMode: string; ifoodEveryMs: number; ifoodEnabled: true; }' is missing the following properties from type 'MonitorConfig': keetaEveryMs, keetaEnabled

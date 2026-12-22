@@ -24,7 +24,7 @@ const SimulatorTab = dynamic(() => import('../../components/whatsapp/simulator-t
 
 type WhatsappSettings = TenantSettings['whatsapp'];
 // Restaurants saved before the AI attendant existed have no `agent` block: show the same defaults the server applies.
-const DEFAULT_AGENT: WhatsappSettings['agent'] = { enabled: true, assistantName: '', tone: 'FRIENDLY', emojis: true, instructions: '', allowReservations: true, allowOrders: true, allowOrderChanges: true, autoConfirmReservations: false, maxPartySize: 12, maxOrderTotal: 500, orderChangeWindowMinutes: 10 };
+const DEFAULT_AGENT: WhatsappSettings['agent'] = { enabled: true, assistantName: '', tone: 'FRIENDLY', emojis: true, instructions: '', allowReservations: true, allowOrders: true, allowOrderChanges: true, autoConfirmReservations: false, maxPartySize: 12, maxOrderTotal: 500, orderChangeWindowMinutes: 10, greeting: '', greetingByPeriod: true, awayMessage: '', outsideHoursMessage: '', handoffMessage: '', returnMessage: '', showPrices: true, showAddonPrices: true, offerAddons: true, suggestCombos: true, acceptCoupons: true, useLoyalty: true };
 const tabs = [
   { key: 'connection', label: 'Conexão' },
   { key: 'conversations', label: 'Conversas' },

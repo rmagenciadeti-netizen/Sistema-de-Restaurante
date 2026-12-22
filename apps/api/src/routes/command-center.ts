@@ -121,15 +121,18 @@ commandCenterRoutes.get('/overview', async (req, res, next) => {
     const mayFiscal = can(req, 'fiscal.documents:query');
     const degraded: DegradedSection[] = [];
 
+    // Every card source degrades alone (safeSection): a transient failure or a missing structure reports the section
+    // as DEGRADED instead of turning the whole overview into a 500. The fallbacks are null on purpose — the response
+    // never invents a zero for a failed lookup (the front distinguishes real zero, absence and failure).
     const [todaySales, todayCount, monthSales, periodSales, prevSales, openOrders, channelRows, trendRows, customerTotal, customerNew, customerActiveRows, tablesActive, tablesOccupiedRows] = await Promise.all([
-      prisma.order.aggregate({ where: { ...ctx.scope, ...completed, createdAt: { gte: dayStart, lte: now } }, _sum: { total: true }, _count: true }),
-      prisma.order.count({ where: { ...ctx.scope, ...notCancelled, createdAt: { gte: dayStart, lte: now } } }),
-      prisma.order.aggregate({ where: { ...ctx.scope, ...completed, createdAt: { gte: monthStart, lte: now } }, _sum: { total: true }, _count: true }),
-      prisma.order.aggregate({ where: { ...ctx.scope, ...completed, createdAt: { gte: from, lte: now } }, _sum: { total: true }, _count: true }),
-      prisma.order.aggregate({ where: { ...ctx.scope, ...completed, createdAt: { gte: prevFrom, lt: from } }, _sum: { total: true }, _count: true }),
-      prisma.order.count({ where: { ...ctx.scope, ...open } }),
-      prisma.order.groupBy({ by: ['channel'], where: { ...ctx.scope, ...completed, createdAt: { gte: from, lte: now } }, _sum: { total: true }, _count: true }),
-      prisma.$queryRaw<Array<{ day: Date; total: Prisma.Decimal }>>(Prisma.sql`
+      safeSection('Indicadores · vendas de hoje', () => prisma.order.aggregate({ where: { ...ctx.scope, ...completed, createdAt: { gte: dayStart, lte: now } }, _sum: { total: true }, _count: true }), null, degraded),
+      safeSection('Indicadores · pedidos de hoje', () => prisma.order.count({ where: { ...ctx.scope, ...notCancelled, createdAt: { gte: dayStart, lte: now } } }), null, degraded),
+      safeSection('Indicadores · vendas do mês', () => prisma.order.aggregate({ where: { ...ctx.scope, ...completed, createdAt: { gte: monthStart, lte: now } }, _sum: { total: true }, _count: true }), null, degraded),
+      safeSection('Indicadores · vendas do período', () => prisma.order.aggregate({ where: { ...ctx.scope, ...completed, createdAt: { gte: from, lte: now } }, _sum: { total: true }, _count: true }), null, degraded),
+      safeSection('Indicadores · vendas do período anterior', () => prisma.order.aggregate({ where: { ...ctx.scope, ...completed, createdAt: { gte: prevFrom, lt: from } }, _sum: { total: true }, _count: true }), null, degraded),
+      safeSection('Indicadores · pedidos em andamento', () => prisma.order.count({ where: { ...ctx.scope, ...open } }), null, degraded),
+      safeSection('Indicadores · canais do período', () => prisma.order.groupBy({ by: ['channel'], where: { ...ctx.scope, ...completed, createdAt: { gte: from, lte: now } }, _sum: { total: true }, _count: true }), null, degraded),
+      safeSection('Indicadores · tendência de vendas', () => prisma.$queryRaw<Array<{ day: Date; total: Prisma.Decimal }>>(Prisma.sql`
         SELECT date_trunc('day', "createdAt") AS day, COALESCE(SUM(total), 0)::numeric AS total
         FROM "Order"
         WHERE "tenantId" = ${ctx.tenantId}
@@ -138,14 +141,16 @@ commandCenterRoutes.get('/overview', async (req, res, next) => {
           AND "createdAt" >= ${trendStart} AND "createdAt" <= ${now}
         GROUP BY date_trunc('day', "createdAt")
         ORDER BY day
-      `),
-      prisma.customer.count({ where: { tenantId: ctx.tenantId } }),
-      prisma.customer.count({ where: { ...ctx.scope, createdAt: { gte: from, lte: now } } }),
-      prisma.order.findMany({ where: { ...ctx.scope, ...notCancelled, createdAt: { gte: from, lte: now }, customerId: { not: null } }, distinct: ['customerId'], select: { customerId: true } }),
-      prisma.restaurantTable.count({ where: { tenantId: ctx.tenantId, active: true, ...(ctx.unitId ? { unitId: ctx.unitId } : {}) } }),
-      prisma.order.findMany({ where: { ...ctx.scope, ...open, tableId: { not: null } }, distinct: ['tableId'], select: { tableId: true } }),
+      `), null, degraded),
+      safeSection('Indicadores · clientes cadastrados', () => prisma.customer.count({ where: { tenantId: ctx.tenantId } }), null, degraded),
+      safeSection('Indicadores · clientes novos no período', () => prisma.customer.count({ where: { ...ctx.scope, createdAt: { gte: from, lte: now } } }), null, degraded),
+      safeSection('Indicadores · clientes ativos no período', () => prisma.order.findMany({ where: { ...ctx.scope, ...notCancelled, createdAt: { gte: from, lte: now }, customerId: { not: null } }, distinct: ['customerId'], select: { customerId: true } }), null, degraded),
+      safeSection('Indicadores · mesas ativas', () => prisma.restaurantTable.count({ where: { tenantId: ctx.tenantId, active: true, ...(ctx.unitId ? { unitId: ctx.unitId } : {}) } }), null, degraded),
+      safeSection('Indicadores · mesas ocupadas', () => prisma.order.findMany({ where: { ...ctx.scope, ...open, tableId: { not: null } }, distinct: ['tableId'], select: { tableId: true } }), null, degraded),
     ]);
 
+    // Same rule for the optional sections: null fallback means "this source failed" (the section reports DEGRADED);
+    // an empty array/zero means real absence. Nothing pretends to be zero when the lookup failed.
     const [incomePaid, expensePaid, openReceivables, openPayables, overdue, dueSoon, accounts, bankMovements, unreconciled, products, fiscalByStatus, fiscalSettings] = await Promise.all([
       mayFinance ? safeSection('Financeiro · recebido no período', () => prisma.financialEntry.aggregate({ where: { ...ctx.scope, type: FinancialEntryType.INCOME, status: FinancialEntryStatus.PAID, settledAt: { gte: from, lte: now } }, _sum: { paidAmount: true } }), null, degraded) : null,
       mayFinance ? safeSection('Financeiro · pago no período', () => prisma.financialEntry.aggregate({ where: { ...ctx.scope, type: FinancialEntryType.EXPENSE, status: FinancialEntryStatus.PAID, settledAt: { gte: from, lte: now } }, _sum: { paidAmount: true } }), null, degraded) : null,
@@ -153,62 +158,76 @@ commandCenterRoutes.get('/overview', async (req, res, next) => {
       mayFinance ? safeSection('Financeiro · a pagar', () => prisma.financialEntry.aggregate({ where: { ...ctx.scope, type: FinancialEntryType.EXPENSE, status: FinancialEntryStatus.OPEN }, _sum: { amount: true } }), null, degraded) : null,
       mayFinance ? safeSection('Financeiro · vencidas', () => prisma.financialEntry.aggregate({ where: { ...ctx.scope, type: FinancialEntryType.EXPENSE, status: FinancialEntryStatus.OPEN, dueAt: { lt: now } }, _sum: { amount: true }, _count: { _all: true } }), null, degraded) : null,
       mayFinance ? safeSection('Financeiro · vencem em 7 dias', () => prisma.financialEntry.aggregate({ where: { ...ctx.scope, type: FinancialEntryType.EXPENSE, status: FinancialEntryStatus.OPEN, dueAt: { gte: now, lte: new Date(now.getTime() + 7 * 86_400_000) } }, _sum: { amount: true }, _count: { _all: true } }), null, degraded) : null,
-      mayBanking ? safeSection('RM Bancário · contas', () => prisma.bankAccount.findMany({ where: { tenantId: ctx.tenantId }, orderBy: { name: 'asc' } }), [], degraded) : [],
-      mayBanking ? safeSection('RM Bancário · movimentos', () => prisma.financialEntry.groupBy({ by: ['bankAccountId', 'type'], where: { tenantId: ctx.tenantId, status: FinancialEntryStatus.PAID, bankAccountId: { not: null } }, _sum: { paidAmount: true }, _count: { _all: true } }), [], degraded) : [],
-      mayBanking ? safeSection('RM Bancário · conciliação', () => prisma.financialEntry.count({ where: { tenantId: ctx.tenantId, status: FinancialEntryStatus.PAID, reconciledAt: null, bankAccountId: { not: null } } }), 0, degraded) : 0,
-      mayStock ? safeSection('Estoque · produtos controlados', () => prisma.product.findMany({ where: { ...ctx.scope, active: true, stockControlled: true }, select: { name: true, stockQuantity: true, stockMin: true }, take: 5000 }), [] as Array<{ name: string; stockQuantity: Prisma.Decimal; stockMin: Prisma.Decimal | null }>, degraded) : [],
-      mayFiscal ? safeSection('Fiscal · situação', () => prisma.fiscalDocument.groupBy({ by: ['status'], where: { tenantId: ctx.tenantId, createdAt: { gte: new Date(now.getTime() - 30 * 86_400_000) } }, _count: { _all: true } }), [], degraded) : [],
+      mayBanking ? safeSection('RM Bancário · contas', () => prisma.bankAccount.findMany({ where: { tenantId: ctx.tenantId }, orderBy: { name: 'asc' } }), null, degraded) : null,
+      mayBanking ? safeSection('RM Bancário · movimentos', () => prisma.financialEntry.groupBy({ by: ['bankAccountId', 'type'], where: { tenantId: ctx.tenantId, status: FinancialEntryStatus.PAID, bankAccountId: { not: null } }, _sum: { paidAmount: true }, _count: { _all: true } }), null, degraded) : null,
+      mayBanking ? safeSection('RM Bancário · conciliação', () => prisma.financialEntry.count({ where: { tenantId: ctx.tenantId, status: FinancialEntryStatus.PAID, reconciledAt: null, bankAccountId: { not: null } } }), null, degraded) : null,
+      mayStock ? safeSection('Estoque · produtos controlados', () => prisma.product.findMany({ where: { ...ctx.scope, active: true, stockControlled: true }, select: { name: true, stockQuantity: true, stockMin: true }, take: 5000 }), null, degraded) : null,
+      mayFiscal ? safeSection('Fiscal · situação', () => prisma.fiscalDocument.groupBy({ by: ['status'], where: { tenantId: ctx.tenantId, createdAt: { gte: new Date(now.getTime() - 30 * 86_400_000) } }, _count: { _all: true } }), null, degraded) : null,
       mayFiscal ? safeSection('Fiscal · emitente', () => prisma.fiscalSettings.findUnique({ where: { tenantId: ctx.tenantId }, select: { environment: true, provider: true } }), null, degraded) : null,
     ]);
 
     // Bank balances with the exact same formula as RM Conexão Bancária (opening balance + PAID movements).
     const bankTotals = new Map<string, { income: number; expense: number }>();
-    for (const row of bankMovements) {
+    for (const row of bankMovements ?? []) {
       const bucket = bankTotals.get(row.bankAccountId as string) ?? { income: 0, expense: 0 };
       if (row.type === FinancialEntryType.INCOME) bucket.income += Number(row._sum.paidAmount ?? 0); else bucket.expense += Number(row._sum.paidAmount ?? 0);
       bankTotals.set(row.bankAccountId as string, bucket);
     }
-    const bankItems = accounts.map(account => {
+    const bankItems = (accounts ?? []).map(account => {
       const totals = bankTotals.get(account.id) ?? { income: 0, expense: 0 };
       return { id: account.id, name: account.name, bank: account.bank, active: account.active, balance: Number(account.initialBalance) + totals.income - totals.expense };
     });
     const bankConsolidated = bankItems.filter(item => item.active).reduce((sum, item) => sum + item.balance, 0);
 
-    const stockLow = products.filter(product => product.stockMin !== null && Number(product.stockQuantity) <= Number(product.stockMin));
-    const stockOut = products.filter(product => Number(product.stockQuantity) <= 0);
-    const fiscalCount = (status: string) => fiscalByStatus.find(row => row.status === status)?._count._all ?? 0;
+    const stockLowItems = (products ?? []).filter(product => product.stockMin !== null && Number(product.stockQuantity) <= Number(product.stockMin));
+    const stockOutItems = (products ?? []).filter(product => Number(product.stockQuantity) <= 0);
+    const fiscalCount = (status: string) => (fiscalByStatus ?? []).find(row => row.status === status)?._count._all ?? 0;
 
-    const periodTotal = Number(periodSales._sum.total ?? 0);
-    const prevTotal = Number(prevSales._sum.total ?? 0);
+    // Section health, honest per source: OK (real data), PERMISSION (the profile cannot see it), DEGRADED (the
+    // lookup failed — the value is never faked, the front shows "indisponível" for that section only).
+    const sectionStatus: Record<string, 'OK' | 'PERMISSION' | 'DEGRADED'> = {
+      sales: todaySales && todayCount !== null && monthSales && periodSales && prevSales && channelRows !== null && trendRows !== null ? 'OK' : 'DEGRADED',
+      orders: periodSales && openOrders !== null ? 'OK' : 'DEGRADED',
+      customers: customerTotal !== null && customerNew !== null && customerActiveRows !== null ? 'OK' : 'DEGRADED',
+      tables: tablesActive !== null && tablesOccupiedRows !== null ? 'OK' : 'DEGRADED',
+      finance: !mayFinance ? 'PERMISSION' : incomePaid && expensePaid && openReceivables && openPayables && overdue && dueSoon ? 'OK' : 'DEGRADED',
+      banking: !mayBanking ? 'PERMISSION' : accounts !== null && bankMovements !== null && unreconciled !== null ? 'OK' : 'DEGRADED',
+      stock: !mayStock ? 'PERMISSION' : products !== null ? 'OK' : 'DEGRADED',
+      fiscal: !mayFiscal ? 'PERMISSION' : fiscalByStatus !== null && fiscalSettings !== null ? 'OK' : 'DEGRADED',
+    };
+
+    const periodTotal = Number(periodSales?._sum.total ?? 0);
+    const prevTotal = Number(prevSales?._sum.total ?? 0);
     const salesChange = percentChange(periodTotal, prevTotal);
-    const periodOrders = periodSales._count;
-    const ordersChange = percentChange(periodOrders, prevSales._count);
-    const trend = completeTrend(trendRows.map(row => ({ day: row.day.toISOString().slice(0, 10), total: Number(row.total) })), 7, now.toISOString());
+    const periodOrders = periodSales?._count ?? 0;
+    const ordersChange = percentChange(periodOrders, prevSales?._count ?? 0);
+    const trend = trendRows ? completeTrend(trendRows.map(row => ({ day: row.day.toISOString().slice(0, 10), total: Number(row.total) })), 7, now.toISOString()) : null;
 
     const channelLabels: Record<string, string> = { POS: 'Balcão/PDV', DELIVERY: 'Entrega', TAKEAWAY: 'Retirada', WHATSAPP: 'WhatsApp', TABLE: 'Mesa' };
-    const channels = channelRows.map(row => ({ channel: row.channel, label: channelLabels[row.channel] ?? row.channel, orders: row._count, total: Number(row._sum.total ?? 0) })).sort((a, b) => b.total - a.total);
+    const channels = channelRows ? channelRows.map(row => ({ channel: row.channel, label: channelLabels[row.channel] ?? row.channel, orders: row._count, total: Number(row._sum.total ?? 0) })).sort((a, b) => b.total - a.total) : null;
 
     return res.json({
       generatedAt: now.toISOString(),
       window: { days, from: from.toISOString(), through: now.toISOString() },
+      sectionStatus,
       cards: {
-        salesToday: { value: Number(todaySales._sum.total ?? 0), orders: todayCount },
-        salesMonth: { value: Number(monthSales._sum.total ?? 0) },
-        salesPeriod: { value: periodTotal, change: salesChange },
-        ordersPeriod: { count: periodOrders, change: ordersChange },
+        salesToday: todaySales && todayCount !== null ? { value: Number(todaySales._sum.total ?? 0), orders: todayCount } : null,
+        salesMonth: monthSales ? { value: Number(monthSales._sum.total ?? 0) } : null,
+        salesPeriod: periodSales ? { value: periodTotal, change: salesChange } : null,
+        ordersPeriod: periodSales ? { count: periodOrders, change: ordersChange } : null,
         openOrders,
-        customers: { total: customerTotal, new: customerNew, active: customerActiveRows.length },
-        averageTicket: { value: periodOrders ? periodTotal / periodOrders : 0, change: null },
+        customers: customerTotal !== null && customerNew !== null && customerActiveRows !== null ? { total: customerTotal, new: customerNew, active: customerActiveRows.length } : null,
+        averageTicket: periodSales ? { value: periodOrders ? periodTotal / periodOrders : 0 } : null,
         estimatedProfit: mayFinance && incomePaid && expensePaid ? { value: Number(incomePaid._sum.paidAmount ?? 0) - Number(expensePaid._sum.paidAmount ?? 0) } : null,
-        receivables: mayFinance ? { open: Number(openReceivables?._sum.amount ?? 0), overdue: { count: overdue?._count._all ?? 0, value: Number(overdue?._sum.amount ?? 0) }, dueSoon: { count: dueSoon?._count._all ?? 0, value: Number(dueSoon?._sum.amount ?? 0) } } : null,
-        payables: mayFinance ? { open: Number(openPayables?._sum.amount ?? 0) } : null,
-        banking: mayBanking ? { accounts: bankItems, consolidated: bankConsolidated, unreconciled } : null,
-        stock: mayStock ? { controlled: products.length, low: { count: stockLow.length, items: stockLow.slice(0, 5).map(item => ({ name: item.name, stock: Number(item.stockQuantity), minimum: Number(item.stockMin ?? 0) })) }, out: { count: stockOut.length } } : null,
-        tables: { active: tablesActive, occupied: tablesOccupiedRows.length, available: Math.max(0, tablesActive - tablesOccupiedRows.length) },
+        receivables: mayFinance && openReceivables && overdue && dueSoon ? { open: Number(openReceivables._sum.amount ?? 0), overdue: { count: overdue._count._all ?? 0, value: Number(overdue._sum.amount ?? 0) }, dueSoon: { count: dueSoon._count._all ?? 0, value: Number(dueSoon._sum.amount ?? 0) } } : null,
+        payables: mayFinance && openPayables ? { open: Number(openPayables._sum.amount ?? 0) } : null,
+        banking: mayBanking && accounts !== null && bankMovements !== null && unreconciled !== null ? { accounts: bankItems, consolidated: bankConsolidated, unreconciled } : null,
+        stock: mayStock && products !== null ? { controlled: products.length, low: { count: stockLowItems.length, items: stockLowItems.slice(0, 5).map(item => ({ name: item.name, stock: Number(item.stockQuantity), minimum: Number(item.stockMin ?? 0) })) }, out: { count: stockOutItems.length } } : null,
+        tables: tablesActive !== null && tablesOccupiedRows !== null ? { active: tablesActive, occupied: tablesOccupiedRows.length, available: Math.max(0, tablesActive - tablesOccupiedRows.length) } : null,
       },
       salesTrend: trend,
       channels,
-      fiscal: mayFiscal ? {
+      fiscal: mayFiscal && fiscalByStatus !== null ? {
         authorized: fiscalCount('AUTHORIZED'), pending: fiscalCount('PENDING') + fiscalCount('PROCESSING'), rejected: fiscalCount('REJECTED'), contingency: fiscalCount('CONTINGENCY'),
         environment: fiscalSettings?.environment ?? 'HOMOLOGATION', provider: fiscalSettings?.provider ?? null,
       } : null,
@@ -242,19 +261,41 @@ commandCenterRoutes.get('/services', async (req, res, next) => {
     catch { services.push({ key: 'database', name: 'Banco de dados', status: 'OFFLINE', detail: 'Sem resposta à consulta de verificação.', href: '/integrations' }); }
 
     // Pending-migration diagnosis: this lookup never throws (to_regclass returns null for a missing table), so the
-    // panel can tell the exact action instead of a blind 500.
+    // panel can tell the exact action instead of a blind 500. The checklist covers every structure the current
+    // features read (recent modules and the columns the Central itself queries) — a deployment whose database fell
+    // behind shows the exact pending items here.
     try {
-      const structures = await prisma.$queryRaw<Array<{ dda: boolean; partner: boolean; connection: boolean; lastTest: boolean }>>`
+      const structures = await prisma.$queryRaw<Array<Record<string, boolean>>>`
         SELECT
+          to_regclass('public."Order"') IS NOT NULL AS "order",
+          EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'Order' AND column_name = 'channel') AS "orderChannel",
+          to_regclass('public."RestaurantTable"') IS NOT NULL AS "table",
+          to_regclass('public."FiscalDocument"') IS NOT NULL AS "fiscal",
+          to_regclass('public."PosDevice"') IS NOT NULL AS "pos",
+          to_regclass('public."StoreImage"') IS NOT NULL AS "storeImage",
+          to_regclass('public."WhatsappSession"') IS NOT NULL AS "whatsapp",
+          to_regclass('public."TefTransaction"') IS NOT NULL AS "tef",
+          EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'Product' AND column_name = 'stockControlled') AS "stockControlled",
+          to_regclass('public."BankAccount"') IS NOT NULL AS "bankAccount",
+          EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'FinancialEntry' AND column_name = 'bankAccountId') AS "financialBank",
+          to_regclass('public."IfoodSyncRun"') IS NOT NULL AS "ifoodRun",
+          to_regclass('public."ModuleHomologation"') IS NOT NULL AS "homologation",
           to_regclass('public."DdaBoleto"') IS NOT NULL AS "dda",
           to_regclass('public."PartnerSetup"') IS NOT NULL AS "partner",
           to_regclass('public."BankConnection"') IS NOT NULL AS "connection",
           EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'MarketplaceProviderConfig' AND column_name = 'lastTestAt') AS "lastTest"`;
       const state = structures[0];
-      const missing = [!state.dda && 'DdaBoleto (DDA)', !state.partner && 'PartnerSetup (homologação de parceiros)', !state.connection && 'BankConnection (Open Finance)', !state.lastTest && 'MarketplaceProviderConfig.lastTestAt (teste de conexão)'].filter(Boolean) as string[];
+      const labels: Record<string, string> = {
+        order: 'Order (pedidos)', orderChannel: 'Order.channel (canais)', table: 'RestaurantTable (mesas)', fiscal: 'FiscalDocument (fiscal)',
+        pos: 'PosDevice (maquininhas)', storeImage: 'StoreImage (banners da loja)', whatsapp: 'WhatsappSession (WhatsApp)', tef: 'TefTransaction (TEF)',
+        stockControlled: 'Product.stockControlled (estoque)', bankAccount: 'FinancialBankAccount (contas bancárias)', financialBank: 'FinancialEntry.bankAccountId (conciliação)',
+        ifoodRun: 'IfoodSyncRun (polling iFood)', homologation: 'ModuleHomologation (homologação de módulos)', dda: 'DdaBoleto (DDA)',
+        partner: 'PartnerSetup (homologação de parceiros)', connection: 'BankConnection (Open Finance)', lastTest: 'MarketplaceProviderConfig.lastTestAt (teste de conexão)',
+      };
+      const missing = Object.entries(state).filter(([, present]) => !present).map(([key]) => labels[key] ?? key);
       services.push(missing.length === 0
         ? { key: 'migrations', name: 'Estrutura do banco (migrations)', status: 'ONLINE', detail: 'Todas as estruturas dos módulos recentes estão aplicadas.', href: '/integrations' }
-        : { key: 'migrations', name: 'Estrutura do banco (migrations)', status: 'AWAITING_SETUP', detail: `Migrations pendentes no banco de produção: ${missing.join(', ')}. Ação: rode \`npm run db:deploy\` no Shell do serviço da API (Render) com a DATABASE_DIRECT_URL, ou aplique pelo pipeline. Os blocos dependentes ficam degradados até lá.`, href: '/integrations' });
+        : { key: 'migrations', name: 'Estrutura do banco (migrations)', status: 'AWAITING_SETUP', detail: `Estruturas pendentes no banco de produção: ${missing.join(', ')}. Ação: rode \`npm run db:deploy\` no Shell do serviço da API (Render) com a DATABASE_DIRECT_URL, ou aplique pelo pipeline. Os blocos dependentes ficam degradados até lá.`, href: '/integrations' });
     } catch (error) {
       services.push({ key: 'migrations', name: 'Estrutura do banco (migrations)', status: 'DEGRADED', detail: 'Não foi possível verificar as estruturas do banco.', href: '/integrations' });
       console.error('[command-center] migration diagnosis failed:', error instanceof Error ? error.stack : error);

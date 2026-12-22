@@ -1,0 +1,20 @@
+RM Restaurant API listening on port 4000
+module catalog: 1 module(s) added automatically
+command center: module granted to 1 company(ies) automatically
+[whatsapp] this process is now the WhatsApp session manager
+[whatsapp] sessions=0 []
+[whatsapp] sessions=1 [f59df7de:DISCONNECTED/DISCONNECTED/never-paired]
+[whatsapp] sessions=2 [f59df7de:DISCONNECTED/DISCONNECTED/never-paired df7fe09f:DISCONNECTED/DISCONNECTED/never-paired]
+[whatsapp] sessions=1 [df7fe09f:DISCONNECTED/DISCONNECTED/never-paired]
+[whatsapp] sessions=0 []
+[baileys:c27d1994] connecting (WhatsApp Web version 2.3000.1060042243)
+[whatsapp] sessions=1 [c27d1994:CONNECTED/CONNECTED/paired/opening]
+[whatsapp] tenant c27d1994-5a29-4438-9545-dbeed02ce93e WhatsApp asked for a new QR Code: the saved pairing no longer works
+[whatsapp] sessions=1 [c27d1994:DISCONNECTED/LOGGED_OUT/never-paired/error="O pareamento deste número se perdeu (o WhatsApp pediu um novo QR Code)"]
+[whatsapp] sessions=0 []
+[baileys:8cba2d5d] connecting (WhatsApp Web version 2.3000.1060042243)
+[whatsapp] sessions=1 [8cba2d5d:CONNECTED/CONNECTED/never-paired/opening]
+[baileys:c660e223] connecting (WhatsApp Web version 2.3000.1060042243)
+[whatsapp] sessions=2 [8cba2d5d:CONNECTED/QR_READY/never-paired/opening c660e223:CONNECTED/CONNECTED/paired/opening]
+[whatsapp] sessions=0 []
+[whatsapp] another manager took over: standing by

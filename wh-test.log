@@ -1,0 +1,18 @@
+✔ no heartbeat ever recorded: the worker is reported as absent (1.4673ms)
+✔ a fresh heartbeat with every task succeeding is up and exposes progress counters (5.3584ms)
+✔ the WhatsApp sockets prove themselves with counters (messages seen, stored, answered, closes) and nothing that identifies a restaurant or a customer (2.1342ms)
+✔ a stale heartbeat means down, and so does a worker that announced it stopped (0.5232ms)
+✔ alive but not processing is degraded: a failing task or one that stopped succeeding (1.123ms)
+✔ a task that has not run yet is pending during start-up and stale afterwards (0.4375ms)
+✔ a heartbeat row without usable details is degraded, never trusted (0.2195ms)
+✔ the monitor counts runs, reports recoveries and keeps the last error only while failing (0.4707ms)
+✔ describeError keeps the code and the first useful line, and stays short (0.3914ms)
+ℹ tests 9
+ℹ suites 0
+ℹ pass 9
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 352.5242
+EXIT=0 

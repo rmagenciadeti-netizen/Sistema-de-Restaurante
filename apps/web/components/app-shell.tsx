@@ -7,6 +7,7 @@ import { api, clearSessionCookie, isAdminApp, tokenStorageKey, unitStorageKey, u
 import { alwaysVisibleHrefs, flows, hrefAllowed, hrefVisible, menuGroups, moduleIcon, moduleLabel, pathOf, topTabs, type MenuGroup } from '../lib/menu-catalog';
 import { RmLogo } from './rm-logo';
 import { NotificationBell } from './notification-bell';
+import { AlertCenter } from './alert-center';
 import { GuideHelp } from './guide-help';
 import { UnitSwitcher } from './access/unit-switcher';
 import { isStoreOpen } from '../lib/settings';
@@ -198,6 +199,8 @@ export function AppShell({ title, children }: { title: string; children: React.R
           <footer className="mt-8 print:hidden"><div className="rm-gold-line" /><p className="mt-3 flex flex-wrap items-center justify-center gap-x-3 text-center text-xs rm-muted"><RmLogo variant="mark" className="h-6 w-7" /><span>RM Agência de TI · Tecnologia que impulsiona seu negócio</span></p></footer>
         </main>
       </div>
+      {/* Central Global de Atendimento e Alertas: presente em todas as telas autenticadas do RM Restaurant, em qualquer módulo aberto. */}
+      {!masterMode && <AlertCenter />}
     </div>
   );
 }

@@ -114,6 +114,7 @@ model Tenant {
   ddaBoletos            DdaBoleto[]
   partnerSetups         PartnerSetup[]
   bankConnections       BankConnection[]
+  partnerSyncRuns       PartnerSyncRun[]
   profile               TenantProfile?
   commercialTerms       TenantCommercialTerms?
   contracts             Contract[]
@@ -2843,6 +2844,38 @@ model PartnerSetup {
 
   @@unique([tenantId, provider])
   @@index([tenantId, status])
+}
+
+// Scheduled polling per provider/company/unit (KEETA Open Delivery today; reusable by any future poller): the row is
+// the lease (only one active run per tenant+unit, `running` with a `runningUntil` deadline) and the history (last
+// outcome, counters, consecutive failures and the backoff `nextAttemptAt`). Additive; no existing table is altered.
+model PartnerSyncRun {
+  id                  String    @id @default(uuid())
+  tenantId            String
+  provider            String
+  unitId              String
+  running             Boolean   @default(false)
+  runningUntil        DateTime?
+  lastStartedAt       DateTime?
+  lastFinishedAt      DateTime?
+  lastStatus          String?
+  lastError           String?
+  eventsReceived      Int       @default(0)
+  ordersCreated       Int       @default(0)
+  duplicates          Int       @default(0)
+  failed              Int       @default(0)
+  ignored             Int       @default(0)
+  acknowledged        Int       @default(0)
+  runs                Int       @default(0)
+  totalCreated        Int       @default(0)
+  consecutiveFailures Int       @default(0)
+  nextAttemptAt       DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+  tenant              Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, provider, unitId])
+  @@index([tenantId, provider])
 }
 
 // ---- RM Bancário · Open Finance connections ----

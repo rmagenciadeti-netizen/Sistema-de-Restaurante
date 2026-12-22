@@ -1,0 +1,3 @@
+apps/web/app/command-center/page.tsx:268:            <SalesChart points={overview.salesTrend} degraded={overview.sectionStatus.sales === 'DEGRADED'} />
+apps/web/app/command-center/page.tsx:270:              Canais no período: {overview.channels ? (overview.channels.length > 0 ? overview.channels.map(channel => `${channel.label} ${formatMoney(channel.total)} (${channel.orders})`).join(' · ') : 'nenhuma venda concluída no período') : 'fonte de canais indisponível neste momento'}.
+apps/web/app/command-center/page.tsx:419:              {overview.ai.map(domain => <li key={domain.key}>

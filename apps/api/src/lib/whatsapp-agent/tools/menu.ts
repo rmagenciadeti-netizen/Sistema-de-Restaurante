@@ -224,7 +224,10 @@ export const updateOrderDraft = defineTool({
     }
     if (args.changeFor) ctx.memory.payment = { ...ctx.memory.payment, changeFor: args.changeFor };
     if (args.notes) draft.notes = args.notes;
-    if (args.couponCode) draft.couponCode = args.couponCode.toUpperCase();
+    if (args.couponCode) {
+      if (!ctx.agent.acceptCoupons) { restore(); return fail('COUPONS_NOT_ACCEPTED', 'Este restaurante não aceita cupom pelo atendimento automático. Explique com educação; se o cliente insistir, ofereça chamar um atendente.'); }
+      draft.couponCode = args.couponCode.toUpperCase();
+    }
     if (args.unschedule) draft.scheduledFor = undefined;
     if (args.scheduledDate && args.scheduledTime) draft.scheduledFor = toInstant(args.scheduledDate, args.scheduledTime, tzOf(ctx)).toISOString();
     else if (args.scheduledDate || args.scheduledTime) { restore(); return fail('SCHEDULE_INCOMPLETE', 'Para agendar informe dia (scheduledDate) e hora (scheduledTime) juntos.'); }

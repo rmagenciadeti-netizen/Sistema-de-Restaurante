@@ -1,0 +1,597 @@
+{
+ "info": {
+  "title": "Keeta Open Delivery API",
+  "version": "v.1.0.7",
+  "contact": {
+   "name": "Keeta Developer Website",
+   "email": "https://developers.mykeeta.com/"
+  }
+ },
+ "securitySchemes": {
+  "OAuth2": {
+   "type": "oauth2",
+   "description": "O OAuth2 deve ser o método padrão de autenticação entre as partes.\n- Para os endpoints de **ORDERS** e **MERCHANT**, a **Keeta** é responsável pelas credenciais e pela geração do token.\n- Para os endpoints de **LOGISTICS**, o **Logistics Service** será responsável por gerenciar essas informações.\n> Webhooks são uma exceção e possuem seu próprio método de autenticação, sem uso de OAuth.\n\nNo momento desta versão, apenas um escopo será usado para todos os endpoints: `od.all`.\n### Geração de um token de Client Credentials\nPara gerar um token de client credentials, o **Software Service** do merchant deve obter o **clientId** e o **clientSecret** de uma empresa **Keeta** ou **Logistics Service** e acessar o endpoint [/oauth/token](#operation/getToken).\n> A **Keeta** fornece um par de credenciais `clientId` e `clientSecret` para o **Software Service**. Cada **Software Service** recebe apenas um client_id e um client_secret.\n### Uso\nO campo **accessToken** conterá o token usado para autenticar nas APIs do **Open Delivery**. Depois de obter este token, informe-o no header “Authorization” das requisições aos endpoints que exigem escopos de client credentials.\nO campo **expiresIn** indica o tempo de vida do token de acesso, em segundos. Esse valor deve ser armazenado em cache e reutilizado nas requisições até (ou pouco antes de) a expiração, e não gerado novamente a cada requisição.\n```\ncurl \n -H 'authorization: Bearer <TOKEN>' \n https://{baseURL}/v1/events:polling\n```\n> O Refresh Token não está disponível nesta versão.",
+   "flows": {
+    "clientCredentials": {
+     "tokenUrl": "oauth/token",
+     "scopes": {
+      "od.all": "Acesso a todas as APIs do **Open Delivery**"
+     }
+    }
+   }
+  },
+  "apiKey": {
+   "type": "apiKey",
+   "description": "A apiKey é uma chave que deve ser gerada pelo host do endpoint e repassada aos seus clientes. Cada cliente do endpoint pode ter sua própria chave. A criação e o conteúdo da chave são de responsabilidade do host do endpoint.\n> No momento desta versão, apenas o endpoint **[GET /v1/merchant](#operation/getMerchant)** pode exigir autenticação via apiKey.",
+   "in": "header",
+   "name": "X-API-KEY"
+  },
+  "Sig": {
+   "type": "apiKey",
+   "description": "Para reforçar a segurança geral, a Keeta exige que os **Software Services** incluam uma assinatura no header ao fazer requisições à Keeta. <br>A assinatura deve ser gerada da seguinte forma: hash SHA256 do corpo da requisição, usando o client secret como chave.",
+   "in": "header",
+   "name": "X-App-Signature"
+  }
+ },
+ "paths": [
+  {
+   "path": "/oauth/token",
+   "methods": [
+    {
+     "m": "post",
+     "summary": "Obter access token",
+     "opId": "getToken",
+     "params": [],
+     "reqBody": [
+      "application/json"
+     ],
+     "sec": []
+    }
+   ]
+  },
+  {
+   "path": "/oauth/authorization/url",
+   "methods": [
+    {
+     "m": "get",
+     "summary": "Obter URL de autorização",
+     "opId": "getAuthorizationUrl",
+     "params": [
+      {
+       "name": "clientId",
+       "in": "query",
+       "required": true
+      },
+      {
+       "name": "redirectUri",
+       "in": "query"
+      }
+     ],
+     "sec": []
+    }
+   ]
+  },
+  {
+   "path": "/oauth/authorized/{authId}/merchantInfo",
+   "methods": [
+    {
+     "m": "get",
+     "summary": "Listar lojas autorizadas",
+     "opId": "getMerchantInfo",
+     "params": [
+      {
+       "name": "authId",
+       "in": "path",
+       "required": true
+      },
+      {
+       "name": "pageNum",
+       "in": "query",
+       "required": false
+      },
+      {
+       "name": "pageSize",
+       "in": "query",
+       "required": false
+      }
+     ],
+     "sec": [
+      {
+       "OAuth2": [
+        "od.all"
+       ],
+       "Sig": []
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "path": "/webhook/authorization",
+   "methods": [
+    {
+     "m": "post",
+     "summary": "Notificação de mudança de autorização",
+     "opId": "receiveAuthorizationWebhook",
+     "params": [
+      {
+       "name": "X-App-Signature",
+       "in": "header",
+       "required": true
+      }
+     ],
+     "reqBody": [
+      "application/json"
+     ],
+     "sec": []
+    }
+   ]
+  },
+  {
+   "path": "/v1/merchantOnboarding",
+   "methods": [
+    {
+     "m": "put",
+     "summary": "Registrar/atualizar merchant",
+     "opId": "putMerchantOnboarding",
+     "params": [
+      {
+       "name": "merchantId",
+       "in": "query",
+       "required": true
+      }
+     ],
+     "reqBody": [
+      "application/json"
+     ],
+     "sec": [
+      {
+       "OAuth2": [
+        "od.all"
+       ],
+       "Sig": []
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "path": "/v1/merchant",
+   "methods": [
+    {
+     "m": "get",
+     "summary": "Dados do merchant",
+     "opId": "getMerchant",
+     "params": [],
+     "sec": [
+      {},
+      {
+       "apiKey": []
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "path": "/v1/merchantUpdate/{merchantId}",
+   "methods": [
+    {
+     "m": "post",
+     "summary": "Notificar atualização",
+     "opId": "merchantUpdate",
+     "params": [
+      {
+       "name": "merchantId",
+       "in": "path",
+       "required": true
+      }
+     ],
+     "reqBody": [
+      "application/json"
+     ],
+     "sec": [
+      {
+       "OAuth2": [
+        "od.all"
+       ],
+       "Sig": []
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "path": "/v1/merchant/{id}/status",
+   "methods": [
+    {
+     "m": "get",
+     "summary": "Status e horários do merchant",
+     "opId": "merchantStatus",
+     "params": [
+      {
+       "name": "id",
+       "in": "path",
+       "required": true
+      }
+     ],
+     "sec": [
+      {
+       "OAuth2": [
+        "od.all"
+       ],
+       "Sig": []
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "path": "/v1/merchant/image/upload",
+   "methods": [
+    {
+     "m": "post",
+     "summary": "Upload de imagem",
+     "opId": "ImageUpload",
+     "params": [
+      {
+       "name": "merchantId",
+       "in": "query",
+       "required": true
+      }
+     ],
+     "reqBody": [
+      "application/json"
+     ],
+     "sec": [
+      {
+       "OAuth2": [
+        "od.all"
+       ],
+       "Sig": []
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "path": "/v1/events:polling",
+   "methods": [
+    {
+     "m": "get",
+     "summary": "Buscar novos eventos",
+     "opId": "pollingEvents",
+     "params": [
+      {
+       "name": "x-polling-merchants",
+       "in": "header",
+       "required": false
+      },
+      {
+       "name": "eventType",
+       "in": "query"
+      }
+     ],
+     "sec": [
+      {
+       "OAuth2": [
+        "od.all"
+       ],
+       "Sig": []
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "path": "/v1/events/acknowledgment",
+   "methods": [
+    {
+     "m": "post",
+     "summary": "Confirmar eventos",
+     "opId": "pollingAcknowledgment",
+     "params": [],
+     "reqBody": [],
+     "sec": [
+      {
+       "OAuth2": [
+        "od.all"
+       ],
+       "Sig": []
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "path": "/v1/orders/{orderId}",
+   "methods": [
+    {
+     "m": "get",
+     "summary": "Detalhes do pedido",
+     "opId": "orderDetails",
+     "params": [
+      {
+       "name": "orderId",
+       "in": "path",
+       "required": true
+      }
+     ],
+     "sec": [
+      {
+       "OAuth2": [
+        "od.all"
+       ],
+       "Sig": []
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "path": "/v1/orders/{orderId}/confirm",
+   "methods": [
+    {
+     "m": "post",
+     "summary": "Confirmar pedido",
+     "opId": "confirmOrder",
+     "params": [
+      {
+       "name": "orderId",
+       "in": "path",
+       "required": true
+      }
+     ],
+     "reqBody": [
+      "application/json"
+     ],
+     "sec": [
+      {
+       "OAuth2": [
+        "od.all"
+       ],
+       "Sig": []
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "path": "/v1/orders/{orderId}/readyForPickup",
+   "methods": [
+    {
+     "m": "post",
+     "summary": "Pedido pronto",
+     "opId": "orderReady",
+     "params": [
+      {
+       "name": "orderId",
+       "in": "path",
+       "required": true
+      }
+     ],
+     "sec": [
+      {
+       "OAuth2": [
+        "od.all"
+       ],
+       "Sig": []
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "path": "/v1/orders/{orderId}/dispatch",
+   "methods": [
+    {
+     "m": "post",
+     "summary": "Pedido despachado",
+     "opId": "dispatchOrder",
+     "params": [
+      {
+       "name": "orderId",
+       "in": "path",
+       "required": true
+      }
+     ],
+     "reqBody": [
+      "application/json"
+     ],
+     "sec": [
+      {
+       "OAuth2": [
+        "od.all"
+       ],
+       "Sig": []
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "path": "/v1/orders/{orderId}/delivered",
+   "methods": [
+    {
+     "m": "post",
+     "summary": "Pedido entregue",
+     "opId": "orderDelivered",
+     "params": [
+      {
+       "name": "orderId",
+       "in": "path",
+       "required": true
+      }
+     ],
+     "sec": [
+      {
+       "OAuth2": [
+        "od.all"
+       ],
+       "Sig": []
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "path": "/v1/orders/{orderId}/tracking",
+   "methods": [
+    {
+     "m": "post",
+     "summary": "Atualizações da entrega",
+     "opId": "sendDeliveryUpdates",
+     "params": [
+      {
+       "name": "orderId",
+       "in": "path",
+       "required": true
+      }
+     ],
+     "reqBody": [
+      "application/json"
+     ],
+     "sec": [
+      {
+       "OAuth2": [
+        "od.all"
+       ],
+       "Sig": []
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "path": "/v1/orders/{orderId}/requestCancellation",
+   "methods": [
+    {
+     "m": "post",
+     "summary": "Solicitar cancelamento",
+     "opId": "requestCancellation",
+     "params": [
+      {
+       "name": "orderId",
+       "in": "path",
+       "required": true
+      }
+     ],
+     "reqBody": [],
+     "sec": [
+      {
+       "OAuth2": [
+        "od.all"
+       ],
+       "Sig": []
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "path": "/v1/orders/{orderId}/acceptRefund",
+   "methods": [
+    {
+     "m": "post",
+     "summary": "Aceitar reembolso",
+     "opId": "acceptRefund",
+     "params": [
+      {
+       "name": "orderId",
+       "in": "path",
+       "required": true
+      }
+     ],
+     "sec": [
+      {
+       "OAuth2": [
+        "od.all"
+       ],
+       "Sig": []
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "path": "/v1/orders/{orderId}/rejectRefund",
+   "methods": [
+    {
+     "m": "post",
+     "summary": "Recusar reembolso",
+     "opId": "rejectRefund",
+     "params": [
+      {
+       "name": "orderId",
+       "in": "path",
+       "required": true
+      }
+     ],
+     "reqBody": [],
+     "sec": [
+      {
+       "OAuth2": [
+        "od.all"
+       ],
+       "Sig": []
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "path": "/v1/newEvent",
+   "methods": [
+    {
+     "m": "post",
+     "summary": "Webhook de novo evento",
+     "opId": "newEvent",
+     "params": [
+      {
+       "name": "X-App-Id",
+       "in": "header",
+       "required": true
+      },
+      {
+       "name": "X-App-MerchantId",
+       "in": "header",
+       "required": true
+      },
+      {
+       "name": "X-App-Signature",
+       "in": "header",
+       "required": true
+      }
+     ],
+     "reqBody": [
+      "application/json"
+     ],
+     "sec": [
+      {}
+     ]
+    }
+   ]
+  },
+  {
+   "path": "/v1/batchDecrypt",
+   "methods": [
+    {
+     "m": "post",
+     "summary": "Descriptografar dados",
+     "opId": "batchDecrypt",
+     "params": [],
+     "reqBody": [
+      "application/json"
+     ],
+     "sec": [
+      {
+       "OAuth2": [
+        "od.all"
+       ],
+       "Sig": []
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

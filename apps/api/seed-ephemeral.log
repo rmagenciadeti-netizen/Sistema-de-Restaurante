@@ -1,0 +1,6 @@
+
+> @rm-restaurant/api@1.0.0 seed:dev-operator
+> tsx src/seed-dev-operator.ts
+
+Dev operator ready: operador@example.com
+EXIT=0  

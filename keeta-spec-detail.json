@@ -1,0 +1,1298 @@
+{
+ "getToken": {
+  "path": "/oauth/token",
+  "method": "post",
+  "desc": "Host: **Keeta**. Lembre-se: o token só dá acesso a dados de merchants que autorizaram sua aplicação.\n\n**Corpo (`application/json`) — varia conforme o `grant_type`:**\n\n| Campo | Tipo | `app_level_token` | `shop_level_authorization_code` | `refresh_token` |\n| --- | --- | --- | --- | --- |\n| `client_id` | string | obrigatório | obrigatório | obrigatório |\n| `grant_type` | string | `app_level_token` | `shop_level_authorization_code` | `refresh_token` |\n| `client_secret` | string | obrigatório | — | — |\n| `authorization_code` | string | — | obrigatório | — |\n| `refresh_token` | string | — | — | obrigatório |\n\n**Resposta `200`:**\n\n| Campo | Tipo | Descrição |\n| --- | --- | --- |\n| `access_token` | string | Token de acesso |\n| `token_type` | string | Sempre `bearer` |\n| `expires_in` | integer | Validade em segundos |\n| `refresh_token` | string | Retornado só nos modos `shop_level_authorization_code` e `refresh_token` |\n\nErros: `401` (credenciais inválidas), `503` (serviço indisponível/manutenção).\n\n```shell\ncurl -X POST https://open.mykeeta.com/api/open/opendelivery/oauth/token \\\n  -H \"Content-Type: application/json\" \\\n  -H \"X-App-Signature: <assinatura>\" \\\n  -d '{\"client_id\":\"<seu_client_id>\",\"client_secret\":\"<seu_client_secret>\",\"grant_type\":\"app_level_token\"}'\n```",
+  "reqBody": {
+   "oneOf": [
+    {
+     "$ref": "#/components/schemas/ClientCredentialsRequest"
+    },
+    {
+     "$ref": "#/components/schemas/ShopLevelAuthorizationCodeRequest"
+    },
+    {
+     "$ref": "#/components/schemas/RefreshTokenRequest"
+    }
+   ],
+   "discriminator": {
+    "propertyName": "grant_type",
+    "mapping": {
+     "app_level_token": "#/components/schemas/ClientCredentialsRequest",
+     "shop_level_authorization_code": "#/components/schemas/ShopLevelAuthorizationCodeRequest",
+     "refresh_token": "#/components/schemas/RefreshTokenRequest"
+    }
+   }
+  },
+  "resps": [
+   "200",
+   "401",
+   "503"
+  ]
+ },
+ "receiveAuthorizationWebhook": {
+  "path": "/webhook/authorization",
+  "method": "post",
+  "desc": "**Este endpoint é implementado por você** (Host: **Software Service**). A Keeta chama quando um merchant adiciona ou cancela a autorização de uma loja.\n\n**Configuração:** no Dev Portal, seção de webhooks. Configure apenas para **Formal Store**: evento **1301** = nova autorização; **1302** = cancelamento de autorização.\n\nHeader: `X-App-Signature` (obrigatório).\n\n| Campo | Tipo | Descrição |\n| --- | --- | --- |\n| `clientId` | integer | ID da aplicação |\n| `authId` | string | ID da sessão de autorização |\n| `opType` | integer | `1` = autorização adicionada; `2` = autorização cancelada |\n| `shopId` | integer | ID da loja |\n| `shopName` | string | Nome da loja |\n| `createTime` | integer | Timestamp do evento em milissegundos |\n\n**Requisitos:** responder `200` em até ~5 s, com JSON contendo `code` e `message`. Boas práticas: idempotência por `authId` + `opType`, processar a regra de negócio de forma assíncrona, registrar logs e monitorar falhas. Respostas previstas: `200`, `400` (formato inválido), `500`.",
+  "params": [
+   {
+    "in": "header",
+    "name": "X-App-Signature",
+    "required": true,
+    "schema": {
+     "type": "string",
+     "format": "SHA256",
+     "description": "Hash SHA256 do corpo da requisição, usando o client secret como chave"
+    }
+   }
+  ],
+  "reqBody": {
+   "$ref": "#/components/schemas/WebhookNotification"
+  },
+  "resps": [
+   "200",
+   "400",
+   "500"
+  ]
+ },
+ "pollingEvents": {
+  "path": "/v1/events:polling",
+  "method": "get",
+  "desc": "Host: **Keeta**. Pré-requisito: lojas registradas com [PUT /v1/merchantOnboarding](/apis/opendelivery/merchantendpoints/putmerchantonboarding).\n\n| Parâmetro | Onde | Descrição |\n| --- | --- | --- |\n| `x-polling-merchants` | header (array) | IDs dos merchants **no seu sistema** a consultar (os mesmos do onboarding) |\n| `eventType` | query (array) | Filtra tipos; os demais são confirmados automaticamente e omitidos. Omita ou envie com valor — **nunca vazio** |\n\nResposta `200` — lista de eventos:\n\n| Campo | Tipo | Descrição |\n| --- | --- | --- |\n| `eventId` | string | ID único do evento |\n| `eventType` | string | Ver Tipos de evento no Guia de Desenvolvimento |\n| `orderId` | string | ID do pedido (gerado pela Keeta) |\n| `orderURL` | string | URL dos detalhes do pedido |\n| `createdAt` | string | Data/hora UTC, ISO 8601 |\n| `sourceAppId` | string | App Keeta de origem (útil para hubs) |\n| `virtualBrand` | string | ID alternativo do merchant (ex.: dark kitchen com várias marcas) |\n| `metadata` | string (JSON) | Presente em alguns eventos (`CANCELLED`, `USER_REFUND_REQUEST`, `PICKUP_ONGOING`, `RECOMMENDED_PREPARATION_START`) |\n\nRespostas: `200`, `204`, `400`, `401`, `403`, `503`.",
+  "params": [
+   {
+    "name": "x-polling-merchants",
+    "in": "header",
+    "required": false,
+    "schema": {
+     "type": "array",
+     "description": "Subconjunto de merchants dos quais buscar eventos. Deve ser omitido ou não vazio.",
+     "items": {
+      "type": "string",
+      "description": "Identificador único. Identifica o merchant nos diferentes sistemas com os quais ele se comunica.  \nEste id deve ser gerado pelo Software Service do merchant.\n\n> O Software Service deve garantir que o merchantId seja único.\n\n> Se isso não for possível, recomenda-se usar pelo menos um UUID.",
+      "minLength": 36,
+      "maxLength": 100,
+      "example": "22815773000169-dbc7e35a-c936-4665-9e13-eb55eb8b6824"
+     },
+     "maxItems": 100
+    }
+   },
+   {
+    "name": "eventType",
+    "in": "query",
+    "schema": {
+     "type": "array",
+     "description": "Tipos de evento desejados. Todos os demais eventos não selecionados por grupo serão confirmados automaticamente e omitidos da resposta. \nDeve ser omitido ou não vazio.\n\n**Definições dos tipos de evento:**\n> `CREATED` : Pedido criado.\\\n> `CONFIRMED` : Pedido confirmado.       \n> `READY_FOR_PICKUP`: Pedido pronto para retirada pelo cliente ou pelo entregador.\\\n> `DISPATCHED` : Pedido saiu para entrega.\\\n> `PICKED_UP` : Pedido retirado pelo cliente. Como não há atualmente cenário de retirada própria, o evento **PICKED_UP** não será recebido.\\\n> `DELIVERED` : Pedido entregue ao cliente.\\\n> `CONCLUDED` : Pedido concluído.\\\n> `CANCELLATION_REQUESTED` : Enviado pelo Software Service à Keeta.\\\n> `CANCELLED` : Quando o pedido é de fato cancelado.\\\n> `USER_REFUND_REQUEST` : Enviado pela Keeta ao Software Service.\\\n> `REFUNDED` : Enviado pela Keeta ao Software Service.\\\n> `REFUND_FAILED` : Enviado pela Keeta ao Software Service.\\\n> `RECOMMENDED_PREPARATION_START` : Enviado pela Keeta para notificar o merchant a iniciar imediatamente o preparo na cozinha.",
+     "items": {
+      "type": "string",
+      "description": "O tipo do evento. **[Clique aqui](#operation/pollingEvents)** para a definição de cada tipo.",
+      "enum": [
+       "CREATED",
+       "CONFIRMED",
+       "DISPATCHED",
+       "READY_FOR_PICKUP",
+       "PICKED_UP",
+       "DELIVERED",
+       "CONCLUDED",
+       "CANCELLATION_REQUESTED",
+       "CANCELLED",
+       "USER_REFUND_REQUEST",
+       "REFUNDED",
+       "REFUND_FAILED",
+       "RECOMMENDED_PREPARATION_START"
+      ]
+     },
+     "maxItems": 13
+    }
+   }
+  ],
+  "resps": [
+   "200",
+   "204",
+   "400",
+   "401",
+   "403",
+   "503"
+  ]
+ },
+ "pollingAcknowledgment": {
+  "path": "/v1/events/acknowledgment",
+  "method": "post",
+  "desc": "Host: **Keeta**. Corpo: lista de objetos com `id` (eventId), `orderId` e `eventType`. Resposta `202`. Erros: `400`, `401`, `403`, `404`, `503`.\n\n```json\n[\n  { \"id\": \"evt-8f2a1c\", \"orderId\": \"783441058793308\", \"eventType\": \"CREATED\" }\n]\n```",
+  "resps": [
+   "202",
+   "400",
+   "401",
+   "403",
+   "404",
+   "503"
+  ]
+ },
+ "confirmOrder": {
+  "path": "/v1/orders/{orderId}/confirm",
+  "method": "post",
+  "desc": "Host: **Keeta**.\n\n| Campo | Obrig. | Descrição |\n| --- | --- | --- |\n| `createdAt` | sim | Data/hora UTC da criação do pedido |\n| `orderExternalCode` | sim | Código do pedido no seu sistema |\n| `reason` | não | Texto livre (ex.: atendente que aceitou) |\n| `preparationTime` | não | Tempo estimado de preparo, em minutos |\n\n```json\n{ \"createdAt\": \"2026-10-13T20:42:00Z\", \"orderExternalCode\": \"PDV-000457\", \"reason\": \"Aceito por Ana (caixa 1)\", \"preparationTime\": 20 }\n```\n\nResposta `202` → espere `CONFIRMED`. Erros: `400`, `401`, `403`, `404`, `422` (estado inválido ou repetido), `503`.",
+  "params": [
+   {
+    "name": "orderId",
+    "in": "path",
+    "required": true,
+    "schema": {
+     "type": "string",
+     "description": "Identificador único do pedido. O ID do pedido é gerado pela Keeta."
+    }
+   }
+  ],
+  "reqBody": {
+   "$ref": "#/components/schemas/OrderConfirmed"
+  },
+  "resps": [
+   "202",
+   "400",
+   "401",
+   "403",
+   "404",
+   "422",
+   "503"
+  ]
+ },
+ "orderReady": {
+  "path": "/v1/orders/{orderId}/readyForPickup",
+  "method": "post",
+  "desc": "Host: **Keeta**. Sem corpo. `202` → espere `READY_FOR_PICKUP`.\n\nErros: `400`, `401`, `403`, `404`, `422` (estado inválido ou repetido), `503`.",
+  "params": [
+   {
+    "name": "orderId",
+    "in": "path",
+    "required": true,
+    "schema": {
+     "type": "string",
+     "description": "Identificador único do pedido. O ID do pedido é gerado pela Keeta."
+    }
+   }
+  ],
+  "resps": [
+   "202",
+   "400",
+   "401",
+   "403",
+   "404",
+   "422",
+   "503"
+  ]
+ },
+ "dispatchOrder": {
+  "path": "/v1/orders/{orderId}/dispatch",
+  "method": "post",
+  "desc": "Host: **Keeta**. Use somente quando a logística é do merchant (entrega própria ou 3PL contratado por ele), após o aceite do pedido.\n\nCorpo opcional `deliveryTrackingInfo`:\n\n| Bloco | Campos |\n| --- | --- |\n| `event` | `type` (`DELIVERY_ONGOING`, `ARRIVED_AT_CUSTOMER`, `ORDER_DELIVERED`, `CANCELLED`), `message`, `datetime` |\n| `problem` | `reason` (enum de problemas, abaixo), `message`, `datetime` |\n| `vehicle` | `type[]` (`MOTORBIKE_BAG`, `MOTORBIKE_BOX`, `CAR`, `BICYCLE`, `SCOOTER`, `VUC`), `licencePlate` |\n| `eta` | `deliveryEtaInMinutes`, `deliveryEtaDatetime`, `maxDeliveryTime` |\n| `deliveryPerson` | `id`, `name`, `pictureURL`, `areaCode` (ex.: `+55`), `phone` |\n| `geoLocalization` | `latitude`, `longitude`, `lastAddress` (`country`, `state`, `city`, `district`, `street`, `postalCode`, `distanceToPickup`, `distanceToDelivery` em metros, `timestamp`) |\n| `externalTrackingURL` | Link de rastreio do operador logístico |\n\n`problem.reason`: `DELIVERYPERSON_OCCURRENCE`, `PAYMENT_PROBLEMS`, `WRONG_PRODUCT_OR_ITEM`, `ORDER_DELAYED`, `ORDER_DAMAGED_OR_VIOLATED`, `CUSTOMER_DID_NOT_PLACE_ORDER`, `CUSTOMER_ADDRESS_UNKNOWN`, `ORDER_MISSING_ITEMS`, `NOBODY_TO_RECEIVE`, `DELIVERYPERSON_WAITING_PAYMENT_FOR_ALREADY_PAID_ORDER`, `ORDER_DELIVERED_WITHOUT_PAYMENT`, `FRAUD_OR_THEFT`.\n\n```json\n{\n  \"deliveryTrackingInfo\": {\n    \"event\": { \"type\": \"DELIVERY_ONGOING\", \"datetime\": \"2026-10-13T21:05:00Z\" },\n    \"vehicle\": { \"type\": [\"MOTORBIKE_BOX\"], \"licencePlate\": \"FTR4G21\" },\n    \"eta\": { \"deliveryEtaInMinutes\": 18 },\n    \"deliveryPerson\": { \"name\": \"Carlos Souza\", \"areaCode\": \"+55\", \"phone\": \"11912345678\" }\n  }\n}\n```\n\n`202` → espere `DISPATCHED`. Erros: `400`, `401`, `403`, `404`, `422`, `503`.",
+  "params": [
+   {
+    "name": "orderId",
+    "in": "path",
+    "required": true,
+    "schema": {
+     "type": "string",
+     "description": "Identificador único do pedido. O ID do pedido é gerado pela Keeta."
+    }
+   }
+  ],
+  "reqBody": {
+   "$ref": "#/components/schemas/OrderDispatched"
+  },
+  "resps": [
+   "202",
+   "400",
+   "401",
+   "403",
+   "404",
+   "422",
+   "503"
+  ]
+ },
+ "orderDelivered": {
+  "path": "/v1/orders/{orderId}/delivered",
+  "method": "post",
+  "desc": "Host: **Keeta**. Sem corpo. Opcional; use apenas em entrega do merchant e se a Keeta esperar (`sendDelivered`). `202` → espere `DELIVERED`.",
+  "params": [
+   {
+    "name": "orderId",
+    "in": "path",
+    "required": true,
+    "schema": {
+     "type": "string",
+     "description": "Identificador único do pedido. O ID do pedido é gerado pela Keeta."
+    }
+   }
+  ],
+  "resps": [
+   "202",
+   "400",
+   "401",
+   "403",
+   "404",
+   "422",
+   "503"
+  ]
+ },
+ "sendDeliveryUpdates": {
+  "path": "/v1/orders/{orderId}/tracking",
+  "method": "post",
+  "desc": "Host: **Keeta**. Use em entrega do merchant. Mesmo bloco `deliveryTrackingInfo` de [Pedido despachado](/apis/opendelivery/merchantfulfillapi/dispatchorder) (aqui obrigatório), com dois acréscimos:\n\n- `event.type` aceita também `PICKUP_ONGOING`, `ARRIVED_AT_MERCHANT`, `ORDER_PICKED`;\n- `eta` aceita `pickupEtaInMinutes` e `pickupEtaDatetime`.\n\n```json\n{\n  \"deliveryTrackingInfo\": {\n    \"event\": { \"type\": \"ARRIVED_AT_CUSTOMER\", \"datetime\": \"2026-10-13T21:22:00Z\" },\n    \"geoLocalization\": {\n      \"latitude\": -23.5874, \"longitude\": -46.6343,\n      \"lastAddress\": { \"country\": \"BR\", \"state\": \"BR-SP\", \"city\": \"São Paulo\", \"district\": \"Vila Mariana\",\n                       \"street\": \"Rua Domingos de Morais\", \"postalCode\": \"04010-100\",\n                       \"distanceToPickup\": \"3200\", \"distanceToDelivery\": \"0\", \"timestamp\": \"2026-10-13T21:22:00Z\" }\n    }\n  }\n}\n```\n\n`202`. Erros: `400`, `401`, `403`, `404`, `422`, `503`.",
+  "params": [
+   {
+    "name": "orderId",
+    "in": "path",
+    "required": true,
+    "schema": {
+     "type": "string",
+     "description": "Identificador único do pedido. O ID do pedido é gerado pela Keeta."
+    }
+   }
+  ],
+  "reqBody": {
+   "$ref": "#/components/schemas/OrderTracking"
+  },
+  "resps": [
+   "202",
+   "400",
+   "401",
+   "403",
+   "404",
+   "422",
+   "503"
+  ]
+ },
+ "requestCancellation": {
+  "path": "/v1/orders/{orderId}/requestCancellation",
+  "method": "post",
+  "desc": "Host: **Keeta**.\n\n| Campo | Obrig. | Descrição |\n| --- | --- | --- |\n| `reason` | sim | Texto livre |\n| `code` | sim | Ver Códigos de cancelamento (v1.0.7+) no Guia de Desenvolvimento |\n| `mode` | sim | `AUTO` ou `MANUAL` |\n| `outOfStockItems[]` | não | Itens sem estoque |\n| `invalidItems[]` | não | Itens inexistentes; com `OUTDATED_MENU`, são desativados no cardápio. Informe os **IDs dos itens na Keeta** |\n\n```json\n{ \"reason\": \"Acabou o pão de queijo\", \"code\": \"UNAVAILABLE_ITEM\", \"mode\": \"MANUAL\", \"outOfStockItems\": [\"PDV-1002\"] }\n```\n\n`202` → espere `CANCELLATION_REQUESTED` e, se aceito, `CANCELLED`.",
+  "params": [
+   {
+    "name": "orderId",
+    "in": "path",
+    "required": true,
+    "schema": {
+     "type": "string",
+     "description": "Identificador único do pedido. O ID do pedido é gerado pela Keeta."
+    }
+   }
+  ],
+  "resps": [
+   "202",
+   "400",
+   "401",
+   "403",
+   "404",
+   "422",
+   "503"
+  ]
+ },
+ "newEvent": {
+  "path": "/v1/newEvent",
+  "method": "post",
+  "desc": "Host: **Software Service** (implementado por você). URL típica: `https://{seu-dominio}/api/open/opendelivery/v1/newEvent` (ou a registrada em `ordersWebhookURL`).\n\nHeaders: `X-App-Id`, `X-App-MerchantId`, `X-App-Signature` (todos obrigatórios). Corpo: mesmos campos do evento de [polling](/apis/opendelivery/orderspolling/pollingevents). Respostas esperadas: `204` (preferido) ou `200` por compatibilidade; `400`, `403`, `404`, `503` em caso de erro.\n\n```json\n{\n  \"eventId\": \"evt-8f2a1c\",\n  \"eventType\": \"CREATED\",\n  \"orderId\": \"783441058793308\",\n  \"orderURL\": \"https://open.mykeeta.com/api/open/opendelivery/v1/orders/783441058793308\",\n  \"createdAt\": \"2026-10-13T20:41:05Z\",\n  \"sourceAppId\": \"Keeta\"\n}\n```",
+  "params": [
+   {
+    "in": "header",
+    "name": "X-App-Id",
+    "required": true,
+    "schema": {
+     "type": "string",
+     "description": "Identificador único da `**Keeta**`. O mesmo ID deve ser enviado a todos os `**Software Services**` que implementam este webhook."
+    }
+   },
+   {
+    "in": "header",
+    "name": "X-App-MerchantId",
+    "required": true,
+    "schema": {
+     "$ref": "#/components/schemas/Merchant/properties/id",
+     "description": "Identificador único do merchant "
+    }
+   },
+   {
+    "in": "header",
+    "name": "X-App-Signature",
+    "required": true,
+    "schema": {
+     "type": "string",
+     "format": "SHA256",
+     "description": "Hash SHA256 do corpo da requisição, usando o client secret como chave e, por fim, codificado em Base64."
+    }
+   }
+  ],
+  "reqBody": {
+   "$ref": "#/components/schemas/Event"
+  },
+  "resps": [
+   "200",
+   "204",
+   "400",
+   "403",
+   "404",
+   "503"
+  ]
+ },
+ "schemas": {
+  "Order": {
+   "type": "object",
+   "title": "Order",
+   "description": "Detalhes completos de um pedido.",
+   "required": [
+    "id",
+    "type",
+    "displayId",
+    "createdAt",
+    "orderTiming",
+    "preparationStartDateTime",
+    "merchant",
+    "items",
+    "total",
+    "payments"
+   ],
+   "properties": {
+    "id": {
+     "type": "string",
+     "description": "Identificador único do pedido. O ID do pedido é gerado pela Keeta."
+    },
+    "type": {
+     "type": "string",
+     "description": "`DELIVERY` — pedidos entregues no endereço do cliente.\n`TAKEOUT` — pedidos retirados pelo cliente no estabelecimento.\n`INDOOR` — pedidos consumidos no estabelecimento.",
+     "enum": [
+      "DELIVERY",
+      "TAKEOUT",
+      "INDOOR"
+     ]
+    },
+    "displayId": {
+     "type": "string",
+     "description": "ID do pedido exibido ao cliente na interface da Keeta."
+    },
+    "sourceAppId": {
+     "type": "string",
+     "description": "AppId da Keeta que originou o pedido. Ajuda aplicações que atuam como Hub e intermediam as solicitações entre a Keeta e o Software Service."
+    },
+    "salesChannel": {
+     "type": "string",
+     "description": "Canal de vendas de origem do pedido."
+    },
+    "virtualBrand": {
+     "type": "string",
+     "description": "ID alternativo do merchant quando o mesmo merchant possui identificações ou marcas diferentes, como dark kitchens. A Keeta ou o Software Hub deve conhecer este ID previamente."
+    },
+    "category": {
+     "type": "string",
+     "description": "Categoria do pedido.",
+     "enum": [
+      "FOOD",
+      "GROCERY",
+      "DRUGSTORE",
+      "PETSTORE"
+     ],
+     "default": "FOOD"
+    },
+    "createdAt": {
+     "type": "string",
+     "format": "date-time",
+     "description": "Data e hora UTC de criação do pedido."
+    },
+    "lastEvent": {
+     "type": "string",
+     "description": "Último evento válido recebido por polling, tenha sido confirmado ou não, ou enviado por webhook. Consulte a definição de cada tipo em [Eventos de pedidos](#operation/pollingEvents).",
+     "enum": [
+      "CREATED",
+      "CONFIRMED",
+      "DISPATCHED",
+      "READY_FOR_PICKUP",
+      "PICKED_UP",
+      "DELIVERED",
+      "CONCLUDED",
+      "CANCELLATION_REQUESTED",
+      "CANCELLED",
+      "USER_REFUND_REQUEST",
+      "REFUNDED",
+      "REFUND_FAILED",
+      "RECOMMENDED_PREPARATION_START"
+     ]
+    },
+    "orderTiming": {
+     "type": "string",
+     "description": "Momento de início do pedido:\n\n`INSTANT`: pedido que deve ser preparado imediatamente.\n`SCHEDULED`: pedido agendado para uma data e hora específicas. Sempre acompanhado do objeto `schedule`.\n`ONDEMAND`: pedido entregue quando o consumidor indicar que irá retirá-lo. Nesse caso, o Software Service recebe um evento `PREPARATION_REQUESTED` para iniciar o preparo.",
+     "enum": [
+      "INSTANT",
+      "SCHEDULED",
+      "ONDEMAND"
+     ]
+    },
+    "preparationStartDateTime": {
+     "type": "string",
+     "format": "date-time",
+     "description": "Sugestão de horário para iniciar o preparo após a criação do pedido. A Keeta pode usar este campo para solicitar atraso no início do preparo. O padrão é o horário de criação do pedido, em UTC."
+    },
+    "merchant": {
+     "type": "object",
+     "required": [
+      "id",
+      "name"
+     ],
+     "description": "Informações do merchant.",
+     "properties": {
+      "id": {
+       "type": "string",
+       "description": "Identificador único do merchant nos sistemas com os quais ele se comunica.\nEste ID deve ser gerado pelo **`Software Service`** do merchant.\n> O Software Service deve garantir que o merchantId seja único.",
+       "minLength": 36,
+       "maxLength": 100,
+       "example": "22815773000169-dbc7e35a-c936-4665-9e13-eb55eb8b6824"
+      },
+      "name": {
+       "type": "string",
+       "description": "Nome público do merchant.",
+       "maxLength": 500,
+       "example": "Pizza Plaza"
+      }
+     }
+    },
+    "items": {
+     "type": "array",
+     "description": "Itens do pedido.",
+     "items": {
+      "type": "object",
+      "required": [
+       "id",
+       "name",
+       "unit",
+       "quantity",
+       "unitPrice",
+       "totalPrice",
+       "externalCode"
+      ],
+      "properties": {
+       "id": {
+        "type": "string",
+        "description": "Identificador único do item."
+       },
+       "index": {
+        "type": "integer",
+        "description": "Posição do item."
+       },
+       "name": {
+        "type": "string",
+        "description": "Nome do produto."
+       },
+       "externalCode": {
+        "type": "string",
+        "description": "Código externo do produto."
+       },
+       "unit": {
+        "type": "string",
+        "description": "Unidade de medida do item.\n\nValores possíveis:  \n- `UN` - Unidade  \n- `KG` - Quilograma  \n- `L` - Litro  \n- `OZ` - Onça  \n- `LB` - Libra  \n- `GAL` - Galão  \n\n> Use valores fracionários para quantidades menores que a unidade de medida:\n> Exemplo: 500 gramas = 0,5 KG\n",
+        "enum": [
+         "UN",
+         "KG",
+         "L",
+         "OZ",
+         "LB",
+         "GAL"
+        ],
+        "example": "KG"
+       },
+       "ean": {
+        "type": "string",
+        "description": "EAN é o padrão de código de barras usado nos itens."
+       },
+       "quantity": {
+        "type": "number",
+        "format": "decimal",
+        "description": "Quantidade de itens.\n\n > Use valores fracionários para quantidades menores que a unidade de medida:\n > Exemplo: 500 gramas = 0,5 KG"
+       },
+       "specialInstructions": {
+        "type": "string",
+        "description": "Instruções especiais sobre os itens."
+       },
+       "unitPrice": {
+        "type": "object",
+        "allOf": [
+         {
+          "$ref": "#/components/schemas/Price"
+         }
+        ],
+        "description": "Preço por unidade pago pelo cliente e usado no cálculo dos totais do pedido."
+       },
+       "originalPrice": {
+        "type": "object",
+        "allOf": [
+         {
+          "$ref": "#/components/schemas/Price"
+         }
+        ],
+        "description": "Preço original do produto. Use apenas para informar o preço antes dos descontos da lista.\nDescontos aplicados durante o pedido, como cupons e vouchers, devem ser informados no objeto `discounts`.\n**ESTE PREÇO NÃO É CONSIDERADO NO CÁLCULO DOS TOTAIS DO PEDIDO.**"
+       },
+       "scalePriceApplied": {
+        "type": "boolean",
+        "description": "Indica se o preço unitário mudou devido a uma compra por quantidade. O padrão é `false`.",
+        "default": false
+       },
+       "optionsPrice": {
+        "type": "object",
+        "allOf": [
+         {
+          "$ref": "#/components/schemas/Price"
+         }
+        ],
+        "description": "Soma dos preços totais de todas as opções do item."
+       },
+       "subtotalPrice": {
+        "type": "object",
+        "description": "Este preço **serve apenas para informação** e deve ser usado para informar o preço total da quantidade de itens pedidos, excluindo opções adicionais. **(quantity * unitPrice)**\n\n  **ESTE PREÇO NÃO SERÁ CONSIDERADO NO CÁLCULO DOS TOTAIS DO PEDIDO.**",
+        "allOf": [
+         {
+          "$ref": "#/components/schemas/Price"
+         }
+        ]
+       },
+       "totalPrice": {
+        "type": "object",
+        "description": "Preço total do item. **(quantity * (unitPrice + optionsPrice))**",
+        "allOf": [
+         {
+          "$ref": "#/components/schemas/Price"
+         }
+        ]
+       },
+       "indoor": {
+        "type": "object",
+        "description": "Propriedades do item quando o pedido é do tipo `INDOOR`.",
+        "properties": {
+         "productionPoint": {
+          "type": "string",
+          "description": "Ponto de produção deste item específico.  \nDeve ser usado quando o merchant possui mais de um ponto de produção e é necessário realizar a produção em um local específico.\n\nObservação: os locais devem ser registrados previamente tanto na **Keeta** quanto no **Software Service**."
+         }
+        }
+       },
+       "options": {
+        "type": "array",
+        "description": "Extras opcionais escolhidos pelo consumidor para este item.",
+        "items": {
+         "type": "object",
+         "required": [
+          "id",
+          "name",
+          "externalCode",
+          "unit",
+          "quantity",
+          "unitPrice",
+          "totalPrice"
+         ],
+         "properties": {
+          "index": {
+           "type": "integer",
+           "description": "Posição da opção."
+          },
+          "id": {
+           "type": "string",
+           "description": "Identificador único do item."
+          },
+          "name": {
+           "type": "string",
+           "description": "Nome da opção."
+          },
+          "externalCode": {
+           "type": "string",
+           "description": "Código externo do produto."
+          },
+          "unit": {
+           "type": "string",
+           "description": "Unidade de medida do item.\n\nValores possíveis:  \n- `UN` - Unidade  \n- `KG` - Quilograma  \n- `L` - Litro  \n- `OZ` - Onça  \n- `LB` - Libra  \n- `GAL` - Galão  \n\n> Use valores fracionários para quantidades menores que a unidade de medida:\n> Exemplo: 500 gramas = 0,5 KG\n",
+           "enum": [
+            "UN",
+            "KG",
+            "L",
+            "OZ",
+            "LB",
+            "GAL"
+           ],
+           "example": "KG"
+          },
+          "ean": {
+           "type": "string",
+           "description": "EAN é o padrão de código de barras usado nos itens."
+          },
+          "quantity": {
+           "type": "number",
+           "format": "decimal"
+          },
+          "unitPrice": {
+           "type": "object",
+           "allOf": [
+            {
+             "$ref": "#/components/schemas/Price"
+            }
+           ],
+           "description": "Preço por unidade pago pelo cliente e usado no cálculo dos totais do pedido."
+          },
+          "originalPrice": {
+           "type": "object",
+           "allOf": [
+            {
+             "$ref": "#/components/schemas/Price"
+            }
+           ],
+           "description": "Preço original da opção. \nEste preço **serve apenas para informação** e deve ser usado para informar o preço de uma opção antes da aplicação de descontos sobre o preço de tabela. \n\nDescontos aplicados durante o pedido, como cupons e vouchers, não devem ser considerados aqui. Eles devem ser informados no objeto `discounts`.\n\n**ESTE PREÇO NÃO SERÁ CONSIDERADO NO CÁLCULO DOS TOTAIS DO PEDIDO.**"
+          },
+          "subtotalPrice": {
+           "type": "object",
+           "description": "Este preço **serve apenas para informação** e deve ser usado para informar o preço total da quantidade de itens pedidos, excluindo opções adicionais. **(quantity * unitPrice)**\n\n  **ESTE PREÇO NÃO SERÁ CONSIDERADO NO CÁLCULO DOS TOTAIS DO PEDIDO.**",
+           "allOf": [
+            {
+             "$ref": "#/components/schemas/Price"
+            }
+           ]
+          },
+          "totalPrice": {
+           "type": "object",
+           "description": "Preço total da opção. **(quantity * unitPrice)**",
+           "allOf": [
+            {
+             "$ref": "#/components/schemas/Price"
+            }
+           ]
+          },
+          "specialInstructions": {
+           "type": "string",
+           "description": "Instruções adicionais, se necessário."
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "otherFees": {
+     "type": "array",
+     "description": "Outras taxas que podem ser aplicadas.",
+     "items": {
+      "type": "object",
+      "required": [
+       "name",
+       "type",
+       "receivedBy",
+       "price"
+      ],
+      "properties": {
+       "name": {
+        "type": "string",
+        "description": "Nome relacionado às outras taxas."
+       },
+       "type": {
+        "type": "string",
+        "description": "Outras taxas que podem ser aplicadas:\n- `DELIVERY_FEE`: taxa cobrada pela entrega no endereço do cliente.\n- `SERVICE_FEE`: taxa pelo serviço prestado pela plataforma Keeta ou pelo merchant.\n- `TIP`: gorjeta destinada ao entregador ou à equipe de serviço.\n- `MIN_ORDER_FEE`: taxa adicional quando o valor do pedido é inferior ao mínimo exigido.",
+        "enum": [
+         "DELIVERY_FEE",
+         "SERVICE_FEE",
+         "TIP",
+         "MIN_ORDER_FEE"
+        ]
+       },
+       "receivedBy": {
+        "type": "string",
+        "enum": [
+         "MARKETPLACE",
+         "MERCHANT",
+         "LOGISTIC_SERVICES"
+        ]
+       },
+       "receiverDocument": {
+        "type": "string",
+        "description": "Obrigatório para marketplace."
+       },
+       "price": {
+        "type": "object",
+        "description": "Valor da taxa.",
+        "allOf": [
+         {
+          "$ref": "#/components/schemas/Price"
+         }
+        ]
+       },
+       "observation": {
+        "type": "string",
+        "description": "Comentários adicionais."
+       }
+      }
+     }
+    },
+    "discounts": {
+     "type": "array",
+     "description": "Descontos que podem ser aplicados.",
+     "items": {
+      "type": "object",
+      "required": [
+       "amount",
+       "target",
+       "sponsorshipValues"
+      ],
+      "properties": {
+       "amount": {
+        "type": "object",
+        "description": "Valor do desconto.",
+        "allOf": [
+         {
+          "$ref": "#/components/schemas/Price"
+         }
+        ]
+       },
+       "target": {
+        "type": "string",
+        "enum": [
+         "CART",
+         "DELIVERY_FEE",
+         "ITEM"
+        ]
+       },
+       "targetId": {
+        "type": "string",
+        "description": "Obrigatório somente quando `target` = `ITEM`."
+       },
+       "sponsorshipValues": {
+        "description": "Valores subsidiados por cada parte. A soma dos valores deve ser igual ao valor informado em `amount`.",
+        "type": "array",
+        "items": {
+         "type": "object",
+         "required": [
+          "name",
+          "amount"
+         ],
+         "properties": {
+          "name": {
+           "type": "string",
+           "enum": [
+            "MARKETPLACE",
+            "MERCHANT",
+            "CHAIN"
+           ]
+          },
+          "amount": {
+           "type": "object",
+           "description": "Valor do desconto concedido pelo patrocinador.",
+           "allOf": [
+            {
+             "$ref": "#/components/schemas/Price"
+            }
+           ]
+          },
+          "discountCode": {
+           "type": "string",
+           "description": "Código relacionado ao desconto aplicado, como o cupom usado pelo cliente ou o código de uma campanha de marketing."
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "total": {
+     "type": "object",
+     "required": [
+      "itemsPrice",
+      "otherFees",
+      "orderAmount",
+      "discount"
+     ],
+     "description": "Conjunto de campos com a soma dos valores descritos anteriormente no pedido.",
+     "properties": {
+      "itemsPrice": {
+       "type": "object",
+       "description": "Soma dos preços totais dos itens listados em `items`.",
+       "allOf": [
+        {
+         "$ref": "#/components/schemas/Price"
+        }
+       ]
+      },
+      "otherFees": {
+       "type": "object",
+       "description": "Soma do valor das taxas listadas em `otherFees`. Quando não houver taxas, use 0.",
+       "allOf": [
+        {
+         "$ref": "#/components/schemas/Price"
+        }
+       ]
+      },
+      "discount": {
+       "type": "object",
+       "description": "Soma dos descontos listados em `discounts`. Quando não houver descontos, use 0.",
+       "allOf": [
+        {
+         "$ref": "#/components/schemas/Price"
+        }
+       ]
+      },
+      "orderAmount": {
+       "type": "object",
+       "description": "Valor final do pedido (`itemsPrice + otherFees - discounts`).",
+       "allOf": [
+        {
+         "$ref": "#/components/schemas/Price"
+        }
+       ]
+      }
+     }
+    },
+    "payments": {
+     "type": "object",
+     "required": [
+      "prepaid",
+      "pending",
+      "methods"
+     ],
+     "description": "Informações de pagamento, incluindo métodos, valores pagos antecipadamente e troco.",
+     "properties": {
+      "prepaid": {
+       "type": "number",
+       "format": "decimal",
+       "description": "Valor pago antecipadamente."
+      },
+      "pending": {
+       "type": "number",
+       "format": "decimal",
+       "description": "Valor ainda pendente de pagamento."
+      },
+      "methods": {
+       "type": "array",
+       "description": "Método de pagamento usado, como pagamento online, na entrega, cartão, voucher ou dinheiro.",
+       "items": {
+        "type": "object",
+        "required": [
+         "value",
+         "currency",
+         "type",
+         "method"
+        ],
+        "properties": {
+         "value": {
+          "type": "number",
+          "format": "decimal",
+          "description": "Valor do pagamento. São aceitas até 4 casas decimais."
+         },
+         "currency": {
+          "type": "string",
+          "pattern": "^[A-Z]{3}$",
+          "description": "Código de moeda ISO 4217 com 3 letras.",
+          "example": "BRL"
+         },
+         "type": {
+          "type": "string",
+          "description": "`PREPAID` quando o pagamento foi feito por uma plataforma; `PENDING` quando será pago na entrega ou em dinheiro.",
+          "enum": [
+           "PREPAID",
+           "PENDING"
+          ]
+         },
+         "method": {
+          "type": "string",
+          "enum": [
+           "CREDIT",
+           "DEBIT",
+           "MEAL_VOUCHER",
+           "FOOD_VOUCHER",
+           "DIGITAL_WALLET",
+           "PIX",
+           "CASH",
+           "CREDIT_DEBIT",
+           "COUPON",
+           "REDEEM",
+           "PREPAID_REDEEM",
+           "OTHER"
+          ]
+         },
+         "brand": {
+          "type": "string",
+          "description": "Bandeira do cartão selecionada no campo `method`.\nPreencha somente quando `method` for `CREDIT`, `DEBIT`, `CREDIT_DEBIT`, `MEAL_VOUCHER` ou `FOOD_VOUCHER`.\nQuando `OTHER` for escolhido, recomenda-se informar o nome da bandeira em `methodInfo`.",
+          "enum": [
+           "VISA",
+           "MASTERCARD",
+           "DINERS",
+           "AMEX",
+           "HIPERCARD",
+           "ELO",
+           "AURA",
+           "DISCOVER",
+           "VR_BENEFICIOS",
+           "SODEXO",
+           "TICKET",
+           "GOOD_CARD",
+           "BANESCARD",
+           "SOROCARD",
+           "POLICARD",
+           "VALECARD",
+           "AGICARD",
+           "JCB",
+           "CREDSYSTEM",
+           "CABAL",
+           "GREEN_CARD",
+           "VEROCHEQUE",
+           "AVISTA",
+           "OTHER"
+          ]
+         },
+         "methodInfo": {
+          "type": "string",
+          "description": "Informações adicionais sobre o método de pagamento, como o nome da carteira ou um número de autorização.\nPode ser usado com qualquer `method`, especialmente quando `method` for `OTHER`."
+         },
+         "transaction": {
+          "type": "object",
+          "description": "Detalhes de autorização e identificação do intermediário em transações com cartão ou subsídio.",
+          "properties": {
+           "authorizationCode": {
+            "type": "string",
+            "description": "Número de autorização da transação com cartão ou subsídio."
+           },
+           "acquirerDocument": {
+            "type": "string",
+            "description": "Documento do intermediário da transação, como agência, plataforma de entrega ou marketplace."
+           }
+          }
+         },
+         "changeFor": {
+          "type": "number",
+          "format": "decimal",
+          "description": "Valor total que o cliente pagará em dinheiro e que deve ser usado no cálculo do troco.\nPor exemplo, para um pedido de 43 pago com uma cédula de 50, informe 50,00.\nObrigatório quando `method` for `CASH`."
+         }
+        }
+       }
+      }
+     }
+    },
+    "taxInvoice": {
+     "type": "object",
+     "description": "Informações da nota fiscal.",
+     "properties": {
+      "issued": {
+       "type": "boolean",
+       "description": "Indica se uma nota fiscal já foi emitida para este pedido.",
+       "default": false
+      },
+      "taxInvoiceURL": {
+       "type": "string",
+       "description": "Endereço para baixar a nota fiscal emitida."
+      }
+     }
+    },
+    "customer": {
+     "type": "object",
+     "required": [
+      "id",
+      "phone",
+      "name",
+      "ordersCountOnMerchant"
+     ],
+     "description": "Informações do cliente. **Obrigatório** quando `type` for `DELIVERY`.",
+     "properties": {
+      "id": {
+       "type": "string",
+       "description": "Identificador único do cliente. Se a Keeta não tiver um ID, ele pode ser gerado na criação do pedido."
+      },
+      "name": {
+       "type": "string",
+       "description": "Nome do cliente."
+      },
+      "documentNumber": {
+       "description": "Documento do cliente, que pode ser enviado para fins fiscais.",
+       "type": "string"
+      },
+      "phone": {
+       "type": "object",
+       "description": "Telefone do cliente. Informe o telefone do cliente quando houver consentimento ou outro número para contato sobre problemas do pedido.\n**Observação:** o telefone é um campo de identificação e exige consentimento prévio do cliente.",
+       "required": [
+        "number"
+       ],
+       "properties": {
+        "number": {
+         "type": "string"
+        },
+        "extension": {
+         "type": "string"
+        }
+       }
+      },
+      "email": {
+       "description": "E-mail do cliente, que pode ser enviado para fins fiscais.",
+       "type": "string"
+      },
+      "ordersCountOnMerchant": {
+       "description": "Quantidade total de pedidos que o cliente já fez com o merchant.",
+       "type": "number",
+       "format": "decimal"
+      }
+     }
+    },
+    "schedule": {
+     "type": "object",
+     "description": "Informações de pedidos agendados. **Obrigatório** quando `orderTiming` for `SCHEDULED`.",
+     "required": [
+      "scheduledDateTimeStart",
+      "scheduledDateTimeEnd"
+     ],
+     "properties": {
+      "scheduledDateTimeStart": {
+       "type": "string",
+       "format": "date-time",
+       "description": "Data e hora em que o pedido estará pronto, em UTC. Pode ser calculada pela Keeta usando o tempo médio de preparo."
+      },
+      "scheduledDateTimeEnd": {
+       "type": "string",
+       "format": "date-time",
+       "description": "Data e hora em que o pedido estará pronto, em UTC. Pode ser calculada pela Keeta usando o tempo médio de preparo."
+      }
+     }
+    },
+    "orderPriority": {
+     "type": "string",
+     "description": "Define a prioridade de preparo e entrega deste pedido em relação aos demais pedidos da mesma **Keeta**.\nQuanto menor o valor, mais rapidamente o pedido deve ser atendido.\n**Observação:** depende do suporte da Keeta e do merchant.",
+     "enum": [
+      "PRIORITY1",
+      "PRIORITY2",
+      "PRIORITY3",
+      "PRIORITY4",
+      "PRIORITY5"
+     ]
+    },
+    "delivery": {
+     "type": "object",
+     "description": "Informações de pedidos `DELIVERY`. **Obrigatório** quando `type` for `DELIVERY`.",
+     "required": [
+      "deliveredBy",
+      "deliveryAddress",
+      "estimatedDeliveryDateTime"
+     ],
+     "properties": {
+      "deliveredBy": {
+       "type": "string",
+       "enum": [
+        "MERCHANT",
+        "MARKETPLACE"
+       ]
+      },
+      "deliveryAddress": {
+       "type": "object",
+       "description": "Endereço para o qual o pedido será entregue.",
+       "required": [
+        "country",
+        "street",
+        "formattedAddress",
+        "number",
+        "city",
+        "postalCode",
+        "coordinates",
+        "district",
+        "state"
+       ],
+       "properties": {
+        "country": {
+         "type": "string",
+         "pattern": "^[A-Z]{2}$",
+         "description": "Código de país com duas letras conforme [ISO 3166-1 alpha-2](https://www.iso.org/standard/72482.html).",
+         "example": "BR"
+        },
+        "state": {
+         "type": "string",
+         "description": "Estado ou subdivisão do país. Recomenda-se usar a representação [ISO 3166-2](https://www.iso.org/standard/72483.html).",
+         "example": "BR-SP"
+        },
+        "city": {
+         "type": "string",
+         "description": "Nome da cidade.",
+         "example": "São Paulo"
+        },
+        "district": {
+         "type": "string",
+         "description": "Bairro ou distrito.",
+         "example": "Moema"
+        },
+        "street": {
+         "type": "string",
+         "description": "Nome da rua.",
+         "example": "Plaza Avenue"
+        },
+        "number": {
+         "type": "string",
+         "description": "Número do endereço.",
+         "example": "100"
+        },
+        "complement": {
+         "type": "string",
+         "description": "Complemento do endereço.",
+         "example": "BL 02 AP 31"
+        },
+        "reference": {
+         "type": "string",
+         "description": "Referência do endereço.",
+         "example": "Yellow House"
+        },
+        "formattedAddress": {
+         "type": "string",
+         "description": "Texto completo do endereço formatado.",
+         "example": "Plaza Avenue, 100, BL 02 AP 31, Moema - São Paulo, SP - Brazil"
+        },
+        "postalCode": {
+         "type": "string",
+         "description": "CEP.",
+         "example": "20111-000"
+        },
+        "coordinates": {
+         "type": "object",
+         "required": [
+          "latitude",
+          "longitude"
+         ],
+         "properties": {
+          "latitude": {
+           "type": "number",
+           "format": "float",
+           "description": "Latitude em graus. Os valores devem estar no intervalo [[-90, 90]].",
+           "example": -23.54823
+          },
+          "longitude": {
+           "type": "number",
+           "format": "float",
+           "description": "Longitude em graus. Os valores devem estar no intervalo [[-180, 180]].",
+           "example": -46.63632
+          }
+         }
+        }
+       }
+      },
+      "estimatedDeliveryDateTime": {
+       "type": "string",
+       "format": "date-time",
+       "description": "Data e hora estimadas da entrega, exibidas ao cliente na interface da Keeta, em UTC."
+      },
+      "deliveryDateTime": {
+       "type": "string",
+       "format": "date-time",
+       "description": "Data e hora em que a entrega ocorreu, em UTC."
+      },
+      "pickupCode": {
+       "type": "string",
+       "description": "Código que permite ao entregador retirar o pedido com o merchant.\nNão confunda com o código de entrega do cliente."
+      }
+     }
+    },
+    "takeout": {
+     "type": "object",
+     "description": "Informações de pedidos `TAKEOUT`. **Obrigatório** quando `type` for `TAKEOUT`.",
+     "required": [
+      "mode",
+      "takeoutDateTime"
+     ],
+     "properties": {
+      "mode": {
+       "type": "string",
+       "enum": [
+        "DEFAULT",
+        "PICKUP_AREA"
+       ]
+      },
+      "takeoutDateTime": {
+       "type": "string",
+       "format": "date-time",
+       "description": "Data e hora da retirada, em UTC. Pode ser calculada pela Keeta usando o tempo médio de preparo."
+      }
+     }
+    },
+    "indoor": {
+     "type": "object",
+     "description": "Informações de pedidos `INDOOR`. **Obrigatório** quando `type` for `INDOOR`.",
+     "required": [
+      "mode",
+      "indoorDateTime"
+     ],
+     "properties": {
+      "mode": {
+       "type": "string",
+       "description": "Identificador do modo `INDOOR`:\n\n- `DEFAULT`: pedido consumido no merchant sem local específico.\n\n- `PLACE`: pedido consumido em um local específico, como mesa ou balcão.\n\n- `TAB`: pedido controlado por comanda ou cartão de controle, podendo ser combinado com `place`.\n\n- `TERMINAL`: pedido feito por autoatendimento, como quiosque, totem ou tablet.",
+       "enum": [
+        "DEFAULT",
+        "PLACE",
+        "TAB",
+        "TERMINAL"
+       ]
+      },
+      "indoorDateTime": {
+       "type": "string",
+       "format": "date-time",
+       "description": "Data e hora em que o pedido estará pronto, em UTC. Pode ser calculada pela Keeta usando o tempo médio de preparo."
+      },
+      "place": {
+       "type": "string",
+       "description": "Identificador do local. Obrigatório quando `mode` for `PLACE`."
+      },
+      "tab": {
+       "type": "string",
+       "description": "Identificador da comanda ou cartão de controle. Obrigatório quando `mode` for `TAB`."
+      },
+      "seat": {
+       "type": "string",
+       "description": "Identificador opcional do assento do cliente."
+      },
+      "waiterCode": {
+       "type": "string",
+       "description": "Código opcional para identificar o garçom responsável pelo pedido."
+      }
+     }
+    },
+    "sendPreparing": {
+     "type": "boolean",
+     "description": "Indica se o `Software Service` deve chamar [POST /v1/orders/{orderId}/preparing](#operation/orderPreparing) para informar à `Keeta` que o pedido está em preparo.\n`true`: a `Keeta` aguarda a chamada.\n`false` ou não informado: a chamada não é necessária."
+    },
+    "sendDelivered": {
+     "type": "boolean",
+     "description": "Indica se o `Software Service` deve chamar [POST /v1/orders/{orderId}/delivered](#operation/orderDelivered) para informar à `Keeta` que o pedido foi entregue.\n`true`: a `Keeta` aguarda a chamada.\n`false` ou não informado: a chamada não é necessária."
+    },
+    "sendPickedUp": {
+     "type": "boolean",
+     "description": "Indica se o `Software Service` deve chamar [POST /v1/orders/{orderId}/pickedUp](#operation/orderPickedUp) para informar à `Keeta que o pedido foi retirado pelo cliente.\n`true`: a `Keeta` aguarda a chamada.\n`false` ou não informado: a chamada não é necessária."
+    },
+    "sendTracking": {
+     "type": "boolean",
+     "description": "Indica se o `Software Service` deve chamar [POST /v1/orders/{orderId}/tracking](#operation/orderTracking) para informar atualizações da entrega à `Keeta`.\n`true`: a `Keeta` aguarda a chamada.\n`false` ou não informado: a chamada não é necessária."
+    },
+    "extraInfo": {
+     "type": "string",
+     "description": "Informações adicionais, se necessário."
+    }
+   }
+  },
+  "TokenResponse": {
+   "type": "object",
+   "title": "TokenResponse",
+   "required": [
+    "access_token",
+    "token_type"
+   ],
+   "properties": {
+    "access_token": {
+     "type": "string",
+     "description": "Código que representa o token de acesso."
+    },
+    "token_type": {
+     "type": "string",
+     "description": "Tipo do token. Atualmente, o único tipo aceito é `bearer`.",
+     "enum": [
+      "bearer"
+     ]
+    },
+    "expires_in": {
+     "type": "number",
+     "format": "Long",
+     "example": 21600,
+     "description": "Tempo de expiração do token, em segundos."
+    },
+    "refresh_token": {
+     "type": "string",
+     "description": "Código que representa o refresh token."
+    }
+   }
+  }
+ }
+}
