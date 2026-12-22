@@ -4,6 +4,7 @@ import { loadBotEnv } from './whatsapp-bot';
 import { botStateSchema, respond, type BotState } from './whatsapp-router';
 import { agentGate, loadMemory, runConversationTurn } from './whatsapp-agent';
 import { runLocalSeller } from './whatsapp-agent/local';
+import { track } from './whatsapp-agent/telemetry';
 import { normalizeText } from './whatsapp-text';
 import { MEDIA_REPLY, mediaOnlyKind } from './whatsapp-message-parser';
 
@@ -166,8 +167,10 @@ export async function answerInbound(db: PrismaClient, input: InboundInput, store
         return { ...base, replies: turn.replies, intent: turn.handoff ? 'agent_handoff' : 'agent' };
       }
       console.warn(`[agent] falha do atendente de IA nesta mensagem (${turn.code}); o atendente local assume`);
+      track('agent.fallback_local', { reason: `failed:${turn.code}` });
     } else {
       console.warn(`[agent] atendente de IA indisponível (${gate.reason}); o atendente local assume`);
+      track('agent.fallback_local', { reason: gate.reason ? gate.reason.slice(0, 60) : 'unavailable' });
     }
     const local = await useLocalSeller();
     if (local) return local;

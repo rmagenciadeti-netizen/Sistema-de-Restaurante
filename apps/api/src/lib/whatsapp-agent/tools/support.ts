@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { normalizeText } from '../../whatsapp-text';
 import { addAddress, rememberFact, touch } from '../memory';
 import { defineTool, type ToolDef } from '../types';
+import { track } from '../telemetry';
 import { ok } from './common';
 
 export const requestHumanHandoff = defineTool({
@@ -9,6 +10,7 @@ export const requestHumanHandoff = defineTool({
   schema: z.object({ reason: z.string().trim().min(3).max(200).describe('por que a pessoa precisa assumir'), summary: z.string().trim().min(3).max(700).describe('resumo do que o cliente quer e do que já foi feito/dito, para o atendente continuar sem perguntar tudo de novo') }),
   description: 'Chama um atendente humano. Use quando o cliente pedir, quando houver reclamação séria, problema que você não consegue resolver, regra do sistema que exige pessoa (ex.: pedido acima do limite, pedido já em preparo) ou informação que não existe. Depois de chamar, avise o cliente que uma pessoa vai continuar.',
   async run(ctx, args) {
+    track('handoff.requested', { reason: args.reason });
     ctx.memory.support.handoff = { reason: args.reason, summary: args.summary, at: touch(ctx.now) };
     if (!ctx.dryRun) {
       // Staff sees it in the notification bell; the same reason is shown on the conversation. Failing to notify never blocks the handoff itself.

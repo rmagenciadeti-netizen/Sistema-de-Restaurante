@@ -23,11 +23,11 @@ const support = z.object({ handoff: z.object({ reason: text(200), summary: text(
 // Estado do atendente local (determinístico, usado quando a IA externa não está disponível): pergunta em aberto, produto em configuração e iterações sem entendimento.
 // Fica na MESMA memória do agente de IA, então a conversa continua sem reiniciar quando o motor muda.
 const local = z.object({
-  awaiting: z.enum(['PRODUCT', 'OPTION', 'ADDON', 'WEIGHT', 'SWAP', 'QTY']).optional(),
+  awaiting: z.enum(['PRODUCT', 'PRODUCT_CONFIRM', 'OPTION', 'ADDON', 'WEIGHT', 'SWAP', 'QTY', 'REDEEM']).optional(),
   candidates: z.array(z.string().max(60)).max(8).default([]), productId: z.string().max(60).optional(), groupId: z.string().max(60).optional(),
   optionIds: z.array(z.string().max(60)).max(20).default([]), quantity: z.number().int().min(1).max(99).optional(), weightKg: z.number().positive().max(50).optional(),
   lineId: z.string().max(40).optional(), swapLineId: z.string().max(40).optional(), misses: z.number().int().min(0).max(5).default(0),
-  remove: z.array(z.string().max(60)).max(10).default([]),
+  remove: z.array(z.string().max(60)).max(10).default([]), points: z.number().int().positive().max(1_000_000).optional(),
 });
 const emptyLocal = () => ({ candidates: [] as string[], optionIds: [] as string[], misses: 0, remove: [] as string[] });
 

@@ -45,6 +45,10 @@ const whatsappAgentSection = z.object({
   acceptCoupons: z.boolean().default(true),
   // Loyalty points/cashback: the attendant may quote the real balance and redeem points as a coupon (the same engine the store uses) when allowed.
   useLoyalty: z.boolean().default(true),
+  // Data-driven catalog vocabulary (RM Vendedor IA 2.0): how customers in THIS restaurant call its products/categories
+  // (e.g. term "xis" → target "X-Salada"; term "refri" → target "Bebidas"). Fed to the universal catalog search; the search
+  // already works without any alias thanks to normalization, typo tolerance and the generic pt-BR lexicon.
+  catalogAliases: z.array(z.object({ term: z.string().trim().min(2).max(60), target: z.string().trim().min(2).max(80) })).max(300).default([]),
 });
 
 export const SETTINGS_SECTIONS = {

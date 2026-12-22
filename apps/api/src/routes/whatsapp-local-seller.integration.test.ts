@@ -102,7 +102,7 @@ test('Atendente local (sem IA): conversa natural, carrinho por texto livre e ped
     assert.equal((await memoryOf(maria)).order.items[0].notes, 'Sem Cebola');
 
     out = await say(maria, 'Quero uma Coca.');
-    assert.match(joined(out), /Temos: Coca-Cola (Lata, Coca-Cola 2L|2L, Coca-Cola Lata)\. Qual você prefere\?/);
+    assert.match(joined(out), /Temos:\n• Coca-Cola (Lata|2L) [^\n]+\n• Coca-Cola (Lata|2L) [^\n]+\nQual você prefere\?/);
     out = await say(maria, 'Lata.');
     text = joined(out);
     assert.match(text, /Anotei: 1x Coca-Cola Lata/); assert.match(text, /Subtotal: R\$ 30,00/);

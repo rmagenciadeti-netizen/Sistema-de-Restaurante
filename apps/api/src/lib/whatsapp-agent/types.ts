@@ -22,6 +22,9 @@ export type ToolContext = {
   tenantId: string; unitId: string | null; conversationId: string; messageId: string; inboundText: string;
   customer: { phone: string | null; name: string | null };
   memory: AgentMemory; saveMemory(): Promise<void>;
+  // Per-turn read cache (catalog, payment options): avoids re-querying the same data when the model calls several tools in one turn.
+  // Never used for prices/stock at order creation: the order engine always reads the database fresh.
+  cache?: Map<string, unknown>;
 };
 export type ToolDef<S extends z.ZodType = z.ZodType> = {
   name: string; description: string; kind: ToolKind; capability?: Capability; schema: S;

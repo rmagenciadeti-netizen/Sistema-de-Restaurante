@@ -12,6 +12,7 @@ import { defineTool, type ToolContext, type ToolDef } from '../types';
 import { consumePending, requireConfirmation } from './confirm';
 import { clip, describeInstant, fail, loadMyOrders, money, needPhone, num, ok, orderChangeability, orderRef, orderStatusTitle, tzOf, verifiedPhone, type OrderRow } from './common';
 import { buildItem, explainOrderError, loadAgentMenu, orderDraftSchema, quoteDraft, type DraftQuote } from './menu';
+import { track } from '../telemetry';
 
 const lineText = (line: DraftQuote['lines'][number]) => `${line.quantity}${line.weightKg ? ` (${line.weightKg} kg)` : 'x'} ${line.name}${line.options.length ? ` [${line.options.join(', ')}]` : ''}${line.notes ? ` (${line.notes})` : ''} — ${money(line.total)}`;
 
@@ -21,7 +22,7 @@ const orderView = (ctx: ToolContext, order: OrderRow) => {
   return {
     ref: orderRef(order), code: order.code, status: orderStatusTitle(ctx, order), kind: order.channel === 'DELIVERY' ? 'entrega' : order.channel === 'TAKEAWAY' ? 'retirada' : String(order.channel).toLowerCase(),
     placedAt: describeInstant(order.createdAt, tzOf(ctx)).human, scheduledFor: order.scheduledFor ? describeInstant(order.scheduledFor, tzOf(ctx)).human : null,
-    items: top.map((item, index) => ({ line: index + 1, name: item.product.name, quantity: Number(item.quantity), options: item.modifiers.map(modifier => modifier.name), total: num(item.total) })),
+    items: top.map((item, index) => ({ line: index + 1, name: item.product.name, productId: item.productId, quantity: Number(item.quantity), options: item.modifiers.map(modifier => modifier.name), optionIds: item.modifiers.map(modifier => modifier.optionId).filter((id): id is string => Boolean(id)), notes: item.notes ?? null, total: num(item.total) })),
     subtotal: num(order.subtotal), deliveryFee: num(order.deliveryFee), discount: num(order.discount), total: num(order.total), address: order.deliveryJob?.address ?? null,
     courier: order.deliveryJob?.status === 'PICKED_UP' ? order.deliveryJob.courierName : null, canChange: change.allowed, whyNot: change.allowed ? null : change.reason,
   };
@@ -47,12 +48,12 @@ export const placeOrder = defineTool({
     const d = ctx.memory.order;
     if (d.items.length === 0) return fail('EMPTY_ORDER', 'Não há itens no rascunho do pedido. Monte o pedido com update_order_draft.');
     const quoted = await quoteDraft(ctx);
-    if (!quoted.ok) return fail(quoted.code, quoted.message);
+    if (!quoted.ok) { track('order.failed', { stage: 'quote', code: quoted.code }); return fail(quoted.code, quoted.message); }
     const q = quoted.quote;
     if (q.missing.length) return fail('MISSING_INFO', `Ainda falta: ${q.missing.join(', ')}. Pergunte só o que falta.`, { });
-    if (q.warnings.length) return fail('ORDER_RULE', q.warnings.join(' '));
+    if (q.warnings.length) { track('order.failed', { stage: 'rule', code: 'ORDER_RULE' }); return fail('ORDER_RULE', q.warnings.join(' ')); }
     const total = q.total ?? q.subtotal;
-    if (ctx.agent.maxOrderTotal > 0 && total > ctx.agent.maxOrderTotal) return fail('ORDER_ABOVE_LIMIT', `Pedidos acima de ${money(ctx.agent.maxOrderTotal)} precisam ser fechados por um atendente. Chame request_human_handoff com o resumo do pedido.`);
+    if (ctx.agent.maxOrderTotal > 0 && total > ctx.agent.maxOrderTotal) { track('order.failed', { stage: 'limit', code: 'ORDER_ABOVE_LIMIT' }); return fail('ORDER_ABOVE_LIMIT', `Pedidos acima de ${money(ctx.agent.maxOrderTotal)} precisam ser fechados por um atendente. Chame request_human_handoff com o resumo do pedido.`); }
     const when = d.scheduledFor ? describeInstant(new Date(d.scheduledFor), tzOf(ctx)).human : null;
     const summary = [
       ...q.lines.map(lineText), `Subtotal: ${money(q.subtotal)}`,
@@ -81,6 +82,7 @@ export const placeOrder = defineTool({
       ctx.memory.order = { items: [], lastOrderId: order.id, lastOrderNumber: orderRef(order), lastOrderAt: touch(ctx.now), updatedAt: touch(ctx.now) };
       ctx.memory.payment = {}; consumePending(ctx, 'place_order');
       await ctx.saveMemory();
+      track('order.placed', { via: 'whatsapp_agent', fulfillment: d.fulfillment, items: d.items.length, total: Number(order.total) });
       const minutes = ctx.env.settings.fulfillment.estimatedTime ? (d.fulfillment === 'DELIVERY' ? ctx.env.settings.fulfillment.deliveryMinutes : ctx.env.settings.fulfillment.pickupMinutes) : null;
       return ok({ status: 'PLACED', ref: orderRef(order), code: order.code, total: num(order.total), deliveryFee: num(order.deliveryFee), scheduledFor: order.scheduledFor ? describeInstant(order.scheduledFor, tzOf(ctx)).human : null, estimatedMinutes: minutes, fulfillment: d.fulfillment }, `Pedido ${orderRef(order)} registrado`, { wrote: 'order' });
     } catch (error) {
@@ -88,9 +90,9 @@ export const placeOrder = defineTool({
         const existing = await ctx.db.order.findFirst({ where: { tenantId: ctx.tenantId, clientRequestId: key } });
         if (existing) return ok({ status: 'PLACED', ref: orderRef(existing), code: existing.code, total: num(existing.total) }, `Pedido ${orderRef(existing)} já registrado`, { wrote: 'order', duplicate: true });
       }
-      if (error instanceof StoreOrderError) return fail(error.code, explainOrderError(error.code));
-      if (error instanceof OrderEngineError) return fail(error.reason, explainOrderError(error.reason));
-      if (error instanceof OrderInventoryError) return fail('INSUFFICIENT_STOCK', explainOrderError('INSUFFICIENT_STOCK'));
+      if (error instanceof StoreOrderError) { track('order.failed', { stage: 'store', code: error.code }); return fail(error.code, explainOrderError(error.code)); }
+      if (error instanceof OrderEngineError) { track('order.failed', { stage: 'engine', code: error.reason }); return fail(error.reason, explainOrderError(error.reason)); }
+      if (error instanceof OrderInventoryError) { track('order.failed', { stage: 'inventory', code: 'INSUFFICIENT_STOCK' }); return fail('INSUFFICIENT_STOCK', explainOrderError('INSUFFICIENT_STOCK')); }
       throw error;
     }
   },

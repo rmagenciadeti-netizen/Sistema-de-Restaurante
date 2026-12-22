@@ -17,6 +17,9 @@ const toolLabel: Record<string, string> = {
   request_human_handoff: 'Passou para atendente', set_message_preferences: 'Preferência de mensagens', report_unanswered: 'Pergunta sem resposta',
 };
 const actionLabel = (tool: string) => toolLabel[tool] ?? tool;
+// Owner-defined vocabulary ("xis = X-Salada"): one pair per line, fed to the universal catalog search of the attendant.
+const parseAliases = (text: string) => text.split(/\r?\n/).map(line => line.split('=')).filter(parts => parts.length >= 2).map(([term, ...rest]) => ({ term: term.trim().slice(0, 60), target: rest.join('=').trim().slice(0, 80) })).filter(alias => alias.term.length >= 2 && alias.target.length >= 2).slice(0, 300);
+const aliasText = (aliases: { term: string; target: string }[] | undefined) => (aliases ?? []).map(alias => `${alias.term} = ${alias.target}`).join('\n');
 
 export function AgentTab({ settings, canEdit, saving, onSave }: { settings: WhatsappSettings; canEdit: boolean; saving: boolean; onSave: (change: Partial<WhatsappSettings>) => Promise<boolean> }) {
   const [status, setStatus] = useState<AgentStatus | null>(null);
@@ -24,6 +27,7 @@ export function AgentTab({ settings, canEdit, saving, onSave }: { settings: What
   const [allActions, setAllActions] = useState(false);
   const [flash, setFlash] = useState<Flash>(null);
   const [form, setForm] = useState<WhatsappAgentSettings>(settings.agent);
+  const [aliases, setAliases] = useState(aliasText(settings.agent.catalogAliases));
   const [error, setError] = useState<string | null>(null);
   const [partySize, setPartySize] = useState(String(settings.agent.maxPartySize));
   const [maxTotal, setMaxTotal] = useState(String(settings.agent.maxOrderTotal));
@@ -75,6 +79,10 @@ export function AgentTab({ settings, canEdit, saving, onSave }: { settings: What
         <textarea rows={4} maxLength={2000} value={form.instructions} disabled={!canEdit} className={textareaClass} placeholder="Ex.: Sempre ofereça a sobremesa do dia. Não aceitamos reservas às sextas depois das 21h. Chame os clientes de “você”." onChange={event => set('instructions', event.target.value)} />
       </label>
       <p className="text-right text-xs text-slate-400">{form.instructions.length}/2000 — as regras de segurança do sistema sempre valem sobre estas instruções.</p>
+      <label className="mt-4 block text-sm font-medium text-slate-700">Apelidos do cardápio (opcional)
+        <textarea rows={3} value={aliases} disabled={!canEdit} className={textareaClass} placeholder={'Um por linha: como o cliente fala = produto ou categoria\nEx.: xis = X-Salada\nEx.: refri = Bebidas'} onChange={event => { setAliases(event.target.value); set('catalogAliases', parseAliases(event.target.value)); }} />
+      </label>
+      <p className="text-xs text-slate-500">A busca do atendente já entende sinônimos comuns, erros de digitação, singular/plural, sabores, tamanhos e ingredientes do seu catálogo. Use os apelidos apenas para o jeito de falar do seu público.</p>
     </section>
 
     <section className={panelClass}>

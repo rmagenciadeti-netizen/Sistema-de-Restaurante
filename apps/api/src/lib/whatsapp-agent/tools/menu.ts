@@ -10,18 +10,26 @@ import { distinctiveWords, matchScore, normalizeText } from '../../whatsapp-text
 import { addAddress, touch, type DraftItem } from '../memory';
 import { defineTool, type ToolContext, type ToolDef, type ToolOutput } from '../types';
 import { clip, dateField, fail, money, num, ok, timeField, toInstant, tzOf, describeInstant } from './common';
+import { catalogAliasesFor, rankCatalog } from '../catalog-search';
+import { track } from '../telemetry';
 
 export type MenuGroup = { id: string; name: string; min: number; max: number; options: { id: string; name: string; price: number }[] };
-export type MenuProduct = { id: string; name: string; description: string | null; category: string; price: number; promo: number | null; byWeight: boolean; fractional: boolean; available: boolean; packaging: boolean; isCombo: boolean; groups: MenuGroup[]; allowIngredientRemoval: boolean; allowIngredientSubstitution: boolean; recipeIngredients: string[] };
+export type MenuProduct = {
+  id: string; name: string; description: string | null; category: string; price: number; promo: number | null; byWeight: boolean; fractional: boolean; available: boolean; packaging: boolean; isCombo: boolean; groups: MenuGroup[]; allowIngredientRemoval: boolean; allowIngredientSubstitution: boolean; recipeIngredients: string[];
+  modelKey?: string | null; stockControlled?: boolean; comboComponents?: { name: string; quantity: number }[];
+};
 
 // The menu the customer may order from: same visibility rules as the virtual store (active, not venue-only, not a component, category schedule, unit prices, live promotions)
 // plus the product's own personalization switches and its recipe ingredients (so the agent can only offer removals/substitutions that really exist).
+// Cached per turn (`ctx.cache`): several tool calls in the same customer message reuse the same real read instead of querying again.
 export async function loadAgentMenu(ctx: ToolContext): Promise<MenuProduct[]> {
+  const cached = ctx.cache?.get('agent-menu');
+  if (Array.isArray(cached)) return cached as MenuProduct[];
   const unitScope = ctx.unitId ? { OR: [{ unitId: ctx.unitId }, { unitId: null }] } : {};
   const [products, hidden, promoRows, unitPrices] = await Promise.all([
     ctx.db.product.findMany({
       where: { tenantId: ctx.tenantId, active: true, localOnly: false, isComponent: false, ...unitScope },
-      select: { id: true, name: true, description: true, price: true, soldByWeight: true, allowFractionalQuantity: true, stockControlled: true, stockQuantity: true, packagingEnabled: true, isCombo: true, allowIngredientRemoval: true, allowIngredientSubstitution: true, category: { select: { id: true, name: true } }, modifierGroups: { select: { group: { select: { id: true, name: true, minSelect: true, maxSelect: true, active: true, options: { where: { active: true }, select: { id: true, name: true, price: true }, orderBy: { name: 'asc' } } } } } }, recipe: { select: { ingredients: { select: { ingredient: { select: { id: true, name: true } } } } } } },
+      select: { id: true, name: true, description: true, price: true, soldByWeight: true, allowFractionalQuantity: true, stockControlled: true, stockQuantity: true, packagingEnabled: true, isCombo: true, allowIngredientRemoval: true, allowIngredientSubstitution: true, modelKey: true, category: { select: { id: true, name: true } }, modifierGroups: { select: { group: { select: { id: true, name: true, minSelect: true, maxSelect: true, active: true, options: { where: { active: true }, select: { id: true, name: true, price: true }, orderBy: { name: 'asc' } } } } } }, recipe: { select: { ingredients: { select: { ingredient: { select: { id: true, name: true } } } } } }, comboComponents: { select: { quantity: true, product: { select: { name: true } } } } },
       orderBy: { name: 'asc' }, take: 500,
     }),
     hiddenCategoryIds(ctx.db, ctx.tenantId, ctx.now),
@@ -40,9 +48,20 @@ export async function loadAgentMenu(ctx: ToolContext): Promise<MenuProduct[]> {
       byWeight: product.soldByWeight, fractional: product.allowFractionalQuantity, available: !(product.stockControlled && Number(product.stockQuantity) <= 0), packaging: product.packagingEnabled, isCombo: product.isCombo,
       groups: product.modifierGroups.map(link => link.group).filter(group => group.active && group.options.length > 0).map(group => ({ id: group.id, name: group.name, min: group.minSelect, max: group.maxSelect, options: group.options.map(option => ({ id: option.id, name: option.name, price: Number(option.price) })) })),
       allowIngredientRemoval: product.allowIngredientRemoval, allowIngredientSubstitution: product.allowIngredientSubstitution, recipeIngredients: (product.recipe?.ingredients ?? []).map(link => link.ingredient.name).filter(Boolean),
+      modelKey: product.modelKey ?? null, stockControlled: product.stockControlled, comboComponents: (product.comboComponents ?? []).map(link => ({ name: link.product?.name ?? '', quantity: link.quantity })).filter(item => item.name),
     });
   }
+  ctx.cache?.set('agent-menu', out);
   return out;
+}
+
+// The same MenuProduct turned into a searchable catalog entry (name, category, description, option groups/choices, recipe ingredients).
+export function catalogItemOf(product: MenuProduct) {
+  return {
+    id: product.id, name: product.name, category: product.category, description: product.description,
+    optionNames: product.groups.flatMap(group => group.options.map(option => option.name)), groupNames: product.groups.map(group => group.name),
+    ingredientNames: product.recipeIngredients, available: product.available,
+  };
 }
 
 const view = (product: MenuProduct) => ({
@@ -50,30 +69,58 @@ const view = (product: MenuProduct) => ({
   ...(product.groups.length ? { options: product.groups.map(group => ({ group: group.name, required: group.min > 0, min: group.min, max: group.max, choices: group.options.slice(0, 20).map(option => ({ id: option.id, name: option.name, extraPrice: option.price })) })) } : {}),
   ...(product.allowIngredientRemoval && product.recipeIngredients.length ? { removableIngredients: product.recipeIngredients } : {}),
   ...(product.allowIngredientSubstitution && product.recipeIngredients.length ? { substitutableIngredients: product.recipeIngredients } : {}),
+  ...(product.isCombo && product.comboComponents?.length ? { combo: product.comboComponents.map(item => `${item.quantity}x ${item.name}`) } : {}),
 });
+
+const allCategories = (menu: MenuProduct[]) => [...menu.reduce((map, product) => map.set(product.category, (map.get(product.category) ?? 0) + 1), new Map<string, number>())].map(([name, items]) => ({ name, items }));
 
 export const searchMenu = defineTool({
   name: 'search_menu', kind: 'READ',
   schema: z.object({
-    query: z.string().trim().max(120).optional().describe('produto, ingrediente ou tipo de prato que o cliente citou (ex.: "hambúrguer", "algo sem carne", "suco")'),
+    query: z.string().trim().max(160).optional().describe('o que o cliente quer, em linguagem natural: produto, sabor, tamanho, ingrediente, categoria ou tipo de comida (ex.: "pastel de carne", "algo com frango", "sobremesa", "refrigerante", "marmita", "combo")'),
     category: z.string().trim().max(80).optional().describe('nome da categoria, para listar o que há nela'),
     onlyPromotions: z.boolean().optional().describe('true para listar só itens em promoção'),
     limit: z.number().int().min(1).max(40).optional().describe('máximo de itens (padrão 12)'),
   }),
-  description: 'Consulta o cardápio REAL: produtos, descrição, preço, preço promocional, disponibilidade e adicionais/opções (com ids e preços). Sem filtros devolve as categorias e os primeiros itens. Todo preço e adicional que você disser ao cliente deve vir daqui.',
+  description: 'Consulta o catálogo REAL do estabelecimento com busca inteligente: aceita linguagem natural, sinônimos, erros de digitação, singular/plural, sabor/tamanho cadastrado como opção, ingrediente e descrição — em qualquer segmento (pastelaria, hamburgueria, açaiteria, pizzaria, marmitaria, restaurante, conveniência...). Devolve os produtos reais (id, preço, promoção, disponibilidade, opções/adicionais) em ordem de relevância, as categorias e, quando o item encontrado está indisponível, alternativas disponíveis. Use ANTES de dizer que não tem algo. Todo preço e adicional que você disser ao cliente deve vir daqui.',
   async run(ctx, args) {
+    const started = Date.now();
     const menu = await loadAgentMenu(ctx);
     const limit = args.limit ?? 12;
     let items = menu;
     if (args.category) { const wanted = normalizeText(args.category); items = items.filter(product => { const c = normalizeText(product.category); return c === wanted || c.includes(wanted) || wanted.includes(c); }); }
     if (args.onlyPromotions) items = items.filter(product => product.promo !== null);
-    if (args.query && distinctiveWords(args.query).length > 0) {
-      const scored = items.map(product => ({ product, score: matchScore(args.query!, product.name) * 2 + matchScore(args.query!, product.category) + matchScore(args.query!, product.description ?? '') * 0.6 })).filter(entry => entry.score > 0).sort((a, b) => b.score - a.score);
-      items = scored.map(entry => entry.product);
+    const aliases = ctx.agent.catalogAliases ?? [];
+    const allNames = menu.flatMap(product => [product.name, product.category]);
+    let ranked: ReturnType<typeof rankCatalog> | null = null;
+    if (args.query && args.query.trim().length >= 2) {
+      ranked = rankCatalog(items.map(product => ({ ...catalogItemOf(product), aliases: catalogAliasesFor(aliases, product, allNames) })), args.query);
+      const byId = new Map(items.map(product => [product.id, product]));
+      items = ranked.hits.map(hit => byId.get(hit.id)).filter((product): product is MenuProduct => Boolean(product));
     }
-    const categories = [...menu.reduce((map, product) => map.set(product.category, (map.get(product.category) ?? 0) + 1), new Map<string, number>())].map(([name, count]) => ({ name, items: count }));
+    const hitsById = new Map((ranked?.hits ?? []).map(hit => [hit.id, hit]));
+    const unavailableMatches = items.filter(product => !product.available).slice(0, 5).map(product => ({ id: product.id, name: product.name, category: product.category }));
+    let alternatives: { id: string; name: string; price: number; promoPrice: number | null }[] = [];
+    const best = items[0];
+    if (best && !best.available) {
+      const sameCategory = menu.filter(product => product.available && product.category === best.category);
+      const rankedAvailable = (ranked?.hits ?? []).map(hit => menu.find(product => product.id === hit.id)).filter((product): product is MenuProduct => Boolean(product && product.available));
+      const seen = new Set<string>();
+      alternatives = [...rankedAvailable, ...sameCategory].filter(product => !seen.has(product.id) && (seen.add(product.id), true)).slice(0, 5).map(product => ({ id: product.id, name: product.name, price: product.price, promoPrice: product.promo }));
+    }
     const shown = items.slice(0, limit);
-    return ok({ totalProducts: menu.length, matching: items.length, categories, items: shown.map(view), ...(items.length > shown.length ? { note: `Mostrando ${shown.length} de ${items.length}; refine por categoria ou nome.` } : {}), ...(menu.length === 0 ? { note: 'Nenhum produto cadastrado no cardápio.' } : {}) }, `${items.length} item(ns) encontrado(s)`);
+    const categories = allCategories(menu);
+    track('catalog.search', { via: 'search_menu', tokens: ranked?.tokens.length ?? 0, hits: ranked ? ranked.hits.length : items.length, ambiguous: ranked?.ambiguous.length ?? 0, topScore: ranked?.hits[0]?.score ?? null, unavailable: unavailableMatches.length, alternatives: alternatives.length, ms: Date.now() - started });
+    return ok({
+      totalProducts: menu.length, matching: items.length, categories,
+      ...(ranked?.categories.length ? { matchingCategories: ranked.categories.map(entry => entry.name) } : {}),
+      items: shown.map(product => ({ ...view(product), ...(hitsById.get(product.id) ? { matchedBy: Object.keys(hitsById.get(product.id)!.fields) } : {}) })),
+      ...(alternatives.length ? { alternatives } : {}),
+      ...(unavailableMatches.length ? { unavailableMatches } : {}),
+      ...(items.length > shown.length ? { note: `Mostrando ${shown.length} de ${items.length}; refine por categoria, sabor ou nome.` } : {}),
+      ...(menu.length === 0 ? { note: 'Nenhum produto cadastrado no cardápio.' } : {}),
+      ...(ranked && ranked.hits.length === 0 && menu.length > 0 ? { note: `Nenhum produto com esse termo. Categorias: ${categories.map(entry => entry.name).join(', ')}. Tente pelo sabor, ingrediente ou tipo de comida.` } : {}),
+    }, ranked ? `${items.length} item(ns) encontrado(s)` : `${items.length} item(ns)`);
   },
 });
 
@@ -312,5 +359,56 @@ export const updateOrderDraft = defineTool({
   },
 });
 
-export const menuTools: ToolDef[] = [searchMenu, updateOrderDraft];
+const detailView = (product: MenuProduct, alternatives: MenuProduct[]) => ({
+  id: product.id, name: product.name, category: product.category, description: clip(product.description, 400), price: product.price, promoPrice: product.promo, priceNow: product.promo ?? product.price,
+  unit: product.byWeight ? 'kg (preço por quilo; informe o peso)' : 'un', available: product.available, inStock: product.available, stockControlled: Boolean(product.stockControlled),
+  byWeight: product.byWeight, fractionalQuantity: product.fractional, packaging: product.packaging, isCombo: product.isCombo,
+  ...(product.modelKey ? { model: product.modelKey } : {}),
+  ...(product.comboComponents?.length ? { comboComponents: product.comboComponents } : {}),
+  ...(product.groups.length ? { optionGroups: product.groups.map(group => ({ group: group.name, required: group.min > 0, min: group.min, max: group.max, choices: group.options.slice(0, 40).map(option => ({ id: option.id, name: option.name, extraPrice: option.price })) })) } : {}),
+  ...(product.recipeIngredients.length ? { recipeIngredients: product.recipeIngredients } : {}),
+  ...(product.allowIngredientRemoval && product.recipeIngredients.length ? { removableIngredients: product.recipeIngredients } : {}),
+  ...(product.allowIngredientSubstitution && product.recipeIngredients.length ? { substitutableIngredients: product.recipeIngredients } : {}),
+  ...(!product.available && alternatives.length ? { alternatives: alternatives.map(item => ({ id: item.id, name: item.name, price: item.promo ?? item.price, available: item.available })) } : {}),
+});
+
+export const getProductDetails = defineTool({
+  name: 'get_product_details', kind: 'READ',
+  schema: z.object({
+    productId: z.string().trim().max(60).optional().describe('id do produto (vindo de search_menu)'),
+    query: z.string().trim().max(160).optional().describe('nome, sabor, ingrediente ou descrição do produto que o cliente citou (ex.: "pastel de carne", "açaí grande", "prato com frango")'),
+  }),
+  description: 'Detalhes completos de UM produto real do catálogo: preço atual, promoção, disponibilidade/estoque, TODOS os grupos de opções (sabor, tamanho, adicionais, bordas...) com preços, ingredientes da receita (e o que pode ser retirado/trocado), composição do combo e alternativas disponíveis quando o item está indisponível. Use para responder dúvidas detalhadas (ingredientes, sabores, tamanhos) ou quando o cliente citar algo de forma indireta.',
+  async run(ctx, args) {
+    const started = Date.now();
+    if (!args.productId && !args.query) return fail('QUERY_REQUIRED', 'Informe o productId (de search_menu) ou um texto em query.');
+    const menu = await loadAgentMenu(ctx);
+    let product: MenuProduct | null = null;
+    if (args.productId) product = menu.find(item => item.id === args.productId) ?? null;
+    else {
+      const aliases = ctx.agent.catalogAliases ?? [];
+      const allNames = menu.flatMap(item => [item.name, item.category]);
+      const ranked = rankCatalog(menu.map(item => ({ ...catalogItemOf(item), aliases: catalogAliasesFor(aliases, item, allNames) })), args.query ?? '');
+      if (ranked.ambiguous.length > 1) {
+        const candidates = ranked.ambiguous.map(hit => menu.find(item => item.id === hit.id)).filter((item): item is MenuProduct => Boolean(item)).map(item => ({ id: item.id, name: item.name, price: item.promo ?? item.price, available: item.available }));
+        track('catalog.details', { found: false, ambiguous: candidates.length, ms: Date.now() - started });
+        return ok({ status: 'AMBIGUOUS', candidates }, `${candidates.length} produtos possíveis`);
+      }
+      const topId = ranked.top?.id ?? ranked.hits[0]?.id;
+      product = topId ? menu.find(item => item.id === topId) ?? null : null;
+    }
+    if (!product) {
+      track('catalog.details', { found: false, ambiguous: 0, ms: Date.now() - started });
+      return ok({ status: 'NOT_FOUND', categories: [...new Set(menu.map(item => item.category))], note: 'Nenhum produto com esse termo no cardápio. Veja as categorias e procure pelo sabor, ingrediente ou tipo de comida.' }, 'Produto não encontrado');
+    }
+    const unavailable = !product.available;
+    const alternatives = unavailable
+      ? menu.filter(item => item.available && item.id !== product!.id && (item.category === product!.category || rankCatalog([catalogItemOf(item)], product!.name).hits.length > 0)).slice(0, 5)
+      : [];
+    track('catalog.details', { found: true, available: product.available, options: product.groups.length, alternatives: alternatives.length, ms: Date.now() - started });
+    return ok({ status: 'FOUND', product: detailView(product, alternatives) }, `Detalhes de ${product.name}`);
+  },
+});
+
+export const menuTools: ToolDef[] = [searchMenu, getProductDetails, updateOrderDraft];
 export { draftView };

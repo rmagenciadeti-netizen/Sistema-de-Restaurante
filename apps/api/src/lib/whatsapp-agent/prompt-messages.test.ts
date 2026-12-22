@@ -13,7 +13,7 @@ const settings = Object.fromEntries(Object.entries(SETTINGS_SECTIONS).map(([key,
 const agent = (change: Partial<AgentSettings> = {}): AgentSettings => ({
   enabled: true, assistantName: 'Léo', tone: 'FRIENDLY', emojis: false, instructions: '', allowReservations: true, allowOrders: true, allowOrderChanges: true,
   autoConfirmReservations: false, maxPartySize: 12, maxOrderTotal: 500, orderChangeWindowMinutes: 10, greeting: '', greetingByPeriod: true, awayMessage: '',
-  outsideHoursMessage: '', handoffMessage: '', returnMessage: '', showPrices: true, showAddonPrices: true, offerAddons: true, suggestCombos: true, acceptCoupons: true, useLoyalty: true, ...change,
+  outsideHoursMessage: '', handoffMessage: '', returnMessage: '', showPrices: true, showAddonPrices: true, offerAddons: true, suggestCombos: true, acceptCoupons: true, useLoyalty: true, catalogAliases: [], ...change,
 });
 
 const env = (open = true) => ({ tenantId: 't1', restaurant: 'Bom Sabor', slug: 'bom-sabor', settings, address: 'Rua X, 10', unitId: null, open, templates: () => ({ key: 'handoff', body: 'uma pessoa vai continuar' }), storeUrl: null }) as unknown as BotEnv;
@@ -60,6 +60,16 @@ test('a schema das configurações aceita restaurantes antigos sem os campos nov
   assert.equal(parsed.agent.acceptCoupons, true);
   assert.equal(parsed.agent.greeting, '');
   assert.equal(parsed.agent.greetingByPeriod, true);
+  assert.deepEqual(parsed.agent.catalogAliases, []);
+});
+
+test('busca universal no prompt: manda pesquisar o catálogo antes de dizer que não tem, em qualquer segmento', () => {
+  const prompt = build({});
+  assert.match(prompt, /search_menu/);
+  assert.match(prompt, /get_product_details/);
+  assert.match(prompt, /Antes de dizer que não tem ou que não entendeu, PESQUISE/);
+  assert.match(prompt, /qual for o segmento \(pastelaria, hamburgueria, açaiteria, pizzaria, marmitaria, restaurante, sushi, conveniência\.\.\.\)/);
+  assert.match(prompt, /indisponível, diga com clareza e ofereça as alternativas reais/);
 });
 
 test('resgate de cashback: a afirmação de cupom exige que a ferramenta tenha executado', () => {

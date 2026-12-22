@@ -10,6 +10,7 @@ import { MANAGER_STALE_MS } from '../lib/whatsapp-sessions';
 import { aiSource, currentAiProvider } from '../lib/ai-provider';
 import { AGENT_MODULE, llmCalls } from '../lib/ai/usage';
 import { agentGate, loadMemory, simulateAgentTurn, simulationSessionSchema } from '../lib/whatsapp-agent';
+import { telemetrySnapshot } from '../lib/whatsapp-agent/telemetry';
 import { AUTO_MESSAGES, autoMessageDef } from '../lib/whatsapp-messages';
 import { loadBotEnv } from '../lib/whatsapp-bot';
 import { botStateSchema, respond } from '../lib/whatsapp-router';
@@ -291,6 +292,8 @@ whatsappRoutes.get('/agent/status', async (req, res, next) => {
       provider: source.provider, model: source.model, providerConfigured: source.source !== 'none', toolCalling: Boolean(currentAiProvider()?.chat), consent: ai.externalConsent, externalEnabled: ai.externalEnabled,
       usage: { callsToday: calls, dailyLimit: ai.limits.llmCallsWhatsappDay }, operationsToday, handoffOpen,
       mode: gate.available && env.settings.whatsapp.botEnabled ? 'AI' : env.settings.whatsapp.botEnabled ? 'CLASSIC' : 'OFF',
+      // Structured counters/durations of this process (intent, tools, fallback, handoff, orders) — no customer content.
+      telemetry: telemetrySnapshot(),
     });
   } catch (error) { return next(error); }
 });

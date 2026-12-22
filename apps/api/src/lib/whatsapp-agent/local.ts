@@ -8,6 +8,9 @@ import { pruneMemory, touch, type AgentMemory } from './memory';
 import { safeName } from './safety';
 import { toolsFor } from './tools';
 import { loadAgentMenu, quoteDraft, type MenuGroup, type MenuProduct } from './tools/menu';
+import { catalogItemOf } from './tools/menu';
+import { catalogAliasesFor, rankCatalog, tokenSimilarity } from './catalog-search';
+import { track } from './telemetry';
 import type { ToolContext, ToolKind, ToolOutput } from './types';
 
 // Atendente LOCAL (determinístico): assume a conversa quando o atendente de IA não está disponível ou falhou, para o cliente NUNCA cair no menu
@@ -27,60 +30,65 @@ export type LocalSellerArgs = {
 export type LocalSellerResult = { handled: boolean; replies: string[]; intent: string; handoff?: { reason: string; summary: string }; optOut?: boolean; memory: AgentMemory };
 
 const brl = (value: number) => `R$ ${value.toFixed(2).replace('.', ',')}`;
-const STOP = new Set(['de', 'do', 'da', 'dos', 'das', 'o', 'a', 'os', 'as', 'um', 'uma', 'uns', 'umas', 'com', 'sem', 'para', 'pra', 'por', 'e', 'no', 'na', 'em', 'se', 'que', 'ou', 'meu', 'minha', 'favor', 'ai', 'ae', 'quero', 'queria', 'gostaria', 'vou', 'vamos', 'tem', 'tens', 'voces', 'vcs', 'ta', 'esta', 'sao', 'eu', 'voce', 'mais', 'so', 'ja', 'agora', 'hoje', 'oi', 'ola', 'bom', 'boa', 'dia', 'tarde', 'noite', 'obrigado', 'obrigada', 'valeu', 'pode', 'poderia', 'me', 'mim', 'traz', 'coloca', 'adiciona', 'manda', 'pedir', 'pedido', 'quanto', 'custa', 'preco', 'valor', 'total', 'subtotal', 'fica', 'deu', 'the', 'isso', 'esse', 'essa', 'este', 'esta', 'outro', 'outra']);
+const STOP = new Set(['de', 'do', 'da', 'dos', 'das', 'o', 'a', 'os', 'as', 'um', 'uma', 'uns', 'umas', 'com', 'sem', 'para', 'pra', 'por', 'e', 'no', 'na', 'em', 'se', 'que', 'ou', 'meu', 'minha', 'favor', 'ai', 'ae', 'quero', 'queria', 'gostaria', 'vou', 'vamos', 'tem', 'tens', 'voces', 'vcs', 'ta', 'esta', 'sao', 'eu', 'voce', 'mais', 'so', 'ja', 'agora', 'hoje', 'oi', 'ola', 'bom', 'boa', 'dia', 'tarde', 'noite', 'obrigado', 'obrigada', 'valeu', 'pode', 'poderia', 'me', 'mim', 'traz', 'coloca', 'adiciona', 'manda', 'pedir', 'pedido', 'quanto', 'custa', 'preco', 'valor', 'total', 'subtotal', 'fica', 'deu', 'the', 'isso', 'esse', 'essa', 'este', 'esta', 'outro', 'outra', 've', 'ver']);
 const SOCIAL_WORDS = new Set(['oi', 'oii', 'oie', 'ola', 'eai', 'eae', 'opa', 'salve', 'fala', 'alo', 'hey', 'hello', 'hi', 'bom', 'boa', 'dia', 'tarde', 'noite', 'tudo', 'bem', 'td', 'beleza', 'blz', 'show', 'top', 'certo', 'ok', 'okay', 'ta', 'como', 'vai', 'voce', 'vc', 'esta', 'tambem', 'tbm', 'e', 'ai', 'ae', 'obrigado', 'obrigada', 'valeu', 'vlw', 'brigado', 'brigada', 'de', 'tranquilo', 'tranquila', 'suave', 'legal', 'joia', 'perfeito', 'combinado', 'entendi', 'aham', 'uhum', 'hehe', 'rs', 'entao', 'pois', 'eh', 'ne', 'meu', 'minha', 'amigo', 'amiga']);
 const NUMBER_WORDS: Record<string, number> = { um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10, onze: 11, doze: 12 };
 
 const flatOf = (text: string) => text.replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
 const canonicalWords = (value: string) => flatOf(canonical(value)).split(' ').filter(Boolean);
 
-// Two words name the same thing when they are equal, differ only by a short plural/gender ending or (long words) by typos in the tail.
+// Two words name the same thing when the universal search engine's token similarity says so (plural/gender ending, contained word, typos, n-grams).
 export function similar(a: string, b: string): boolean {
-  if (a === b) return true;
-  if (a.length < 4 || b.length < 4) return false;
-  if (a.startsWith(b) && a.length - b.length <= 2) return true;
-  if (b.startsWith(a) && b.length - a.length <= 2) return true;
-  const max = Math.min(a.length, b.length);
-  if (max < 6) return false;
-  let prefix = 0;
-  while (prefix < max && a[prefix] === b[prefix]) prefix += 1;
-  return prefix >= max - 2;
+  const x = flatOf(canonical(a)).replace(/ /g, ''); const y = flatOf(canonical(b)).replace(/ /g, '');
+  if (!x || !y) return false;
+  return tokenSimilarity(x, y) >= 0.75;
 }
 export type Scored = { product: MenuProduct; score: number; nameHits: number };
-export function scoreProducts(products: MenuProduct[], words: string[]): Scored[] {
-  const out: Scored[] = [];
-  for (const product of products) {
-    const nameWords = canonicalWords(product.name);
-    const categoryWords = canonicalWords(product.category);
-    const optionWords = product.groups.flatMap(group => group.options.map(option => option.name)).flatMap(canonicalWords);
-    let score = 0; let nameHits = 0;
-    for (const word of words) {
-      if (nameWords.some(target => similar(word, target))) { score += 4; nameHits += 1; }
-      else if (optionWords.some(target => similar(word, target))) score += 1;
-      else if (categoryWords.some(target => similar(word, target))) score += 1.5;
-    }
-    if (score > 0) out.push({ product, score, nameHits });
-  }
-  return out.sort((a, b) => b.score - a.score || a.product.name.localeCompare(b.product.name));
+const tieLimit = (top: number) => Math.max(0.05, top * 0.03);
+// Universal catalog search (same engine the AI agent's search_menu uses): ranks the real menu for what the customer wrote —
+// any segment, synonyms, typos, accents, category, options (flavors/sizes/addons), recipe ingredients, description and the owner's aliases.
+export function scoreProducts(products: MenuProduct[], words: string[], aliases: { term: string; target: string }[] = []): Scored[] {
+  if (products.length === 0 || words.length === 0) return [];
+  const byId = new Map(products.map(product => [product.id, product]));
+  const allNames = products.flatMap(product => [product.name, product.category]);
+  const ranked = rankCatalog(products.map(product => ({ ...catalogItemOf(product), aliases: catalogAliasesFor(aliases, product, allNames) })), words.join(' '));
+  return ranked.hits.map(hit => ({ product: byId.get(hit.id)!, score: hit.score, nameHits: hit.nameHits })).filter(entry => Boolean(entry.product));
 }
 export const pickOne = (scored: Scored[]): MenuProduct | null => {
   if (!scored.length || scored[0].nameHits === 0) return null;
-  const top = scored.filter(item => Math.abs(item.score - scored[0].score) < 0.01);
+  const top = scored.filter(item => Math.abs(item.score - scored[0].score) <= tieLimit(scored[0].score));
   return top.length === 1 ? top[0].product : null;
 };
 export const pickAmbiguous = (scored: Scored[]): MenuProduct[] => {
   if (!scored.length || scored[0].nameHits === 0) return [];
-  return scored.filter(item => Math.abs(item.score - scored[0].score) < 0.01).slice(0, 6).map(item => item.product);
+  return scored.filter(item => Math.abs(item.score - scored[0].score) <= tieLimit(scored[0].score)).slice(0, 6).map(item => item.product);
 };
 
-export function pickOptions(group: MenuGroup, words: string[], flat: string): MenuGroup['options'] {
-  const numeric = /^\d{1,2}$/.test(flat) ? Number(flat) - 1 : -1;
-  if (numeric >= 0 && group.options[numeric]) return [group.options[numeric]];
+const ORDINALS: Record<string, number> = { primeiro: 0, primeira: 0, segundo: 1, segunda: 1, terceiro: 2, terceira: 2, quarto: 3, quarta: 3, quinto: 4, quinta: 4, sexto: 5, sexta: 5 };
+// "o segundo", "2", "opção 2": which item of a list the customer just saw is meant.
+export function ordinalIndex(flat: string): number | null {
+  for (const word of flat.split(' ')) if (word in ORDINALS) return ORDINALS[word];
+  const digits = flat.match(/^(?:o |a |opcao |numero )?(\d{1,2})$/);
+  if (digits) { const value = Number(digits[1]); return value >= 1 ? value - 1 : null; }
+  return null;
+}
+export const wantsThatOne = (flat: string) => /^(esse|essa|isso|esse mesmo|essa mesma|o mesmo|a mesma|aquele|aquela|desse|dessa)$/.test(flat.trim());
+
+// Descriptive qualifiers that do not distinguish one option from another ("Frango grelhado" vs "Bife acebolado": the protein is the choice).
+const OPTION_QUALIFIER = new Set(['grelhado', 'grelhada', 'assado', 'assada', 'frito', 'frita', 'cozido', 'cozida', 'acebolado', 'acebolada', 'empanado', 'empanada', 'caseiro', 'caseira', 'natural', 'tradicional', 'especial', 'casa', 'preparado', 'feito', 'hora', 'artesanal']);
+export function pickOptions(group: MenuGroup, words: string[], flat: string, useOrdinal = true): MenuGroup['options'] {
+  const ordinal = useOrdinal ? ordinalIndex(flat) : null;
+  if (ordinal !== null && group.options[ordinal]) return [group.options[ordinal]];
+  const groupWords = new Set(canonicalWords(group.name).filter(word => word.length >= 3 && !STOP.has(word)));
   const out: MenuGroup['options'] = [];
   for (const option of group.options) {
-    const optionWords = canonicalWords(option.name).filter(word => word.length >= 3 && !STOP.has(word));
-    // Every significant word of the option must be there ("Queijo" matches "queijo"; "Queijo extra" only with "queijo extra").
-    if (optionWords.length > 0 && optionWords.every(target => words.some(word => similar(word, target)))) out.push(option);
+    const allWords = canonicalWords(option.name).filter(word => word.length >= 3 && !STOP.has(word) && !OPTION_QUALIFIER.has(word));
+    if (allWords.length === 0) continue;
+    // Words that merely repeat the group's own name ("Borda" in "Borda Catupiry") do not distinguish the choices of that group.
+    const withoutGroup = allWords.filter(word => !groupWords.has(word));
+    const optionWords = withoutGroup.length > 0 ? withoutGroup : allWords;
+    // Every distinguishing word of the option must be there ("Queijo" matches "queijo"; "Queijo extra" only with "queijo extra").
+    if (optionWords.every(target => words.some(word => similar(word, target)))) out.push(option);
     if (out.length >= Math.max(1, group.max)) break;
   }
   return out;
@@ -132,12 +140,17 @@ export async function runLocalSeller(args: LocalSellerArgs): Promise<LocalSeller
   const who = firstName ? `, ${firstName}` : '';
 
   const byName = new Map(toolsFor(agent).map(tool => [tool.name, tool]));
+  const aliases = agent.catalogAliases ?? [];
+  const rankMenu = (list: MenuProduct[], input: string[]) => scoreProducts(list, input, aliases);
+  const calledTools = new Set<string>();
+  const startedAt = Date.now();
   const ctx: ToolContext = {
     db: args.db, env, agent, now, dryRun, tenantId: env.tenantId, unitId: env.unitId, conversationId: args.conversationId, messageId: args.messageId,
     inboundText: raw, customer: args.customer, memory, saveMemory: async () => { if (!dryRun) await args.saveMemory?.(memory); },
   };
 
   async function invoke(toolName: string, input: Record<string, unknown> = {}): Promise<ToolOutput> {
+    calledTools.add(toolName);
     const tool = byName.get(toolName);
     if (!tool) return { ok: false, error: { code: 'UNKNOWN_TOOL', message: `A ferramenta ${toolName} não está disponível.` }, summary: toolName };
     const started = Date.now();
@@ -157,7 +170,7 @@ export async function runLocalSeller(args: LocalSellerArgs): Promise<LocalSeller
     const all = [...lead, ...(Array.isArray(reply) ? reply : [reply])].filter(part => part && part.trim());
     return { handled: true, intent, replies: all.flatMap(part => chunkMessage(part, 1500)).slice(0, 4), memory, ...extra };
   };
-  const clearLocal = () => { memory.local = { awaiting: undefined, candidates: [], productId: undefined, groupId: undefined, optionIds: [], quantity: undefined, weightKg: undefined, lineId: undefined, swapLineId: undefined, misses: 0, remove: [] }; };
+  const clearLocal = () => { memory.local = { awaiting: undefined, candidates: [], productId: undefined, groupId: undefined, optionIds: [], quantity: undefined, weightKg: undefined, lineId: undefined, swapLineId: undefined, misses: 0, remove: [], points: undefined }; };
 
   let menuCache: MenuProduct[] | null = null;
   const menu = async () => (menuCache ??= await loadAgentMenu(ctx));
@@ -219,9 +232,14 @@ export async function runLocalSeller(args: LocalSellerArgs): Promise<LocalSeller
     const state = memory.local;
     if (!state.awaiting) return null;
     const products = await menu();
+    if (state.awaiting === 'PRODUCT_CONFIRM' && state.productId) {
+      const product = products.find(item => item.id === state.productId);
+      if (product) return `Quer que eu adicione *${product.name}* ao pedido?`;
+    }
+    if (state.awaiting === 'REDEEM') return 'Quantos pontos você quer usar? Pode dizer só o número (ex.: 200).';
     if (state.awaiting === 'PRODUCT' && state.candidates.length) {
       const candidates = state.candidates.map(id => products.find(product => product.id === id)).filter((product): product is MenuProduct => Boolean(product));
-      if (candidates.length) return `Temos: ${candidates.map(product => `${product.name}${product.promo !== null ? ` (${brl(product.promo)})` : ''}`).join(', ')}. Qual você prefere?`;
+      if (candidates.length) return `Temos: ${candidates.map(product => `${product.name}${product.available ? '' : ' (indisponível)'}${product.promo !== null ? ` (${brl(product.promo)})` : ''}`).join(', ')}. Qual você prefere?`;
     }
     if (state.awaiting === 'OPTION' && state.productId && state.groupId) {
       const product = products.find(item => item.id === state.productId); const group = product?.groups.find(item => item.id === state.groupId);
@@ -276,11 +294,12 @@ export async function runLocalSeller(args: LocalSellerArgs): Promise<LocalSeller
     return completePending(product, []);
   }
   async function startProduct(product: MenuProduct, messageWords: string[], options: { swapLineId?: string; quantity?: number } = {}): Promise<LocalSellerResult> {
+    if (!product.available) return unavailableReply(product);
     const quantity = Math.max(1, Math.min(99, options.quantity ?? quantityIn(words) ?? 1));
     clearLocal();
     memory.local.productId = product.id; memory.local.quantity = quantity; memory.local.swapLineId = options.swapLineId;
     const chosen: string[] = [];
-    for (const group of product.groups) for (const option of pickOptions(group, messageWords, flat)) if (!chosen.includes(option.id)) chosen.push(option.id);
+    for (const group of product.groups) for (const option of pickOptions(group, messageWords, flat, false)) if (!chosen.includes(option.id)) chosen.push(option.id);
     memory.local.optionIds = chosen;
     const removalTexts = [...flat.matchAll(/\bsem\s+(.{3,25}?)(?=\s+e\s+sem\b|\s*$)/g)].map(match => match[1]);
     memory.local.remove = removalTexts.length ? product.recipeIngredients.filter(ingredient => removalTexts.some(textPart => canonicalWords(ingredient).some(word => word.length >= 3 && textPart.includes(word)))) : [];
@@ -290,15 +309,47 @@ export async function runLocalSeller(args: LocalSellerArgs): Promise<LocalSeller
     const state = memory.local;
     if (!state.awaiting) return null;
     const products = await menu();
+    // A new subject (hours, address, menu, status, promotions, delivery/payment questions) is answered first and the open question waits:
+    // "Tem pastel?" → "qual o horário de vocês?" must answer the hours, not repeat the item confirmation.
+    const topicsNow = detectTopics(text).map(item => item.topic);
+    const asksInfo = /\?/.test(raw) || /\b(qual|quais|quanto|quantos|como|onde|tem|tens|voces|vcs|funciona|funcionam|aceita|aceitam)\b/.test(flat);
+    const otherSubject = topicsNow.some(topic => ['hours', 'order_status', 'reservation_status', 'reserve', 'cancel_existing', 'menu', 'promo'].includes(topic))
+      || (topicsNow.includes('address') && /\b(voces|fica|ficam|restaurante|onde)\b/.test(flat))
+      || (topicsNow.includes('delivery') && asksInfo)
+      || (topicsNow.includes('payment') && asksInfo);
+    if (otherSubject) return 'again';
     const negative = isNo(flat) || /\b(nada|sem nada|dispenso|passo|deixa|so isso|nenhum|nenhuma|nao quero)\b/.test(flat);
+    if (state.awaiting === 'REDEEM') {
+      const wanted = quantityIn(words);
+      if (wanted) { const points = wanted * (/\bmil\b/.test(flat) ? 1000 : 1); return redeemPointsReply(points); }
+      if (negative) { clearLocal(); return finish('local_order', `Tudo bem${who}! Não fiz nenhum resgate.`); }
+      state.misses += 1;
+      if (state.misses >= 2) { clearLocal(); return 'again'; }
+      return finish('local_order', 'Quantos pontos você quer usar? Pode dizer só o número (ex.: 200).');
+    }
+    if (state.awaiting === 'PRODUCT_CONFIRM' && state.productId) {
+      const product = products.find(item => item.id === state.productId);
+      if (!product) { clearLocal(); return 'again'; }
+      const confirms = isYes(flat) || wantsThatOne(flat) || (/^(quero|pode|manda|bora|claro|adiciona|coloca|bota|vai)\b/.test(flat) && !/\b(pedido|cardapio)\b/.test(flat));
+      if (confirms) return startProduct(product, meaningful);
+      if (negative) { clearLocal(); return finish('local_order', `Tudo bem${who}! Quer ver outra coisa do cardápio?`); }
+      const another = pickOne(rankMenu(products, meaningful));
+      if (another && another.id !== product.id) { clearLocal(); return startProduct(another, meaningful); }
+      // Outra intenção (iniciar pedido, cardápio, cancelar...): solta a confirmação do item e deixa o fluxo normal responder.
+      clearLocal();
+      return 'again';
+    }
     if (state.awaiting === 'PRODUCT' && state.candidates.length) {
       const candidates = state.candidates.map(id => products.find(product => product.id === id)).filter((product): product is MenuProduct => Boolean(product));
-      const chosen = pickOne(scoreProducts(candidates, meaningful));
+      const ordinal = ordinalIndex(flat);
+      if (ordinal !== null && candidates[ordinal]) return startProduct(candidates[ordinal], meaningful, { swapLineId: state.swapLineId });
+      if (wantsThatOne(flat) && candidates.length === 1) return startProduct(candidates[0], meaningful, { swapLineId: state.swapLineId });
+      const chosen = pickOne(rankMenu(candidates, meaningful));
       if (chosen) return startProduct(chosen, meaningful, { swapLineId: state.swapLineId });
-      if (pickOne(scoreProducts(products, meaningful))) { clearLocal(); return 'again'; }
+      if (pickOne(rankMenu(products, meaningful))) { clearLocal(); return 'again'; }
       state.misses += 1;
       if (state.misses >= 3) { clearLocal(); return 'again'; }
-      return finish('local_order', `Temos: ${candidates.map(product => product.name).join(', ')}. Qual você prefere?`);
+      return finish('local_order', `Temos: ${candidates.map(product => `${product.name}${product.available ? '' : ' (indisponível)'}`).join(', ')}. Qual você prefere?`);
     }
     if (state.awaiting === 'OPTION' && state.productId && state.groupId) {
       const product = products.find(item => item.id === state.productId);
@@ -311,7 +362,7 @@ export async function runLocalSeller(args: LocalSellerArgs): Promise<LocalSeller
         return advancePending(product);
       }
       if (negative) { clearLocal(); return finish('local_order', 'Tudo bem, deixei esse item de lado. Quer escolher outra coisa?'); }
-      if (pickOne(scoreProducts(products, meaningful))) { clearLocal(); return 'again'; }
+      if (pickOne(rankMenu(products, meaningful))) { clearLocal(); return 'again'; }
       state.misses += 1;
       if (state.misses >= 3) { clearLocal(); return 'again'; }
       return finish('local_order', groupQuestion(product, group));
@@ -344,7 +395,7 @@ export async function runLocalSeller(args: LocalSellerArgs): Promise<LocalSeller
       return finish('local_order', `Qual peso de ${product.name} você quer? (ex.: 0,5 kg ou 1 kg)`);
     }
     if (state.awaiting === 'SWAP' && state.lineId) {
-      const chosen = pickOne(scoreProducts(products, meaningful));
+      const chosen = pickOne(rankMenu(products, meaningful));
       if (chosen) { const lineId = state.lineId; clearLocal(); return startProduct(chosen, meaningful, { swapLineId: lineId }); }
       if (negative) { clearLocal(); return finish('local_order', 'Tudo bem, mantive o item como estava. Quer mudar mais alguma coisa?'); }
       state.misses += 1;
@@ -600,14 +651,90 @@ export async function runLocalSeller(args: LocalSellerArgs): Promise<LocalSeller
   }
 
   async function productInfoReply(product: MenuProduct): Promise<LocalSellerResult> {
+    if (!product.available) return unavailableReply(product);
     const price = product.promo !== null ? `~${brl(product.price)}~ *${brl(product.promo)}*` : brl(product.price);
     const extra = product.description ? ` ${product.description.slice(0, 120)}` : '';
-    return finish('local_order', `Temos *${product.name}* — ${price}${product.byWeight ? '/kg' : ''}.${extra}\nQuer que eu adicione ao pedido?`);
+    const combo = product.isCombo && product.comboComponents?.length ? ` (${product.comboComponents.map(item => `${item.quantity}x ${item.name}`).join(' + ')})` : '';
+    clearLocal();
+    memory.local.awaiting = 'PRODUCT_CONFIRM'; memory.local.productId = product.id; memory.local.misses = 0;
+    return finish('local_order', `Temos *${product.name}* — ${price}${product.byWeight ? '/kg' : ''}.${combo}${extra}\nQuer que eu adicione ao pedido?`);
   }
-  function productListReply(list: MenuProduct[]): LocalSellerResult {
-    const lines = list.map(product => `• ${product.name} — ${product.promo !== null ? `~${brl(product.price)}~ *${brl(product.promo)}*` : brl(product.price)}${product.byWeight ? '/kg' : ''}`);
+  async function unavailableReply(product: MenuProduct): Promise<LocalSellerResult> {
+    const products = await menu();
+    const alternatives = products.filter(item => item.available && item.id !== product.id && (item.category === product.category || rankMenu([item], canonicalWords(product.name)).length > 0)).slice(0, 4);
+    clearLocal();
+    const suffix = alternatives.length ? `\nMas temos disponível: ${alternatives.map(item => `${item.name} (${brl(item.promo ?? item.price)})`).join(', ')}. Quer algum desses?` : '\nQuer que eu veja outra opção do cardápio?';
+    return finish('local_order', `Temos *${product.name}*, mas está indisponível no momento 😕${suffix}`);
+  }
+  function productListReply(list: MenuProduct[], options: { ask?: boolean } = {}): LocalSellerResult {
+    const lines = list.map(product => `• ${product.name} — ${product.promo !== null ? `~${brl(product.price)}~ *${brl(product.promo)}*` : brl(product.price)}${product.byWeight ? '/kg' : ''}${product.available ? '' : ' (indisponível)'}`);
+    if (options.ask) {
+      clearLocal();
+      memory.local.awaiting = 'PRODUCT'; memory.local.candidates = list.map(product => product.id); memory.local.misses = 0;
+    }
     return finish('local_order', `Temos:\n${lines.join('\n')}\nQual você prefere?`);
   }
+  // "Pode mandar o mesmo pedido da outra vez?": rebuilds the draft from the customer's own last order (get_my_orders), validating each line with the real catalog.
+  async function repeatLastOrder(): Promise<LocalSellerResult> {
+    const mine = await invoke('get_my_orders', { limit: 1 });
+    const orders = (mine.ok ? (mine.data as { orders?: { ref: string; kind: string; items: { name: string; productId?: string; quantity: number; optionIds?: string[] }[] }[] } | undefined)?.orders : undefined) ?? [];
+    const last = orders[0];
+    if (!last || !last.items?.length) return finish('local_order', `Não encontrei nenhum pedido anterior neste número${who}. Me diga o que você gostaria de pedir?`);
+    if (memory.order.items.length > 0) await invoke('update_order_draft', { clear: true });
+    const added: string[] = []; const failed: string[] = [];
+    for (const item of last.items) {
+      if (!item.productId) { failed.push(item.name); continue; }
+      const out = await invoke('update_order_draft', { addItems: [{ productId: item.productId, quantity: Math.max(1, Number(item.quantity) || 1), optionIds: (item.optionIds ?? []).slice(0, 20) }] });
+      if (out.ok) added.push(`${Number(item.quantity) || 1}x ${item.name}`); else failed.push(`${item.name} (${out.error?.message ?? 'indisponível'})`);
+    }
+    if (added.length === 0) return finish('local_order', `Não consegui repetir o pedido anterior: ${failed.join('; ')}. Quer escolher outra coisa?`);
+    await invoke('update_order_draft', { fulfillment: last.kind === 'entrega' ? 'DELIVERY' : 'TAKEAWAY' });
+    const intro = [`Separei de novo o seu pedido anterior (${last.ref}) ✅`, ...(failed.length ? [`Não consegui incluir: ${failed.join('; ')}.`] : []), 'Confira:'].join(' ');
+    return finish('local_order', await cartReply(intro, { full: true }));
+  }
+  async function cancelDraft(): Promise<LocalSellerResult> {
+    await invoke('update_order_draft', { clear: true });
+    clearLocal();
+    return finish('local_order', `Pronto${who}, cancelei o que estávamos montando. Quando quiser, começamos de novo. 🍽️`);
+  }
+  async function loyaltyBalanceReply(): Promise<LocalSellerResult> {
+    const out = await invoke('get_loyalty_summary', {});
+    if (!out.ok) {
+      const code = out.error?.code;
+      if (code === 'LOYALTY_DISABLED') return finish('local_order', 'O programa de pontos/cashback deste restaurante está desativado no momento.');
+      if (code === 'PHONE_UNVERIFIED') return finish('local_order', 'Não consigo consultar seus pontos por este contato. Quer que eu chame um atendente?');
+      return finish('local_order', `Ainda não encontrei pontos no seu cadastro${who}. Os pontos passam a valer depois do primeiro pedido concluído. 💛`);
+    }
+    const data = out.data as { balance: number; valueInMoney: number; minRedeemPoints: number; segmentLabel: string; birthdayThisMonth: boolean };
+    const parts = [data.balance > 0 ? `Você tem *${data.balance} ponto(s)* (~${brl(Number(data.valueInMoney))}) no cashback.` : 'Você ainda não tem pontos de cashback acumulados.'];
+    if (data.balance >= data.minRedeemPoints) parts.push(`Pode resgatar a partir de ${data.minRedeemPoints} pontos — quer usar agora?`);
+    parts.push(`Seu perfil: ${data.segmentLabel.toLowerCase()}.`);
+    if (data.birthdayThisMonth) parts.push('E feliz aniversário! 🎉');
+    return finish('local_order', parts.join(' '));
+  }
+  function redeemOutcome(out: ToolOutput, points: number): LocalSellerResult {
+    const data = (out.ok ? out.data : undefined) as { status?: string; whatTheCustomerMustSee?: string; coupon?: { code: string; value: number }; balance?: number; appliedToDraft?: boolean } | undefined;
+    if (out.ok && data?.status === 'NEEDS_CUSTOMER_CONFIRMATION') {
+      clearLocal(); memory.local.awaiting = 'REDEEM'; memory.local.points = points; memory.local.misses = 0;
+      return finish('local_order_confirm', `${String(data.whatTheCustomerMustSee ?? '').trim()}\n\nConfirma? Responda *sim*.`);
+    }
+    if (out.ok && data?.status === 'REDEEMED') {
+      clearLocal();
+      return finish('local_order', `Pronto${who}! Cupom *${data.coupon?.code}* de ${brl(Number(data.coupon?.value ?? 0))} gerado ✅${data.appliedToDraft ? ' e já aplicado no seu pedido.' : ` Seu saldo agora é ${data.balance ?? 0} ponto(s).`}`);
+    }
+    return finish('local_order', `Não consegui resgatar: ${out.error?.message ?? out.summary}`);
+  }
+  async function redeemPointsReply(points: number | null): Promise<LocalSellerResult> {
+    if (points === null) {
+      const summary = await invoke('get_loyalty_summary', {});
+      if (!summary.ok) return loyaltyBalanceReply();
+      const data = summary.data as { balance: number; minRedeemPoints: number };
+      clearLocal(); memory.local.awaiting = 'REDEEM'; memory.local.misses = 0;
+      return finish('local_order', `Você tem ${data.balance} ponto(s) e o resgate mínimo é ${data.minRedeemPoints}. Quantos pontos você quer usar?`);
+    }
+    return redeemOutcome(await invoke('redeem_loyalty_points', { points }), points);
+  }
+
 
   async function handle(): Promise<LocalSellerResult | null> {
     // 1. comando legal de descadastro (funciona mesmo sem IA)
@@ -625,6 +752,12 @@ export async function runLocalSeller(args: LocalSellerArgs): Promise<LocalSeller
       const pendingOutcome = await resolvePendingConfirmation();
       if (pendingOutcome) return pendingOutcome;
     }
+    // 4b. resgate de pontos proposto: mesma confirmação em dois passos
+    if (memory.pending.some(item => item.action === 'redeem_points')) {
+      const points = memory.local.points;
+      if (isYes(flat) && points) return redeemOutcome(await invoke('redeem_loyalty_points', { points, confirmation: raw }), points);
+      if (isNo(flat)) { memory.pending = memory.pending.filter(item => item.action !== 'redeem_points'); clearLocal(); return finish('local_order', `Sem problema${who}! Não fiz o resgate.`); }
+    }
     // 5. conversa social: cumprimento, "tudo bem?", agradecimento, "ok"...
     if (isGreetingOnly(text) || (words.length > 0 && words.length <= 6 && words.every(word => SOCIAL_WORDS.has(word)))) return socialReply();
     // 6. "sim" para um carrinho que já está completo fecha o pedido
@@ -641,12 +774,12 @@ export async function runLocalSeller(args: LocalSellerArgs): Promise<LocalSeller
     const hasDraft = draft.items.length > 0;
     const products = await menu();
     const topics = detectTopics(text).map(item => item.topic);
-    const scored = scoreProducts(products, meaningful);
+    const scored = rankMenu(products, meaningful);
     const target = pickOne(scored);
     const ambiguous = pickAmbiguous(scored);
     const orderVerb = /\b(quero|queria|vou querer|me ve|me traz|adiciona|coloca|manda|pede|traz|bota|vou de)\b/.test(flat);
     // "Quero dois de queijo": sem o nome do produto, o sabor/adicional dito aponta o produto quando só um combina
-    const byOption = !target && scored.length > 0 && scored[0].score > 0 && scored.filter(item => Math.abs(item.score - scored[0].score) < 0.01).length === 1 ? scored[0].product : null;
+    const byOption = !target && scored.length > 0 && scored[0].score > 0 && scored.filter(item => Math.abs(item.score - scored[0].score) <= tieLimit(scored[0].score)).length === 1 ? scored[0].product : null;
     const asking = /\?/.test(raw) || /\b(tem|tens|voces tem|vcs tem|quais|qual|quanto|quantos|existe|disponivel|aceita|aceitam|da pra|tem como)\b/.test(flat);
     const startSignals = /\b(quero (fazer )?(um |meu )?pedido|quero pedir|vou pedir|quero comprar|fazer (um )?pedido|bora pedir|vamos pedir|quero encomendar|encomendar|quero comer algo|quero algo|quero pedir algo)\b/.test(flat);
     const wantsClose = /\b(pode fechar|fechar (o |esse |meu )?pedido|finalizar (o |esse |meu )?pedido|finaliza|e isso( mesmo)?|so isso( mesmo)?|era isso|acabou|manda ver|pode mandar|quero fechar|fechou|pode finalizar|ja pode fechar|bora fechar|vamos fechar|fecha pra mim)\b/.test(flat) || /^(fechar|fecha|finalizar|fechado|pronto|isso)$/.test(flat);
@@ -664,6 +797,11 @@ export async function runLocalSeller(args: LocalSellerArgs): Promise<LocalSeller
     const moreVerb = /\b(mais um|mais uma|mais dois|mais duas|mais tres|mais \d{1,2}|outro|outra|repete|de novo|denovo|adiciona mais|coloca mais|bota mais|manda mais|traz mais)\b/.test(flat);
     const asksTotal = /\b(quanto (fica|deu|ta|esta|vai dar|foi|sai|ficou)|total|subtotal|valor total|resumo( do pedido)?|carrinho|quanto ficou)\b/.test(flat);
     const literalQuantity = /^(um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|\d{1,2})$/.test(flat);
+    const repeatSignal = /\b(mesmo|igual|igualzinho)\b.*\b(pedido|anterior|outra vez|antes|de sempre|da outra vez)\b|\b(pedido|tudo)\b.*\b(de novo|denovo|igual|anterior|de sempre|da outra vez)\b|\b(o|do) de sempre\b|\bpedido de sempre\b|\bmesmo pedido\b|\brepete(r)? (o |meu )?pedido\b|\bpedir (o )?mesmo\b/.test(flat);
+    const cancelPhrase = /\b(cancela(r)? (tudo|isso|o pedido|esse pedido|o que eu pedi)|quero cancelar( tudo| isso| o pedido)?|desisti?|desistir|deixa (pra|para) la|esquece (o pedido|isso|o que eu pedi)|nao quero mais (nada|o pedido)|limpa (o )?(carrinho|pedido)|zera (o )?pedido)\b/.test(flat) || /^(cancela|cancelar|desisti|desistir)$/.test(flat);
+    const asksLoyalty = /\b(pontos|cashback|fidelidade|saldo de pontos)\b/.test(flat);
+    const wantsRedeem = /\b(usar|resgatar|trocar|resgate|converter|utilizar|quero usar)\b.*\b(pontos|cashback)\b|\b(pontos|cashback)\b.*\b(usar|resgatar|trocar|resgate|converter|utilizar)\b/.test(flat);
+    const pointsWanted = (() => { const explicit = flat.match(/\b(\d{1,6})\s*(pontos?|de cashback)\b/); if (explicit) return Number(explicit[1]); const big = words.find(word => /^\d{3,6}$/.test(word)); return big ? Number(big) : null; })();
     // perguntas informativas: o robô clássico responde com os dados reais, em qualquer momento (o carrinho continua guardado)
     if (topics.includes('hours') || topics.includes('order_status') || topics.includes('reservation_status') || topics.includes('reserve') || topics.includes('cancel_existing')) return null;
     if (topics.includes('address') && (!addressLike || /\b(voces|fica|ficam|restaurante|onde)\b/.test(flat))) return null;
@@ -671,7 +809,15 @@ export async function runLocalSeller(args: LocalSellerArgs): Promise<LocalSeller
     if (topics.includes('promo') && !couponMatch && !target) return null;
     if (topics.includes('delivery') && !hasDraft && !addressLike && !startSignals && !target) return null;
     if (topics.includes('payment') && !hasDraft && !paymentLike && !target) return null;
-    if (asking && !hasDraft && !target && scored.length === 0 && !startSignals && !wantsClose && !memory.local.awaiting) return null;
+    if (asking && !hasDraft && !target && scored.length === 0 && !startSignals && !wantsClose && !repeatSignal && !asksLoyalty && !cancelPhrase && !memory.local.awaiting) return null;
+    // cancelar o que está sendo montado (pedido já registrado continua com o fluxo próprio de cancelamento)
+    if (cancelPhrase && !hasDraft) return null;
+    if (cancelPhrase) return cancelDraft();
+    // repetir o último pedido do próprio cliente ("igual ao anterior", "o mesmo pedido da outra vez")
+    if (repeatSignal) return repeatLastOrder();
+    // cashback / pontos: saldo real e resgate com confirmação (mesmas ferramentas do agente de IA)
+    if (wantsRedeem) return redeemPointsReply(pointsWanted);
+    if (asksLoyalty) return loyaltyBalanceReply();
     // fechar o pedido
     if (wantsClose) {
       if (!hasDraft) return finish('local_order', 'Ainda não tem nada no pedido. O que você gostaria de pedir?');
@@ -715,20 +861,16 @@ export async function runLocalSeller(args: LocalSellerArgs): Promise<LocalSeller
     // produto: informar ou adicionar
     const chosenTarget = target ?? (orderVerb && !asking ? byOption : null);
     if (chosenTarget) {
+      if (!chosenTarget.available) return unavailableReply(chosenTarget);
       const wantsAdd = !asking || orderVerb;
       if (!wantsAdd) return productInfoReply(chosenTarget);
       return startProduct(chosenTarget, meaningful);
     }
-    if (ambiguous.length > 1) {
-      if (asking && !hasDraft) return productListReply(ambiguous);
-      clearLocal();
-      memory.local.awaiting = 'PRODUCT'; memory.local.candidates = ambiguous.map(product => product.id); memory.local.misses = 0;
-      return finish('local_order', `Temos: ${ambiguous.map(product => `${product.name}${product.promo !== null ? ` (${brl(product.promo)})` : ''}`).join(', ')}. Qual você prefere?`);
-    }
+    if (ambiguous.length > 1) return productListReply(ambiguous, { ask: true });
     // algo do cardápio foi citado sem ser pelo nome do produto (ex.: "tem de carne?" → sabor Carne): informa com os dados reais
     if (scored.length > 0) {
       const options = scored.slice(0, 4).map(item => item.product);
-      return options.length === 1 ? productInfoReply(options[0]) : productListReply(options);
+      return options.length === 1 ? productInfoReply(options[0]) : productListReply(options, { ask: true });
     }
     // nada reconhecido: com pedido em andamento, recupera de forma natural (sem menu); depois de 3 tentativas, chama uma pessoa
     if (hasDraft) {
@@ -744,6 +886,7 @@ export async function runLocalSeller(args: LocalSellerArgs): Promise<LocalSeller
   }
 
   const outcome = await handle();
+  track('local.turn', { intent: outcome?.intent ?? 'local_unhandled', handled: Boolean(outcome?.handled), tools: [...calledTools].slice(0, 8), dryRun, ms: Date.now() - startedAt });
   if (!outcome || !outcome.handled) return { handled: false, replies: [], intent: 'local_unhandled', memory };
   if (!dryRun && args.saveMemory) await Promise.resolve(args.saveMemory(memory)).catch(() => undefined);
   return outcome;

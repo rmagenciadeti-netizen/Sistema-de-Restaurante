@@ -31,10 +31,10 @@ class Scripted implements AiProvider {
   }
 }
 
-test('the 22 attendant tools are registered with valid specs and honest capability switches', () => {
+test('the 23 attendant tools are registered with valid specs and honest capability switches', () => {
   const all = toolsFor({ allowReservations: true, allowOrders: true, allowOrderChanges: true } as Parameters<typeof toolsFor>[0]);
   const expected = [
-    'get_restaurant_info', 'list_payment_methods', 'quote_delivery', 'list_promotions', 'search_knowledge', 'resolve_datetime', 'search_menu', 'update_order_draft',
+    'get_restaurant_info', 'list_payment_methods', 'quote_delivery', 'list_promotions', 'search_knowledge', 'resolve_datetime', 'search_menu', 'get_product_details', 'update_order_draft',
     'check_reservation_availability', 'update_reservation_draft', 'create_reservation', 'modify_reservation', 'cancel_reservation', 'get_my_reservations',
     'get_my_orders', 'place_order', 'modify_order', 'cancel_order', 'request_human_handoff', 'set_message_preferences', 'update_memory', 'report_unanswered',
   ];

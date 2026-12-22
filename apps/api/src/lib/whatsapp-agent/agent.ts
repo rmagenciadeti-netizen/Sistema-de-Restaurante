@@ -11,6 +11,7 @@ import { buildSystemPrompt } from './prompt';
 import { cleanReply, collectAmounts, receiptFor, repeatsLastReply, unbackedAmounts, unbackedClaims, type Executed } from './safety';
 import { fail } from './tools/common';
 import { toolsFor, toSpec } from './tools';
+import { track } from './telemetry';
 import type { ToolContext, ToolKind, ToolOutput } from './types';
 
 export const MAX_STEPS = 7;
@@ -61,7 +62,9 @@ export async function runAgentTurn(args: AgentTurnArgs): Promise<AgentTurnResult
   const tools = toolsFor(agent); const byName = new Map(tools.map(tool => [tool.name, tool])); const specs = tools.map(toSpec);
   const actions: ActionRecord[] = []; const executed: Executed[] = [];
   const persist = async () => { if (!args.dryRun) await args.saveMemory(memory); };
-  const ctx: ToolContext = { db: args.db, env, agent, now, dryRun: args.dryRun, tenantId: env.tenantId, unitId: env.unitId, conversationId: args.conversationId, messageId: args.messageId, inboundText: args.text, customer: args.customer, memory, saveMemory: persist };
+  // Read cache shared by the tools of THIS turn only: catalog/payment lookups run once even when the model calls several tools.
+  const cache = new Map<string, unknown>();
+  const ctx: ToolContext = { db: args.db, env, agent, now, dryRun: args.dryRun, tenantId: env.tenantId, unitId: env.unitId, conversationId: args.conversationId, messageId: args.messageId, inboundText: args.text, customer: args.customer, memory, saveMemory: persist, cache };
 
   const [knowledge, methods] = await Promise.all([relevantKnowledge(args.db, env.tenantId, args.text), args.db.paymentMethodConfig.findMany({ where: { tenantId: env.tenantId, active: true }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }], select: { name: true } })]);
   const system = buildSystemPrompt({ env, agent, memory, now, customerName: args.customer.name, phoneVerified: Boolean(args.customer.phone && args.customer.phone.replace(/\D/g, '').length >= 8), greetingDue: args.greetingDue, returnedFromHandoff: args.returnedFromHandoff, knowledge, paymentNames: methods.map(method => method.name) });
@@ -70,7 +73,8 @@ export async function runAgentTurn(args: AgentTurnArgs): Promise<AgentTurnResult
   let handoff: { reason: string; summary: string } | null = null; let optOut: boolean | undefined;
   let totalCalls = 0; const corrected = { claims: false, amounts: false, repeated: false }; let emptyRetries = 0; let finalText: string | null = null; let model: string | null = null; let steps = 0;
   let failure: { code: string; reason: string } | null = null;
-  const deadline = Date.now() + TURN_BUDGET_MS;
+  const startedAt = Date.now();
+  const deadline = startedAt + TURN_BUDGET_MS;
 
   // Money the attendant may state: what the restaurant data in the prompt says, what was said in this conversation and what the tools return during this turn.
   const moneyPool = new Set<number>();
@@ -117,6 +121,7 @@ export async function runAgentTurn(args: AgentTurnArgs): Promise<AgentTurnResult
     const kind: ToolKind | 'PROPOSAL' = result.proposal ? 'PROPOSAL' : noop ? 'READ' : tool?.kind ?? 'READ';
     const record: ActionRecord = { tool: call.name, kind, ok: result.ok, args: parsedArgs, result: result.ok ? { summary: result.summary, ...(result.wrote ? { data: result.data } : {}) } : { error: result.error }, summary: result.summary.slice(0, 300), dedupeKey: result.ok && tool?.kind === 'WRITE' ? dedupeKey : undefined, durationMs: Date.now() - started, ...(result.duplicate ? { duplicate: true } : {}) };
     actions.push(record);
+    track('agent.tool', { tool: call.name, kind: record.kind, ok: result.ok, ms: record.durationMs, duplicate: Boolean(result.duplicate), error: result.ok ? undefined : result.error?.code });
     if (!args.dryRun && !result.duplicate && args.recordAction) await args.recordAction({ ...record, result: { ...(record.result as object), ...(tool?.kind === 'WRITE' ? { output: result } : {}) } }).catch(error => console.error('[agent] could not record the action:', error instanceof Error ? error.message : error));
     return result;
   }
@@ -145,6 +150,7 @@ export async function runAgentTurn(args: AgentTurnArgs): Promise<AgentTurnResult
     if (claims.length === 0 && amounts.length === 0 && !repeated) { finalText = text; break; }
     // Each kind of mistake gets one chance to be fixed by the model.
     const fresh = { claims: claims.length > 0 && !corrected.claims, amounts: amounts.length > 0 && !corrected.amounts, repeated: repeated && !corrected.repeated };
+    if (fresh.claims || fresh.amounts || fresh.repeated) track('agent.correction', { kind: fresh.claims ? 'unbacked_claim' : fresh.amounts ? 'unbacked_amount' : 'repeated_reply' });
     if (fresh.claims || fresh.amounts || fresh.repeated) {
       const reasons = [
         fresh.claims ? `Sua resposta afirma que algo foi concluído (${claims.join(', ')}), mas nenhuma ferramenta confirmou isso nesta conversa. Se ainda não foi feito, execute a ferramenta correta (ou peça o que falta / a confirmação do cliente). Se já foi feito antes, consulte os dados reais.` : '',
@@ -174,6 +180,7 @@ export async function runAgentTurn(args: AgentTurnArgs): Promise<AgentTurnResult
   async function finish(outcome: { ok: true; text: string } | { ok: false; code: string; reason: string }): Promise<AgentTurnResult> {
     memory.turns += 1;
     await persist();
+    track('agent.turn', { ok: outcome.ok, ...(outcome.ok ? {} : { code: outcome.code }), dryRun: args.dryRun, steps: steps + 1, actions: actions.length, tools: [...new Set(actions.map(action => action.tool))].slice(0, 8), handoff: Boolean(handoff), model: model ?? 'none', ms: Date.now() - startedAt });
     if (!outcome.ok) return { ok: false, code: outcome.code, reason: outcome.reason, memory, actions };
     return { ok: true, replies: chunkMessage(outcome.text, 1500).slice(0, 4), memory, handoff, ...(optOut !== undefined ? { optOut } : {}), actions, steps: steps + 1, model };
   }
