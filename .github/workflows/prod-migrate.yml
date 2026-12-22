@@ -1,0 +1,82 @@
+name: Production migrations (guarded)
+
+# Aplica as migrations pendentes no Supabase de produção pelo mecanismo oficial (`prisma migrate deploy` — aplica
+# somente o pendente, registra em _prisma_migrations). ANTES de migrar faz um backup completo (pg_dump custom,
+# criptografável depois) validado com `pg_restore --list` e publicado como artifact privado do repositório.
+# Guarda de destino: recusa Neon e exige host Supabase; o host é exibido SEM a credencial. Disparo manual apenas.
+# Pré-requisito (proprietário): secret PROD_DATABASE_DIRECT_URL = conexão direta do Supabase (db.<ref>.supabase.co:5432, sslmode=require).
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: prod-migrate
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DATABASE_URL: ${{ secrets.PROD_DATABASE_DIRECT_URL }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Confirmar o alvo (host e provedor — sem segredos)
+        run: |
+          if [ -z "$DATABASE_URL" ]; then echo "::error::Secret PROD_DATABASE_DIRECT_URL não configurado (Settings › Secrets › Actions)"; exit 1; fi
+          TARGET_HOST=$(node -e "console.log(new URL(process.env.DATABASE_URL).host)")
+          echo "Alvo da migration: $TARGET_HOST"
+          case "$TARGET_HOST" in
+            *neon.tech*) echo "::error::Recusado: a URL aponta para Neon — o banco oficial é o Supabase."; exit 1 ;;
+            *.supabase.co|*.supabase.com) : ;;
+            *) echo "::error::Recusado: esperado host Supabase (db.<ref>.supabase.co ou *.pooler.supabase.com)."; exit 1 ;;
+          esac
+          case "$DATABASE_URL" in
+            *sslmode=require*|*sslmode=verify-full*|*sslmode=verify-ca*) : ;;
+            *) echo "::error::A conexão de produção precisa de sslmode=require (ou stronger) na URL do secret."; exit 1 ;;
+          esac
+
+      - name: Instalar cliente PostgreSQL 16
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client-16
+
+      - name: Estado atual de migrations e estruturas (antes)
+        run: |
+          psql "$DATABASE_URL" -c "SELECT migration_name, finished_at FROM _prisma_migrations ORDER BY finished_at DESC LIMIT 10;" || echo "_prisma_migrations indisponível (banco pode ter sido sincronizado por db push)"
+          psql "$DATABASE_URL" -c "SELECT to_regclass('public.\"DdaBoleto\"') AS dda, to_regclass('public.\"PartnerSetup\"') AS partner, to_regclass('public.\"PartnerSyncRun\"') AS partner_sync, to_regclass('public.\"ModuleHomologation\"') AS homologations;"
+          psql "$DATABASE_URL" -c "SELECT column_name, data_type, column_default FROM information_schema.columns WHERE table_name='Product' AND column_name IN ('allowIngredientRemoval','allowIngredientSubstitution');"
+          psql "$DATABASE_URL" -c "SELECT provider, count(*) FROM \"MarketplaceProviderConfig\" WHERE provider IN ('qita','keeta') GROUP BY provider;" || true
+
+      - name: Backup completo (pg_dump custom) + validação de integridade
+        run: |
+          pg_dump "$DATABASE_URL" -Fc -f "$RUNNER_TEMP/pre-migrate.dump"
+          SIZE=$(stat -c%s "$RUNNER_TEMP/pre-migrate.dump")
+          SHA=$(sha256sum "$RUNNER_TEMP/pre-migrate.dump" | cut -d' ' -f1)
+          pg_restore --list "$RUNNER_TEMP/pre-migrate.dump" > /dev/null && echo "Dump restaurável: OK"
+          echo "Backup: pre-migrate.dump size=$SIZE sha256=$SHA"
+          cp "$RUNNER_TEMP/pre-migrate.dump" pre-migrate.dump
+
+      - name: Publicar o backup como artifact privado (retenção 30 dias)
+        uses: actions/upload-artifact@v4
+        with:
+          name: pre-migrate-backup
+          path: pre-migrate.dump
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: prisma migrate deploy (somente pendentes, na ordem)
+        run: npx prisma@5.22.0 migrate deploy --schema packages/db/prisma/schema.prisma
+
+      - name: Verificação pós-migration
+        run: |
+          psql "$DATABASE_URL" -c "SELECT migration_name, finished_at FROM _prisma_migrations ORDER BY finished_at DESC LIMIT 10;"
+          psql "$DATABASE_URL" -c "SELECT to_regclass('public.\"DdaBoleto\"') AS dda, to_regclass('public.\"PartnerSetup\"') AS partner, to_regclass('public.\"PartnerSyncRun\"') AS partner_sync, to_regclass('public.\"ModuleHomologation\"') AS homologations;"
+          psql "$DATABASE_URL" -c "SELECT column_name, data_type, column_default FROM information_schema.columns WHERE table_name='Product' AND column_name IN ('allowIngredientRemoval','allowIngredientSubstitution');"
+          psql "$DATABASE_URL" -c "SELECT provider, count(*) FROM \"MarketplaceProviderConfig\" WHERE provider IN ('qita','keeta') GROUP BY provider;"
