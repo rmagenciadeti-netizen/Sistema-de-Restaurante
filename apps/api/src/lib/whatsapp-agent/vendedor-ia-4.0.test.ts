@@ -1,4 +1,5 @@
-import { describe, test, expect } from 'vitest';
+import { describe, test } from 'node:test';
+import assert from 'node:assert';
 import { canonical } from '../whatsapp-intents';
 import { similar, scoreProducts, pickOne, quantityIn, weightIn, paymentWord, cleanAddress } from './local';
 
@@ -14,8 +15,8 @@ describe('RM VENDEDOR IA 4.0 - Saudações e Conversas Sociais', () => {
     
     for (const saudacao of saudacoes) {
       const c = canonical(saudacao);
-      expect(c).toBeTruthy();
-      expect(c.length).toBeGreaterThan(0);
+      assert.ok(c, `Saudação ${saudacao} deve retornar valor`);
+      assert.ok(c.length > 0, `Saudação ${saudacao} deve ter comprimento > 0`);
     }
   });
 
@@ -34,7 +35,7 @@ describe('RM VENDEDOR IA 4.0 - Saudações e Conversas Sociais', () => {
 
     for (const resposta of respostas) {
       const c = canonical(resposta);
-      expect(c.length).toBeGreaterThan(0);
+      assert.ok(c.length > 0, `Resposta ${resposta} deve retornar valor`);
     }
   });
 
@@ -42,8 +43,8 @@ describe('RM VENDEDOR IA 4.0 - Saudações e Conversas Sociais', () => {
     const saudacaoSimples = canonical('oi');
     const saudacaoComPedido = canonical('oi quero um pastel');
     
-    expect(saudacaoSimples).toBe('oi');
-    expect(saudacaoComPedido).toContain('pastel');
+    assert.strictEqual(saudacaoSimples, 'oi');
+    assert.ok(saudacaoComPedido.includes('pastel'), 'Deve conter pastel');
   });
 });
 
@@ -86,8 +87,8 @@ describe('RM VENDEDOR IA 4.0 - Busca Universal de Produtos', () => {
     const scored = scoreProducts(mockProducts, words);
     const produto = pickOne(scored);
     
-    expect(produto).toBeTruthy();
-    expect(produto?.name).toBe('Pastel de Carne');
+    assert.ok(produto, 'Produto deve ser encontrado');
+    assert.strictEqual(produto?.name, 'Pastel de Carne');
   });
 
   test('encontra produto por nome parcial', () => {
@@ -95,8 +96,8 @@ describe('RM VENDEDOR IA 4.0 - Busca Universal de Produtos', () => {
     const scored = scoreProducts(mockProducts, words);
     const produto = pickOne(scored);
     
-    expect(produto).toBeTruthy();
-    expect(produto?.name).toBe('Pastel de Carne');
+    assert.ok(produto, 'Produto deve ser encontrado');
+    assert.strictEqual(produto?.name, 'Pastel de Carne');
   });
 
   test('produto não encontrado retorna null', () => {
@@ -104,55 +105,55 @@ describe('RM VENDEDOR IA 4.0 - Busca Universal de Produtos', () => {
     const scored = scoreProducts(mockProducts, words);
     const produto = pickOne(scored);
     
-    expect(produto).toBeNull();
+    assert.strictEqual(produto, null);
   });
 });
 
 describe('RM VENDEDOR IA 4.0 - Funções Auxiliares', () => {
   
   test('similar() reconhece palavras idênticas', () => {
-    expect(similar('carne', 'carne')).toBe(true);
-    expect(similar('queijo', 'queijo')).toBe(true);
+    assert.strictEqual(similar('carne', 'carne'), true);
+    assert.strictEqual(similar('queijo', 'queijo'), true);
   });
 
   test('quantityIn() extrai números', () => {
-    expect(quantityIn(['dois'])).toBe(2);
-    expect(quantityIn(['5'])).toBe(5);
-    expect(quantityIn(['dez'])).toBe(10);
+    assert.strictEqual(quantityIn(['dois']), 2);
+    assert.strictEqual(quantityIn(['5']), 5);
+    assert.strictEqual(quantityIn(['dez']), 10);
   });
 
   test('weightIn() extrai peso', () => {
-    expect(weightIn('1 kg', '1 kg')).toBe(1);
-    expect(weightIn('meio quilo', 'meio quilo')).toBe(0.5);
+    assert.strictEqual(weightIn('1 kg', '1 kg'), 1);
+    assert.strictEqual(weightIn('meio quilo', 'meio quilo'), 0.5);
   });
 
   test('paymentWord() identifica forma de pagamento', () => {
-    expect(paymentWord('vou pagar no pix')).toBe('pix');
-    expect(paymentWord('cartao de credito')).toBe('crédito');
-    expect(paymentWord('em dinheiro')).toBe('dinheiro');
+    assert.strictEqual(paymentWord('vou pagar no pix'), 'pix');
+    assert.strictEqual(paymentWord('cartao de credito'), 'crédito');
+    assert.strictEqual(paymentWord('em dinheiro'), 'dinheiro');
   });
 
   test('cleanAddress() limpa endereço', () => {
-    expect(cleanAddress('meu endereco e rua abc 123')).toBe('rua abc 123');
-    expect(cleanAddress('rua dos bobos, 0')).toBe('rua dos bobos, 0');
+    assert.strictEqual(cleanAddress('meu endereço e rua abc 123'), 'rua abc 123');
+    assert.strictEqual(cleanAddress('rua dos bobos, 0'), 'rua dos bobos, 0');
   });
 });
 
 describe('RM VENDEDOR IA 4.0 - Segurança', () => {
   
   test('quantityIn() tem limites seguros', () => {
-    expect(quantityIn(['99'])).toBe(99);
-    expect(quantityIn(['100'])).toBeNull();
+    assert.strictEqual(quantityIn(['99']), 99);
+    assert.strictEqual(quantityIn(['100']), null);
   });
 
   test('weightIn() tem limites seguros', () => {
-    expect(weightIn('50 kg', '50 kg')).toBe(50);
-    expect(weightIn('51 kg', '51 kg')).toBeNull();
+    assert.strictEqual(weightIn('50 kg', '50 kg'), 50);
+    assert.strictEqual(weightIn('51 kg', '51 kg'), null);
   });
 
   test('cleanAddress() tem limite de tamanho', () => {
     const longAddress = 'a'.repeat(500);
     const cleaned = cleanAddress(longAddress);
-    expect(cleaned.length).toBeLessThanOrEqual(300);
+    assert.ok(cleaned.length <= 300, `Endereço deve ter no máximo 300 chars, tem ${cleaned.length}`);
   });
 });

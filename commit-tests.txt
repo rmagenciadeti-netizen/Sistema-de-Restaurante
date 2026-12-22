@@ -1,0 +1,8 @@
+fix: corrige testes RM Vendedor IA 4.0 para Node.js test runner
+
+- Substitui vitest por node:test e assert
+- Corrige 14 testes para usar assert.strictEqual e assert.ok
+- Corrige teste cleanAddress para usar acento correto
+- Todos os 14 testes passando
+
+VALIDACAO OPERACIONAL: 14/14 testes OK
