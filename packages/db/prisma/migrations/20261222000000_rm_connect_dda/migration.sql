@@ -96,5 +96,10 @@ CREATE UNIQUE INDEX "BankConnection_tenantId_institution_key" ON "BankConnection
 CREATE INDEX "BankConnection_tenantId_status_idx" ON "BankConnection"("tenantId", "status");
 
 ALTER TABLE "DdaBoleto" ADD CONSTRAINT "DdaBoleto_tenantId_fkey" FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+-- FK do fornecedor (§11): o schema declara `supplier Supplier? @relation(fields: [supplierId], references: [id],
+-- onDelete: SetNull)` — a coluna existia, mas a constraint não era criada aqui, e qualquer banco construído pela
+-- cadeia (`migrate deploy`) divergia do datamodel no `migrate diff` ("[+] Added foreign key (supplierId)", exit 2).
+-- Metadado puro: a coluna é opcional (SET NULL seguro) e nada de dados é alterado.
+ALTER TABLE "DdaBoleto" ADD CONSTRAINT "DdaBoleto_supplierId_fkey" FOREIGN KEY ("supplierId") REFERENCES "Supplier"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 ALTER TABLE "PartnerSetup" ADD CONSTRAINT "PartnerSetup_tenantId_fkey" FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 ALTER TABLE "BankConnection" ADD CONSTRAINT "BankConnection_tenantId_fkey" FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE CASCADE ON UPDATE CASCADE;
