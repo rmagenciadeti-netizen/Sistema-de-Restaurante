@@ -33,14 +33,19 @@ const MODE_LABEL: Record<string, string> = { DIRECT: 'Integração direta (RM �
 const CAPABILITY_LABEL: Record<string, string> = { 'receive-orders': 'Receber pedidos', 'send-status': 'Enviar status', 'sync-menu': 'Sincronizar cardápio', 'sync-availability': 'Sincronizar disponibilidade', 'quote-delivery': 'Cotar entregas', 'request-delivery': 'Despachar entregas', 'track-delivery': 'Rastrear entregas' };
 
 export function RmConnectPartnersPanel() {
-  const partnerParam = useSearchParams().get('partner');
+  const params = useSearchParams();
+  const partnerParam = params.get('partner');
+  // Deep link support: alerts from the RM Central de Comando carry ?partner=<slug> and the management page of that
+  // partner opens right away; the bottom cards of the screen carry ?category=hubs|marketplaces to pre-filter the
+  // catalog. Both stay in sync while the panel is mounted, so repeated navigations keep working.
+  const categoryParam = params.get('category');
   const [items, setItems] = useState<CatalogItem[] | null>(null);
   const [overviewData, setOverviewData] = useState<PartnerOverview | null>(null);
-  const [category, setCategory] = useState<'ALL' | 'MARKETPLACE' | 'DELIVERY_HUB'>('ALL');
+  const [category, setCategory] = useState<'ALL' | 'MARKETPLACE' | 'DELIVERY_HUB'>(categoryParam === 'hubs' ? 'DELIVERY_HUB' : categoryParam === 'marketplaces' ? 'MARKETPLACE' : 'ALL');
   const [needle, setNeedle] = useState('');
-  // Deep link support: alerts from the RM Central de Comando carry ?partner=<slug> and the management page of that
-  // partner opens right away.
   const [openProvider, setOpenProvider] = useState<string | null>(partnerParam);
+  useEffect(() => { setOpenProvider(partnerParam); }, [partnerParam]);
+  useEffect(() => { setCategory(categoryParam === 'hubs' ? 'DELIVERY_HUB' : categoryParam === 'marketplaces' ? 'MARKETPLACE' : 'ALL'); }, [categoryParam]);
 
   const load = useCallback(async () => {
     // One settled round: the catalog drives the cards; the overview feeds the per-partner order counters and the

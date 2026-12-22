@@ -1,6 +1,16 @@
 # RM Central de Integrações — Progresso (verdadeiro)
 
-> Última atualização: 21/12/2026 (rodada 10 — RM Connect com visão geral e página individual por parceiro, RM Bancário com dashboard financeiro e automações, RM Central com resumo executivo da IA, 4 logos oficiais instalados com fonte, ambiente de validação efêmero com as 72 migrations aplicadas). Nada aqui é declarado sem evidência no repositório. "Homologado" NÃO ocorre nesta lista porque não há evidência de homologação junto a fornecedor.
+> Última atualização: 21/12/2026 (rodada 11 — showcase de marketplaces do RM Connect alimentado pelo catálogo real com deep-link `?partner=`, cartões inferiores de Adquirentes e Hubs de entrega com `?category=`, logos oficiais Sicredi e Itaú 2023 instalados com fonte registrada, verificação de 17 slugs no Simple Icons CDN e variantes de nome no Commons). Nada aqui é declarado sem evidência no repositório. "Homologado" NÃO ocorre nesta lista porque não há evidência de homologação junto a fornecedor.
+
+## RODADA 11 — CATÁLOGO REAL NA VITRINE, CARTÕES INFERIORES COMPLETOS E LOGOS OFICIAIS (21/12/2026)
+
+| Item | Arquivos | Observações |
+| --- | --- | --- |
+| **RM Connect · vitrine de marketplaces pelo catálogo real (§3.2)** | `apps/web/app/integrations/page.tsx` | O grid de cartões passou a ler `/rm-connect/catalog` (mesma fonte dos cartões completos, `derivePartnerStatus`): estado real do fluxo por parceiro, nota honesta do catálogo, contador de pedidos do overview e ação que abre a página individual do parceiro (`?partner=<slug>` + rolagem). Os cartões estáticos desatualizados (Rappi/KEETA com "sem API oficial confirmada" — falso desde a rodada 9 — e `window.alert` no lugar de ação) foram removidos; falha do catálogo degrada o bloco com aviso, sem inventar estado |
+| **RM Connect · cartões inferiores completos (§3.6)** | `apps/web/app/integrations/page.tsx` | Além de PIX/Fiscal, POS e TEF: cartão **Adquirentes** (abre a aba de pagamentos com o grid de adquirentes) e cartão **Hubs de entrega** (abre o catálogo pré-filtrado em hubs) |
+| **Catálogo de parceiros · deep-link de categoria** | `apps/web/components/integrations/rm-connect-partners.tsx` | `?category=hubs|marketplaces` pré-filtra o catálogo; `?partner=` e `?category=` continuam sincronizados enquanto o painel estiver montado (navegações repetidas funcionam) |
+| **Logos oficiais instalados (fonte registrada)** | `apps/web/public/brands/sicredi.svg`, `apps/web/public/brands/itau.svg`, `apps/web/lib/banking.ts`, `INVENTARIO.md § Identidade visual` | Sicredi (`marca.sicredi.com.br` via Commons, verdes oficiais #146e37/#64c832) e Itaú vigente (`Itaú Unibanco logo 2023.svg`, laranja #FF6200). `Banco Itaú logo.svg` REJEITADO (identidade antiga azul/amarelo); logo da Caixa de 1997 no Commons REJEITADO (não vigente); Simple Icons CDN sondado para 17 slugs (sicoob, caixa, c6bank, cielo, rede, getnet, pagbank, infinitepay, keeta, didifood, didi, 99food, deliverymuch… → todos 404); Commons `imageinfo` com variantes de nome → nada vigente. Os demais parceiros permanecem com wordmark honesto identificado como wordmark |
+| **Pendências de logo restantes (fallback tipográfico, nunca logo oficial)** | — | 99Food/DiDi Food, Delivery Much, KEETA, Delivery Direto, Anota AI, Delivery Manager, Helpness, Primavera, MT Entregas, Nova, Happy, Sicoob, Caixa, C6, PagBank, Cielo, Rede, Getnet, InfinitePay — exigem press kit/portal de imprensa oficial (bloqueio externo) |
 
 ## RODADA 10 — REDESIGN DOS TRÊS MÓDULOS + BIBLIOTECA DE MARCAS + VALIDAÇÃO COM BANCO REAL (21/12/2026)
 

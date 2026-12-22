@@ -1,7 +1,7 @@
 'use client';
 
-import { Suspense, useState, useEffect, type ReactNode } from 'react';
-import { useSearchParams } from 'next/navigation';
+import { Suspense, useEffect, useState, type ReactNode } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { API_BASE, api, errorMessage, formatDateTime, Integration, ListResponse, storedUser, Unit } from '../../lib/api';
 import { useAutoLoad } from '../../lib/use-auto-load';
 import { AppShell, buttonClass } from '../../components/app-shell';
@@ -31,39 +31,80 @@ interface IntegrationStats {
   lastSync: string | null;
 }
 
-const MARKETPLACE_STATUS = {
-  connected: { label: 'Conectado', tone: 'bg-emerald-500 text-white', dot: 'bg-white' },
-  available: { label: 'Disponível', tone: 'bg-emerald-500/90 text-white', dot: 'bg-white/90' },
-  validating: { label: 'A validar', tone: 'bg-amber-400 text-black', dot: 'bg-black/70' },
-} as const;
-
 // Marketplace partner card (reference layout): the partner's own brand colour as the tile with the official logo
-// (or honest wordmark), a status pill right below, and an HONEST status — "Conectado" only when the integration
-// is really active in this company; partners without a confirmed API stay "A validar" and never pretend to be connectable.
-const MarketplaceCard = ({ provider, name, status, orders, note, onPrimary }: { provider: string, name: string, status: keyof typeof MARKETPLACE_STATUS, orders?: number, note?: string, onPrimary: () => void }) => {
-  const statusStyle = MARKETPLACE_STATUS[status];
-  const action = status === 'connected' ? 'Gerenciar' : status === 'available' ? 'Conectar' : 'Ver situação';
-  return (
-    <div className="group flex min-w-0 flex-col">
-      <button
-        type="button"
-        onClick={onPrimary}
-        title={`${name} — ${action}`}
-        aria-label={`${name} — ${action}`}
-        className="block w-full overflow-hidden rounded-2xl ring-1 ring-white/10 transition-all duration-200 hover:-translate-y-0.5 hover:ring-brand-500/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
-      >
-        <BrandMark provider={provider} size="card" />
-      </button>
-      <div className="mt-2 flex items-center justify-between gap-2">
-        <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider ${statusStyle.tone}`}>
-          <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${statusStyle.dot}`} />{statusStyle.label}
-        </span>
-        <span className="shrink-0 text-[10px] text-slate-500">{orders !== undefined ? `${orders} pedido(s)` : 'Sem pedidos'}</span>
-      </div>
-      {note && <p className="mt-1 line-clamp-2 text-[10px] leading-snug text-slate-500" title={note}>{note}</p>}
-    </div>
-  );
+// (or honest wordmark) and the status pill that mirrors the REAL partner flow state from /rm-connect/catalog
+// (derivePartnerStatus) — "Operacional" only when the integration really is; partners without accreditation stay
+// in their honest waiting state and never pretend to be connectable. The primary action opens the individual
+// partner page (?partner=<slug> deep link), where configuration, connection test and the accreditation request
+// live (master scope §3.2/§3.3).
+type CatalogStatusKey = 'OPERATIONAL' | 'PRODUCTION_RELEASED' | 'HOMOLOGATED' | 'CONNECTION_VALIDATED' | 'TEST_PENDING' | 'HOMOLOGATION_REQUESTED' | 'IN_PARTNER_ANALYSIS' | 'AWAITING_EXTERNAL_APPROVAL' | 'AWAITING_DATA' | 'AWAITING_CREDENTIALS' | 'CONFIGURED' | 'DEGRADED' | 'NOT_CONFIGURED' | 'SUSPENDED' | 'ERROR' | 'REJECTED';
+
+const STATUS_PILL: Record<CatalogStatusKey, string> = {
+  OPERATIONAL: 'bg-emerald-500 text-white', PRODUCTION_RELEASED: 'bg-emerald-500 text-white', HOMOLOGATED: 'bg-emerald-500 text-white', CONNECTION_VALIDATED: 'bg-emerald-500 text-white',
+  CONFIGURED: 'bg-amber-400 text-black', TEST_PENDING: 'bg-amber-400 text-black', HOMOLOGATION_REQUESTED: 'bg-amber-400 text-black', IN_PARTNER_ANALYSIS: 'bg-amber-400 text-black', AWAITING_EXTERNAL_APPROVAL: 'bg-amber-400 text-black', AWAITING_DATA: 'bg-amber-400 text-black', AWAITING_CREDENTIALS: 'bg-amber-400 text-black', DEGRADED: 'bg-amber-400 text-black',
+  NOT_CONFIGURED: 'bg-slate-600 text-white', SUSPENDED: 'bg-slate-600 text-white',
+  ERROR: 'bg-red-500 text-white', REJECTED: 'bg-red-500 text-white',
 };
+const STATUS_DOT: Record<CatalogStatusKey, string> = {
+  OPERATIONAL: 'bg-white', PRODUCTION_RELEASED: 'bg-white', HOMOLOGATED: 'bg-white', CONNECTION_VALIDATED: 'bg-white',
+  CONFIGURED: 'bg-black/70', TEST_PENDING: 'bg-black/70', HOMOLOGATION_REQUESTED: 'bg-black/70', IN_PARTNER_ANALYSIS: 'bg-black/70', AWAITING_EXTERNAL_APPROVAL: 'bg-black/70', AWAITING_DATA: 'bg-black/70', AWAITING_CREDENTIALS: 'bg-black/70', DEGRADED: 'bg-black/70',
+  NOT_CONFIGURED: 'bg-white/80', SUSPENDED: 'bg-white/80',
+  ERROR: 'bg-white', REJECTED: 'bg-white',
+};
+
+const MarketplaceCard = ({ provider, name, statusLabel, statusKey, orders, note, onPrimary }: { provider: string, name: string, statusLabel: string, statusKey: CatalogStatusKey, orders?: number, note?: string, onPrimary: () => void }) => (
+  <div className="group flex min-w-0 flex-col">
+    <button
+      type="button"
+      onClick={onPrimary}
+      title={`${name} — abrir a página do parceiro (configuração, testes e homologação)`}
+      aria-label={`${name} — abrir a página do parceiro`}
+      className="block w-full overflow-hidden rounded-2xl ring-1 ring-white/10 transition-all duration-200 hover:-translate-y-0.5 hover:ring-brand-500/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
+    >
+      <BrandMark provider={provider} size="card" />
+    </button>
+    <div className="mt-2 flex items-center justify-between gap-2">
+      <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider ${STATUS_PILL[statusKey]}`}>
+        <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${STATUS_DOT[statusKey]}`} />{statusLabel}
+      </span>
+      <span className="shrink-0 text-[10px] text-slate-500">{orders !== undefined ? `${orders} pedido(s)` : 'Sem pedidos'}</span>
+    </div>
+    {note && <p className="mt-1 line-clamp-2 text-[10px] leading-snug text-slate-500" title={note}>{note}</p>}
+  </div>
+);
+
+// §3.2: the showcase grid mirrors the real catalog (the same source the partner cards below use) — one card per
+// marketplace partner, the real flow state, the real order counter and a real action. Nothing is hardcoded and no
+// window.alert stands in for a missing flow.
+type CatalogCardItem = { provider: string; label: string; category: 'MARKETPLACE' | 'DELIVERY_HUB'; status: CatalogStatusKey; statusLabel: string; note: string };
+
+function CatalogMarketplaceGrid({ ordersBySource, onOpenPartner }: { ordersBySource: { source: string; orders: number }[] | null; onOpenPartner: (provider: string) => void }) {
+  const [items, setItems] = useState<CatalogCardItem[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let stale = false;
+    api<{ items: CatalogCardItem[] }>('/rm-connect/catalog')
+      .then(data => { if (!stale) setItems(data.items.filter(item => item.category === 'MARKETPLACE')); })
+      .catch(() => { if (!stale) setFailed(true); });
+    return () => { stale = true; };
+  }, []);
+  if (failed) return <p className="rounded-xl border border-amber-400/30 bg-amber-400/10 p-3 text-[11px] font-bold text-amber-200">⚠️ Catálogo de parceiros indisponível neste momento — o catálogo completo segue abaixo, com filtros e ações reais.</p>;
+  if (!items) return <div className="grid gap-4 sm:grid-cols-2">{Array.from({ length: 4 }, (_, index) => <div key={index} className="h-36 animate-pulse rounded-2xl bg-white/5 ring-1 ring-white/10" />)}</div>;
+  return <div className="grid gap-4 sm:grid-cols-2">
+    {items.map(item => (
+      <MarketplaceCard
+        key={item.provider}
+        provider={item.provider}
+        name={item.label}
+        statusLabel={item.statusLabel}
+        statusKey={item.status}
+        orders={ordersBySource?.find(row => row.source === item.provider)?.orders}
+        note={item.note}
+        onPrimary={() => onOpenPartner(item.provider)}
+      />
+    ))}
+  </div>;
+}
 
 const SectionHeader = ({ icon, title, subtitle, action, onAction }: { icon: string, title: string, subtitle: string, action: string, onAction: () => void }) => (
   <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
@@ -127,7 +168,19 @@ const example = `{
 }`;
 
 function IntegrationsContent() {
+  const router = useRouter();
   const initialTab = useSearchParams().get('tab');
+  // §3.2/§3.3: every marketplace card opens the partner's individual page (the catalog panel reads ?partner=),
+  // scrolling to it; §3.6: the "Hubs de entrega" bottom card opens the catalog pre-filtered to delivery hubs.
+  const openPartner = (provider: string) => {
+    router.replace(`/integrations?tab=marketplaces&partner=${provider}`, { scroll: false });
+    window.setTimeout(() => scrollTo('rm-connect'), 80);
+  };
+  const openHubs = () => {
+    setTab('marketplaces');
+    router.replace('/integrations?tab=marketplaces&category=hubs', { scroll: false });
+    window.setTimeout(() => scrollTo('rm-connect'), 80);
+  };
   const [items, setItems] = useState<Integration[]>([]); 
   const [units, setUnits] = useState<Unit[]>([]);
   const [form, setForm] = useState({ provider: '', name: '', unitId: '' });
@@ -307,43 +360,7 @@ function IntegrationsContent() {
           <section className="rounded-3xl bg-[#14130e]/80 p-6 ring-1 ring-brand-500/25 backdrop-blur-sm">
             <SectionHeader icon="🛍️" title="Marketplaces" subtitle="Receba pedidos dos principais aplicativos de delivery." action="Ver todos →" onAction={() => scrollTo('marketplace-credentials')} />
 
-            <div className="grid gap-4 sm:grid-cols-2">
-              <MarketplaceCard
-                provider="ifood"
-                name="iFood"
-                status={items.find(i => i.provider === 'ifood')?.active ? 'connected' : 'available'}
-                note="Pedidos, catálogo e ack via polling oficial do portal."
-                onPrimary={() => scrollTo('marketplace-credentials')}
-              />
-              <MarketplaceCard
-                provider="delivery-much"
-                name="Delivery Much"
-                status="validating"
-                note="Adaptador em pesquisa — aguardando credenciamento e API oficial."
-                onPrimary={() => window.alert('Delivery Much: sem API oficial confirmada — o parceiro entra como "A validar" até haver credenciamento e documentação (ver docs/RM-INTEGRACOES/INVENTARIO.md).')}
-              />
-              <MarketplaceCard
-                provider="rappi"
-                name="Rappi"
-                status="validating"
-                note="Adaptador em pesquisa — aguardando credenciamento e API oficial."
-                onPrimary={() => window.alert('Rappi: sem API oficial confirmada — o parceiro entra como "A validar" até haver credenciamento e documentação (ver docs/RM-INTEGRACOES/INVENTARIO.md).')}
-              />
-              <MarketplaceCard
-                provider="99"
-                name="99Food"
-                status="validating"
-                note={'Plataforma aberta do 99Food/DiDi (aderente ao Open Delivery); credenciamento pendente.'}
-                onPrimary={() => window.alert('99Food: plataforma aberta documentada (developer-food.99app.com) e aderente ao Open Delivery. Sem credenciamento/credenciais, nada é simulado — o card permanece "A validar".')}
-              />
-              <MarketplaceCard
-                provider="keeta"
-                name="KEETA"
-                status="validating"
-                note={'API Open Delivery documentada (api-docs.mykeeta.com); credenciamento via developers.mykeeta.com pendente.'}
-                onPrimary={() => window.alert('KEETA (grupo Meituan): API Open Delivery oficial documentada e aderente ao padrão Open Delivery. O credenciamento segue o fluxo oficial (signup, NDA, loja de teste, SIT/UAT) — até lá o parceiro entra como "A validar".')}
-              />
-            </div>
+            <CatalogMarketplaceGrid ordersBySource={partnerOverview?.ordersBySource ?? null} onOpenPartner={openPartner} />
 
             <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-brand-500/20 bg-black/40 p-4">
               <div className="flex items-center gap-3">
@@ -397,7 +414,7 @@ function IntegrationsContent() {
         </div>
       )}
       {tab === 'marketplaces' && (
-        <div className="mt-8 grid gap-4 md:grid-cols-3">
+        <div className="mt-8 grid gap-4 md:grid-cols-2 xl:grid-cols-5">
           <button onClick={() => setTab('payments')} className="group flex items-center gap-4 rounded-2xl border border-brand-500/35 bg-[#14130e]/80 p-5 text-left transition-all hover:border-brand-400 hover:bg-[#1c1a13]">
             <span aria-hidden="true" className="grid h-12 w-12 shrink-0 place-items-center rounded-xl border border-brand-500/40 bg-brand-500/10 text-2xl">📱</span>
             <span className="min-w-0">
@@ -419,6 +436,22 @@ function IntegrationsContent() {
             <span className="min-w-0">
               <span className="block text-sm font-bold text-white">TEF</span>
               <span className="mt-0.5 block text-[11px] text-slate-400">Transações eletrônicas do sistema com o terminal bancário.</span>
+            </span>
+            <span aria-hidden="true" className="ml-auto text-brand-400 transition-transform group-hover:translate-x-1">→</span>
+          </button>
+          <button onClick={() => setTab('payments')} className="group flex items-center gap-4 rounded-2xl border border-brand-500/35 bg-[#14130e]/80 p-5 text-left transition-all hover:border-brand-400 hover:bg-[#1c1a13]">
+            <span aria-hidden="true" className="grid h-12 w-12 shrink-0 place-items-center rounded-xl border border-brand-500/40 bg-brand-500/10 text-2xl">🏬</span>
+            <span className="min-w-0">
+              <span className="block text-sm font-bold text-white">Adquirentes</span>
+              <span className="mt-0.5 block text-[11px] text-slate-400">Stone, Cielo, Rede, Getnet, PagBank e afins — adaptadores e credenciais.</span>
+            </span>
+            <span aria-hidden="true" className="ml-auto text-brand-400 transition-transform group-hover:translate-x-1">→</span>
+          </button>
+          <button onClick={openHubs} className="group flex items-center gap-4 rounded-2xl border border-brand-500/35 bg-[#14130e]/80 p-5 text-left transition-all hover:border-brand-400 hover:bg-[#1c1a13]">
+            <span aria-hidden="true" className="grid h-12 w-12 shrink-0 place-items-center rounded-xl border border-brand-500/40 bg-brand-500/10 text-2xl">🚚</span>
+            <span className="min-w-0">
+              <span className="block text-sm font-bold text-white">Hubs de entrega</span>
+              <span className="mt-0.5 block text-[11px] text-slate-400">Delivery Manager, Helpness, Primavera, MT, Nova e Happy.</span>
             </span>
             <span aria-hidden="true" className="ml-auto text-brand-400 transition-transform group-hover:translate-x-1">→</span>
           </button>

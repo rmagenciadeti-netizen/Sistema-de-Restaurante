@@ -53,7 +53,9 @@ Arquivos de marca em `apps/web/public/brands/`, usados pelo `BrandMark` (`apps/w
 | Stone | `stone.svg` (logo oficial) | Wikimedia Commons — `File:Stone logo.svg` (título verificado no log da busca, data 21/12/2026) |
 | Cielo, Rede, PagBank, InfinitePay | wordmark tipográfico neutro (sem cor/shape) | idem — nenhuma cor ou símbolo inventado |
 | KEETA | wordmark tipográfico neutro | sites oficiais (mykeeta.com, developers.mykeeta.com) são SPAs sem asset estático acessível; Simple Icons sem entrada "keeta" — pendência: kit de imprensa oficial |
-| Sicredi, Sicoob, Caixa, Itaú, C6 | wordmark tipográfico (com cor pública de marca) | Simple Icons sem entrada e Commons sob rate-limit — pendência: press kit institucional |
+| Sicredi | `sicredi.svg` (logotipo oficial horizontal, verdes oficiais #146e37/#64c832 extraídos do próprio arquivo) | Wikimedia Commons — `File:Logotipo do Sicredi (2016).svg` (https://commons.wikimedia.org/wiki/File:Logotipo_do_Sicredi_(2016).svg), origem declarada do arquivo: `marca.sicredi.com.br/logo/` — verificado 21/12/2026 |
+| Itaú | `itau.svg` (logomarca oficial vigente, laranja #FF6200) | Wikimedia Commons — `File:Itaú Unibanco logo 2023.svg` (https://commons.wikimedia.org/wiki/File:Itaú_Unibanco_logo_2023.svg; logomarca introduzida em 12/2023) — verificado 21/12/2026. O arquivo `Banco Itaú logo.svg` do mesmo repositório foi REJEITADO nesta verificação por usar a identidade antiga (azul #1a5493 + amarelo) — nada do logotipo desatualizado entra no produto |
+| Sicoob, Caixa, C6 | wordmark tipográfico (cor pública quando confirmada) | 21/12/2026: Simple Icons CDN sondado (sicoob/caixa/c6bank → 404) e Commons conferido por `imageinfo` com variantes de nome — nenhum asset vigente localizado. Na Caixa, o único asset do Commons é o logo de 1997 (não é a versão vigente — rejeitado por desatualizado) |
 | Inter | `inter.svg` (logo oficial) | Wikimedia Commons — `File:Inter logo.svg` (título verificado no log da busca, data 21/12/2026) |
 | BTG Pactual | `btg.svg` (logo oficial) | Wikimedia Commons — `File:BTG Pactual logo.svg` (título verificado no log da busca, data 21/12/2026) |
 

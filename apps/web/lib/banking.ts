@@ -8,11 +8,11 @@ export type BankInstitution = { slug: string; label: string; accent: string | nu
 // asset was not reachable get a typographic wordmark on a neutral tile — never an invented symbol. Accents are
 // only the colours that are unmistakable and publicly well known; unconfirmed colours stay neutral.
 export const BANK_INSTITUTIONS: BankInstitution[] = [
-  { slug: 'sicredi', label: 'Sicredi', accent: '#199A49', logo: null, wordmark: 'Sicredi', keywords: ['sicredi'] },
+  { slug: 'sicredi', label: 'Sicredi', accent: '#146e37', logo: '/brands/sicredi.svg', wordmark: 'Sicredi', keywords: ['sicredi'] },
   { slug: 'sicoob', label: 'Sicoob', accent: null, logo: null, wordmark: 'Sicoob', keywords: ['sicoob'] },
   { slug: 'bb', label: 'Banco do Brasil', accent: '#FDB913', logo: '/brands/bancodobrasil.svg', wordmark: 'Banco do Brasil', keywords: ['banco do brasil', 'bb', 'bancobrasil'] },
   { slug: 'caixa', label: 'Caixa', accent: '#0070AB', logo: null, wordmark: 'Caixa', keywords: ['caixa', 'cef'] },
-  { slug: 'itau', label: 'Itaú', accent: '#EC7000', logo: null, wordmark: 'Itaú', keywords: ['itau', 'itaú', 'unibanco'] },
+  { slug: 'itau', label: 'Itaú', accent: '#FF6200', logo: '/brands/itau.svg', wordmark: 'Itaú', keywords: ['itau', 'itaú', 'unibanco'] },
   { slug: 'bradesco', label: 'Bradesco', accent: '#CC092F', logo: '/brands/bradesco.svg', wordmark: 'bradesco', keywords: ['bradesco'] },
   { slug: 'santander', label: 'Santander', accent: '#EC0000', logo: '/brands/santander.svg', wordmark: 'Santander', keywords: ['santander'] },
   { slug: 'inter', label: 'Inter', accent: '#FF7A00', logo: '/brands/inter.svg', wordmark: 'inter', keywords: ['inter', 'bancointer'] },
