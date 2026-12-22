@@ -922,6 +922,9 @@ export async function runLocalSeller(args: LocalSellerArgs): Promise<LocalSeller
   
   // RM VENDEDOR IA 3.0: Fallback conversacional melhorado quando nada é reconhecido
   if (!outcome || !outcome.handled) {
+    // O que o robô clássico já responde (horário, endereço, cardápio, status do pedido/reserva, reservas, promoções, entrega, pagamento, agradecimento...)
+    // continua delegado, como antes: este fallback só cobre mensagens que ninguém entendeu.
+    if (detectTopics(text).length > 0) return { handled: false, replies: [], intent: 'local_unhandled', memory };
     const products = await menu();
     const hasQuestion = /\?/.test(raw);
     
