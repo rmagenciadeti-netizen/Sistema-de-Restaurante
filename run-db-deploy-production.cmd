@@ -24,6 +24,8 @@ if not defined DATABASE_URL (
   echo BLOQUEIO: DATABASE_DIRECT_URL ausente em .env.production
   exit /b 2
 )
+REM Remove aspas envolventes (o valor pode ter sido colado entre aspas; o prisma nao pode recebe-las).
+set "DATABASE_URL=%DATABASE_URL:"=%"
 REM Normaliza: garante que a URL usada aqui e a DIRETA (migrations usam a conexao direta do Supabase).
 call ..\..\node_modules\.bin\prisma migrate deploy > db-deploy-production.log 2>&1
 echo EXIT=%ERRORLEVEL% >> db-deploy-production.log
