@@ -28,9 +28,10 @@ jobs:
       - name: Confirmar o alvo (host e provedor — sem segredos)
         run: |
           if [ -z "$DATABASE_URL" ]; then echo "::error::Secret PROD_DATABASE_DIRECT_URL não configurado (Settings › Secrets › Actions)"; exit 1; fi
-          TARGET_HOST=$(node -e "console.log(new URL(process.env.DATABASE_URL).host)")
+          TARGET_HOST=$(node -e "const u=new URL(process.env.DATABASE_URL); console.log(u.hostname + (u.port ? ":" + u.port : ""))")
+          TARGET_HOSTNAME=$(node -e "console.log(new URL(process.env.DATABASE_URL).hostname)")
           echo "Alvo da migration: $TARGET_HOST"
-          case "$TARGET_HOST" in
+          case "$TARGET_HOSTNAME" in
             *neon.tech*) echo "::error::Recusado: a URL aponta para Neon — o banco oficial é o Supabase."; exit 1 ;;
             *.supabase.co|*.supabase.com) : ;;
             *) echo "::error::Recusado: esperado host Supabase (db.<ref>.supabase.co ou *.pooler.supabase.com)."; exit 1 ;;
