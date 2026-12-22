@@ -86,7 +86,3 @@ const main = async () => {
 };
 
 main().catch(error => { console.error(error); process.exitCode = 1; }).finally(() => prisma.$disconnect());
-  for (const entry of baseline) console.log(`[BASELINE] ${entry.name} — todos os ${entry.checks.length} efeito(s) comprovados no banco`);
-  for (const entry of dataOnly) console.log(`[DATA-ONLY] ${entry.name} — sem DDL; comprovação própria abaixo`);
-  for (const entry of pending) console.log(`[PENDENTE] ${entry.name} — efeito(s) ausente(s): ${entry.missing.join(', ')}`);
-  for (const entry of partial) console.log(`[PARCIAL BLOQUEIA] ${entry.name} — faltam: ${entry.missing.join(', ')}`);
