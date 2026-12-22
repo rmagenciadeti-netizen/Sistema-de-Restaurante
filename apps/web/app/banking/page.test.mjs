@@ -32,6 +32,16 @@ test('rodada 15 §4.1: UMA única fonte de catálogo de instituições (grade, f
   assert.ok(source.includes('BANK_INSTITUTIONS.map(institution => <option'), 'o select de instituição do cadastro vem do catálogo único');
 });
 
+test('renderização premium: marca compartilhada centralizada (object-contain) e painel de homologação PJ', () => {
+  assert.ok(source.includes("from '../../components/banking/institution-mark'"), 'usa o componente compartilhado de marca');
+  assert.ok(!source.includes('function BrandTile('), 'a marca local antiga foi substituída');
+  const mark = readFileSync(join(here, '../../components/banking/institution-mark.tsx'), 'utf8');
+  assert.ok(mark.includes('object-contain') && mark.includes('object-center'), 'object-fit contain preservando a proporção oficial');
+  assert.ok(mark.includes('items-center justify-center'), 'centralização horizontal e vertical exatas');
+  assert.ok(source.includes('id="homologacao-pj"') && source.includes('Homologação PJ · padrão empresarial'), 'painel de homologação PJ presente');
+  assert.ok(source.includes('PJ_STATUS') && source.includes('pjServiceLabels'), 'estado real e serviços PJ do catálogo único');
+});
+
 test('rodada 15 §4.2: "Adicionar conta" abre o cadastro de conta — NUNCA o DDA', () => {
   assert.ok(source.includes('openNewAccount'), 'handler dedicado ao fluxo de cadastro');
   assert.ok(/aria-label="Adicionar conta bancária"/.test(source), 'o botão da grade é de ADICIONAR CONTA');

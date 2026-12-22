@@ -4,8 +4,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, errorMessage, ListResponse } from '../../lib/api';
 import { useAutoLoad } from '../../lib/use-auto-load';
 import { AppShell } from '../../components/app-shell';
-import { bankInstitution, BANK_INSTITUTIONS, connectionState, matchBankInstitution } from '../../lib/banking';
+import { bankInstitution, BANK_INSTITUTIONS, connectionState, matchBankInstitution, pjServiceLabels, PJ_STATUS } from '../../lib/banking';
 import { DdaPanel, OpenFinancePanel } from '../../components/banking/dda-panel';
+import { InstitutionMark } from '../../components/banking/institution-mark';
 import {
   CentralHeader, IconTile, money, RmIcon, rmGhostButton, rmGoldPillButton, rmInput, rmLinkPill, rmPanel, rmPanelInset,
   rmPanelTitle, rmPrimaryButton, SystemStatusPill,
@@ -73,16 +74,6 @@ const CONNECTION_STATE: Record<string, { tone: 'green' | 'amber' | 'red' | 'slat
 };
 const DOT_TONE = { green: 'bg-emerald-400', amber: 'bg-amber-400', red: 'bg-red-400', slate: 'bg-amber-100/40' } as const;
 const TEXT_TONE = { green: 'text-emerald-300', amber: 'text-amber-300', red: 'text-red-300', slate: 'text-amber-100/55' } as const;
-
-function BrandTile({ label, accent, logo, size = 'md' }: { label: string; accent: string | null; logo: string | null; size?: 'sm' | 'md' | 'lg' }) {
-  const box = size === 'lg' ? 'h-14 w-14' : size === 'sm' ? 'h-8 w-8' : 'h-9 w-9';
-  return <span className={`inline-flex shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white ring-1 ring-black/20 ${box}`} aria-label={label}>
-    {logo
-      // eslint-disable-next-line @next/next/no-img-element -- official brand asset from /public/brands
-      ? <img src={logo} alt={label} className="h-[58%] w-[76%] object-contain" />
-      : <span className="max-w-full truncate px-1.5 text-center text-[10px] font-black uppercase leading-tight tracking-tight" style={{ color: accent ?? '#334155' }}>{label}</span>}
-  </span>;
-}
 
 function Tag({ tone, label }: { tone: 'green' | 'slate' | 'amber' | 'red'; label: string }) {
   const tones = { green: 'bg-emerald-500/20 text-emerald-300 ring-emerald-400/30', slate: 'bg-white/5 text-amber-100/70 ring-white/10', amber: 'bg-amber-400/20 text-amber-200 ring-amber-400/30', red: 'bg-red-500/20 text-red-300 ring-red-400/30' } as const;
@@ -262,6 +253,7 @@ export default function BankingPage() {
   }
 
   const selectedAccount = (accounts ?? []).find(account => account.id === selected) ?? null;
+  const formInstitution = BANK_INSTITUTIONS.find(institution => institution.label === form.bank);
   const pixConfigured = providers === null ? null : providers.length > 0;
 
   // §4.2: "Adicionar banco" SEMPRE abre o cadastro de conta (nunca o DDA, nunca o Open Finance): rola até o
@@ -297,8 +289,9 @@ export default function BankingPage() {
           const state = connectionState(own.length > 0);
           return <button key={institution.slug} type="button" title={state.hint}
             onClick={() => (own.length > 0 ? openAccounts() : openNewAccount(institution.label))}
-            className={`${panel} group flex min-h-[150px] flex-col items-center justify-center gap-1.5 p-3.5 text-center transition-all duration-200 hover:-translate-y-0.5 hover:border-amber-400/60 hover:shadow-[0_0_26px_rgba(245,158,11,0.14)]`}>
-            <BrandTile label={institution.label} accent={institution.accent} logo={institution.logo} size="lg" />
+            className={`${panel} group relative flex min-h-[150px] flex-col items-center justify-center gap-1.5 overflow-hidden p-3.5 text-center transition-all duration-200 hover:-translate-y-0.5 hover:border-amber-400/60 hover:shadow-[0_0_26px_rgba(245,158,11,0.14)]`}>
+            <span aria-hidden="true" className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-amber-300/50 to-transparent" />
+            <InstitutionMark label={institution.label} accent={institution.accent} logo={institution.logo} size="lg" className="transition-transform duration-200 group-hover:scale-[1.03]" />
             <span className="mt-1 block max-w-full truncate text-sm font-bold leading-tight text-white">{institution.label}</span>
             <span className={`flex items-center gap-1.5 text-[11px] font-bold ${state.tone === 'green' ? 'text-emerald-300' : 'text-amber-100/55'}`}>
               <span className={`h-1.5 w-1.5 rounded-full ${state.tone === 'green' ? 'bg-emerald-400' : 'bg-amber-100/40'}`} aria-hidden="true" />
@@ -434,18 +427,17 @@ export default function BankingPage() {
           {BANK_INSTITUTIONS.map(institution => {
             const own = (accounts ?? []).filter(account => slugOf(account) === institution.slug);
             const state = connectionState(own.length > 0);
-            return <div key={institution.slug} className="flex min-h-[124px] flex-col gap-2 rounded-2xl border border-amber-500/15 bg-[#12100c]/90 p-3.5 shadow-lg shadow-black/30 transition-colors hover:border-amber-500/35">
-              <div className="flex items-start justify-between gap-2">
-                <BrandTile label={institution.label} accent={institution.accent} logo={institution.logo} />
-                <Tag tone={state.tone} label={state.label} />
-              </div>
-              <p className="text-[13px] font-bold leading-tight text-white">{institution.label}</p>
-              <p className="text-[9px] font-bold uppercase tracking-wider text-amber-100/35">{institution.category === 'banco' ? 'Banco' : institution.category === 'fintech' ? 'Fintech' : 'Meios de pagamento'}</p>
+            return <div key={institution.slug} className="group relative flex min-h-[178px] flex-col items-center gap-1.5 overflow-hidden rounded-2xl border border-amber-500/20 bg-gradient-to-b from-[#16130d] via-[#100e09] to-[#0a0906] p-4 text-center shadow-[0_18px_40px_-24px_rgba(0,0,0,0.95)] transition-all duration-200 hover:-translate-y-0.5 hover:border-amber-400/50 hover:shadow-[0_0_28px_rgba(245,158,11,0.16)]">
+              <span aria-hidden="true" className="pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-amber-300/55 to-transparent" />
+              <InstitutionMark label={institution.label} accent={institution.accent} logo={institution.logo} size="lg" className="mt-1 transition-transform duration-200 group-hover:scale-[1.03]" />
+              <p className="mt-1 max-w-full truncate text-[13px] font-bold leading-tight text-white">{institution.label}</p>
+              <p className="text-[9px] font-bold uppercase tracking-wider text-amber-100/35">{institution.category === 'banco' ? 'Banco' : institution.category === 'fintech' ? 'Fintech' : 'Meios de pagamento'} · PJ</p>
+              <div className="flex justify-center"><Tag tone={state.tone} label={state.label} /></div>
               <p className="text-[10px] leading-snug text-amber-100/50">{own.length > 0 ? `${own.length} conta(s) · saldo ${money(own.reduce((sum, account) => sum + account.balance, 0))}` : state.hint}</p>
-              <div className="mt-auto">
+              <div className="mt-auto w-full">
                 {own.length > 0
-                  ? <button type="button" onClick={openAccounts} className="w-full rounded-lg border border-amber-500/30 bg-amber-500/10 px-2 py-1.5 text-[10px] font-black uppercase tracking-wider text-amber-200 hover:bg-amber-500/20">Ver contas</button>
-                  : <button type="button" onClick={() => openNewAccount(institution.label)} className="w-full rounded-lg border border-amber-500/30 bg-black/40 px-2 py-1.5 text-[10px] font-black uppercase tracking-wider text-amber-200 hover:bg-amber-500/15">Cadastrar conta</button>}
+                  ? <button type="button" onClick={openAccounts} className="w-full rounded-lg border border-amber-500/30 bg-amber-500/10 px-2 py-1.5 text-[10px] font-black uppercase tracking-wider text-amber-200 transition-colors hover:bg-amber-500/20">Ver contas</button>
+                  : <button type="button" onClick={() => openNewAccount(institution.label)} className="w-full rounded-lg border border-amber-500/30 bg-black/40 px-2 py-1.5 text-[10px] font-black uppercase tracking-wider text-amber-200 transition-colors hover:bg-amber-500/15">Cadastrar conta</button>}
               </div>
             </div>;
           })}
@@ -455,6 +447,42 @@ export default function BankingPage() {
             <span className="px-2 text-center text-[9px] leading-snug text-amber-100/40">Abre o cadastro de conta bancária — não é conexão nem DDA</span>
           </button>
         </div>
+      </section>
+      {/* Padrão bancário 100% PJ (escopo mestre 22/12/2026): toda conexão/homologação nasce empresarial (CNPJ + conta PJ).
+          O painel mostra o estado REAL de cada instituição e os serviços PJ oficialmente disponíveis — nunca "homologado"
+          por existir apenas tela/botão de teste; sem credenciais/certificado/liberação fica "Aguardando credenciais PJ" ou limitação oficial. */}
+      <section id="homologacao-pj" aria-label="Homologação PJ das instituições bancárias" className={`${panel} mb-6 p-5`}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className={sectionTitle}>Homologação PJ · padrão empresarial</h2>
+          <p className="text-[10px] uppercase tracking-wider text-amber-100/40">Toda conexão e homologação nasce em PJ (CNPJ + conta empresarial) — integração PF nunca substitui a PJ</p>
+        </div>
+        <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+          {BANK_INSTITUTIONS.map(institution => {
+            const pj = institution.pj;
+            const pjStatus = PJ_STATUS[pj.status];
+            const services = pjServiceLabels(institution);
+            return <article key={institution.slug} aria-label={`Homologação PJ — ${institution.label}`} className="group flex gap-3 rounded-2xl border border-amber-500/15 bg-gradient-to-b from-[#14110c] to-[#0b0a07] p-3.5 shadow-[0_16px_36px_-26px_rgba(0,0,0,0.95)] transition-colors hover:border-amber-400/40">
+              <InstitutionMark label={institution.label} accent={institution.accent} logo={institution.logo} size="md" className="transition-transform duration-200 group-hover:scale-[1.03]" />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-start justify-between gap-2">
+                  <p className="truncate text-sm font-bold leading-tight text-white">{institution.label}</p>
+                  <Tag tone={pjStatus.tone} label={pjStatus.label} />
+                </div>
+                <p className="mt-0.5 text-[9px] font-black uppercase tracking-wider text-amber-300/70">Modalidade {pj.modality} · {institution.category === 'banco' ? 'Banco' : institution.category === 'fintech' ? 'Fintech' : 'Meios de pagamento'}</p>
+                <p className="mt-1 text-[10px] leading-snug text-amber-100/55">{pjStatus.hint}</p>
+                <div className="mt-2 flex flex-wrap gap-1">
+                  {services.length > 0
+                    ? services.map(service => <span key={service} className="rounded-full border border-amber-500/25 bg-amber-500/10 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-amber-100/80">{service}</span>)
+                    : <span className="rounded-full border border-red-400/25 bg-red-400/10 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-red-200/85">Sem serviço PJ público</span>}
+                </div>
+                {pj.limitation && <p className="mt-1.5 text-[10px] leading-snug text-red-200/70">{pj.limitation}</p>}
+                <p className="mt-1.5 text-[10px] leading-snug text-amber-100/40">{pj.requirement}</p>
+                {pj.documentation && <p className="mt-1 truncate text-[10px] text-amber-200/60">Documentação oficial PJ: {pj.documentation.replace(/^https:\/\//, '')}</p>}
+              </div>
+            </article>;
+          })}
+        </div>
+        <p className="mt-3 text-[10px] leading-snug text-amber-100/40">Inter: o Inter Empresas (PJ) é a única modalidade usada na homologação; a identificação Banco Inter Pessoa Física é preservada à parte e não é apresentada como PJ. Nenhuma instituição está homologada: credenciais PJ, certificado digital e liberação do banco/credenciamento são bloqueios externos (ver docs/RM-INTEGRACOES/BANCOS-PJ.md).</p>
       </section>
       {/* §4.2/§4.3: cadastro e gerenciamento de CONTAS bancárias — fluxo próprio, ANTES do DDA e do Open Finance.
           "Adicionar Banco" (faixa superior) rola até aqui com a instituição pré-selecionada; o salvamento usa o
@@ -481,7 +509,7 @@ export default function BankingPage() {
 
         <h3 className="mt-5 text-[11px] font-black uppercase tracking-wider text-amber-200/80">Nova conta bancária</h3>
         <form id="nova-conta" onSubmit={create} className="mt-2 grid gap-3 rounded-xl bg-black/40 p-4 ring-1 ring-white/5 md:grid-cols-3" aria-label="Nova conta bancária">
-          <label className="text-[11px] font-bold text-amber-100/70">Instituição (catálogo único)<select value={form.bank} onChange={event => setForm({ ...form, bank: event.target.value })} className={`${inputClass} mt-1`}>{BANK_INSTITUTIONS.map(institution => <option key={institution.slug} value={institution.label}>{institution.label}</option>)}<option value="Outro">Outra instituição</option></select></label>
+          <label className="text-[11px] font-bold text-amber-100/70">Instituição (catálogo único)<span className="mt-1 flex items-center gap-2"><InstitutionMark label={formInstitution?.label ?? form.bank} accent={formInstitution?.accent ?? null} logo={formInstitution?.logo ?? null} size="sm" /><select value={form.bank} onChange={event => setForm({ ...form, bank: event.target.value })} className={inputClass}>{BANK_INSTITUTIONS.map(institution => <option key={institution.slug} value={institution.label}>{institution.label}</option>)}<option value="Outro">Outra instituição</option></select></span></label>
           <label className="text-[11px] font-bold text-amber-100/70">Apelido da conta (como aparece nos relatórios)<input required minLength={2} maxLength={60} value={form.name} onChange={event => setForm({ ...form, name: event.target.value })} className={`${inputClass} mt-1`} placeholder="Ex.: Conta matriz — titular da empresa" ref={nameInputRef} /></label>
           <label className="text-[11px] font-bold text-amber-100/70">Número · dígito (opcional)<input value={form.accountNumber} onChange={event => setForm({ ...form, accountNumber: event.target.value })} className={`${inputClass} mt-1`} placeholder="Ex.: 12345678-9" maxLength={30} /></label>
           <label className="text-[11px] font-bold text-amber-100/70">Agência (opcional)<input value={form.agency} onChange={event => setForm({ ...form, agency: event.target.value })} className={`${inputClass} mt-1`} placeholder="Ex.: 1234" maxLength={20} /></label>
