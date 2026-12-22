@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { formatMoney } from '../../lib/api';
+import { IconTile, money, relativeTime, rmLinkPill, rmPanel, rmPanelInset, RmIcon, type RmIconName } from '../rm-central';
 
 // Kit visual e de tipos do RM Central de Comando (master scope §6): um único lugar para os componentes que a
 // Central real e o Playground de demonstração compartilham — mesmos painéis, mesmos estados, mesmos estilos.
@@ -59,13 +59,17 @@ export type AuditResponse = { items: AuditEvent[]; total: number };
 
 // ---- Identidade visual compartilhada (dourado/preto da marca RM, §6) ----
 export const CATEGORY_LABEL: Record<Category, string> = { OPERATION: 'Operacionais', FINANCE: 'Financeiras', BANKING: 'Bancárias', FISCAL: 'Fiscais', STOCK: 'Estoque', INTEGRATION: 'Integrações', MONITORING: 'Monitoramento', SECURITY: 'Segurança' };
-export const SEVERITY_STYLE: Record<Severity, { icon: string; ring: string; text: string; label: string }> = {
-  CRITICAL: { icon: '🔴', ring: 'border-red-400/40 bg-red-400/10', text: 'text-red-300', label: 'Crítico' },
-  HIGH: { icon: '🟠', ring: 'border-orange-400/40 bg-orange-400/10', text: 'text-orange-300', label: 'Alto' },
-  MEDIUM: { icon: '🟡', ring: 'border-amber-400/40 bg-amber-400/10', text: 'text-amber-300', label: 'Médio' },
-  LOW: { icon: '🔵', ring: 'border-sky-400/40 bg-sky-400/10', text: 'text-sky-300', label: 'Baixo' },
-  INFO: { icon: '🟢', ring: 'border-emerald-400/40 bg-emerald-400/10', text: 'text-emerald-300', label: 'Informativo' },
+// Coloured icon square + level of the reference alert list: red (critical), orange (high), yellow (medium),
+// blue (low) and green (informational). The glyph follows the category of the alert (stock box, finance triangle
+// for overdue, fiscal document/alert, link for integrations...) and a green check for informational events.
+export const SEVERITY_STYLE: Record<Severity, { tile: string; ring: string; text: string; badge: string; label: string }> = {
+  CRITICAL: { tile: 'bg-red-500 text-white', ring: 'border-red-400/30 bg-red-500/[0.06]', text: 'text-red-300', badge: 'bg-red-500/20 text-red-300', label: 'Crítico' },
+  HIGH: { tile: 'bg-orange-500 text-white', ring: 'border-orange-400/30 bg-orange-500/[0.06]', text: 'text-orange-300', badge: 'bg-orange-500/20 text-orange-300', label: 'Alto' },
+  MEDIUM: { tile: 'bg-amber-400 text-[#1a1206]', ring: 'border-amber-400/30 bg-amber-400/[0.06]', text: 'text-amber-300', badge: 'bg-amber-400/20 text-amber-300', label: 'Médio' },
+  LOW: { tile: 'bg-sky-500 text-white', ring: 'border-sky-400/30 bg-sky-500/[0.06]', text: 'text-sky-300', badge: 'bg-sky-500/20 text-sky-300', label: 'Baixo' },
+  INFO: { tile: 'bg-emerald-500 text-white', ring: 'border-emerald-400/30 bg-emerald-500/[0.06]', text: 'text-emerald-300', badge: 'bg-emerald-500/20 text-emerald-300', label: 'Informativo' },
 };
+export const CATEGORY_ICON: Record<Category, RmIconName> = { OPERATION: 'cutlery', FINANCE: 'moneybag', BANKING: 'bank', FISCAL: 'document', STOCK: 'box', INTEGRATION: 'link', MONITORING: 'chart', SECURITY: 'alert' };
 export const SERVICE_STYLE: Record<Service['status'], { dot: string; label: string; tone: string }> = {
   ONLINE: { dot: 'bg-emerald-400', label: 'Online', tone: 'text-emerald-300' },
   DEGRADED: { dot: 'bg-amber-400', label: 'Degradado', tone: 'text-amber-300' },
@@ -73,11 +77,11 @@ export const SERVICE_STYLE: Record<Service['status'], { dot: string; label: stri
   AWAITING_SETUP: { dot: 'bg-sky-400', label: 'Aguardando configuração', tone: 'text-sky-300' },
 };
 
-export const gold = 'text-amber-400';
-export const panel = 'rounded-2xl border border-amber-500/15 bg-[#12100c]/90 shadow-lg shadow-black/40';
-export const panelTitle = 'flex items-center gap-2 text-sm font-black uppercase tracking-wider text-amber-400';
+export const gold = 'text-amber-300';
+export const panel = rmPanel;
+export const panelTitle = 'flex min-w-0 items-center gap-2 text-sm font-extrabold tracking-tight text-white';
 export const sectionHeading = 'mb-4 flex items-center gap-3 border-b border-amber-500/15 pb-2';
-export const linkMore = 'inline-flex items-center gap-1 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-[10px] font-black uppercase tracking-wider text-amber-200 hover:bg-amber-500/20';
+export const linkMore = rmLinkPill;
 
 // Link da Central: em operação navega de verdade para o módulo dono do dado; no playground o clique é interceptado
 // (nada sai do ambiente de demonstração — §6: sem ações externas e sem misturar demo com operação real).
@@ -116,91 +120,115 @@ export function SalesChart({ points, degraded = false }: { points: TrendPoint[] 
   const [hover, setHover] = useState<number | null>(null);
   if (degraded) return <p className="p-6 text-center text-xs font-bold text-amber-300">⚠️ Fonte de vendas indisponível neste momento — os demais blocos continuam com dados reais.</p>;
   if (!points || points.length === 0) return <p className="p-6 text-center text-xs text-amber-100/40">Sem vendas registradas no período.</p>;
-  const width = 640; const height = 200; const padX = 34; const padY = 24;
+  const width = 720; const height = 214; const padX = 46; const padY = 22;
   const max = Math.max(...points.map(point => point.total), 1);
+  // Rounded top of the Y axis (1·10ⁿ style) so the grid reads 0k…10k like the reference chart.
+  const niceMax = (() => { const power = Math.pow(10, Math.floor(Math.log10(max))); const scaled = max / power; const step = scaled <= 1 ? 1 : scaled <= 2 ? 2 : scaled <= 5 ? 5 : 10; return step * power; })();
   const stepX = points.length > 1 ? (width - padX * 2) / (points.length - 1) : 0;
-  const yOf = (value: number) => height - padY - (value / max) * (height - padY * 2);
-  const xOf = (index: number) => padX + index * stepX;
+  const yOf = (value: number) => height - padY - (value / niceMax) * (height - padY * 2);
+  const xOf = (index: number) => (points.length > 1 ? padX + index * stepX : width / 2);
   const line = points.map((point, index) => `${index === 0 ? 'M' : 'L'} ${xOf(index).toFixed(1)} ${yOf(point.total).toFixed(1)}`).join(' ');
-  const area = `${line} L ${xOf(points.length - 1).toFixed(1)} ${height - padY} L ${padX} ${height - padY} Z`;
+  const area = `${line} L ${xOf(points.length - 1).toFixed(1)} ${height - padY} L ${xOf(0).toFixed(1)} ${height - padY} Z`;
+  const long = points.length <= 9;
   const label = (day: string) => {
     const date = new Date(`${day}T12:00:00Z`);
-    return `${date.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '')} ${date.getUTCDate().toString().padStart(2, '0')}`;
+    const dd = date.getUTCDate().toString().padStart(2, '0'); const mm = (date.getUTCMonth() + 1).toString().padStart(2, '0');
+    if (!long) return `${dd}/${mm}`;
+    return `${date.toLocaleDateString('pt-BR', { weekday: 'short', timeZone: 'UTC' }).replace('.', '')} ${dd}/${mm}`;
   };
-  const gridValues = [0, max / 2, max];
-  const active = hover ?? points.length - 1;
+  const gridSteps = niceMax >= 4000 ? [0, 0.25, 0.5, 0.75, 1] : niceMax >= 8 ? [0, 0.5, 1] : [0, niceMax];
+  const gridValues = gridSteps.map(fraction => fraction * niceMax);
+  const active = Math.min(hover ?? points.length - 1, points.length - 1);
+  const activeY = yOf(points[active]?.total ?? 0);
+  const tooltipLeft = Math.min(90, Math.max(10, (xOf(active) / width) * 100));
+  const axisLabel = (value: number) => (value >= 1000 ? `${Math.round(value / 1000)}k` : String(Math.round(value)));
+  const labelStep = long ? 1 : Math.max(1, Math.ceil(points.length / 8));
 
-  return <div className="relative">
-    <svg viewBox={`0 0 ${width} ${height}`} className="h-52 w-full" role="img" aria-label="Vendas dos últimos 7 dias"
-      onMouseLeave={() => setHover(null)}>
-      <defs>
-        <linearGradient id="cc-area" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#f59e0b" stopOpacity="0.35" />
-          <stop offset="100%" stopColor="#f59e0b" stopOpacity="0.02" />
-        </linearGradient>
-      </defs>
-      {gridValues.map(value => <g key={value}>
-        <line x1={padX} x2={width - padX} y1={yOf(value)} y2={yOf(value)} stroke="rgba(255,255,255,0.07)" strokeDasharray="3 5" />
-        <text x={padX - 6} y={yOf(value) + 3} textAnchor="end" fontSize="9" fill="rgba(255,255,255,0.35)">{value >= 1000 ? `R$ ${Math.round(value / 1000)}k` : `R$ ${Math.round(value)}`}</text>
-      </g>)}
-      <path d={area} fill="url(#cc-area)" />
-      <path d={line} fill="none" stroke="#f5b942" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-      {points.map((point, index) => <g key={point.day}>
-        <text x={xOf(index)} y={height - 6} textAnchor="middle" fontSize="9" fill="rgba(255,255,255,0.4)">{label(point.day)}</text>
-        <circle cx={xOf(index)} cy={yOf(point.total)} r={index === active ? 4.5 : 3} fill="#0b0a08" stroke="#f5b942" strokeWidth="2" />
-        <rect x={xOf(index) - stepX / 2} y={0} width={Math.max(stepX, 12)} height={height} fill="transparent" onMouseEnter={() => setHover(index)} />
-      </g>)}
-    </svg>
-    <span className="absolute top-1 rounded-full border border-amber-400/40 bg-black/80 px-2 py-0.5 text-[10px] font-black text-amber-300" style={{ left: `${(xOf(active) / width) * 100}%`, transform: 'translateX(-50%)' }}>
-      {label(points[active]?.day ?? '')} · {formatMoney(points[active]?.total ?? 0)}
-    </span>
-    <p className="mt-1 flex items-center gap-2 text-[9px] font-bold uppercase tracking-wider text-amber-100/40"><span aria-hidden="true" className="inline-block h-1.5 w-3 rounded-full bg-[#f5b942]"></span>Vendas concluídas por dia (R$) · dias sem vendas aparecem como zero</p>
+  return <div className={rmPanelInset}>
+    <div className="relative px-1 pt-2">
+      <svg viewBox={`0 0 ${width} ${height}`} className="h-56 w-full" role="img" aria-label="Vendas dos últimos dias" onMouseLeave={() => setHover(null)}>
+        <defs>
+          <linearGradient id="cc-area" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#f5b942" stopOpacity="0.38" />
+            <stop offset="100%" stopColor="#f5b942" stopOpacity="0.02" />
+          </linearGradient>
+          <linearGradient id="cc-line" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stopColor="#f8c65a" /><stop offset="55%" stopColor="#f5b942" /><stop offset="100%" stopColor="#ffd877" />
+          </linearGradient>
+          <filter id="cc-glow" x="-20%" y="-40%" width="140%" height="180%"><feGaussianBlur stdDeviation="3" result="blur" /><feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge></filter>
+        </defs>
+        {gridValues.map((value, index) => <g key={index}>
+          <line x1={padX} x2={width - padX} y1={yOf(value)} y2={yOf(value)} stroke="rgba(245,180,66,0.12)" strokeDasharray={index === 0 ? undefined : '3 6'} />
+          <text x={padX - 8} y={yOf(value) + 3} textAnchor="end" fontSize="10" fill="rgba(255,236,200,0.45)">{axisLabel(value)}</text>
+        </g>)}
+        <path d={area} fill="url(#cc-area)" />
+        <path d={line} fill="none" stroke="url(#cc-line)" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" filter="url(#cc-glow)" />
+        {points.map((point, index) => {
+          const showLabel = index % labelStep === 0 || index === points.length - 1;
+          return <g key={point.day}>
+            {index === active && <circle cx={xOf(index)} cy={yOf(point.total)} r="10" fill="rgba(245,185,66,0.18)" />}
+            <circle cx={xOf(index)} cy={yOf(point.total)} r={index === active ? 5 : 3.2} fill="#0b0a08" stroke={index === active ? '#ffe39a' : '#f5b942'} strokeWidth="2.2" />
+            {showLabel && <text x={xOf(index)} y={height - 5} textAnchor="middle" fontSize="10" fill="rgba(255,236,200,0.5)">{label(point.day)}</text>}
+            <rect x={Math.max(0, xOf(index) - (stepX || width) / 2)} y={0} width={Math.max(stepX || width, 12)} height={height} fill="transparent" onMouseEnter={() => setHover(index)} />
+          </g>;
+        })}
+      </svg>
+      <span className="pointer-events-none absolute rounded-lg border border-amber-300/60 bg-black/85 px-2.5 py-1 text-[11px] font-black tabular-nums text-amber-200 shadow-[0_0_16px_rgba(245,158,11,0.25)]" style={{ left: `${tooltipLeft}%`, top: `${Math.min(80, Math.max(8, (activeY / height) * 100 - 16))}%`, transform: 'translate(-50%, -50%)' }}>
+        {money(points[active]?.total ?? 0)}
+      </span>
+    </div>
+    <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 px-3 pb-2.5 pt-1 text-[10px] font-bold uppercase tracking-wider text-amber-100/40"><span aria-hidden="true" className="inline-block h-1.5 w-3 rounded-full bg-[#f5b942]" />Vendas concluídas por dia (R$) · dias sem vendas aparecem como zero</p>
   </div>;
 }
 
 // Top card of the reference: golden icon tile, big value and the growth arrow against the previous period. The
 // value is null when the source failed or the profile lacks permission — the card then says exactly why instead of
 // showing a fake zero.
-export function StatCard({ icon, title, value, hint, change, status = 'OK', permissionLabel, href, demo, onBlocked }: { icon: string; title: string; value: string | null; hint?: string; change?: number | null; status?: SectionStatus; permissionLabel?: string; href: string; demo?: boolean; onBlocked?: () => void }) {
+export function StatCard({ icon, title, value, hint, change, status = 'OK', permissionLabel, href, demo, onBlocked }: { icon: RmIconName; title: string; value: string | null; hint?: string; change?: number | null; status?: SectionStatus; permissionLabel?: string; href: string; demo?: boolean; onBlocked?: () => void }) {
   const display = value ?? '—';
   const statusHint = status === 'DEGRADED' ? 'Fonte indisponível neste momento' : status === 'PERMISSION' && permissionLabel ? `Requer permissão de ${permissionLabel.toLowerCase()}` : undefined;
   const content = <>
-    <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-b from-amber-300 to-amber-600 text-2xl shadow-lg shadow-amber-500/20" aria-hidden="true">{status === 'DEGRADED' ? '⚠️' : icon}</span>
-    <span className="min-w-0">
-      <span className="block text-[10px] font-black uppercase tracking-wider text-amber-100/50">{title}</span>
-      <span className={`block truncate text-lg font-black tracking-tight ${value ? 'text-white' : 'text-amber-100/40'}`}>{display}</span>
-      <span className="mt-0.5 flex items-center gap-2 text-[10px]">
-        {typeof change === 'number' && <span className={`font-black ${change >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{change >= 0 ? '↑' : '↓'} {Math.abs(change)}%</span>}
-        {change === null && <span className="text-amber-100/30">sem comparativo</span>}
-        {(statusHint || hint) && <span className={`truncate ${statusHint ? 'font-bold text-amber-300/80' : 'text-amber-100/40'}`}>{statusHint ?? hint}</span>}
+    <IconTile name={status === 'DEGRADED' ? 'alert' : icon} />
+    <span className="min-w-0 flex-1">
+      <span className="block truncate text-[12px] font-semibold text-amber-100/60">{title}</span>
+      <span className={`block truncate text-[26px] font-black leading-tight tracking-tight tabular-nums ${value ? 'text-white' : 'text-amber-100/40'}`}>{display}</span>
+      <span className="mt-0.5 flex items-center gap-2 text-[11px]">
+        {typeof change === 'number' && <span className={`shrink-0 font-black ${change >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{change >= 0 ? '↑' : '↓'} {change >= 0 ? '+' : ''}{Math.abs(change)}%</span>}
+        {change === null && <span className="shrink-0 text-amber-100/30">sem comparativo</span>}
+        {(statusHint || hint) && <span className={`truncate ${statusHint ? 'font-bold text-amber-300/80' : 'text-amber-100/40'}`} title={statusHint ?? hint}>{statusHint ?? hint}</span>}
       </span>
     </span>
   </>;
+  const skin = `group flex w-full items-center gap-3.5 p-4 ${panel} ${status === 'DEGRADED' ? 'opacity-80 ring-1 ring-amber-500/30' : ''}`;
   if (demo) return <button type="button" onClick={onBlocked} title="Playground: navegação desativada no ambiente de demonstração"
-    className={`group flex w-full items-center gap-3 p-4 text-left ${panel} ${status === 'DEGRADED' ? 'opacity-80 ring-1 ring-amber-500/30' : ''}`}>{content}</button>;
-  return <a href={href} className={`group flex items-center gap-3 p-4 transition-transform hover:scale-[1.02] ${panel} ${status === 'DEGRADED' ? 'opacity-80 ring-1 ring-amber-500/30' : ''}`}>{content}</a>;
+    className={`${skin} text-left`}>{content}</button>;
+  return <a href={href} className={`${skin} transition-all duration-200 hover:-translate-y-0.5 hover:border-amber-400/60 hover:shadow-[0_0_28px_rgba(245,158,11,0.16)]`}>{content}</a>;
 }
 
 // Alerta prioritário (§6): o que foi identificado (título + dado), prioridade, impacto provável, ação recomendada e
 // o atalho para o módulo que resolve. Em operação o atalho navega; no playground é interceptado.
 export function AlertItem({ alert, demo, onBlocked }: { alert: Alert; demo?: boolean; onBlocked?: () => void }) {
   const style = SEVERITY_STYLE[alert.severity];
+  const tileIcon: RmIconName = alert.severity === 'INFO' ? 'check' : CATEGORY_ICON[alert.category];
   return <li className={`rounded-xl border p-3 ${style.ring}`}>
-    <div className="flex items-start gap-2.5">
-      <span aria-hidden="true" className="mt-0.5">{style.icon}</span>
+    <div className="flex items-start gap-3">
+      <span aria-hidden="true" className={`mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-lg ${style.tile}`}><RmIcon name={tileIcon} className="h-5 w-5" /></span>
       <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <p className="text-xs font-black leading-snug text-white">{alert.title}</p>
-          <span className={`rounded-full bg-black/40 px-2 py-0.5 text-[9px] font-black uppercase tracking-wider ${style.text}`}>{style.label}</span>
-          <span className="rounded-full bg-white/5 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-amber-100/50">{CATEGORY_LABEL[alert.category]}</span>
-          <span className="text-[9px] uppercase tracking-wider text-amber-100/30">{alert.origin}</span>
+        <div className="flex items-start justify-between gap-2">
+          <SafeLink href={alert.href} label={alert.title} demo={demo} onBlocked={onBlocked} className="text-[13px] font-bold leading-snug text-white hover:text-amber-200" />
+          <span className="shrink-0 pt-0.5 text-[10px] text-amber-100/40">{relativeTime(alert.createdAt)}</span>
         </div>
-        <p className="mt-1 text-[11px] leading-snug text-amber-100/60">{alert.description}</p>
-        {alert.impact && <p className="mt-1 text-[11px] leading-snug text-amber-100/50"><b className="text-amber-200/80">Impacto:</b> {alert.impact}</p>}
-        {alert.recommendation && <p className="mt-0.5 text-[11px] leading-snug text-amber-100/70"><b className="text-amber-200/80">Ação recomendada:</b> {alert.recommendation}</p>}
-        <div className="mt-1.5">
-          <SafeLink href={alert.href} label={alert.actionLabel} className={`text-[10px] font-black uppercase tracking-wider ${style.text} hover:underline`} demo={demo} onBlocked={onBlocked} />
+        <p className="mt-0.5 text-[11px] leading-snug text-amber-100/55">{alert.description}</p>
+        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span className={`rounded-full px-2 py-px text-[9px] font-black uppercase tracking-wider ${style.badge}`}>{style.label}</span>
+          <span className="text-[10px] text-amber-100/35">{CATEGORY_LABEL[alert.category]} · {alert.origin}</span>
+          <SafeLink href={alert.href} label={`${alert.actionLabel} →`} demo={demo} onBlocked={onBlocked} className={`ml-auto text-[10px] font-black uppercase tracking-wider ${style.text} hover:underline`} />
         </div>
+        {(alert.impact || alert.recommendation) && <details className="mt-1 text-[10px] leading-snug text-amber-100/55">
+          <summary className="cursor-pointer select-none font-bold text-amber-200/70 hover:text-amber-200">Impacto e ação recomendada</summary>
+          {alert.impact && <p className="mt-1"><b className="text-amber-200/80">Impacto:</b> {alert.impact}</p>}
+          {alert.recommendation && <p className="mt-0.5"><b className="text-amber-200/80">Ação recomendada:</b> {alert.recommendation}</p>}
+        </details>}
       </div>
     </div>
   </li>;

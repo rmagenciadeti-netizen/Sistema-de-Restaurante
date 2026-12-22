@@ -99,14 +99,14 @@ export default function CommandCenterPlaygroundPage() {
           <span className="ml-auto text-[10px] uppercase tracking-wider text-amber-100/40">Período: {PERIODS.find(item => item.key === period)?.label}</span>
         </div>
         <section aria-label="Indicadores de demonstração" className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard demo onBlocked={block} icon="🛒" title="Vendas Hoje" value={formatMoney(cards.salesToday?.value ?? 0)} hint={`${cards.salesToday?.orders ?? 0} pedido(s) hoje`} href="/history" />
-          <StatCard demo onBlocked={block} icon="🍽️" title={`Pedidos (${days === 1 ? 'hoje' : `${days} dias`})`} value={String(cards.ordersPeriod?.count ?? 0)} change={cards.ordersPeriod?.change ?? null} hint={`${cards.openOrders ?? 0} em andamento`} href="/monitor" />
-          <StatCard demo onBlocked={block} icon="👥" title="Clientes Ativos" value={String(cards.customers?.active ?? 0)} hint={`${cards.customers?.new ?? 0} novo(s) no período · ${cards.customers?.total ?? 0} cadastrados`} href="/customers" />
-          <StatCard demo onBlocked={block} icon="💰" title="Lucro Estimado (período)" value={formatMoney(cards.estimatedProfit?.value ?? 0)} hint="Recebido − pago no período" href="/financial" />
-          <StatCard demo onBlocked={block} icon="📈" title="Vendas do Mês" value={formatMoney(cards.salesMonth?.value ?? 0)} href="/reports" />
-          <StatCard demo onBlocked={block} icon="🎯" title="Ticket Médio (período)" value={formatMoney(cards.averageTicket?.value ?? 0)} href="/reports?r=profit-margin" />
-          <StatCard demo onBlocked={block} icon="🏦" title="Saldo Bancário Consolidado" value={formatMoney(cards.banking?.consolidated ?? 0)} hint={`${cards.banking?.accounts.length ?? 0} conta(s) · ${cards.banking?.unreconciled ?? 0} sem conciliação`} href="/banking" />
-          <StatCard demo onBlocked={block} icon="📦" title="Estoque Baixo" value={`${cards.stock?.low.count ?? 0} produto(s)`} hint={`${cards.stock?.out.count ?? 0} zerado(s) de ${cards.stock?.controlled ?? 0} controlados`} href="/inventory" />
+          <StatCard demo onBlocked={block} icon="cart" title="Vendas Hoje" value={formatMoney(cards.salesToday?.value ?? 0)} hint={`${cards.salesToday?.orders ?? 0} pedido(s) hoje`} href="/history" />
+          <StatCard demo onBlocked={block} icon="cutlery" title={`Pedidos (${days === 1 ? 'hoje' : `${days} dias`})`} value={String(cards.ordersPeriod?.count ?? 0)} change={cards.ordersPeriod?.change ?? null} hint={`${cards.openOrders ?? 0} em andamento`} href="/monitor" />
+          <StatCard demo onBlocked={block} icon="users" title="Clientes Ativos" value={String(cards.customers?.active ?? 0)} hint={`${cards.customers?.new ?? 0} novo(s) no período · ${cards.customers?.total ?? 0} cadastrados`} href="/customers" />
+          <StatCard demo onBlocked={block} icon="moneybag" title="Lucro Estimado (período)" value={formatMoney(cards.estimatedProfit?.value ?? 0)} hint="Recebido − pago no período" href="/financial" />
+          <StatCard demo onBlocked={block} icon="chart" title="Vendas do Mês" value={formatMoney(cards.salesMonth?.value ?? 0)} href="/reports" />
+          <StatCard demo onBlocked={block} icon="target" title="Ticket Médio (período)" value={formatMoney(cards.averageTicket?.value ?? 0)} href="/reports?r=profit-margin" />
+          <StatCard demo onBlocked={block} icon="bank" title="Saldo Bancário Consolidado" value={formatMoney(cards.banking?.consolidated ?? 0)} hint={`${cards.banking?.accounts.length ?? 0} conta(s) · ${cards.banking?.unreconciled ?? 0} sem conciliação`} href="/banking" />
+          <StatCard demo onBlocked={block} icon="box" title="Estoque Baixo" value={`${cards.stock?.low.count ?? 0} produto(s)`} hint={`${cards.stock?.out.count ?? 0} zerado(s) de ${cards.stock?.controlled ?? 0} controlados`} href="/inventory" />
         </section>
 
         <div className={sectionHeading}>
