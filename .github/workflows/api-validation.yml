@@ -44,9 +44,15 @@ jobs:
       - run: npm exec --workspace packages/db prisma -- migrate status
       - run: npm exec --workspace packages/db prisma -- migrate diff --from-url "$DATABASE_URL" --to-schema-datamodel prisma/schema.prisma --exit-code
       - run: npm run build --workspace apps/api
-      - run: npm run test --workspace apps/api
+      - name: Run API tests
+        run: |
+          set -o pipefail
+          npm run test --workspace apps/api 2>&1 | tee "${RUNNER_TEMP}/api-tests.log"
         env:
           RUN_DB_TESTS: '1'
+      - name: Publish failing API tests (annotation and summary)
+        if: failure()
+        run: node scripts/ci-test-failures.mjs "${RUNNER_TEMP}/api-tests.log"
       - run: npm run test --workspace apps/print-agent
       - run: npm exec --workspace apps/web -- node --import tsx --test app/orders/page.test.mjs app/cash/page.test.mjs app/inventory/page.test.mjs app/purchasing/page.test.mjs app/reservations/page.test.mjs app/products/page.test.mjs app/delivery/page.test.mjs app/monitor/page.test.mjs app/production/page.test.mjs app/categories/page.test.mjs app/integrations/page.test.mjs app/banking/page.test.mjs app/command-center/playground/page.test.mjs lib/settings-helpers.test.mjs lib/api.test.mjs lib/session-guard.test.mjs lib/product-templates.test.mjs lib/menu-catalog.test.mjs lib/offline-queue.test.mjs lib/shell-profile.test.mjs lib/cnpj.test.mjs lib/contracts.test.mjs lib/product-models.test.mjs lib/signing.test.mjs lib/assistant.test.mjs lib/storefront/storefront.test.mjs lib/storefront/models.test.mjs lib/payment-display.test.mjs lib/access.test.mjs lib/access-ui.test.mjs components/whatsapp/agent-tab.test.mjs
       - run: npm run lint --workspace apps/web
