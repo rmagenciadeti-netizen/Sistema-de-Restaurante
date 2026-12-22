@@ -17,3 +17,5 @@ npm-debug.log*
 RM-RECUPERACAO-COMPLETA.tar.gz
 
 /backups/
+# embedded/ephemeral PostgreSQL data directories (local dev database files)
+db-ephemeral/
