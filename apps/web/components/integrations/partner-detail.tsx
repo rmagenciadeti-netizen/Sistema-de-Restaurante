@@ -88,7 +88,9 @@ export function PartnerDetail({ item, onClose, onDone }: { item: PartnerCatalogI
       <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl ring-1 ring-black/20" style={{ background: tile.bg }}>
         {tile.logo
           ? tile.art
+            // eslint-disable-next-line @next/next/no-img-element -- official full-colour brand artwork served from /public
             ? <img src={tile.logo} alt={brand.label} className="h-full w-full object-cover" style={{ clipPath: 'inset(0 round 22%)' }} />
+            // eslint-disable-next-line @next/next/no-img-element -- official brand SVG asset served from /public (already carries the official colour)
             : <img src={tile.logo} alt={brand.label} className="h-[58%] w-[76%] object-contain" />
           : <Wordmark tile={tile} label={brand.label} />}
       </span>
