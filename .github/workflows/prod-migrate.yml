@@ -61,7 +61,8 @@ jobs:
         run: npm ci && npx prisma@5.22.0 generate --schema packages/db/prisma/schema.prisma
 
       - name: Baseline auditável + migrations pendentes de fato (resolve só o comprovado)
-        run: node --import tsx scripts/prisma-baseline.mjs --resolve
+        run: |
+          node --import tsx scripts/prisma-baseline.mjs --resolve
           SIZE=$(stat -c%s "$RUNNER_TEMP/pre-migrate.dump")
           SHA=$(sha256sum "$RUNNER_TEMP/pre-migrate.dump" | cut -d' ' -f1)
           pg_restore --list "$RUNNER_TEMP/pre-migrate.dump" > /dev/null && echo "Dump restaurável: OK"
@@ -85,3 +86,10 @@ jobs:
           psql "$DATABASE_URL" -c "SELECT to_regclass('public.\"DdaBoleto\"') AS dda, to_regclass('public.\"PartnerSetup\"') AS partner, to_regclass('public.\"PartnerSyncRun\"') AS partner_sync, to_regclass('public.\"ModuleHomologation\"') AS homologations;"
           psql "$DATABASE_URL" -c "SELECT column_name, data_type, column_default FROM information_schema.columns WHERE table_name='Product' AND column_name IN ('allowIngredientRemoval','allowIngredientSubstitution');"
           psql "$DATABASE_URL" -c "SELECT provider, count(*) FROM \"MarketplaceProviderConfig\" WHERE provider IN ('qita','keeta') GROUP BY provider;"
+
+      # Critério duro pós-deploy: após aplicar TODAS as migrations, o banco tem que ser idêntico ao datamodel
+      # (exit 0). Qualquer "[+] Added …"/"[-] Dropped …" aqui é regressão de schema e falha o workflow — o
+      # backup do início da execução fica publicado como artifact para restauração, se necessário.
+      - name: Divergência schema × produção (precisa terminar em zero)
+        run: |
+          npx prisma@5.22.0 migrate diff --from-url "$DATABASE_URL" --to-schema-datamodel packages/db/prisma/schema.prisma --exit-code
