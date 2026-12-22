@@ -16,7 +16,12 @@ function checkDatabaseUrl(env: NodeJS.ProcessEnv, errors: string[], warnings: st
   try {
     const parsed = new URL(url);
     if (!/^postgres(ql)?:$/.test(parsed.protocol)) errors.push('DATABASE_URL: deve ser uma URL PostgreSQL.');
-    if (/neon\.tech$/i.test(parsed.hostname) && !['require', 'verify-full', 'verify-ca'].includes(parsed.searchParams.get('sslmode') ?? '')) errors.push('DATABASE_URL: o Neon exige sslmode=require.');
+    // Supabase (the only managed provider used by this project) terminates TLS in front of the database: a
+    // production URL without an explicit sslmode would negotiate it or, worse, try plain text. The API refuses
+    // to start without `sslmode=require` (or stronger). Neon is NOT an authorized provider: a DATABASE_URL
+    // pointing at neon.tech fails fast instead of silently connecting to the wrong database.
+    if (/neon\.tech$/i.test(parsed.hostname)) errors.push('DATABASE_URL: o banco oficial é Supabase; conexões ao Neon não são permitidas.');
+    else if (/\.(supabase\.(co|com))$/i.test(parsed.hostname) && !['require', 'verify-full', 'verify-ca'].includes(parsed.searchParams.get('sslmode') ?? '')) errors.push('DATABASE_URL: o provedor gerenciado (Supabase) exige sslmode=require.');
     if (['localhost', '127.0.0.1'].includes(parsed.hostname)) warnings.push('DATABASE_URL: aponta para o próprio host; confirme que é o banco de produção.');
   } catch { errors.push('DATABASE_URL: URL inválida.'); }
 }

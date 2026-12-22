@@ -13,7 +13,7 @@ import { loadMemory } from '../src/lib/whatsapp-agent';
 
 const key = process.env.AGENT_LIVE_API_KEY;
 if (!key) { console.error('Set AGENT_LIVE_API_KEY (and optionally AGENT_LIVE_BASE_URL / AGENT_LIVE_MODEL).'); process.exit(2); }
-if (/neon\.tech|render\.com|amazonaws\.com/i.test(process.env.DATABASE_URL ?? '')) { console.error('Refusing to run against a remote database.'); process.exit(2); }
+if (/neon\.tech|supabase\.(co|com)|render\.com|amazonaws\.com/i.test(process.env.DATABASE_URL ?? '')) { console.error('Refusing to run against a remote database.'); process.exit(2); }
 const baseUrl = process.env.AGENT_LIVE_BASE_URL ?? 'https://models.github.ai/inference';
 const model = process.env.AGENT_LIVE_MODEL ?? 'openai/gpt-4.1-mini';
 const wanted = process.argv.slice(2);
