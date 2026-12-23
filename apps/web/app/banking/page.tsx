@@ -158,7 +158,7 @@ export default function BankingPage() {
     if (accountsResult.status === 'fulfilled') {
       setAccounts(accountsResult.value.items);
       setSelected(current => (current && accountsResult.value.items.some(account => account.id === current) ? current : accountsResult.value.items[0]?.id ?? null));
-    } else if (!accounts) setAccounts([]);
+    } else setAccounts(current => current ?? []);
     setHistory(historyResult.status === 'fulfilled' ? historyResult.value : null);
     setToday(todayResult.status === 'fulfilled' ? todayResult.value : null);
     setProviders(providersResult.status === 'fulfilled' ? providersResult.value.items : null);

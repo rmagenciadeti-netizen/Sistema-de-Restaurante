@@ -71,7 +71,10 @@ export default function ProductsPage() {
       return true;
     } catch (e) { setMessage(e instanceof Error ? e.message : 'Erro ao carregar catálogo'); return false; }
   }
-  useEffect(() => { void load(); }, []);
+  useEffect(() => {
+    void load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- carregamento único na montagem; load muda a cada render (a paginação é manual)
+  }, []);
   function startEdit(item: Product) {
     setForm({
       name: item.name, code: item.code ?? '', price: String(item.price), cost: item.cost == null ? '' : String(item.cost), sectorId: item.sector?.id ?? '', categoryId: item.category?.id ?? '',

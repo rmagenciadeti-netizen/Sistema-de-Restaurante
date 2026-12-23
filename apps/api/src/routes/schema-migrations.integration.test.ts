@@ -126,7 +126,7 @@ function normalise(value: unknown): unknown {
   return typeof value === 'string' && /^-?\d+(\.\d+)?$/.test(value) ? numeric(value) : value;
 }
 
-test('schema migrations: ordering, clean database, upgrade with legacy data, financial integrity, tenant isolation, interruption and recovery', { skip: !enabled, timeout: 900_000 }, async t => {
+test('schema migrations: ordering, clean database, upgrade with legacy data, financial integrity, tenant isolation, interruption and recovery', { skip: !enabled, timeout: process.platform === 'win32' ? 1_800_000 : 900_000 }, async t => {
   const base = process.env.DATABASE_URL!;
   const admin = new PrismaClient({ datasources: { db: { url: urlFor(base, 'postgres') } } });
   const created: string[] = []; const dirs: string[] = [];
@@ -311,9 +311,10 @@ test('schema migrations: ordering, clean database, upgrade with legacy data, fin
     // NODE_TEST_CONTEXT must not leak into the nested runner, otherwise it would behave as a subtest and run nothing.
     const env: NodeJS.ProcessEnv = { ...process.env, DATABASE_URL: legacy.url, RUN_DB_TESTS: '1' };
     for (const key of ['NODE_TEST_CONTEXT', 'MIGRATION_BACKUP_DIR', 'MIGRATION_BACKUP_VERIFY_DATABASE_URL', 'MIGRATION_REQUIRE_BACKUP', 'MIGRATION_BACKUP_ENCRYPTION_KEY']) delete env[key];
-    // Windows' file system and process start-up are much slower for this nested runner: same command, same assertions, only a longer ceiling
-    // (Linux CI keeps the original 10 minutes).
-    const nestedTimeoutMs = process.platform === 'win32' ? 900_000 : 600_000;
+    // Windows (cold tsx) is by far the slowest run of this nested runner: same command, same assertions, only a longer ceiling
+    // (Linux CI keeps the original 10 minutes). The parent test needs an even larger budget so the nested suites and the
+    // follow-on subtests do not cascade into timeouts on local verification.
+    const nestedTimeoutMs = process.platform === 'win32' ? 1_800_000 : 600_000;
     const result = spawnSync(process.execPath, ['--import', 'tsx', '--test', '--test-reporter=tap', ...files], { cwd: apiRoot, env, encoding: 'utf8', timeout: nestedTimeoutMs, maxBuffer: 256 * 1024 * 1024 });
     const summary = Object.fromEntries([...`${result.stdout}`.matchAll(/^(?:ℹ|#) (tests|pass|fail|skipped) (\d+)/gm)].map(match => [match[1], Number(match[2])]));
     t.diagnostic(`application suites on the upgraded DB: ${JSON.stringify(summary)}`);

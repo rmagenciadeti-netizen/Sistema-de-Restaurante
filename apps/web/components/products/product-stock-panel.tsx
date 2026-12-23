@@ -63,7 +63,10 @@ export function ProductStockPanel({ productId, productName, measureUnit, stockQu
     }
   }
 
-  useEffect(() => { void loadHistory(originFilter); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [productId, originFilter, stockQuantity]);
+  useEffect(() => {
+    void loadHistory(originFilter);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- loadHistory muda a cada render; o efeito deve rodar quando produto/filtro/saldo mudam
+  }, [productId, originFilter, stockQuantity]);
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
