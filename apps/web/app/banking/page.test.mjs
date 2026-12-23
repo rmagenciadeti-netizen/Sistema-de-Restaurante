@@ -42,6 +42,18 @@ test('renderização premium: marca compartilhada centralizada (object-contain) 
   assert.ok(source.includes('PJ_STATUS') && source.includes('pjServiceLabels'), 'estado real e serviços PJ do catálogo único');
 });
 
+test('fidelidade das logos: placa branca + imagem exibida sem filtros, blends ou alteração de pixels (escopo 22/12/2026)', () => {
+  const mark = readFileSync(join(here, '../../components/banking/institution-mark.tsx'), 'utf8');
+  assert.ok(mark.includes('bg-white'), 'placa branca de apresentação — fundo branco do arquivo continua branco');
+  assert.ok(mark.includes("filter: 'none'") && mark.includes("mixBlendMode: 'normal'"), 'imagem protegida contra filtro/blend');
+  assert.ok(mark.includes('object-contain object-center'), 'object-fit contain centralizado, sem corte nem distorção');
+  const markNoComments = mark.replace(/\/\/[^\n]*/g, '').replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.ok(!/(mix-blend|blend-|backdrop-|brightness-|grayscale|invert|sepia|saturate|contrast-|opacity-)/.test(markNoComments), 'nenhuma classe de efeito visual sobre a imagem no componente');
+  assert.ok(!/(brightness-|grayscale|invert|mix-blend|blend-)/.test(source), 'nenhum efeito visual sobre logotipos na tela banking');
+  // Os arquivos finais são os recebidos do proprietário, copiados sem edição (o teste byte a byte fica em lib/banking.test.mjs).
+  assert.ok(source.includes("from '../../components/banking/institution-mark'"), 'a tela usa a marca compartilhada');
+});
+
 test('rodada 15 §4.2: "Adicionar conta" abre o cadastro de conta — NUNCA o DDA', () => {
   assert.ok(source.includes('openNewAccount'), 'handler dedicado ao fluxo de cadastro');
   assert.ok(/aria-label="Adicionar conta bancária"/.test(source), 'o botão da grade é de ADICIONAR CONTA');
