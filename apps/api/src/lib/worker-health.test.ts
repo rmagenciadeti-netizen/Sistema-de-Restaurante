@@ -31,13 +31,13 @@ test('the WhatsApp sockets prove themselves with counters (messages seen, stored
   monitor.success('scheduling', 0, at(100)); monitor.success('automations', 0, at(100));
   monitor.whatsapp.leader = true;
   monitor.whatsapp.sessions = summarizeSessions([
-    { tenantId: 'tenant-a-secret', connected: true, transport: transport(), inbound },
+    { tenantId: 'tenant-a-secret', connected: true, transport: transport(), inbound: { ...inbound, silent: { handoff_active: 2 } } },
     { tenantId: 'tenant-b-secret', connected: false, transport: transport({ lastInboundAt: null, lastEventAt: t0.getTime() + 10_000, dropped: { group: 1 }, lastClose: null, closes: 0 }), inbound: { ...inbound, lastReplyAt: null, stored: 0 } },
   ], t0.getTime() + 100_000);
   const health = evaluateWorkerHealth(rowFrom(monitor, at(105)), at(110));
   assert.deepEqual(health.whatsappSessions?.sessions, {
     live: 2, connected: 1, lastEventAgeSeconds: 1, lastInboundAgeSeconds: 10, lastReplyAgeSeconds: 5, received: { notify: 6, append: 4 }, accepted: 8, offline: 4, stored: 4, duplicates: 2, answered: 6, replies: 6, stale: 2, failures: 0,
-    own: 2, undecryptable: 2, deliveries: 4, dropped: { group: 6, empty: 1 }, closes: 1, lastClose: { code: 440, ageSeconds: 50 },
+    own: 2, undecryptable: 2, deliveries: 4, dropped: { group: 6, empty: 1, no_reply_handoff_active: 2 }, closes: 1, lastClose: { code: 440, ageSeconds: 50 },
   });
   assert.match(monitor.summary(at(110)), /live=2 connected=1 received=6\+4offline stored=4 answered=6 replies=6 undecryptable=2 failures=0 closes=1 deliveries=4/);
   const text = JSON.stringify(health);

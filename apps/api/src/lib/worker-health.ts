@@ -31,6 +31,7 @@ export function summarizeSessions(list: SessionDiagnostics[], now = Date.now()):
   const sum = (pick: (item: SessionDiagnostics) => number) => list.reduce((total, item) => total + pick(item), 0);
   const dropped: Record<string, number> = {};
   for (const item of list) for (const [reason, count] of Object.entries(item.transport.dropped)) dropped[reason] = (dropped[reason] ?? 0) + (count ?? 0);
+  for (const item of list) for (const [reason, count] of Object.entries(item.inbound.silent ?? {})) dropped[`no_reply_${reason}`] = (dropped[`no_reply_${reason}`] ?? 0) + count;
   const closes = list.map(item => item.transport.lastClose).filter((close): close is NonNullable<typeof close> => close !== null).sort((a, b) => b.at - a.at)[0];
   return {
     live: list.length, connected: list.filter(item => item.connected).length,

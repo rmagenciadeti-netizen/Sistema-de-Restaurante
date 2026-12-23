@@ -388,6 +388,7 @@ test('durable pipeline: replies are written before they are sent, nothing is los
     await waitFor(async () => (await chat(jid, 'IN')).length === 2);
     await new Promise(resolve => setTimeout(resolve, 150));
     assert.equal(fake.sent.length, sentBefore, 'a person is talking: the robot stays quiet');
+    await waitFor(async () => (manager.diagnostics().find(item => item.tenantId === tenant.id)?.inbound.silent?.handoff_active ?? 0) >= 1);
   });
 
   await t.test('a message typed in the panel is "sending" at once, retried with a pause after a hiccup, sent with its own id and answered at the private-number address too', async () => {

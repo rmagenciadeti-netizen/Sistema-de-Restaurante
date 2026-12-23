@@ -33,7 +33,9 @@ const OUTBOX_BACKOFF_SECONDS = [5, 20, 60, 180];
 const newWhatsappId = () => `3EB0${randomBytes(18).toString('hex').toUpperCase()}`;
 
 // What this manager did with the messages of one restaurant since it started: shown in the health view, so "it receives and answers" is a fact and not a belief.
-export type InboundCounters = { stored: number; duplicates: number; answered: number; replies: number; stale: number; failures: number; lastStoredAt: number | null; lastReplyAt: number | null };
+export type InboundCounters = { stored: number; duplicates: number; answered: number; replies: number; stale: number; failures: number; lastStoredAt: number | null; lastReplyAt: number | null;
+  // Customer messages the robot deliberately did not answer, by reason (a person is attending, the robot is off, opted out…): silence is always explained.
+  silent?: Record<string, number> };
 const emptyCounters = (): InboundCounters => ({ stored: 0, duplicates: 0, answered: 0, replies: 0, stale: 0, failures: 0, lastStoredAt: null, lastReplyAt: null });
 export type SessionDiagnostics = { tenantId: string; connected: boolean; transport: TransportStats; inbound: InboundCounters };
 
@@ -395,7 +397,7 @@ export class WhatsappSessionManager {
   private async answer(tenantId: string, entry: Live, input: InboundInput, stored: StoredInbound, jid: string): Promise<string[]> {
     await this.prisma.whatsappChatMessage.updateMany({ where: { id: stored.rowId, tenantId }, data: { attempts: { increment: 1 } } });
     const outcome = await answerInbound(this.prisma, input, stored, new Date(), { batch: true });
-    if (!outcome.conversationId || outcome.replies.length === 0) { await markInboundProcessed(this.prisma, tenantId, stored.rowId); this.log(`tenant ${tenantId} no reply sent (${outcome.intent})`); return []; }
+    if (!outcome.conversationId || outcome.replies.length === 0) { const silent = (entry.counters.silent ??= {}); silent[outcome.intent] = (silent[outcome.intent] ?? 0) + 1; await markInboundProcessed(this.prisma, tenantId, stored.rowId); this.log(`tenant ${tenantId} no reply sent (${outcome.intent})`); return []; }
     entry.counters.answered += 1;
     // All the replies and the "handled" mark are written together: either the customer's message is fully answered on paper, or it is still waiting to be handled.
     return this.prisma.$transaction(async tx => {
