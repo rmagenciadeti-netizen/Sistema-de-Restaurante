@@ -15,7 +15,7 @@ const OFFICIAL_LOGOS = {
   btg: ['btg.png', 'btg pactual.png'],
   c6: ['c6.png', 'c6 bank.jpg'],
   caixa: ['caixa.webp', 'caixa.webp'],
-  inter: ['inter-empresas.png', 'inter.jpg'],
+  inter: ['inter-empresas.png', 'inter empresas.png'],
   itau: ['itau.png', 'Itau.png'],
   mercadopago: ['mercado-pago.png', 'mercado pago.png'],
   nubank: ['nubank.png', 'nubank.png'],
@@ -29,7 +29,7 @@ const OFFICIAL_LOGOS = {
 // Cor oficial de fundo de cada marca (tile do padrão BrandMark) — 14 marcas, nenhuma em branco/preto genérico.
 const MARK_BG = {
   sicredi: '#FFFFFF', sicoob: '#0D4D5C', bb: '#EDEA37', caixa: '#023DF5', itau: '#FF6200', bradesco: '#D20252',
-  santander: '#FFFFFF', inter: '#FFFFFF', nubank: '#820AD1', c6: '#222120', btg: '#01226A',
+  santander: '#FFFFFF', inter: '#FFF9EF', nubank: '#820AD1', c6: '#222120', btg: '#01226A',
   mercadopago: '#FFFFFF', pagbank: '#5EBC4C', picpay: '#013E27',
 };
 
@@ -40,7 +40,7 @@ const ORIGINAL_SHA256 = {
   'btg pactual.png': '5899aa208fcbdfc20b65aa33ebb01125f7665b453156f1b692c6f6a56f3885c7',
   'c6 bank.jpg': '26bdbb3114a9549bbb5a1cc880a474fa9c581ec6d8c4d72536a120beaae6d075',
   'caixa.webp': 'cd9da4949a42c27528e74027debd946e240956c3a9fec87f088651d7ca5ff813',
-  'inter.jpg': '3ed6ba685e27462a82b9d83a7470b34eb81de202addcda6778a80cbba7ae5b71',
+  'inter empresas.png': '41044ec9bf473e1d08510e5ba7d587e51314624971e83b33586f6ce9c36e5ef2',
   'Itau.png': 'f750ba6744b43fd530bdf1bc25e6200ec7eab1cb4076679f985d447bdad77672',
   'mercado pago.png': '1508d41a419dec7316dafc3107137b0674ea3be56a009d03aa8a6cadda718c17',
   'nubank.png': '0dbbc43449bc0da49f4c5b31d7f31d0adaa6681f8d108d45dd19135fe4f1fd61',

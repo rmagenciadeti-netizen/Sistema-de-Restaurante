@@ -1,11 +1,12 @@
-// Tratamento dos 14 logotipos oficiais (escopo 22/12/2026, rodada 22) — script de referência do procedimento aplicado.
+// Tratamento dos 14 logotipos oficiais (escopo 22/12/2026, rodadas 22–23) — script de referência do procedimento aplicado.
 // Uso (da raiz do repositório, dependências instaladas): `node docs/RM-CONEXAO-BANCARIA/tratamento-logotipos.mjs`
 // Entrada: docs/RM-CONEXAO-BANCARIA/logos-recebidos/* (originais preservados — nunca são alterados)
 // Saída:   apps/web/public/brands/* — TODAS quadradas 512x512 full-bleed (moldura 1:1 para todas as instituições,
 //          padrão BrandMark do RM Connect: arte = quadrado inteiro). Cantos brancos de ícones arredondados são
 //          preenchidos com a própria cor da marca (Sicoob, Itaú, Nubank, C6); banners (Caixa, PagBank) são compostos
 //          no quadrado por recorte central mantendo a marca inteira e sem deformar; BTG/PicPay têm a marca ampliada
-//          sobre a cor original; Santander/Mercado Pago/Sicredi/Inter mantêm o branco próprio do arquivo.
+//          sobre a cor original; marcas de fundo próprio (Sicredi, Santander, Mercado Pago e Inter Empresas — este
+//          último a nova arte "inter empresas.png", fundo creme rgb(255,249,239) — rodada 23) preservam o fundo do arquivo.
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -19,18 +20,19 @@ const OUT = `${WT}/apps/web/public/brands`;
 const S = 512;
 const WHITE = { r: 255, g: 255, b: 255 };
 const RECIPES = [
-  { slug: 'sicredi', out: 'sicredi.png', src: 'sicredi.jpg', kind: 'white' },
+  { slug: 'sicredi', out: 'sicredi.png', src: 'sicredi.jpg', kind: 'own-bg' },
   { slug: 'sicoob', out: 'sicoob.png', src: 'Sicoob.jpg', kind: 'corner-fill' },
   { slug: 'bb', out: 'bb.png', src: 'Banco do Brasil.png', kind: 'tile' },
   { slug: 'caixa', out: 'caixa.webp', src: 'caixa.webp', kind: 'banner-square' },
   { slug: 'itau', out: 'itau.png', src: 'Itau.png', kind: 'corner-fill-trim' },
   { slug: 'bradesco', out: 'bradesco.png', src: 'Bradesco.jpg', kind: 'tile' },
-  { slug: 'santander', out: 'santander.png', src: 'Santander.png', kind: 'white' },
-  { slug: 'inter', out: 'inter-empresas.png', src: 'inter.jpg', kind: 'white' },
+  { slug: 'santander', out: 'santander.png', src: 'Santander.png', kind: 'own-bg' },
+  // Inter Empresas: nova arte recebida pelo proprietário em 22/12 (rodada 23) — "inter empresas.png" (fundo creme próprio).
+  { slug: 'inter', out: 'inter-empresas.png', src: 'inter empresas.png', kind: 'own-bg' },
   { slug: 'nubank', out: 'nubank.png', src: 'nubank.png', kind: 'corner-fill' },
   { slug: 'c6', out: 'c6.png', src: 'c6 bank.jpg', kind: 'corner-fill' },
   { slug: 'btg', out: 'btg.png', src: 'btg pactual.png', kind: 'flat-mark', fill: [1, 34, 106] },
-  { slug: 'mercadopago', out: 'mercado-pago.png', src: 'mercado pago.png', kind: 'white' },
+  { slug: 'mercadopago', out: 'mercado-pago.png', src: 'mercado pago.png', kind: 'own-bg' },
   { slug: 'pagbank', out: 'pagbank.webp', src: 'pagbank.jpg', kind: 'banner-square' },
   { slug: 'picpay', out: 'picpay.png', src: 'PicPay.png', kind: 'flat-mark', fill: [1, 62, 39] },
 ];
@@ -90,15 +92,16 @@ for (const r of RECIPES) {
     const fixed = await rawPng(raw, w, h);
     pipeline = sharp(fixed).resize(S, S, { fit: 'fill' }).flatten({ background: WHITE });
     report.push(`${r.slug}: cantos brancos preenchidos com rgb(${brand.join(',')}) — ${filled}px -> ${S}x${S}`);
-  } else if (r.kind === 'white') {
-    const whitePx = [255, 255, 255, 255];
-    const box = bboxOf(srcRaw, p => p[3] >= 8 && diff(p, whitePx, 24) && !(p[0] > 244 && p[1] > 244 && p[2] > 244));
+  } else if (r.kind === 'own-bg') {
+    // Fundo próprio do arquivo (branco ou creme, conforme a arte recebida): a cor do canto é preservada como fundo uniforme.
+    const bg = [srcRaw.data[0], srcRaw.data[1], srcRaw.data[2]];
+    const box = bboxOf(srcRaw, p => p[3] >= 8 && diff(p, bg, 24));
     const trimmed = await sharp(srcBuf).extract(box).png().toBuffer();
     const maxDim = Math.round(S * 0.95);
     const art = await sharp(trimmed).resize(maxDim, maxDim, { fit: 'inside', kernel: 'lanczos3' }).png().toBuffer({ resolveWithObject: true });
-    pipeline = sharp({ create: { width: S, height: S, channels: 4, background: { ...WHITE, alpha: 1 } } })
-      .composite([{ input: art.data, left: Math.round((S - art.info.width) / 2), top: Math.round((S - art.info.height) / 2) }]).flatten({ background: WHITE });
-    report.push(`${r.slug}: fundo branco próprio — arte ${art.info.width}x${art.info.height} centralizada em ${S}x${S}`);
+    pipeline = sharp({ create: { width: S, height: S, channels: 4, background: { r: bg[0], g: bg[1], b: bg[2], alpha: 1 } } })
+      .composite([{ input: art.data, left: Math.round((S - art.info.width) / 2), top: Math.round((S - art.info.height) / 2) }]).flatten({ background: { r: bg[0], g: bg[1], b: bg[2] } });
+    report.push(`${r.slug}: fundo próprio rgb(${bg.join(',')}) — arte ${art.info.width}x${art.info.height} centralizada em ${S}x${S}`);
   } else if (r.kind === 'flat-mark') {
     const fill = r.fill;
     const bgPx = [srcRaw.data[0], srcRaw.data[1], srcRaw.data[2], srcRaw.data[3]];
