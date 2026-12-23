@@ -1,10 +1,33 @@
 import type { Product } from './api';
 
+export type ProductStockMovementRow = {
+  id: string;
+  type: 'PURCHASE' | 'ADJUSTMENT' | 'WASTE' | 'ORDER_CONSUMPTION' | 'ORDER_REVERSAL' | 'RETURN';
+  origin: 'DIGITAL_MENU' | 'VIRTUAL_STORE' | 'WHATSAPP_AI' | 'POS_TERMINAL' | 'MANUAL_ENTRY' | 'MANUAL_EXIT' | 'MANUAL_ADJUSTMENT' | 'CANCELLATION' | 'RETURN' | 'ORDER_EDIT' | 'OTHER';
+  originLabel?: string;
+  quantity: string | number;
+  balanceBefore?: string | number | null;
+  balanceAfter?: string | number | null;
+  reference?: string | null;
+  orderId?: string | null;
+  orderCode?: string | null;
+  note?: string | null;
+  actorUserId?: string | null;
+  actorName?: string | null;
+  createdAt: string;
+};
+
+export type ProductStockConsistency = {
+  productId: string; name: string; stockQuantity: string; ledgerSum: string; difference: string; movementCount: number; divergent: boolean;
+};
+
 export type CatalogProduct = Product & {
   barcode?: string | null; favorite?: boolean; soldByWeight?: boolean; sendToScale?: boolean; scaleCode?: number | null;
   scaleDepartment?: number | null; shelfLifeDays?: number | null; scaleNotes?: string | null; ncm?: string | null; cest?: string | null; taxRuleId?: string | null;
   description?: string | null; prepTimeMinutes?: number | null; image?: { updatedAt: string } | null;
-  gtin?: string | null; measureUnit?: string; localOnly?: boolean; isComponent?: boolean; allowNotes?: boolean; allowFreePrice?: boolean; alwaysShowDescription?: boolean; pickupTicket?: boolean; allowIngredientRemoval?: boolean; allowIngredientSubstitution?: boolean; packagingEnabled?: boolean; packagingPrice?: string | number; stockControlled?: boolean; stockQuantity?: string | number; stockMin?: string | number | null; productType?: string;
+  gtin?: string | null; measureUnit?: string; localOnly?: boolean; isComponent?: boolean;
+  availableDigitalMenu?: boolean; availableVirtualStore?: boolean; availableWhatsappAi?: boolean; availablePosTerminal?: boolean;
+  allowNotes?: boolean; allowFreePrice?: boolean; alwaysShowDescription?: boolean; pickupTicket?: boolean; allowIngredientRemoval?: boolean; allowIngredientSubstitution?: boolean; packagingEnabled?: boolean; packagingPrice?: string | number; stockControlled?: boolean; stockQuantity?: string | number; stockMin?: string | number | null; productType?: string;
   // Model the product was created from ('pastel', 'acai') and its model-only attributes; null for products registered without a model.
   modelKey?: string | null; modelConfig?: { type?: string | null } | null;
 };

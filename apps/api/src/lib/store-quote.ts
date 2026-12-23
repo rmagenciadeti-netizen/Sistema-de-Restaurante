@@ -2,6 +2,7 @@ import { OrderChannel, Prisma, PrismaClient } from '@prisma/client';
 import { computeDiscount, couponProblem, OrderEngineError, priceOrderLines, type NewOrderInput } from './order-engine';
 import { decideSchedule, isStoreOpen } from './scheduling';
 import { loadSettings } from './settings';
+import { isProductAvailableOnChannel } from './product-stock';
 import { offeredInStore, paymentOptions } from './payment-methods';
 
 export type StoreQuoteInput = {
@@ -42,10 +43,18 @@ export async function quoteStoreOrder(db: PrismaClient, input: StoreQuoteInput):
 
   if ((channel === OrderChannel.DELIVERY && !fulfillment.allowDelivery) || (channel === OrderChannel.TAKEAWAY && !fulfillment.allowPickup)) problems.push({ code: 'FULFILLMENT_NOT_ALLOWED' });
   if (!input.scheduledFor && !settings.store.allowBuyWhenClosed && !isStoreOpen(settings.hours, now)) problems.push({ code: 'STORE_CLOSED' });
-  if (await db.product.count({ where: { tenantId, id: { in: input.items.map(item => item.productId) }, OR: [{ localOnly: true }, { isComponent: true }] } }) > 0) { problems.push({ code: 'PRODUCTS_UNAVAILABLE' }); return result(); }
+  const quoteIds = [...new Set(input.items.map(item => item.productId))];
+  const quoteProducts = await db.product.findMany({
+    where: { tenantId, id: { in: quoteIds } },
+    select: { id: true, availableDigitalMenu: true, availableVirtualStore: true, availableWhatsappAi: true, availablePosTerminal: true, localOnly: true, isComponent: true },
+  });
+  if (quoteProducts.length !== quoteIds.length || quoteProducts.some(product => !isProductAvailableOnChannel(product, 'VIRTUAL_STORE'))) {
+    problems.push({ code: 'PRODUCTS_UNAVAILABLE' });
+    return result();
+  }
 
   let priced: Awaited<ReturnType<typeof priceOrderLines>>;
-  try { priced = await priceOrderLines(db, { tenantId, unitId, channel }, input.items, now); } catch (error) {
+  try { priced = await priceOrderLines(db, { tenantId, unitId, channel, distributionChannel: 'VIRTUAL_STORE' }, input.items, now); } catch (error) {
     if (error instanceof OrderEngineError) { problems.push({ code: error.reason }); return result(); }
     throw error;
   }

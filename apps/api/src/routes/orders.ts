@@ -1,9 +1,10 @@
 import { Router } from 'express';
-import { FinancialEntryType, FiscalKind, FiscalStatus, OrderChannel, OrderStatus, PaymentMethod, PaymentStatus, Prisma, UserRole } from '@prisma/client';
+import { FinancialEntryType, FiscalKind, FiscalStatus, OrderChannel, OrderStatus, PaymentMethod, PaymentStatus, Prisma, ProductStockOrigin, UserRole } from '@prisma/client';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { applyStatusSideEffects } from '../lib/order-effects';
 import { canTransitionOrder, consumeOrderInventory, OrderInventoryError } from '../lib/order-inventory';
+import { ProductStockError, recordInsufficientStockAttempt, returnOrderProductStock } from '../lib/product-stock';
 import { serializable } from '../lib/serializable';
 import { requireAuth, requireTenant } from '../middleware/auth';
 import { createOrder, OrderEngineError } from '../lib/order-engine';
@@ -135,6 +136,7 @@ orderRoutes.post('/', requireRoles(...SALES_ROLES), async (req, res, next) => {
         ...rest, initialStatus: rest.channel === OrderChannel.POS ? settings.pdv.defaultOrderStatus : undefined,
         scheduledFor: scheduledFor ? new Date(scheduledFor) : undefined, tenantId, unitId, actorUserId: sellerId ?? req.auth!.userId,
         notifyCustomer: settings.pdv.whatsappNotify,
+        ...(rest.channel === OrderChannel.POS ? { distributionChannel: 'POS_TERMINAL' as const, stockOrigin: ProductStockOrigin.POS_TERMINAL } : {}),
         customer: customerName ? { name: customerName, phone: customerPhone, marketingConsent } : undefined,
       });
       if (release) {
@@ -151,7 +153,13 @@ orderRoutes.post('/', requireRoles(...SALES_ROLES), async (req, res, next) => {
       if (existing) return res.status(200).json({ ...existing, duplicate: true });
     }
     if (error instanceof OrderEngineError) return res.status(error.httpStatus).json({ message: error.reason === 'FREE_PRICE_NOT_ALLOWED' ? 'Este produto não permite preço livre neste canal.' : error.reason === 'FREE_PRICE_INVALID' ? 'O preço livre informado é inválido.' : error.reason === 'FRACTIONAL_QUANTITY_NOT_ALLOWED' ? 'Este produto não permite quantidade fracionada.' : error.reason === 'PACKAGING_NOT_ALLOWED' ? 'Este produto não permite embalagem.' : error.reason });
-    if (error instanceof OrderInventoryError) return res.status(409).json({ message: error.reason === 'INSUFFICIENT_STOCK' ? 'Insufficient stock for this order' : error.reason === 'INVALID_PRODUCT_STOCK' ? 'Product stock is invalid or outside this unit' : 'Order recipe contains invalid or out-of-scope ingredients' });
+    if (error instanceof OrderInventoryError) {
+      if (error.reason === 'INSUFFICIENT_STOCK' && req.auth?.tenantId) {
+        const ch = (req.body?.channel as OrderChannel | undefined) ?? OrderChannel.POS;
+        await recordInsufficientStockAttempt(prisma, { tenantId: req.auth.tenantId, channel: ch, ...error.detail });
+      }
+      return res.status(409).json({ message: error.reason === 'INSUFFICIENT_STOCK' ? 'Insufficient stock for this order' : error.reason === 'INVALID_PRODUCT_STOCK' ? 'Product stock is invalid or outside this unit' : 'Order recipe contains invalid or out-of-scope ingredients' });
+    }
     return next(error);
   }
 });
@@ -282,4 +290,37 @@ orderRoutes.patch('/:id/schedule', requireRoles(...SALES_ROLES), async (req, res
     if (result.status !== 200) return res.status(result.status).json({ message: result.message });
     return res.json({ rescheduled: true });
   } catch (error) { return next(error); }
+});
+
+// Confirmed product return for an order (partial or full): restores only after confirmation, never beyond what was debited, and idempotent by returnId.
+const returnSchema = z.object({
+  confirmStockReturn: z.literal(true),
+  reason: z.string().trim().min(3).max(300).optional(),
+  returnId: z.string().trim().min(4).max(80).optional(),
+  items: z.array(z.object({ productId: z.string().uuid(), quantity: positiveQuantitySchema(999) })).min(1).max(100),
+});
+orderRoutes.post('/:id/return', requireRoles(...MANAGEMENT_ROLES, UserRole.CASHIER), async (req, res, next) => {
+  const parsed = returnSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ message: 'Informe os itens e confirme o retorno ao estoque.', errors: parsed.error.flatten() });
+  try {
+    const { tenantId, unitId, userId } = req.auth!;
+    const outcome = await serializable(prisma, async tx => {
+      const order = await tx.order.findFirst({ where: { id: req.params.id, tenantId: tenantId!, ...(unitId ? { unitId } : {}) }, select: { id: true, code: true, status: true } });
+      if (!order) return { status: 404 as const, message: 'Pedido não encontrado.' };
+      if (order.status === OrderStatus.CANCELLED) return { status: 409 as const, message: 'Pedidos cancelados já tiveram seu estoque estornado.' };
+      const returned = await returnOrderProductStock(tx, {
+        tenantId: tenantId!, orderId: order.id, orderCode: order.code, actorUserId: userId,
+        items: parsed.data.items, reason: parsed.data.reason ?? null, returnId: parsed.data.returnId ?? null,
+      });
+      await tx.auditLog.create({
+        data: { tenantId: tenantId!, actorUserId: userId, action: 'ORDER_STOCK_RETURNED', entityType: 'Order', entityId: order.id, metadata: { returnId: parsed.data.returnId ?? null, reason: parsed.data.reason ?? null, items: returned } },
+      });
+      return { status: 200 as const, orderId: order.id, orderCode: order.code, items: returned };
+    });
+    if (outcome.status !== 200) return res.status(outcome.status).json({ message: outcome.message });
+    return res.json(outcome);
+  } catch (error) {
+    if (error instanceof ProductStockError) return res.status(error.status).json({ message: error.message, code: error.code });
+    return next(error);
+  }
 });

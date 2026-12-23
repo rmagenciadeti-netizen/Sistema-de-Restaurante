@@ -1,4 +1,5 @@
-import { Ingredient, OrderStatus, Prisma, ProductStockMovementType, StockMovementType } from '@prisma/client';
+import { Ingredient, OrderChannel, OrderStatus, Prisma, ProductStockMovementType, ProductStockOrigin, StockMovementType } from '@prisma/client';
+import { originForChannel, recordStockAlertsAfterChange, type DistributionChannel } from './product-stock';
 
 type RecipeOrder = {
   id: string;
@@ -33,6 +34,7 @@ type ProductStockOrder = {
   code: string;
   tenantId: string;
   unitId: string | null;
+  channel?: OrderChannel;
   items: Array<{
     quantity: number | Prisma.Decimal;
     parentItemId?: string | null;
@@ -40,7 +42,12 @@ type ProductStockOrder = {
   }>;
 };
 
-export async function consumeOrderProductStock(tx: Prisma.TransactionClient, order: ProductStockOrder, actorUserId: string | null): Promise<void> {
+export async function consumeOrderProductStock(
+  tx: Prisma.TransactionClient,
+  order: ProductStockOrder,
+  actorUserId: string | null,
+  options: { origin?: ProductStockOrigin; distributionChannel?: DistributionChannel; debitCycle?: string } = {},
+): Promise<void> {
   const requiredByProduct = new Map<string, { product: ProductStockOrder['items'][number]['product']; quantity: Prisma.Decimal }>();
   for (const item of order.items) {
     if (item.parentItemId || !item.product.stockControlled) continue;
@@ -52,43 +59,83 @@ export async function consumeOrderProductStock(tx: Prisma.TransactionClient, ord
     requiredByProduct.set(item.product.id, { product: item.product, quantity: total });
   }
 
-  for (const { product, quantity } of requiredByProduct.values()) {
-    const updated = await tx.product.updateMany({
-      where: { id: product.id, tenantId: order.tenantId, unitId: product.unitId, stockControlled: true, stockQuantity: { gte: quantity } },
-      data: { stockQuantity: { decrement: quantity } },
-    });
-    if (updated.count !== 1) throw new OrderInventoryError('INSUFFICIENT_STOCK');
+  const origin = options.origin ?? originForChannel(options.distributionChannel ?? order.channel ?? OrderChannel.POS);
+  // Deterministic product lock order prevents deadlocks when concurrent sales touch overlapping items.
+  const entries = [...requiredByProduct.values()].sort((a, b) => a.product.id.localeCompare(b.product.id));
+  for (const { product, quantity } of entries) {
+    const idempotencyKey = options.debitCycle ? `order-debit:${order.id}:${options.debitCycle}:${product.id}` : `order-debit:${order.id}:${product.id}`;
+    const existing = await tx.productStockMovement.findFirst({ where: { tenantId: order.tenantId, productId: product.id, idempotencyKey }, select: { id: true } });
+    if (existing) continue;
+
+    const locked = await tx.$queryRaw<Array<{ id: string; name: string; unitId: string | null; stockControlled: boolean; stockQuantity: Prisma.Decimal; stockMin: Prisma.Decimal | null }>>(
+      Prisma.sql`SELECT "id", "name", "unitId", "stockControlled", "stockQuantity", "stockMin" FROM "Product" WHERE "id" = ${product.id} AND "tenantId" = ${order.tenantId} FOR UPDATE`,
+    );
+    const row = locked[0];
+    if (!row || !row.stockControlled || row.unitId !== product.unitId) throw new OrderInventoryError('INVALID_PRODUCT_STOCK');
+    const balanceBefore = new Prisma.Decimal(row.stockQuantity);
+    if (balanceBefore.lt(quantity)) {
+      throw new OrderInventoryError('INSUFFICIENT_STOCK', { productId: row.id, productName: row.name, requested: quantity.toNumber(), available: balanceBefore.toNumber() });
+    }
+    const balanceAfter = balanceBefore.sub(quantity);
+    await tx.product.update({ where: { id: row.id }, data: { stockQuantity: balanceAfter } });
     await tx.productStockMovement.create({
-      data: { tenantId: order.tenantId, unitId: product.unitId, productId: product.id, type: ProductStockMovementType.ORDER_CONSUMPTION, quantity: quantity.negated(), reference: order.id, note: `Product stock reserved for order ${order.code}`, actorUserId },
+      data: {
+        tenantId: order.tenantId, unitId: product.unitId, productId: product.id, type: ProductStockMovementType.ORDER_CONSUMPTION, origin,
+        quantity: quantity.negated(), balanceBefore, balanceAfter, reference: order.id, orderId: order.id, orderCode: order.code, idempotencyKey,
+        note: `Baixa automática de estoque — pedido ${order.code}`, actorUserId,
+      },
     });
+    await recordStockAlertsAfterChange(tx, { id: row.id, tenantId: order.tenantId, name: row.name, stockControlled: row.stockControlled, stockMin: row.stockMin }, balanceAfter);
   }
 }
 
-export async function reverseOrderProductStock(tx: Prisma.TransactionClient, order: { id: string; code: string; tenantId: string }, actorUserId: string | null): Promise<void> {
+export async function reverseOrderProductStock(
+  tx: Prisma.TransactionClient,
+  order: { id: string; code: string; tenantId: string },
+  actorUserId: string | null,
+  options: { origin?: ProductStockOrigin; note?: string } = {},
+): Promise<void> {
   const movements = await tx.productStockMovement.findMany({
-    where: { tenantId: order.tenantId, reference: order.id, type: { in: [ProductStockMovementType.ORDER_CONSUMPTION, ProductStockMovementType.ORDER_REVERSAL] } },
+    where: {
+      tenantId: order.tenantId,
+      OR: [{ orderId: order.id }, { reference: order.id }],
+      type: { in: [ProductStockMovementType.ORDER_CONSUMPTION, ProductStockMovementType.ORDER_REVERSAL, ProductStockMovementType.RETURN] },
+    },
   });
   const net = new Map<string, { quantity: Prisma.Decimal; unitId: string | null }>();
   for (const movement of movements) {
     const entry = net.get(movement.productId) ?? { quantity: new Prisma.Decimal(0), unitId: movement.unitId };
     net.set(movement.productId, { quantity: entry.quantity.add(movement.quantity), unitId: entry.unitId });
   }
-  for (const [productId, { quantity, unitId }] of net) {
+  const origin = options.origin ?? ProductStockOrigin.CANCELLATION;
+  for (const [productId, { quantity, unitId }] of [...net.entries()].sort(([a], [b]) => a.localeCompare(b))) {
     if (!quantity.lt(0)) continue;
     const restore = quantity.negated();
-    const updated = await tx.product.updateMany({
-      where: { id: productId, tenantId: order.tenantId },
-      data: { stockQuantity: { increment: restore } },
-    });
-    if (updated.count !== 1) throw new OrderInventoryError('INVALID_PRODUCT_STOCK');
+    const locked = await tx.$queryRaw<Array<{ id: string; name: string; stockControlled: boolean; stockQuantity: Prisma.Decimal; stockMin: Prisma.Decimal | null }>>(
+      Prisma.sql`SELECT "id", "name", "stockControlled", "stockQuantity", "stockMin" FROM "Product" WHERE "id" = ${productId} AND "tenantId" = ${order.tenantId} FOR UPDATE`,
+    );
+    const row = locked[0];
+    if (!row) throw new OrderInventoryError('INVALID_PRODUCT_STOCK');
+    const balanceBefore = new Prisma.Decimal(row.stockQuantity);
+    const balanceAfter = balanceBefore.add(restore);
+    await tx.product.update({ where: { id: productId }, data: { stockQuantity: balanceAfter } });
     await tx.productStockMovement.create({
-      data: { tenantId: order.tenantId, unitId, productId, type: ProductStockMovementType.ORDER_REVERSAL, quantity: restore, reference: order.id, note: `Stock returned for cancelled or edited order ${order.code}`, actorUserId },
+      data: {
+        tenantId: order.tenantId, unitId, productId, type: ProductStockMovementType.ORDER_REVERSAL, origin,
+        quantity: restore, balanceBefore, balanceAfter, reference: order.id, orderId: order.id, orderCode: order.code,
+        note: options.note ?? (origin === ProductStockOrigin.ORDER_EDIT ? `Estorno para edição do pedido ${order.code}` : `Retorno de estoque por cancelamento do pedido ${order.code}`),
+        actorUserId,
+      },
     });
+    await recordStockAlertsAfterChange(tx, { id: row.id, tenantId: order.tenantId, name: row.name, stockControlled: row.stockControlled, stockMin: row.stockMin }, balanceAfter);
   }
 }
 
 export class OrderInventoryError extends Error {
-  constructor(readonly reason: 'INSUFFICIENT_STOCK' | 'INVALID_RECIPE' | 'INVALID_PRODUCT_STOCK') {
+  constructor(
+    readonly reason: 'INSUFFICIENT_STOCK' | 'INVALID_RECIPE' | 'INVALID_PRODUCT_STOCK',
+    readonly detail?: { productId?: string; productName?: string; requested?: number; available?: number },
+  ) {
     super(reason);
   }
 }

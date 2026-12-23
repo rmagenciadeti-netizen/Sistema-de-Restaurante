@@ -18,7 +18,7 @@ export const PERMISSION_GROUPS: { title: string; items: PermissionItem[] }[] = [
     { key: 'cap.buildCart', label: 'Montar carrinho', hint: 'Adiciona, remove e altera itens e calcula os valores.' },
     { key: 'cap.personalize', label: 'Personalizar produtos', hint: 'Retira ou troca ingredientes, só quando o produto permite.' },
     { key: 'offerAddons', label: 'Oferecer adicionais', hint: 'Pergunta sobre os adicionais do produto.' },
-    { key: 'allowOrders', label: 'Criar pedido', hint: 'Grava o pedido no sistema, com o próximo número, depois que o cliente confirma.' },
+    { key: 'allowOrders', label: 'RM Vendedor IA autorizado a realizar vendas? (Criar pedido)', hint: 'Autorização comercial geral independente. Desligada, o vendedor IA não finaliza nenhuma venda mesmo que o produto esteja liberado no cadastro.' },
     { key: 'cap.consultOrders', label: 'Consultar pedidos do cliente', hint: 'Informa o status e repete pedidos anteriores.' },
     { key: 'allowOrderChanges', label: 'Alterar pedido feito', hint: 'Só antes de a cozinha começar e dentro do prazo.' },
     { key: 'cap.cancelOrders', label: 'Cancelar pedido', hint: 'Depende também de “Alterar pedido feito”.' },

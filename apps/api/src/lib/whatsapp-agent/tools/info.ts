@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { channelWhere } from '../../product-stock';
 import { hoursText } from '../../whatsapp-bot';
 import { isStoreOpen } from '../../scheduling';
 import { matchScore, normalizeText, parseWhen } from '../../whatsapp-text';
@@ -73,7 +74,7 @@ export const listPromotions = defineTool({
   async run(ctx) {
     const rows = await ctx.db.promotion.findMany({ where: { tenantId: ctx.tenantId, active: true, startsAt: { lte: ctx.now }, OR: [{ endsAt: null }, { endsAt: { gte: ctx.now } }] }, include: { products: { select: { productId: true } } }, orderBy: { startsAt: 'desc' }, take: 20 });
     const ids = [...new Set(rows.flatMap(row => row.products.map(link => link.productId)))];
-    const names = new Map((await ctx.db.product.findMany({ where: { id: { in: ids }, tenantId: ctx.tenantId, active: true, localOnly: false }, select: { id: true, name: true, price: true } })).map(product => [product.id, product]));
+    const names = new Map((await ctx.db.product.findMany({ where: { id: { in: ids }, tenantId: ctx.tenantId, active: true, ...channelWhere('WHATSAPP_AI') }, select: { id: true, name: true, price: true } })).map(product => [product.id, product]));
     const items = rows.map(row => ({ name: row.name, discount: row.type === 'PERCENT' ? `${Number(row.value)}%` : money(row.value), products: row.products.map(link => names.get(link.productId)).filter(Boolean).slice(0, 10).map(product => ({ name: product!.name, price: num(product!.price) })), endsAt: row.endsAt ? describeInstant(row.endsAt, tzOf(ctx)).human : null })).filter(item => item.products.length > 0);
     return ok({ promotions: items }, items.length ? `${items.length} promoção(ões) vigente(s)` : 'Nenhuma promoção vigente');
   },

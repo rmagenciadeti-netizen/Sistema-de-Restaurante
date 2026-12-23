@@ -350,6 +350,11 @@ model Product {
   // localOnly: sold only at the venue (hidden from the virtual store and the WhatsApp bot). isComponent: ingredient/part of other products, never sold on its own online.
   localOnly               Boolean                @default(false)
   isComponent             Boolean                @default(false)
+  // Four independent distribution channels (Escopo Mestre Multicanal): every channel reads the same product and shares one central stock.
+  availableDigitalMenu    Boolean                @default(true)
+  availableVirtualStore   Boolean                @default(true)
+  availableWhatsappAi     Boolean                @default(true)
+  availablePosTerminal    Boolean                @default(true)
   allowNotes              Boolean                @default(true)
   allowFreePrice          Boolean                @default(false)
   alwaysShowDescription   Boolean                @default(false)
@@ -676,23 +681,32 @@ model StockMovement {
 }
 
 model ProductStockMovement {
-  id          String                   @id @default(uuid())
-  tenantId    String
-  unitId      String?
-  productId   String
-  type        ProductStockMovementType
-  quantity    Decimal                  @db.Decimal(12, 3)
-  reference   String?
-  note        String?
-  actorUserId String?
-  createdAt   DateTime                 @default(now())
-  tenant      Tenant                   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  unit        Unit?                    @relation(fields: [unitId], references: [id], onDelete: SetNull)
-  product     Product                  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  id             String                   @id @default(uuid())
+  tenantId       String
+  unitId         String?
+  productId      String
+  type           ProductStockMovementType
+  origin         ProductStockOrigin       @default(OTHER)
+  quantity       Decimal                  @db.Decimal(12, 3)
+  balanceBefore  Decimal?                 @db.Decimal(12, 3)
+  balanceAfter   Decimal?                 @db.Decimal(12, 3)
+  reference      String?
+  orderId        String?
+  orderCode      String?
+  idempotencyKey String?
+  note           String?
+  actorUserId    String?
+  createdAt      DateTime                 @default(now())
+  tenant         Tenant                   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  unit           Unit?                    @relation(fields: [unitId], references: [id], onDelete: SetNull)
+  product        Product                  @relation(fields: [productId], references: [id], onDelete: Cascade)
 
+  @@unique([tenantId, productId, idempotencyKey])
   @@index([tenantId, unitId, createdAt])
   @@index([productId, createdAt])
   @@index([tenantId, reference, type])
+  @@index([tenantId, orderId, type])
+  @@index([tenantId, origin, createdAt])
 }
 
 model CashSession {
@@ -1560,6 +1574,21 @@ enum ProductStockMovementType {
   WASTE
   ORDER_CONSUMPTION
   ORDER_REVERSAL
+  RETURN
+}
+
+enum ProductStockOrigin {
+  DIGITAL_MENU
+  VIRTUAL_STORE
+  WHATSAPP_AI
+  POS_TERMINAL
+  MANUAL_ENTRY
+  MANUAL_EXIT
+  MANUAL_ADJUSTMENT
+  CANCELLATION
+  RETURN
+  ORDER_EDIT
+  OTHER
 }
 
 enum CashSessionStatus {

@@ -1,5 +1,5 @@
 import { Router, type NextFunction, type Request, type Response } from 'express';
-import { Prisma, ProductStockMovementType, type Product } from '@prisma/client';
+import { Prisma, ProductStockMovementType, ProductStockOrigin, type Product } from '@prisma/client';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { serializable } from '../lib/serializable';
@@ -58,7 +58,7 @@ productModelRoutes.post('/models/:key', requireRoles(...MANAGEMENT_ROLES), async
     const problem = await invalidReference(req, { unitId: effectiveUnitId, categoryId, sectorId, model, fields }); if (problem) return res.status(400).json({ message: problem });
     const created = await serializable(prisma, async tx => {
       const product = await tx.product.create({ data: { ...fields, price: model.base, stockQuantity: initialStock, tenantId: tenantId!, unitId: effectiveUnitId, categoryId, sectorId, modelKey: key } });
-      if (initialStock > 0) await tx.productStockMovement.create({ data: { tenantId: product.tenantId, unitId: product.unitId, productId: product.id, type: ProductStockMovementType.ADJUSTMENT, quantity: initialStock, note: 'Estoque inicial do cadastro', actorUserId: userId } });
+      if (initialStock > 0) await tx.productStockMovement.create({ data: { tenantId: product.tenantId, unitId: product.unitId, productId: product.id, type: ProductStockMovementType.ADJUSTMENT, origin: ProductStockOrigin.MANUAL_ENTRY, quantity: initialStock, balanceBefore: 0, balanceAfter: initialStock, note: 'Estoque inicial do cadastro', actorUserId: userId } });
       await tx.auditLog.create({ data: { tenantId: product.tenantId, actorUserId: userId, action: 'PRODUCT_CREATED', entityType: 'Product', entityId: product.id, metadata: audit(key, model) } });
       await tx.priceHistory.create({ data: { tenantId: product.tenantId, productId: product.id, price: product.price, cost: product.cost, reason: 'PRODUCT_CREATED', actorUserId: userId } });
       await syncProductModel(tx, { tenantId: product.tenantId, actorUserId: userId, product, model, previousConfig: null });

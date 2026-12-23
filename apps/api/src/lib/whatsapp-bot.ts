@@ -2,6 +2,7 @@ import { DiscountType, OrderStatus, Prisma, PrismaClient } from '@prisma/client'
 import { autoMessageDef, renderTemplate } from './whatsapp-messages';
 import { distinctiveWords, formatLocal, matchScore, normalizeText, samePhone } from './whatsapp-text';
 import { isStoreOpen } from './scheduling';
+import { channelWhere } from './product-stock';
 import { hiddenCategoryIds } from './menu-visibility';
 import { effectiveUnitPrice, type ActivePromotion } from './promotions';
 import { loadSettings, type TenantSettingsData } from './settings';
@@ -81,7 +82,7 @@ export async function loadMenu(db: Db, env: BotEnv, now: Date): Promise<MenuData
   // Same permission as the seller's own search: the classic bot is not a way around it.
   if (!allows(env.settings.whatsapp.agent, 'searchProducts')) return { categories: [], flat: [], promotions: [] };
   const [products, hidden, promoRows] = await Promise.all([
-    db.product.findMany({ where: { tenantId: env.tenantId, active: true, localOnly: false, isComponent: false, ...(env.unitId ? { OR: [{ unitId: env.unitId }, { unitId: null }] } : {}) }, select: { id: true, name: true, description: true, price: true, soldByWeight: true, category: { select: { id: true, name: true } } }, orderBy: { name: 'asc' }, take: 400 }),
+    db.product.findMany({ where: { tenantId: env.tenantId, active: true, ...channelWhere('WHATSAPP_AI'), ...(env.unitId ? { OR: [{ unitId: env.unitId }, { unitId: null }] } : {}) }, select: { id: true, name: true, description: true, price: true, soldByWeight: true, stockControlled: true, stockQuantity: true, category: { select: { id: true, name: true } } }, orderBy: { name: 'asc' }, take: 400 }),
     hiddenCategoryIds(db, env.tenantId, now),
     db.promotion.findMany({ where: { tenantId: env.tenantId, active: true, startsAt: { lte: now }, OR: [{ endsAt: null }, { endsAt: { gte: now } }] }, include: { products: { select: { productId: true } } } }),
   ]);
@@ -90,6 +91,7 @@ export async function loadMenu(db: Db, env: BotEnv, now: Date): Promise<MenuData
   const flat: MenuData['flat'] = [];
   for (const product of products) {
     if (product.category && hidden.has(product.category.id)) continue;
+    if (product.stockControlled && Number(product.stockQuantity) <= 0) continue;
     const price = effectiveUnitPrice(product.id, product.price, promotions, now);
     const promo = price.lt(product.price) ? price : null;
     const key = product.category?.id ?? 'none';

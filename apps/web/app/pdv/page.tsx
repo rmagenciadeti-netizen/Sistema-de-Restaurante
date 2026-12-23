@@ -46,7 +46,7 @@ async function loadProducts() {
     items.push(...result.items);
     if (items.length >= result.total || result.items.length === 0) break;
   }
-  return items.filter(product => product.active);
+  return items.filter(product => product.active && product.availablePosTerminal !== false);
 }
 
 export default function PdvPage() {
@@ -231,6 +231,10 @@ export default function PdvPage() {
 
   async function addProduct(product: OpsProduct, weightKg?: number) {
     setMessage(''); setSuccess('');
+    if (product.stockControlled && Number(product.stockQuantity ?? 0) <= 0) {
+      setMessage(`${product.name} está sem estoque no saldo central e foi bloqueado para venda.`);
+      return;
+    }
     try {
       const groups = product.isCombo ? [] : await groupsFor(product);
       if ((product.soldByWeight && !weightKg) || (product.allowFreePrice && !product.soldByWeight) || groups.length > 0 || product.packagingEnabled) { setConfig({ product, groups, weight: weightKg ? String(weightKg) : '', unitPrice: unitPrice(product).toFixed(2), sel: {}, withPackaging: false, notes: '', error: '' }); return; }
@@ -477,13 +481,15 @@ export default function PdvPage() {
             <div className="mt-3 grid max-h-[62vh] grid-cols-2 gap-2 overflow-y-auto sm:grid-cols-3 xl:grid-cols-4">
               {shown.map(product => {
                 const price = unitPrice(product); const promo = price < Number(product.price);
-                return <button key={product.id} type="button" onClick={() => void addProduct(product)} className="relative flex min-h-28 flex-col justify-between overflow-hidden rounded-xl border border-slate-200 bg-white p-3 text-left shadow-sm transition hover:border-brand-500 hover:bg-brand-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500 active:scale-[0.98]">
+                const soldOut = Boolean(product.stockControlled && Number(product.stockQuantity ?? 0) <= 0);
+                return <button key={product.id} type="button" disabled={soldOut} onClick={() => void addProduct(product)} className={`relative flex min-h-28 flex-col justify-between overflow-hidden rounded-xl border p-3 text-left shadow-sm transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500 ${soldOut ? 'cursor-not-allowed border-red-200 bg-slate-50 opacity-60' : 'border-slate-200 bg-white hover:border-brand-500 hover:bg-brand-50 active:scale-[0.98]'}`}>
+                  {soldOut && <span className="absolute left-2 top-2 rounded-full bg-red-700 px-2 py-0.5 text-[10px] font-bold uppercase text-white">Esgotado</span>}
                   {product.allowFreePrice && !product.soldByWeight && <span className="absolute right-2 top-2 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold uppercase text-amber-900">Preço livre</span>}
                   {promo && <span className="absolute right-2 top-8 rounded-full bg-red-600 px-2 py-0.5 text-[10px] font-bold uppercase text-white">Promo</span>}
                   <ProductPhoto productId={product.id} version={product.image?.updatedAt} name={product.name} />
                   <span className="pr-10 text-sm font-semibold leading-tight text-slate-900">{product.name}</span>
                   {product.alwaysShowDescription && product.description && <span className="mt-1 line-clamp-2 text-xs leading-snug text-slate-500">{product.description}</span>}
-                  <span className="mt-2 block text-xs text-slate-500">{product.code || product.category?.name || ''}</span>
+                  <span className="mt-2 block text-xs text-slate-500">{product.code || product.category?.name || ''}{product.stockControlled ? ` · Saldo: ${Number(product.stockQuantity ?? 0)}` : ''}</span>
                   <span className="mt-1 flex items-baseline gap-1.5">{promo && <s className="text-xs text-slate-400">{formatMoney(product.price)}</s>}<strong className="text-base text-brand-700">{formatMoney(price)}</strong>{product.soldByWeight && <span className="text-xs font-semibold text-slate-500">/kg</span>}</span>
                 </button>;
               })}

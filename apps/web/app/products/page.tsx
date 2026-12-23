@@ -9,6 +9,7 @@ import { AppShell, buttonClass, Check, Field, Notice, panelClass, Select, second
 import { Badge, Tabs, textareaClass, Toggle } from '../../components/ui';
 import { fileToDataUrl } from '../../lib/image-resize';
 import { ProductPricingTab } from '../../components/pricing/product-pricing';
+import { ProductStockPanel } from '../../components/products/product-stock-panel';
 import { ModelBanner, TemplatePicker } from '../../components/product-models/template-picker';
 import { ModelRecipe, ModelSections } from '../../components/product-models/model-sections';
 import { BASIC_TEMPLATE_KEY, attachTemplateGroups, findTemplate } from '../../lib/product-templates';
@@ -17,7 +18,9 @@ import { buildModelPayload, emptyModelForm, followBasePrice, isModelKey, modelBa
 const emptyForm = {
   name: '', code: '', price: '', cost: '', sectorId: '', categoryId: '', barcode: '', favorite: false, soldByWeight: false, active: true,
   sendToScale: false, scaleCode: '', scaleDepartment: '', shelfLifeDays: '', scaleNotes: '', ncm: '', cest: '', taxRuleId: '',
-  description: '', prepTimeMinutes: '', margin: '', gtin: '', measureUnit: 'UN', localOnly: false, isComponent: false, allowNotes: true, allowFreePrice: false, alwaysShowDescription: false, allowFractionalQuantity: false, pickupTicket: false, allowIngredientRemoval: false, allowIngredientSubstitution: false, packagingEnabled: false, packagingPrice: '', stockControlled: false, stockMin: '', initialStock: '', productType: 'FINISHED',
+  description: '', prepTimeMinutes: '', margin: '', gtin: '', measureUnit: 'UN', localOnly: false, isComponent: false,
+  availableDigitalMenu: true, availableVirtualStore: true, availableWhatsappAi: true, availablePosTerminal: true,
+  allowNotes: true, allowFreePrice: false, alwaysShowDescription: false, allowFractionalQuantity: false, pickupTicket: false, allowIngredientRemoval: false, allowIngredientSubstitution: false, packagingEnabled: false, packagingPrice: '', stockControlled: false, stockMin: '', initialStock: '', productType: 'FINISHED',
 };
 const measureUnits = [['UN', 'Unidade'], ['KG', 'Quilo'], ['G', 'Grama'], ['L', 'Litro'], ['ML', 'Mililitro'], ['CX', 'Caixa'], ['PCT', 'Pacote'], ['PORC', 'Porção']] as const;
 type FormTab = 'data' | 'model' | 'recipe' | 'groups' | 'photo' | 'scale' | 'tax' | 'pricing';
@@ -43,7 +46,6 @@ export default function ProductsPage() {
   const [groups, setGroups] = useState<ModifierGroupRow[]>([]); const [pickedGroups, setPickedGroups] = useState<string[]>([]); const [groupsBusy, setGroupsBusy] = useState(false);
   const [photo, setPhoto] = useState<string | null>(null); const [photoPending, setPhotoPending] = useState<string | null>(null); const [photoBusy, setPhotoBusy] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null); const [requestedTab, setFormTab] = useState<FormTab>('data'); const [taxRules, setTaxRules] = useState<TaxRuleOption[]>([]);
-  const [stockMovement, setStockMovement] = useState({ type: 'PURCHASE', action: 'ADD', quantity: '', note: '' }); const [stockBusy, setStockBusy] = useState(false);
   // The model (pastel, açaí) of the product being created (template chosen) or edited (remembered when the edit starts, so changing the page of the list does not lose it); null for every other product.
   const [editingModel, setEditingModel] = useState<ModelKey | null>(null);
   const selectedTemplate = findTemplate(templateKey);
@@ -77,7 +79,9 @@ export default function ProductsPage() {
       scaleCode: item.scaleCode == null ? '' : String(item.scaleCode), scaleDepartment: item.scaleDepartment == null ? '' : String(item.scaleDepartment), shelfLifeDays: item.shelfLifeDays == null ? '' : String(item.shelfLifeDays),
       scaleNotes: item.scaleNotes ?? '', ncm: item.ncm ?? '', cest: item.cest ?? '', taxRuleId: item.taxRuleId ?? '',
       description: item.description ?? '', prepTimeMinutes: item.prepTimeMinutes == null ? '' : String(item.prepTimeMinutes), margin: '',
-      gtin: item.gtin ?? '', measureUnit: item.measureUnit ?? 'UN', localOnly: Boolean(item.localOnly), isComponent: Boolean(item.isComponent), allowNotes: item.allowNotes !== false, allowFreePrice: Boolean(item.allowFreePrice), alwaysShowDescription: Boolean(item.alwaysShowDescription), allowFractionalQuantity: Boolean(item.allowFractionalQuantity), pickupTicket: Boolean(item.pickupTicket), allowIngredientRemoval: Boolean(item.allowIngredientRemoval), allowIngredientSubstitution: Boolean(item.allowIngredientSubstitution), packagingEnabled: Boolean(item.packagingEnabled), packagingPrice: String(item.packagingPrice ?? ''), stockControlled: Boolean(item.stockControlled), stockMin: item.stockMin == null ? '' : String(item.stockMin), initialStock: '', productType: item.productType ?? 'FINISHED',
+      gtin: item.gtin ?? '', measureUnit: item.measureUnit ?? 'UN', localOnly: Boolean(item.localOnly), isComponent: Boolean(item.isComponent),
+      availableDigitalMenu: item.availableDigitalMenu !== false, availableVirtualStore: item.availableVirtualStore !== false, availableWhatsappAi: item.availableWhatsappAi !== false, availablePosTerminal: item.availablePosTerminal !== false,
+      allowNotes: item.allowNotes !== false, allowFreePrice: Boolean(item.allowFreePrice), alwaysShowDescription: Boolean(item.alwaysShowDescription), allowFractionalQuantity: Boolean(item.allowFractionalQuantity), pickupTicket: Boolean(item.pickupTicket), allowIngredientRemoval: Boolean(item.allowIngredientRemoval), allowIngredientSubstitution: Boolean(item.allowIngredientSubstitution), packagingEnabled: Boolean(item.packagingEnabled), packagingPrice: String(item.packagingPrice ?? ''), stockControlled: Boolean(item.stockControlled), stockMin: item.stockMin == null ? '' : String(item.stockMin), initialStock: '', productType: item.productType ?? 'FINISHED',
     });
     setEditingId(item.id); setEditingModel(isModelKey(item.modelKey) ? item.modelKey : null); setFormTab('data'); setMessage(''); setPhoto(null); setPhotoPending(null); void loadGroups(item.id);
     if (isModelKey(item.modelKey)) void openModel(item.id, item.modelKey);
@@ -125,7 +129,9 @@ export default function ProductsPage() {
       scaleCode: optionalInt(form.scaleCode), scaleDepartment: optionalInt(form.scaleDepartment), shelfLifeDays: optionalInt(form.shelfLifeDays), scaleNotes: form.scaleNotes.trim() || null,
       ncm: ncm || null, cest: cest || null, taxRuleId: form.taxRuleId || null,
       description: form.description.trim() || null, prepTimeMinutes: optionalInt(form.prepTimeMinutes),
-      gtin: gtin || null, measureUnit: form.measureUnit, localOnly: form.localOnly, isComponent: form.isComponent,       allowNotes: form.allowNotes, allowFreePrice: form.allowFreePrice, alwaysShowDescription: form.alwaysShowDescription, allowFractionalQuantity: form.allowFractionalQuantity && !form.soldByWeight, pickupTicket: form.pickupTicket, allowIngredientRemoval: form.allowIngredientRemoval, allowIngredientSubstitution: form.allowIngredientSubstitution, packagingEnabled: form.packagingEnabled, packagingPrice: form.packagingEnabled && form.packagingPrice !== '' ? Number(form.packagingPrice) : 0, stockControlled: form.stockControlled, stockMin: form.stockMin === '' ? null : Number(form.stockMin), ...(!editing ? { initialStock: form.stockControlled && form.initialStock !== '' ? Number(form.initialStock) : 0 } : {}), productType: form.productType,
+      gtin: gtin || null, measureUnit: form.measureUnit, localOnly: form.localOnly, isComponent: form.isComponent,
+      availableDigitalMenu: form.availableDigitalMenu, availableVirtualStore: form.availableVirtualStore, availableWhatsappAi: form.availableWhatsappAi, availablePosTerminal: form.availablePosTerminal,
+      allowNotes: form.allowNotes, allowFreePrice: form.allowFreePrice, alwaysShowDescription: form.alwaysShowDescription, allowFractionalQuantity: form.allowFractionalQuantity && !form.soldByWeight, pickupTicket: form.pickupTicket, allowIngredientRemoval: form.allowIngredientRemoval, allowIngredientSubstitution: form.allowIngredientSubstitution, packagingEnabled: form.packagingEnabled, packagingPrice: form.packagingEnabled && form.packagingPrice !== '' ? Number(form.packagingPrice) : 0, stockControlled: form.stockControlled, stockMin: form.stockMin === '' ? null : Number(form.stockMin), ...(!editing ? { initialStock: form.stockControlled && form.initialStock !== '' ? Number(form.initialStock) : 0 } : {}), productType: form.productType,
     };
     const template = editing ? null : findTemplate(templateKey); const pendingPhoto = editing ? null : photoPending;
     const model = activeModel; const draft = model ? modelForm : undefined;
@@ -156,19 +162,6 @@ export default function ProductsPage() {
     setGroupsBusy(true); setMessage('');
     try { await api(`/catalog/products/${editingId}/modifier-groups`, { method: 'PUT', body: JSON.stringify({ groupIds: pickedGroups }) }); setMessage('Grupos de adicionais atualizados.'); await loadGroups(editingId); }
     catch (e) { setMessage(e instanceof Error ? e.message : 'Erro ao vincular os grupos'); } finally { setGroupsBusy(false); }
-  }
-  async function recordProductStock(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!editingId || !form.stockControlled || !stockMovement.quantity || Number(stockMovement.quantity) <= 0) {
-      setMessage('Informe uma quantidade positiva para movimentar o estoque.'); return;
-    }
-    setStockBusy(true); setMessage('');
-    try {
-      await api(`/products/${editingId}/stock-movements`, { method: 'POST', body: JSON.stringify({ type: stockMovement.type, action: stockMovement.action, quantity: Number(stockMovement.quantity), note: stockMovement.note || undefined }) });
-      setStockMovement(current => ({ ...current, quantity: '', note: '' }));
-      if (await load()) setMessage('Saldo do produto atualizado e movimentação registrada.');
-    } catch (e) { setMessage(e instanceof Error ? e.message : 'Erro ao movimentar saldo do produto'); }
-    finally { setStockBusy(false); }
   }
   async function choosePhoto(file: File | undefined) {
     if (!file) return;
@@ -244,7 +237,7 @@ export default function ProductsPage() {
   const visibleItems = items.filter(item => `${item.name} ${item.code ?? ''} ${item.barcode ?? ''} ${item.sector?.name ?? ''}`.toLocaleLowerCase('pt-BR').includes(term));
   const selectedItems = items.filter(item => Object.hasOwn(prices, item.id));
   return <AppShell title="Produtos e produção">
-    {message && <Notice message={message} kind={message.startsWith('Produto cadastrado com') || message.startsWith('Foto ') || message.startsWith('Grupos de adicionais atualizados') || message.includes('cadastrado') || message === 'Produto atualizado.' || message === 'Preços atualizados.' || message === 'Categoria atualizada.' ? 'success' : 'error'} />}
+    {message && <Notice message={message} kind={message.startsWith('Produto cadastrado com') || message.startsWith('Foto ') || message.startsWith('Grupos de adicionais atualizados') || message.startsWith('Saldo do produto atualizado') || message.includes('cadastrado') || message === 'Produto atualizado.' || message === 'Preços atualizados.' || message === 'Categoria atualizada.' ? 'success' : 'error'} />}
     <section id="product-form" className={`${panelClass} mb-6`}>
       <h2 className="mb-4 text-lg font-semibold">{editingId ? 'Editar produto' : 'Novo produto'}</h2>
       {!editingId && <div className="mb-4">
@@ -290,6 +283,16 @@ export default function ProductsPage() {
             {!activeModel && <Check label="Preço livre (UN) — permite informar o preço no PDV" checked={form.allowFreePrice} onChange={e => setForm({ ...form, allowFreePrice: e.target.checked })} />}
             <Check label="Controlar saldo" checked={form.stockControlled} onChange={e => setForm({ ...form, stockControlled: e.target.checked })} />
             {editingId && <Check label="Produto ativo" checked={form.active} onChange={e => setForm({ ...form, active: e.target.checked })} />}
+          </div>
+          <div className="rounded-xl border border-brand-200 bg-brand-50/40 p-4 md:col-span-2 xl:col-span-3" aria-label="Disponibilidade e distribuição">
+            <p className="text-xs font-bold uppercase tracking-wider text-brand-700">Disponibilidade e distribuição</p>
+            <p className="mt-0.5 text-xs text-slate-600">Escolha de forma independente em quais canais este produto será publicado e vendido. Todos os canais compartilham o mesmo cadastro e o mesmo estoque central.</p>
+            <div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+              <Check label="Disponível no Cardápio Digital" checked={form.availableDigitalMenu} onChange={e => setForm({ ...form, availableDigitalMenu: e.target.checked })} />
+              <Check label="Disponível na Loja Virtual" checked={form.availableVirtualStore} onChange={e => setForm({ ...form, availableVirtualStore: e.target.checked })} />
+              <Check label="Disponível para o RM Vendedor IA (WhatsApp)" checked={form.availableWhatsappAi} onChange={e => setForm({ ...form, availableWhatsappAi: e.target.checked })} />
+              <Check label="Disponível no POS Maquininha (PDV)" checked={form.availablePosTerminal} onChange={e => setForm({ ...form, availablePosTerminal: e.target.checked })} />
+            </div>
           </div>
           {form.packagingEnabled && <div className="md:col-span-2 xl:col-span-3"><Field label="Preço da embalagem (R$)" type="number" min="0" max="9999999999.99" step="0.01" value={form.packagingPrice} onChange={e => setForm({ ...form, packagingPrice: e.target.value })} /><p className="mt-1 text-xs text-slate-500">A cobrança só é aplicada quando a embalagem for marcada no item do pedido.</p></div>}
           {form.stockControlled && <div className="grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 md:col-span-2 xl:col-span-3 sm:grid-cols-2">
@@ -337,16 +340,19 @@ export default function ProductsPage() {
         <div className="flex items-end gap-2 md:col-span-2 xl:col-span-3"><button className={buttonClass} disabled={!modelReady}>{editingId ? 'Salvar alterações' : 'Adicionar produto'}</button>{editingId && <button type="button" className={secondaryButtonClass} onClick={cancelEdit}>Cancelar edição</button>}<Link href="/categories" className={secondaryButtonClass}>Categorias</Link></div>
       </form>
     </section>
-    {editingId && form.stockControlled && <section className={`${panelClass} mb-6`}>
-      <div className="mb-3"><h2 className="text-lg font-semibold">Saldo do produto</h2><p className="text-sm text-slate-600">Atual: <strong>{Number(items.find(item => item.id === editingId)?.stockQuantity ?? 0).toFixed(3)}</strong>{form.stockMin !== '' && Number(items.find(item => item.id === editingId)?.stockQuantity ?? 0) <= Number(form.stockMin) && <span className="ml-2 text-amber-700">Atingiu o estoque mínimo.</span>}</p></div>
-      <form onSubmit={recordProductStock} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Select label="Tipo" value={stockMovement.type} disabled={stockBusy} onChange={e => setStockMovement({ ...stockMovement, type: e.target.value, action: e.target.value === 'WASTE' ? 'REMOVE' : 'ADD' })}><option value="PURCHASE">Entrada / compra</option><option value="ADJUSTMENT">Ajuste</option><option value="WASTE">Perda / descarte</option></Select>
-        <Select label="Operação" value={stockMovement.action} disabled={stockBusy || stockMovement.type !== 'ADJUSTMENT'} onChange={e => setStockMovement({ ...stockMovement, action: e.target.value })}><option value="ADD">Adicionar saldo</option><option value="REMOVE">Retirar saldo</option></Select>
-        <Field label="Quantidade" type="number" min="0.001" max="999999999.999" step="0.001" required value={stockMovement.quantity} disabled={stockBusy} onChange={e => setStockMovement({ ...stockMovement, quantity: e.target.value })} />
-        <Field label="Observação (opcional)" maxLength={500} value={stockMovement.note} disabled={stockBusy} onChange={e => setStockMovement({ ...stockMovement, note: e.target.value })} />
-        <div className="sm:col-span-2 lg:col-span-4"><button className={buttonClass} disabled={stockBusy}>{stockBusy ? 'Salvando...' : 'Registrar movimentação'}</button></div>
-      </form>
-    </section>}
+    {editingId && form.stockControlled && (() => {
+      const currentProduct = items.find(item => item.id === editingId);
+      return <ProductStockPanel
+        productId={editingId}
+        productName={form.name || currentProduct?.name || 'Produto'}
+        measureUnit={form.measureUnit || currentProduct?.measureUnit || 'UN'}
+        stockQuantity={Number(currentProduct?.stockQuantity ?? 0)}
+        stockMin={form.stockMin === '' ? null : Number(form.stockMin)}
+        channels={{ digitalMenu: form.availableDigitalMenu, virtualStore: form.availableVirtualStore, whatsappAi: form.availableWhatsappAi, posTerminal: form.availablePosTerminal }}
+        onUpdated={async msg => { if (await load()) setMessage(msg); }}
+        onError={setMessage}
+      />;
+    })()}
     {quality && <section className={`${panelClass} mb-6`} aria-label="Qualidade do cardápio">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div><p className="text-xs font-semibold uppercase tracking-wider text-brand-700">Qualidade do cardápio</p><p className="mt-1 text-sm text-slate-600">Produtos ativos com foto, descrição e categoria vendem mais na loja virtual.</p></div>
@@ -358,10 +364,12 @@ export default function ProductsPage() {
     <section className={panelClass}>
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wider text-brand-700">Seu cardápio</p><h2 className="mt-1 text-lg font-semibold">Catálogo ({visibleItems.length} nesta página; {total} no total)</h2></div><div className="w-full sm:max-w-xs"><Field label="Pesquisar nesta página" type="search" placeholder="Nome, código ou setor" value={search} onChange={event => setSearch(event.target.value)} /></div></div>
       <div className="overflow-x-auto"><table className="w-full text-left text-sm">
-        <thead className="border-b border-slate-200 bg-slate-50 text-slate-600"><tr><th className="p-3">Ajustar</th><th className="p-3">Produto</th><th className="p-3">Código</th><th className="p-3">Categoria</th><th className="p-3">Setor</th><th className="p-3">Preço</th><th className="p-3">Situação</th><th className="p-3">Estoque</th><th className="p-3">Ações</th></tr></thead>
+        <thead className="border-b border-slate-200 bg-slate-50 text-slate-600"><tr><th className="p-3">Ajustar</th><th className="p-3">Produto</th><th className="p-3">Canais</th><th className="p-3">Código</th><th className="p-3">Categoria</th><th className="p-3">Setor</th><th className="p-3">Preço</th><th className="p-3">Situação</th><th className="p-3">Estoque</th><th className="p-3">Ações</th></tr></thead>
         <tbody>{visibleItems.map(item => <tr key={item.id} className="border-b border-slate-200">
           <td className="p-3"><input type="checkbox" aria-label={`Selecionar ${item.name} para ajuste de preço`} checked={Object.hasOwn(prices, item.id)} disabled={savingPrices} onChange={event => selectPrice(item, event.target.checked)} /></td>
-          <td className="p-3 font-semibold">{item.favorite && <span aria-label="Favorito" title="Favorito" className="mr-1 text-brand-600">★</span>}{item.name}{item.localOnly && <> <Badge tone="amber">Só local</Badge></>}{item.isComponent && <> <Badge tone="neutral">Componente</Badge></>}{item.soldByWeight && <> <Badge tone="blue">Por kg</Badge></>}{item.allowFractionalQuantity && <> <Badge tone="blue">Fracionado</Badge></>}{item.sendToScale && <> <Badge tone="gold">Balança {item.scaleCode}</Badge></>}{isModelKey(item.modelKey) && <> <Badge tone="gold">{modelBadge(item.modelKey)}</Badge></>}</td><td className="p-3">{item.code || '—'}</td>
+          <td className="p-3 font-semibold">{item.favorite && <span aria-label="Favorito" title="Favorito" className="mr-1 text-brand-600">★</span>}{item.name}{item.localOnly && <> <Badge tone="amber">Só local</Badge></>}{item.isComponent && <> <Badge tone="neutral">Componente</Badge></>}{item.soldByWeight && <> <Badge tone="blue">Por kg</Badge></>}{item.allowFractionalQuantity && <> <Badge tone="blue">Fracionado</Badge></>}{item.sendToScale && <> <Badge tone="gold">Balança {item.scaleCode}</Badge></>}{isModelKey(item.modelKey) && <> <Badge tone="gold">{modelBadge(item.modelKey)}</Badge></>}</td>
+          <td className="p-3"><div className="flex flex-wrap gap-1">{item.availableDigitalMenu !== false && <Badge tone="green">Cardápio</Badge>}{item.availableVirtualStore !== false && <Badge tone="blue">Loja</Badge>}{item.availableWhatsappAi !== false && <Badge tone="gold">Vendedor IA</Badge>}{item.availablePosTerminal !== false && <Badge tone="neutral">POS</Badge>}</div></td>
+          <td className="p-3">{item.code || '—'}</td>
           <td className="p-3"><select aria-label={`Categoria de ${item.name}`} className="rounded-lg border border-slate-300 bg-white px-2 py-1.5" value={item.category?.id ?? ''} disabled={savingPrices || selectedItems.length > 0} onChange={event => void changeCategory(item, event.target.value)}><option value="">Sem categoria</option>{categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}</select></td>
           <td className="p-3">{item.sector?.name || '—'}</td><td className="whitespace-nowrap p-3 font-semibold">{isModelKey(item.modelKey) && <span className="block text-xs font-normal text-slate-500">a partir de</span>}{formatMoney(item.price)}{item.soldByWeight ? '/kg' : ''}</td><td className="p-3"><span className={`rounded-full px-2.5 py-1 text-xs font-medium ${item.active ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-700'}`}>{item.active ? 'Ativo' : 'Inativo'}</span></td><td className="p-3"><div className="flex flex-col items-start gap-1">{item.stockControlled ? <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${item.stockMin != null && Number(item.stockQuantity ?? 0) <= Number(item.stockMin) ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}`}>Saldo {Number(item.stockQuantity ?? 0).toFixed(3)}</span> : <span className="text-slate-400">Não controlado</span>}{item.active && <Link href={`/inventory?productId=${encodeURIComponent(item.id)}#ficha-tecnica`} className={`${secondaryButtonClass} inline-block whitespace-nowrap`}>Ficha técnica</Link>}</div></td><td className="p-3"><button type="button" className={secondaryButtonClass} disabled={savingPrices} onClick={() => startEdit(item)}>Editar</button></td>
         </tr>)}</tbody>

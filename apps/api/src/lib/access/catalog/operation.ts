@@ -12,7 +12,12 @@ export const operation = mod('operation', 'Operação', '🧾', [
     feat('orders', 'Pedidos e vendas (operações)', { description: 'Dados e operações de pedidos usados pelo PDV, mesas, comandas, monitor e histórico.' }, {
       query: [ALL, 'GET /orders'],
       create: { legacy: SALES, routes: ['POST /orders', 'GET /orders/sellers'], label: 'Lançar pedido ou venda' },
-      edit: { legacy: 'AMC', routes: ['PATCH /orders/:id'], label: 'Alterar itens, descontos e dados do pedido' },
+      edit: { legacy: 'AMC', routes: ['PATCH /orders/:id', 'POST /orders/:id/return'], label: 'Alterar itens, descontos, devoluções e dados do pedido' },
+    }),
+    feat('pos.terminal', 'POS Maquininha (API multicanal)', { description: 'Consulta de catálogo autorizado, saldo central em tempo real, registro de vendas, cancelamento e devolução pelo futuro aplicativo POS Maquininha.' }, {
+      query: [SALES, 'GET /pos-terminal/catalog', 'GET /pos-terminal/products/:id/stock'],
+      create: { legacy: SALES, routes: ['POST /pos-terminal/orders'], label: 'Registrar venda pela maquininha (POS)' },
+      cancel: { legacy: MGMT, routes: ['POST /pos-terminal/orders/:id/cancel', 'POST /pos-terminal/orders/:id/return'], label: 'Cancelar ou registrar devolução de venda POS' },
     }),
     feat('orders.progress', 'Andamento do pedido', { description: 'Preparar, marcar como pronto, finalizar ou cancelar pedidos.', requires: ['orders:query'] }, {
       edit: { legacy: PROD, routes: ['PATCH /orders/:id/status'], label: 'Alterar o andamento (preparo, pronto)' },

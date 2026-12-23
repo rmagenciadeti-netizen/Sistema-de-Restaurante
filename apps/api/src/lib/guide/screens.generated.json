@@ -3974,6 +3974,21 @@
      "label": "Produto ativo"
     },
     {
+     "label": "Disponibilidade e distribuição"
+    },
+    {
+     "label": "Disponível no Cardápio Digital"
+    },
+    {
+     "label": "Disponível na Loja Virtual"
+    },
+    {
+     "label": "Disponível para o RM Vendedor IA (WhatsApp)"
+    },
+    {
+     "label": "Disponível no POS Maquininha (PDV)"
+    },
+    {
      "label": "Preço da embalagem (R$)"
     },
     {
@@ -4003,18 +4018,6 @@
     },
     {
      "label": "Regra tributária"
-    },
-    {
-     "label": "Tipo"
-    },
-    {
-     "label": "Operação"
-    },
-    {
-     "label": "Quantidade"
-    },
-    {
-     "label": "Observação (opcional)"
     },
     {
      "label": "Qualidade do cardápio"
@@ -4057,6 +4060,21 @@
     },
     {
      "label": "Simular outro preço de venda (R$)"
+    },
+    {
+     "label": "Controle de estoque e saldo central"
+    },
+    {
+     "label": "Tipo"
+    },
+    {
+     "label": "Operação"
+    },
+    {
+     "label": "Observação / justificativa"
+    },
+    {
+     "label": "Filtrar por origem"
     },
     {
      "label": "Tipo de pastel"

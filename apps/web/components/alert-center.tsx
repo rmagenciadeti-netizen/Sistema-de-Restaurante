@@ -11,7 +11,8 @@ type PendingOrder = { id: string; code: string; number: number | null; channel: 
 type HumanHandoff = { id: string; name: string | null; phone: string | null; unread: number; waitingMinutes: number; lastMessageAt: string; lastMessage: string | null };
 type PrintFailure = { id: string; orderId: string | null; orderRef: string | null; error: string | null; attempts: number; printer: string | null; sector: string | null; createdAt: string };
 type PrintedJob = { id: string; orderId: string | null; orderRef: string | null; printer: string | null; sector: string | null; printedAt: string | null };
-type Feed = { serverTime: string; waiterCalls: WaiterCall[]; pendingOrders: PendingOrder[]; humanHandoffs: HumanHandoff[]; printFailures: PrintFailure[]; printedSince: PrintedJob[] };
+type StockAlert = { id: string; name: string; measureUnit: string; stockQuantity: number; stockMin: number | null; kind: 'OUT_OF_STOCK' | 'LOW_STOCK' };
+type Feed = { serverTime: string; waiterCalls: WaiterCall[]; pendingOrders: PendingOrder[]; humanHandoffs: HumanHandoff[]; printFailures: PrintFailure[]; printedSince: PrintedJob[]; stockAlerts?: StockAlert[] };
 type Toast = { key: string; kind: AlertSoundKey; title: string; body: string; href: string };
 
 const SEEN_KEY = 'rm.alert-seen.v1';
@@ -115,7 +116,7 @@ export function AlertCenter() {
   function dismiss(key: string) { setToasts(current => current.filter(item => item.key !== key)); }
   function updatePrefs(change: Partial<AlertSoundPrefs>) { setPrefs(current => { const next = { ...current, ...change }; saveAlertSoundPrefs(next); return next; }); }
 
-  const total = waiterPending + handoffPending + (feed?.pendingOrders.length ?? 0) + (feed?.printFailures.length ?? 0);
+  const total = waiterPending + handoffPending + (feed?.pendingOrders.length ?? 0) + (feed?.printFailures.length ?? 0) + (feed?.stockAlerts?.length ?? 0);
 
   return <>
     <div className="pointer-events-none fixed right-3 top-20 z-[60] flex w-[min(92vw,360px)] flex-col gap-2 print:hidden">
@@ -172,6 +173,11 @@ export function AlertCenter() {
               <p className="text-xs font-bold text-red-200">⚠️ Falha de impressão{item.orderRef ? ` — pedido ${item.orderRef}` : ''}</p>
               <p className="mt-0.5 text-xs text-neutral-200">{[item.printer, item.sector].filter(Boolean).join(' · ') || 'setor não identificado'}{item.error ? ` — ${item.error}` : ''}</p>
               <div className="mt-2 flex flex-wrap gap-2">{can('printing.jobs:edit') && <button type="button" className="rm-btn-gold rounded-lg px-3 py-1 text-xs font-semibold text-neutral-950" onClick={() => void retryPrint(item)}>Tentar novamente</button>}<Link href="/comandas" className="rounded-lg border border-white/15 px-3 py-1 text-xs hover:bg-white/10">Abrir fila</Link></div>
+            </li>)}
+            {(feed?.stockAlerts ?? []).map(item => <li key={`stock:${item.id}`} className={`rounded-xl border p-3 ${item.kind === 'OUT_OF_STOCK' ? 'border-red-400/40 bg-red-500/10' : 'border-amber-400/40 bg-amber-500/10'}`}>
+              <p className={`text-xs font-bold ${item.kind === 'OUT_OF_STOCK' ? 'text-red-200' : 'text-amber-200'}`}>📦 {item.kind === 'OUT_OF_STOCK' ? 'Produto sem estoque' : 'Estoque baixo'} — {item.name}</p>
+              <p className="mt-0.5 text-xs text-neutral-200">Saldo central: {item.stockQuantity} {item.measureUnit}{item.stockMin != null ? ` (mínimo ${item.stockMin})` : ''}.{item.kind === 'OUT_OF_STOCK' ? ' Indisponível nos canais até entrada de estoque.' : ''}</p>
+              <div className="mt-2"><Link href={`/products?edit=${item.id}`} className="rm-btn-gold rounded-lg px-3 py-1 text-xs font-semibold text-neutral-950">Abrir produto</Link></div>
             </li>)}
             {total === 0 && <li className="rounded-xl border border-white/10 bg-black/20 p-3 text-center text-xs text-neutral-400">Nenhum alerta pendente. Chamadas de garçom, pedidos aguardando aceite, atendente humano e falhas de impressão aparecem aqui em qualquer tela.</li>}
           </ul>

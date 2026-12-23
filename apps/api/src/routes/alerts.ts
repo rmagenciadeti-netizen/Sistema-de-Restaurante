@@ -20,7 +20,7 @@ alertRoutes.get('/feed', async (req, res, next) => {
     const since = req.query.since ? new Date(String(req.query.since)) : null;
     const validSince = since && !Number.isNaN(since.getTime()) && now.getTime() - since.getTime() < 86_400_000 ? since : null;
     // Alerts are never delayed by a slow section: each one is a cheap, indexed query and all run together.
-    const [waiterCalls, pendingOrders, humanHandoffs, printFailures, printedSince] = await Promise.all([
+    const [waiterCalls, pendingOrders, humanHandoffs, printFailures, printedSince, stockAlerts] = await Promise.all([
       can(req, 'tables:query')
         ? prisma.tableRequest.findMany({
             where: { tenantId, status: 'OPEN', ...unitScope },
@@ -56,8 +56,23 @@ alertRoutes.get('/feed', async (req, res, next) => {
             select: { id: true, orderId: true, printedAt: true, printer: { select: { name: true } }, sector: { select: { name: true } }, order: { select: { code: true, number: true } } },
           })
         : Promise.resolve([]),
+      can(req, 'products:query')
+        ? prisma.product.findMany({
+            where: { tenantId, active: true, stockControlled: true, ...(req.auth!.unitId ? { OR: [{ unitId: req.auth!.unitId }, { unitId: null }] } : {}) },
+            select: { id: true, name: true, measureUnit: true, stockQuantity: true, stockMin: true },
+            orderBy: { stockQuantity: 'asc' }, take: 200,
+          })
+        : Promise.resolve([]),
     ]);
     const minutes = (from: Date) => Math.max(0, Math.floor((now.getTime() - from.getTime()) / 60_000));
+    const stockIssues = stockAlerts
+      .filter(item => Number(item.stockQuantity) <= 0 || (item.stockMin !== null && Number(item.stockQuantity) <= Number(item.stockMin)))
+      .slice(0, 30)
+      .map(item => ({
+        id: item.id, name: item.name, measureUnit: item.measureUnit,
+        stockQuantity: Number(item.stockQuantity), stockMin: item.stockMin !== null ? Number(item.stockMin) : null,
+        kind: Number(item.stockQuantity) <= 0 ? 'OUT_OF_STOCK' as const : 'LOW_STOCK' as const,
+      }));
     return res.json({
       serverTime: now.toISOString(),
       waiterCalls: waiterCalls.map(row => ({ id: row.id, type: row.type, table: row.table.label, tableId: row.tableId, note: row.note, createdAt: row.createdAt.toISOString(), waitingMinutes: minutes(row.createdAt) })),
@@ -65,6 +80,7 @@ alertRoutes.get('/feed', async (req, res, next) => {
       humanHandoffs: humanHandoffs.map(row => ({ id: row.id, name: row.name, phone: row.phone, unread: row.unread, waitingMinutes: minutes(row.lastMessageAt), handoffUntil: row.handoffUntil?.toISOString() ?? null, lastMessageAt: row.lastMessageAt.toISOString(), lastMessage: row.messages[0]?.body?.slice(0, 160) ?? null })),
       printFailures: printFailures.map(row => ({ id: row.id, orderId: row.orderId, orderRef: row.order?.number ? `#${row.order.number}` : row.order?.code ?? null, error: row.error, attempts: row.attempts, printer: row.printer?.name ?? null, sector: row.sector?.name ?? null, createdAt: row.createdAt.toISOString() })),
       printedSince: (printedSince ?? []).map(row => ({ id: row.id, orderId: row.orderId, orderRef: row.order?.number ? `#${row.order.number}` : row.order?.code ?? null, printer: row.printer?.name ?? null, sector: row.sector?.name ?? null, printedAt: row.printedAt?.toISOString() ?? null })),
+      stockAlerts: stockIssues,
     });
   } catch (error) { return next(error); }
 });

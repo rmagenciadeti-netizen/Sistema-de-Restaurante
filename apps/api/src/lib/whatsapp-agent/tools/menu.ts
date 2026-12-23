@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { OrderChannel, Prisma } from '@prisma/client';
 import { z } from 'zod';
+import { channelWhere } from '../../product-stock';
 import { hiddenCategoryIds } from '../../menu-visibility';
 import { computeDiscount, couponProblem, OrderEngineError, priceOrderLines } from '../../order-engine';
 import { mergeNotes, planIngredientChanges } from '../../personalization';
@@ -18,7 +19,7 @@ import { track } from '../telemetry';
 export type MenuGroup = { id: string; name: string; min: number; max: number; pricingMode?: 'SUM' | 'HIGHEST' | 'AVERAGE'; options: { id: string; name: string; price: number }[] };
 export type MenuProduct = {
   id: string; name: string; description: string | null; category: string; price: number; promo: number | null; byWeight: boolean; fractional: boolean; available: boolean; packaging: boolean; isCombo: boolean; groups: MenuGroup[]; allowIngredientRemoval: boolean; allowIngredientSubstitution: boolean; recipeIngredients: string[];
-  modelKey?: string | null; stockControlled?: boolean; comboComponents?: { name: string; quantity: number }[];
+  modelKey?: string | null; stockControlled?: boolean; stockQuantity?: number | null; comboComponents?: { name: string; quantity: number }[];
 };
 
 // The menu the customer may order from: same visibility rules as the virtual store (active, not venue-only, not a component, category schedule, unit prices, live promotions)
@@ -33,7 +34,7 @@ export async function loadAgentMenu(ctx: ToolContext): Promise<MenuProduct[]> {
   const unitScope = ctx.unitId ? { OR: [{ unitId: ctx.unitId }, { unitId: null }] } : {};
   const [products, hidden, promoRows, unitPrices] = await Promise.all([
     ctx.db.product.findMany({
-      where: { tenantId: ctx.tenantId, active: true, localOnly: false, isComponent: false, ...unitScope },
+      where: { tenantId: ctx.tenantId, active: true, ...channelWhere('WHATSAPP_AI'), ...unitScope },
       select: { id: true, name: true, description: true, price: true, soldByWeight: true, allowFractionalQuantity: true, stockControlled: true, stockQuantity: true, packagingEnabled: true, isCombo: true, allowIngredientRemoval: true, allowIngredientSubstitution: true, modelKey: true, category: { select: { id: true, name: true } }, modifierGroups: { select: { group: { select: { id: true, name: true, minSelect: true, maxSelect: true, pricingMode: true, active: true, options: { where: { active: true }, select: { id: true, name: true, price: true }, orderBy: { name: 'asc' } } } } } }, recipe: { select: { ingredients: { select: { ingredient: { select: { id: true, name: true } } } } } }, comboComponents: { select: { quantity: true, product: { select: { name: true } } } } },
       orderBy: { name: 'asc' },
     }),
@@ -54,7 +55,7 @@ export async function loadAgentMenu(ctx: ToolContext): Promise<MenuProduct[]> {
       byWeight: product.soldByWeight, fractional: product.allowFractionalQuantity, available: !(product.stockControlled && Number(product.stockQuantity) <= 0), packaging: product.packagingEnabled, isCombo: product.isCombo,
       groups: product.modifierGroups.map(link => link.group).filter(group => group.active && group.options.length > 0).map(group => ({ id: group.id, name: group.name, min: group.minSelect, max: group.maxSelect, pricingMode: group.pricingMode, options: group.options.map(option => ({ id: option.id, name: option.name, price: Number(option.price) })) })),
       allowIngredientRemoval: personalize && product.allowIngredientRemoval, allowIngredientSubstitution: personalize && product.allowIngredientSubstitution, recipeIngredients: composition || personalize ? (product.recipe?.ingredients ?? []).map(link => link.ingredient.name).filter(Boolean) : [],
-      modelKey: product.modelKey ?? null, stockControlled: product.stockControlled, comboComponents: (product.comboComponents ?? []).map(link => ({ name: link.product?.name ?? '', quantity: link.quantity })).filter(item => item.name),
+      modelKey: product.modelKey ?? null, stockControlled: product.stockControlled, stockQuantity: product.stockControlled ? Number(product.stockQuantity) : null, comboComponents: (product.comboComponents ?? []).map(link => ({ name: link.product?.name ?? '', quantity: link.quantity })).filter(item => item.name),
     });
   }
   ctx.cache?.set('agent-menu', out);
@@ -73,7 +74,7 @@ export function catalogItemOf(product: MenuProduct) {
 }
 
 const view = (product: MenuProduct) => ({
-  id: product.id, name: product.name, category: product.category, description: clip(product.description, 140), price: product.price, promoPrice: product.promo, unit: product.byWeight ? 'kg (preço por quilo; informe o peso)' : 'un', available: product.available, ...(isUnpriced(product) ? { priceMissing: 'sem preço cadastrado: pode ser mostrado, mas não vendido' } : {}),
+  id: product.id, name: product.name, category: product.category, description: clip(product.description, 140), price: product.price, promoPrice: product.promo, unit: product.byWeight ? 'kg (preço por quilo; informe o peso)' : 'un', available: product.available, ...(product.stockControlled ? { stockQuantity: product.stockQuantity ?? 0 } : {}), ...(isUnpriced(product) ? { priceMissing: 'sem preço cadastrado: pode ser mostrado, mas não vendido' } : {}),
   ...(product.groups.length ? { options: product.groups.map(group => ({ group: group.name, required: group.min > 0, min: group.min, max: group.max, ...(group.pricingMode && group.pricingMode !== 'SUM' ? { pricingRule: group.pricingMode === 'HIGHEST' ? 'maior valor' : 'média dos escolhidos' } : {}), choices: group.options.slice(0, 20).map(option => ({ id: option.id, name: option.name, extraPrice: option.price })) })) } : {}),
   ...(product.allowIngredientRemoval && product.recipeIngredients.length ? { removableIngredients: product.recipeIngredients } : {}),
   ...(product.allowIngredientSubstitution && product.recipeIngredients.length ? { substitutableIngredients: product.recipeIngredients } : {}),
@@ -201,7 +202,7 @@ export async function quoteDraft(ctx: ToolContext): Promise<{ ok: true; quote: D
   const d = ctx.memory.order; const f = ctx.env.settings.fulfillment;
   const channel = d.fulfillment === 'DELIVERY' ? OrderChannel.DELIVERY : OrderChannel.TAKEAWAY;
   let priced;
-  try { priced = d.items.length ? await priceOrderLines(ctx.db, { tenantId: ctx.tenantId, unitId: ctx.unitId, channel }, toEngineItems(d.items), ctx.now) : { lines: [], subtotal: new Prisma.Decimal(0) }; }
+  try { priced = d.items.length ? await priceOrderLines(ctx.db, { tenantId: ctx.tenantId, unitId: ctx.unitId, channel, distributionChannel: 'WHATSAPP_AI' }, toEngineItems(d.items), ctx.now) : { lines: [], subtotal: new Prisma.Decimal(0) }; }
   catch (error) { if (error instanceof OrderEngineError) return { ok: false, code: error.reason, message: explainOrderError(error.reason) }; throw error; }
   const lines = priced.lines.map((line, index) => ({ lineId: d.items[index].id, name: line.product.name, quantity: Number(line.quantity), weightKg: line.weightKg ? Number(line.weightKg) : null, options: line.selected.map(entry => `${entry.option.name}${entry.quantity > 1 ? ` x${entry.quantity}` : ''}`), unitPrice: Number(line.unitPrice), total: Number(line.total), ...(line.notes ? { notes: line.notes } : {}) }));
   const subtotal = Number(priced.subtotal);
@@ -268,6 +269,9 @@ export function buildItem(menu: MenuProduct[], add: ItemAdd, ingredientNames?: s
   const product = menu.find(item => item.id === add.productId);
   if (!product) return { ok: false, out: fail('PRODUCT_NOT_FOUND', `O produto "${add.productId}" não está no cardápio. Use o id retornado por search_menu.`) };
   if (!product.available) return { ok: false, out: fail('OUT_OF_STOCK', `${product.name} está indisponível no momento.`) };
+  if (product.stockControlled && product.stockQuantity !== null && product.stockQuantity !== undefined && add.quantity > product.stockQuantity) {
+    return { ok: false, out: fail('INSUFFICIENT_STOCK', `${product.name} tem apenas ${product.stockQuantity} unidade(s) disponível(is) no estoque central.`) };
+  }
   if (isUnpriced(product)) return { ok: false, out: fail('PRICE_MISSING', `${product.name} está sem preço cadastrado, então não consigo vender por aqui. Um atendente pode informar o valor.`) };
   const chosen = [...new Set(add.optionIds ?? [])];
   for (const group of product.groups) {
@@ -382,7 +386,7 @@ export const updateOrderDraft = defineTool({
 
 const detailView = (product: MenuProduct, alternatives: MenuProduct[]) => ({
   id: product.id, name: product.name, category: product.category, description: clip(product.description, 400), price: product.price, promoPrice: product.promo, priceNow: product.promo ?? product.price,
-  unit: product.byWeight ? 'kg (preço por quilo; informe o peso)' : 'un', available: product.available, inStock: product.available, stockControlled: Boolean(product.stockControlled),
+  unit: product.byWeight ? 'kg (preço por quilo; informe o peso)' : 'un', available: product.available, inStock: product.available, stockControlled: Boolean(product.stockControlled), ...(product.stockControlled ? { stockQuantity: product.stockQuantity ?? 0 } : {}),
   byWeight: product.byWeight, fractionalQuantity: product.fractional, packaging: product.packaging, isCombo: product.isCombo,
   ...(product.modelKey ? { model: product.modelKey } : {}),
   ...(product.comboComponents?.length ? { comboComponents: product.comboComponents } : {}),

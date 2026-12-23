@@ -1,11 +1,12 @@
 import { Router } from 'express';
-import { Prisma, ProductStockMovementType } from '@prisma/client';
+import { Prisma, ProductStockMovementType, ProductStockOrigin } from '@prisma/client';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { requireAuth, requireTenant } from '../middleware/auth';
 import { ALL_TENANT_ROLES, MANAGEMENT_ROLES, allowRead, requireRoles } from '../lib/permissions';
 import { parseImageDataUrl, toDataUrl } from '../lib/product-image';
 import { createProductSchema as createSchema, duplicateMessage, emptyToNull, productSchema as schema, productScope, validateCatalogFields } from '../lib/product-models-fields';
+import { applyManualProductStock, checkProductStockDivergence, ProductStockError, recordStockAlertsAfterChange, STOCK_ORIGIN_LABELS } from '../lib/product-stock';
 import { serializable } from '../lib/serializable';
 import { productModelRoutes } from './product-models';
 import { syncProductToMarketplaces } from '../lib/marketplace-rm-connect';
@@ -16,11 +17,19 @@ productRoutes.use(requireAuth, requireTenant, allowRead(ALL_TENANT_ROLES, MANAGE
 // Product models (pastel, açaí): create/read/update the product together with its groups, recipe and pricing in one operation.
 productRoutes.use(productModelRoutes);
 const stockMovementSchema = z.object({
-  type: z.enum(['PURCHASE', 'ADJUSTMENT', 'WASTE']),
-  action: z.enum(['ADD', 'REMOVE']),
-  quantity: z.number().positive().max(999999999.999).refine(value => new Prisma.Decimal(value).decimalPlaces() <= 3),
+  type: z.enum(['PURCHASE', 'ADJUSTMENT', 'WASTE', 'RETURN']),
+  action: z.enum(['ADD', 'REMOVE', 'SET']),
+  quantity: z.number().min(0).max(999999999.999).refine(value => new Prisma.Decimal(value).decimalPlaces() <= 3),
   note: z.string().trim().max(500).optional(),
-}).refine(value => !(value.type === 'PURCHASE' && value.action === 'REMOVE') && !(value.type === 'WASTE' && value.action === 'ADD'), 'Movement type and direction are incompatible');
+  orderId: z.string().uuid().optional(),
+  idempotencyKey: z.string().trim().min(4).max(100).optional(),
+}).refine(
+  value => (value.action === 'SET' ? value.type === 'ADJUSTMENT' && value.quantity >= 0 : value.quantity > 0)
+    && !(value.type === 'PURCHASE' && value.action === 'REMOVE')
+    && !(value.type === 'RETURN' && value.action === 'REMOVE')
+    && !(value.type === 'WASTE' && value.action !== 'REMOVE'),
+  'Movement type and direction are incompatible',
+);
 const priceText = z.string().regex(/^\d{1,10}(?:\.\d{1,2})?$/);
 const bulkPricesSchema = z.object({
   items: z.array(z.object({ id: z.string().uuid(), expectedPrice: priceText, price: priceText })).min(1).max(100),
@@ -105,7 +114,15 @@ productRoutes.post('/', async (req, res, next) => {
     const invalid = await validateCatalogFields(req.auth!.tenantId!, data); if (invalid) return res.status(400).json({ message: invalid });
     const item = await serializable(prisma, async tx => {
       const product = await tx.product.create({ data: { ...data, stockQuantity: initialStock, tenantId: req.auth!.tenantId!, unitId: effectiveUnitId, categoryId, sectorId } });
-      if (initialStock > 0) await tx.productStockMovement.create({ data: { tenantId: product.tenantId, unitId: product.unitId, productId: product.id, type: ProductStockMovementType.ADJUSTMENT, quantity: initialStock, note: 'Estoque inicial do cadastro', actorUserId: req.auth!.userId } });
+      if (initialStock > 0) {
+        await tx.productStockMovement.create({
+          data: {
+            tenantId: product.tenantId, unitId: product.unitId, productId: product.id, type: ProductStockMovementType.ADJUSTMENT, origin: ProductStockOrigin.MANUAL_ENTRY,
+            quantity: initialStock, balanceBefore: 0, balanceAfter: initialStock, note: 'Estoque inicial do cadastro', actorUserId: req.auth!.userId,
+          },
+        });
+      }
+      if (product.stockControlled) await recordStockAlertsAfterChange(tx, product, product.stockQuantity);
       await tx.auditLog.create({ data: { tenantId: req.auth!.tenantId!, actorUserId: req.auth!.userId, action: 'PRODUCT_CREATED', entityType: 'Product', entityId: product.id } });
       await tx.priceHistory.create({ data: { tenantId: product.tenantId, productId: product.id, price: product.price, cost: product.cost, reason: 'PRODUCT_CREATED', actorUserId: req.auth!.userId } });
       return product;
@@ -145,10 +162,26 @@ productRoutes.patch('/prices/bulk', async (req, res, next) => {
 });
 productRoutes.get('/:id/stock-movements', async (req, res, next) => {
   try {
-    const product = await prisma.product.findFirst({ where: productScope(req, req.params.id), select: { id: true } });
+    const product = await prisma.product.findFirst({ where: productScope(req, req.params.id), select: { id: true, name: true, stockControlled: true, stockQuantity: true, stockMin: true, measureUnit: true } });
     if (!product) return res.status(404).json({ message: 'Product not found' });
-    const items = await prisma.productStockMovement.findMany({ where: { productId: product.id, tenantId: req.auth!.tenantId! }, orderBy: { createdAt: 'desc' }, take: 50 });
-    return res.json({ items, total: items.length });
+    const origin = typeof req.query.origin === 'string' && req.query.origin in ProductStockOrigin ? req.query.origin as ProductStockOrigin : undefined;
+    const take = Math.min(200, Math.max(1, Number(req.query.take) || 100));
+    const rows = await prisma.productStockMovement.findMany({
+      where: { productId: product.id, tenantId: req.auth!.tenantId!, ...(origin ? { origin } : {}) },
+      orderBy: { createdAt: 'desc' },
+      take,
+    });
+    const actorIds = [...new Set(rows.map(row => row.actorUserId).filter((id): id is string => Boolean(id)))];
+    const actors = actorIds.length
+      ? new Map((await prisma.user.findMany({ where: { id: { in: actorIds }, tenantId: req.auth!.tenantId! }, select: { id: true, name: true } })).map(user => [user.id, user.name]))
+      : new Map<string, string>();
+    const items = rows.map(row => ({
+      ...row,
+      originLabel: STOCK_ORIGIN_LABELS[row.origin] ?? row.origin,
+      actorName: row.actorUserId ? actors.get(row.actorUserId) ?? null : null,
+    }));
+    const consistency = await checkProductStockDivergence(prisma, req.auth!.tenantId!, product.id);
+    return res.json({ items, total: items.length, product, consistency });
   } catch (error) { return next(error); }
 });
 productRoutes.post('/:id/stock-movements', requireRoles(...MANAGEMENT_ROLES), async (req, res, next) => {
@@ -156,27 +189,33 @@ productRoutes.post('/:id/stock-movements', requireRoles(...MANAGEMENT_ROLES), as
   if (!parsed.success) return res.status(400).json({ message: 'Movimentação de estoque inválida.', errors: parsed.error.flatten() });
   try {
     const result = await serializable(prisma, async tx => {
-      const product = await tx.product.findFirst({ where: productScope(req, req.params.id) });
-      if (!product) return { status: 404 as const };
-      if (!product.stockControlled) return { status: 409 as const, reason: 'STOCK_CONTROL_DISABLED' as const };
-      const quantity = new Prisma.Decimal(parsed.data.quantity);
-      const signed = parsed.data.action === 'ADD' ? quantity : quantity.negated();
-      const updated = await tx.product.updateMany({
-        where: { id: product.id, tenantId: product.tenantId, unitId: product.unitId, stockControlled: true, ...(signed.lt(0) ? { stockQuantity: { gte: quantity } } : {}) },
-        data: { stockQuantity: { increment: signed } },
+      const moved = await applyManualProductStock(tx, {
+        tenantId: req.auth!.tenantId!,
+        unitScopeId: req.auth!.unitId ?? null,
+        productId: req.params.id,
+        type: parsed.data.type,
+        action: parsed.data.action,
+        quantity: parsed.data.quantity,
+        note: parsed.data.note ?? null,
+        actorUserId: req.auth!.userId,
+        orderId: parsed.data.orderId ?? null,
+        idempotencyKey: parsed.data.idempotencyKey ?? null,
       });
-      if (updated.count !== 1) return { status: 409 as const, reason: 'INSUFFICIENT_STOCK' as const };
-      const movement = await tx.productStockMovement.create({
-        data: { tenantId: product.tenantId, unitId: product.unitId, productId: product.id, type: parsed.data.type, quantity: signed, note: parsed.data.note || null, actorUserId: req.auth!.userId },
-      });
-      await tx.auditLog.create({ data: { tenantId: product.tenantId, actorUserId: req.auth!.userId, action: 'PRODUCT_STOCK_MOVED', entityType: 'Product', entityId: product.id, metadata: { type: parsed.data.type, quantity: signed.toString() } } });
-      const fresh = await tx.product.findUniqueOrThrow({ where: { id: product.id }, select: { stockQuantity: true } });
-      return { status: 201 as const, movement, stockQuantity: fresh.stockQuantity };
+      if (!moved.duplicate) {
+        await tx.auditLog.create({
+          data: {
+            tenantId: req.auth!.tenantId!, actorUserId: req.auth!.userId, action: 'PRODUCT_STOCK_MOVED', entityType: 'Product', entityId: req.params.id,
+            metadata: { type: parsed.data.type, action: parsed.data.action, quantity: moved.movement.quantity.toString(), balanceBefore: moved.movement.balanceBefore?.toString() ?? null, balanceAfter: moved.movement.balanceAfter?.toString() ?? null, origin: moved.movement.origin },
+          },
+        });
+      }
+      return moved;
     });
-    if (result.status === 404) return res.status(404).json({ message: 'Product not found' });
-    if (result.status === 409) return res.status(409).json({ message: result.reason === 'STOCK_CONTROL_DISABLED' ? 'Ative o controle de saldo do produto antes de registrar movimentações.' : 'Saldo insuficiente para essa baixa.' });
-    return res.status(201).json({ movement: result.movement, stockQuantity: result.stockQuantity });
-  } catch (error) { return next(error); }
+    return res.status(result.duplicate ? 200 : 201).json({ movement: { ...result.movement, originLabel: STOCK_ORIGIN_LABELS[result.movement.origin] }, stockQuantity: result.stockQuantity, duplicate: result.duplicate });
+  } catch (error) {
+    if (error instanceof ProductStockError) return res.status(error.status).json({ message: error.message, code: error.code });
+    return next(error);
+  }
 });
 productRoutes.get('/:id/image', async (req, res, next) => {
   try {

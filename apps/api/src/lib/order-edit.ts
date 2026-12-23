@@ -1,4 +1,4 @@
-import { OrderChannel, OrderItemStatus, OrderStatus, PaymentMethod, PaymentStatus, Prisma, PrintJobKind, PrintJobStatus } from '@prisma/client';
+import { OrderChannel, OrderItemStatus, OrderStatus, PaymentMethod, PaymentStatus, Prisma, PrintJobKind, PrintJobStatus, ProductStockOrigin } from '@prisma/client';
 import { insertOrderLines, normalizePhone, OrderEngineError, priceOrderLines, type NewOrderInput } from './order-engine';
 import { consumeOrderInventory, consumeOrderProductStock, reverseOrderInventory, reverseOrderProductStock } from './order-inventory';
 import { enqueueProductionPrints } from './print-queue';
@@ -128,14 +128,14 @@ export async function editOrder(tx: Prisma.TransactionClient, scope: { orderId: 
   if (priced) {
     // Restore prior reservations and recipe consumption before replacing order items.
     const consumed = order.status === OrderStatus.PREPARING || order.status === OrderStatus.READY;
-    await reverseOrderProductStock(tx, order, actorUserId);
+    await reverseOrderProductStock(tx, order, actorUserId, { origin: ProductStockOrigin.ORDER_EDIT });
     if (consumed) await reverseOrderInventory(tx, order, actorUserId);
     await tx.orderItem.deleteMany({ where: { orderId } });
     await insertOrderLines(tx, orderId, priced.lines);
     const afterStatus = ITEM_STATUS_AFTER_EDIT[order.status];
     if (afterStatus) await tx.orderItem.updateMany({ where: { orderId }, data: { status: afterStatus } });
     const fresh = await tx.order.findUniqueOrThrow({ where: { id: orderId }, include: { items: { include: { modifiers: true, product: { include: { recipe: { include: { ingredients: { include: { ingredient: true } } } } } } } } } });
-    await consumeOrderProductStock(tx, fresh, actorUserId);
+    await consumeOrderProductStock(tx, fresh, actorUserId, { origin: ProductStockOrigin.ORDER_EDIT, debitCycle: `edit-${Date.now()}` });
     if (consumed) await consumeOrderInventory(tx, fresh, actorUserId);
     if (!isHeldOrder(order)) {
       await tx.printJob.updateMany({ where: { orderId, tenantId, kind: PrintJobKind.PRODUCTION, status: PrintJobStatus.PENDING }, data: { status: PrintJobStatus.CANCELLED } });

@@ -214,6 +214,24 @@ test('product form persists POS, pickup, packaging and stock options', async t =
   assert.equal(created.packagingPrice, 1.25);
   assert.equal(created.stockControlled, true);
   assert.equal(created.initialStock, 4.25);
+  assert.equal(created.availableDigitalMenu, true);
+  assert.equal(created.availableVirtualStore, true);
+  assert.equal(created.availableWhatsappAi, true);
+  assert.equal(created.availablePosTerminal, true);
+});
+
+test('product form toggles the four independent distribution channels', async t => {
+  const page = await mountProducts(t);
+  page.find('Nome').props.onChange({ target: { value: 'Pastel Multicanal' } });
+  page.find('Preço de venda (R$)').props.onChange({ target: { value: '12.00' } });
+  page.find('Disponível na Loja Virtual').props.onChange({ target: { checked: false } });
+  page.find('Disponível para o RM Vendedor IA (WhatsApp)').props.onChange({ target: { checked: false } });
+  await page.submit();
+  const sent = page.requests.find(request => request.method === 'POST' && request.path === '/products')?.body;
+  assert.equal(sent.availableDigitalMenu, true);
+  assert.equal(sent.availableVirtualStore, false);
+  assert.equal(sent.availableWhatsappAi, false);
+  assert.equal(sent.availablePosTerminal, true);
 });
 
 // ---- product models (pastel, açaí) ----

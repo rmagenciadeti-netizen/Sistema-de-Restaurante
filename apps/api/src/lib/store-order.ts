@@ -1,8 +1,10 @@
-import { OrderChannel, Prisma, PrismaClient } from '@prisma/client';
+import { OrderChannel, Prisma, PrismaClient, ProductStockOrigin } from '@prisma/client';
 import { createHash } from 'node:crypto';
 import { serializable } from './serializable';
 import { createOrder, OrderEngineError, type NewOrderInput } from './order-engine';
+import { OrderInventoryError } from './order-inventory';
 import { ORDER_INCLUDE } from './order-engine-shared';
+import { isProductAvailableOnChannel, recordInsufficientStockAttempt, type DistributionChannel } from './product-stock';
 import { loadSettings } from './settings';
 import { isStoreOpen } from './scheduling';
 import { enqueueOrderNotice } from './whatsapp-order-notice';
@@ -56,8 +58,17 @@ export async function placeStoreOrder(db: PrismaClient, input: StoreOrderInput) 
   if (channel === OrderChannel.TAKEAWAY && input.deliveryZoneId) throw new StoreOrderError(400, 'DELIVERY_ZONE_ONLY_FOR_DELIVERY');
   const document = input.customer.document ? normalizeCustomerDocument(input.customer.document) : null;
   if (input.customer.document && !document) throw new StoreOrderError(400, 'INVALID_DOCUMENT');
-  // Venue-only products and components are not on the online menu, so they cannot be ordered through it either.
-  if (await db.product.count({ where: { tenantId, id: { in: input.items.map(item => item.productId) }, OR: [{ localOnly: true }, { isComponent: true }] } }) > 0) throw new StoreOrderError(400, 'PRODUCTS_UNAVAILABLE');
+  const distributionChannel: DistributionChannel = input.origin?.provider === 'WHATSAPP' ? 'WHATSAPP_AI' : 'VIRTUAL_STORE';
+  const stockOrigin: ProductStockOrigin = distributionChannel === 'WHATSAPP_AI' ? ProductStockOrigin.WHATSAPP_AI : ProductStockOrigin.VIRTUAL_STORE;
+  // Independent per-channel distribution gate: Loja Virtual checks availableVirtualStore, RM Vendedor IA checks availableWhatsappAi.
+  const requestedIds = [...new Set(input.items.map(item => item.productId))];
+  const channelProducts = await db.product.findMany({
+    where: { tenantId, id: { in: requestedIds } },
+    select: { id: true, availableDigitalMenu: true, availableVirtualStore: true, availableWhatsappAi: true, availablePosTerminal: true, localOnly: true, isComponent: true },
+  });
+  if (channelProducts.length !== requestedIds.length || channelProducts.some(product => !isProductAvailableOnChannel(product, distributionChannel))) {
+    throw new StoreOrderError(400, 'PRODUCTS_UNAVAILABLE');
+  }
 
   let deliveryFeeOverride: Prisma.Decimal | undefined;
   if (channel === OrderChannel.DELIVERY && !input.deliveryZoneId) {
@@ -85,6 +96,7 @@ export async function placeStoreOrder(db: PrismaClient, input: StoreOrderInput) 
         ...(holdForConfirmation ? { holdForConfirmation: 'STORE_CONFIRMATION' as const } : {}),
         // "Order received" is sent below, once the order is final (delivery job with its address, free-delivery adjustment): the message must carry the real total.
         notifyCustomer: false,
+        distributionChannel, stockOrigin,
         ...(requestKey ? { clientRequestId: requestKey } : {}),
       });
       let { total, deliveryFee } = created;
@@ -111,6 +123,9 @@ export async function placeStoreOrder(db: PrismaClient, input: StoreOrderInput) 
       return { ...created, total, deliveryFee, autoAccept: settings.store.autoAccept, duplicate: false as const };
     });
   } catch (error) {
+    if (error instanceof OrderInventoryError && error.reason === 'INSUFFICIENT_STOCK') {
+      await recordInsufficientStockAttempt(db, { tenantId, channel: distributionChannel, ...error.detail });
+    }
     // Two retries of the same request racing each other: the loser gets the order the winner created.
     if (requestKey && error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
       const existing = await db.order.findFirst({ where: { tenantId, clientRequestId: requestKey }, include: ORDER_INCLUDE });

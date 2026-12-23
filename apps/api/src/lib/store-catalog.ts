@@ -1,4 +1,5 @@
 import { OrderStatus, Prisma, PrismaClient } from '@prisma/client';
+import { channelWhere } from './product-stock';
 import { hiddenCategoryIds } from './menu-visibility';
 import { bestPromotion, type ActivePromotion } from './promotions';
 import { loadSettings, type TenantSettingsData } from './settings';
@@ -84,8 +85,12 @@ export async function loadCatalog(db: Db, scope: { tenantId: string; unitId: str
   const [hidden, rows, promotionRows, unitPrices, sellers, settings] = await Promise.all([
     hiddenCategoryIds(db, tenantId, now),
     db.product.findMany({
-      // Venue-only products and components are not on the online menu; the table menu keeps them, and cannot sell by weight (it needs a scale reading).
-      where: { tenantId, active: true, ...(channel === 'STORE' ? { localOnly: false, isComponent: false } : { soldByWeight: false }), ...unitScope },
+      // Four independent channel flags: STORE = Loja Virtual (availableVirtualStore), TABLE = Cardápio Digital (availableDigitalMenu, no weighed items).
+      where: {
+        tenantId, active: true,
+        ...(channel === 'STORE' ? channelWhere('VIRTUAL_STORE') : { ...channelWhere('DIGITAL_MENU'), soldByWeight: false }),
+        ...unitScope,
+      },
       select: productSelect, orderBy: { name: 'asc' }, take: channel === 'STORE' ? 1000 : 500,
     }),
     db.promotion.findMany({ where: { tenantId, active: true, startsAt: { lte: now }, OR: [{ endsAt: null }, { endsAt: { gte: now } }] }, include: { products: { select: { productId: true } } } }),

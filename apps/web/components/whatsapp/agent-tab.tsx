@@ -125,7 +125,7 @@ export function AgentTab({ settings, canEdit, saving, onSave }: { settings: What
       <h2 className="text-lg font-semibold text-slate-900">O que o atendente pode fazer</h2>
       <div className="mt-3 grid gap-3 md:grid-cols-2">
         <Toggle label="Reservas" hint="Consulta a disponibilidade de mesas e horários, cria, altera e cancela as reservas do próprio cliente." checked={form.allowReservations} disabled={!canEdit} onChange={value => set('allowReservations', value)} />
-        <Toggle label="Pedidos para entrega e retirada" hint="Monta o pedido com o cardápio real, calcula a taxa e o total e cria o pedido só depois que o cliente confirma." checked={form.allowOrders} disabled={!canEdit} onChange={value => set('allowOrders', value)} />
+        <Toggle label="RM Vendedor IA autorizado a realizar vendas? (Pedidos para entrega e retirada)" hint="Autorização comercial geral independente: mesmo que um produto esteja liberado para o Vendedor IA, nenhuma venda é finalizada com esta chave desligada." checked={form.allowOrders} disabled={!canEdit} onChange={value => set('allowOrders', value)} />
         <Toggle label="Alterar e cancelar pedidos" hint="Só enquanto a cozinha não começou e dentro do prazo abaixo. Depois disso chama uma pessoa." checked={form.allowOrderChanges} disabled={!canEdit || !form.allowOrders} onChange={value => set('allowOrderChanges', value)} />
         <Toggle label="Confirmar reservas automaticamente" hint="Desligado, a reserva fica “aguardando confirmação” e a equipe confirma. Ligado, é confirmada quando há mesa livre." checked={form.autoConfirmReservations} disabled={!canEdit || !form.allowReservations} onChange={value => set('autoConfirmReservations', value)} />
       </div>

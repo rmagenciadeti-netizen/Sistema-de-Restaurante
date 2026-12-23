@@ -1,11 +1,12 @@
 import { Router } from 'express';
-import { OrderChannel, OrderStatus, Prisma } from '@prisma/client';
+import { OrderChannel, OrderStatus, Prisma, ProductStockOrigin } from '@prisma/client';
 import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { serializable } from '../lib/serializable';
 import { createOrder, OrderEngineError } from '../lib/order-engine';
 import { OrderInventoryError } from '../lib/order-inventory';
+import { recordInsufficientStockAttempt } from '../lib/product-stock';
 import { loadCatalog, loyaltyView, restaurantProfile } from '../lib/store-catalog';
 import { loadSettings } from '../lib/settings';
 import { positiveQuantitySchema } from '../lib/money';
@@ -59,12 +60,19 @@ publicRoutes.post('/tables/:qrToken/orders', async (req, res, next) => {
     const { customerName, customerPhone, marketingConsent, items } = parsed.data;
     const order = await serializable(prisma, tx => createOrder(tx, {
       tenantId: table.tenantId, unitId: table.unitId, channel: OrderChannel.TABLE, tableId: table.id, items, notifyCustomer: false, holdForConfirmation: settings.fulfillment.qrConfirmation,
+      distributionChannel: 'DIGITAL_MENU', stockOrigin: ProductStockOrigin.DIGITAL_MENU,
       customer: customerName ? { name: customerName, phone: customerPhone, marketingConsent, untrusted: true } : undefined,
     }));
     return res.status(201).json({ id: order.id, code: order.code, number: order.number, status: order.status, total: order.total, serviceFee: order.serviceFee, awaitingConfirmation: settings.fulfillment.qrConfirmation });
   } catch (error) {
     if (error instanceof OrderEngineError) return res.status(error.httpStatus).json({ message: error.reason === 'FRACTIONAL_QUANTITY_NOT_ALLOWED' ? 'Este produto não permite quantidade fracionada.' : error.reason === 'PACKAGING_NOT_ALLOWED' ? 'Este produto não permite embalagem.' : error.reason });
-    if (error instanceof OrderInventoryError) return res.status(409).json({ message: error.reason });
+    if (error instanceof OrderInventoryError) {
+      if (error.reason === 'INSUFFICIENT_STOCK') {
+        const table = await resolveTable(req.params.qrToken).catch(() => null);
+        if (table) await recordInsufficientStockAttempt(prisma, { tenantId: table.tenantId, channel: 'DIGITAL_MENU', ...error.detail });
+      }
+      return res.status(409).json({ message: error.reason });
+    }
     return next(error);
   }
 });

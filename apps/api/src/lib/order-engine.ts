@@ -1,8 +1,9 @@
-import { DiscountType, OrderChannel, OrderStatus, Prisma } from '@prisma/client';
+import { DiscountType, OrderChannel, OrderStatus, Prisma, type ProductStockOrigin } from '@prisma/client';
 import { randomInt } from 'node:crypto';
 import { enqueueProductionPrints } from './print-queue';
 import { applyStatusSideEffects } from './order-effects';
 import { consumeOrderInventory, consumeOrderProductStock } from './order-inventory';
+import { isProductAvailableOnChannel, type DistributionChannel } from './product-stock';
 import { ORDER_INCLUDE } from './order-engine-shared';
 import { decideSchedule } from './scheduling';
 import { loadSettings, nextOrderNumber } from './settings';
@@ -46,6 +47,9 @@ export type NewOrderInput = {
   notifyCustomer?: boolean;
   // Counter adjustment on top of the coupon: a discount lowers and a surcharge raises the amount owed (stored as a negative discount).
   adjustment?: { mode: 'DISCOUNT' | 'SURCHARGE'; type: 'FIXED' | 'PERCENT'; value: number };
+  // Explicit distribution channel (DIGITAL_MENU, VIRTUAL_STORE, WHATSAPP_AI, POS_TERMINAL) enforced against the product's channel switches and stamped on stock movements.
+  distributionChannel?: DistributionChannel;
+  stockOrigin?: ProductStockOrigin;
 };
 
 export function normalizePhone(phone: string): string | null {
@@ -125,14 +129,17 @@ export function computeModifiersPerUnit(
 }
 
 // Prices the cart lines (promotions, weight, modifiers, combos). Shared by order creation and order editing so both charge the same way.
-export async function priceOrderLines(tx: Prisma.TransactionClient, scope: { tenantId: string; unitId: string | null; channel: OrderChannel }, items: OrderLineInput[], now: Date) {
-  const { tenantId, unitId, channel } = scope;
+export async function priceOrderLines(tx: Prisma.TransactionClient, scope: { tenantId: string; unitId: string | null; channel: OrderChannel; distributionChannel?: DistributionChannel }, items: OrderLineInput[], now: Date) {
+  const { tenantId, unitId, channel, distributionChannel } = scope;
   const ids = [...new Set(items.map(item => item.productId))];
   const products = await tx.product.findMany({
     where: { id: { in: ids }, tenantId, active: true, ...(unitId ? { OR: [{ unitId }, { unitId: null }] } : {}) },
     include: { modifierGroups: { include: { group: { include: { options: true } } } }, comboComponents: { include: { product: true } } },
   });
   if (products.length !== ids.length) throw new OrderEngineError('PRODUCTS_UNAVAILABLE');
+  if (distributionChannel && products.some(product => !isProductAvailableOnChannel(product, distributionChannel))) {
+    throw new OrderEngineError('PRODUCTS_UNAVAILABLE');
+  }
   // A unit may sell a product at its own price (ProductUnitPrice); everything below charges from the overridden price.
   const unitPrices = unitId ? new Map((await tx.productUnitPrice.findMany({ where: { tenantId, unitId, productId: { in: ids } }, select: { productId: true, price: true } })).map(row => [row.productId, row.price])) : new Map<string, Prisma.Decimal>();
   const byId = new Map(products.map(product => [product.id, unitPrices.has(product.id) ? { ...product, price: unitPrices.get(product.id)! } : product]));
@@ -207,7 +214,7 @@ export async function insertOrderLines(tx: Prisma.TransactionClient, orderId: st
 export async function createOrder(tx: Prisma.TransactionClient, input: NewOrderInput) {
   const { tenantId, unitId } = input;
   const now = new Date();
-  const { lines, subtotal } = await priceOrderLines(tx, { tenantId, unitId, channel: input.channel }, input.items, now);
+  const { lines, subtotal } = await priceOrderLines(tx, { tenantId, unitId, channel: input.channel, distributionChannel: input.distributionChannel }, input.items, now);
 
   let tableLabel = input.tableLabel ?? null;
   let tableId: string | null = null;
@@ -333,7 +340,7 @@ export async function createOrder(tx: Prisma.TransactionClient, input: NewOrderI
     await applyStatusSideEffects(tx, inventoryOrder, initialStatus, input.actorUserId);
   }
   const order = await tx.order.findUniqueOrThrow({ where: { id: created.id }, include: ORDER_INCLUDE });
-  await consumeOrderProductStock(tx, order, input.actorUserId ?? null);
+  await consumeOrderProductStock(tx, order, input.actorUserId ?? null, { origin: input.stockOrigin, distributionChannel: input.distributionChannel });
   // Orders waiting for their scheduled release must not reach the kitchen yet.
   if (!scheduling || scheduling.releasedAt) await enqueueProductionPrints(tx, order, { onlyAutoPrint: true });
   await tx.auditLog.create({ data: { tenantId, actorUserId: input.actorUserId ?? null, action: 'ORDER_CREATED', entityType: 'Order', entityId: order.id, metadata: { channel: input.channel, scheduledFor: scheduling?.scheduledFor.toISOString() ?? null, freePriceItems: input.items.filter(item => item.unitPrice !== undefined).map(item => ({ productId: item.productId, unitPrice: item.unitPrice })) } } });
