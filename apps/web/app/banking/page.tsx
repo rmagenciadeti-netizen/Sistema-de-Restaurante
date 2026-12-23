@@ -291,7 +291,7 @@ export default function BankingPage() {
             onClick={() => (own.length > 0 ? openAccounts() : openNewAccount(institution.label))}
             className={`${panel} group relative flex min-h-[150px] flex-col items-center justify-center gap-1.5 overflow-hidden p-3.5 text-center transition-all duration-200 hover:-translate-y-0.5 hover:border-amber-400/60 hover:shadow-[0_0_26px_rgba(245,158,11,0.14)]`}>
             <span aria-hidden="true" className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-amber-300/50 to-transparent" />
-            <InstitutionMark label={institution.label} accent={institution.accent} logo={institution.logo} layout={institution.logoLayout} size="lg" />
+            <InstitutionMark label={institution.label} accent={institution.accent} logo={institution.logo} bg={institution.markBg} size="lg" />
             <span className="mt-1 block max-w-full truncate text-sm font-bold leading-tight text-white">{institution.label}</span>
             <span className={`flex items-center gap-1.5 text-[11px] font-bold ${state.tone === 'green' ? 'text-emerald-300' : 'text-amber-100/55'}`}>
               <span className={`h-1.5 w-1.5 rounded-full ${state.tone === 'green' ? 'bg-emerald-400' : 'bg-amber-100/40'}`} aria-hidden="true" />
@@ -429,7 +429,7 @@ export default function BankingPage() {
             const state = connectionState(own.length > 0);
             return <div key={institution.slug} className="group relative flex min-h-[178px] flex-col items-center gap-1.5 overflow-hidden rounded-2xl border border-amber-500/20 bg-gradient-to-b from-[#16130d] via-[#100e09] to-[#0a0906] p-4 text-center shadow-[0_18px_40px_-24px_rgba(0,0,0,0.95)] transition-all duration-200 hover:-translate-y-0.5 hover:border-amber-400/50 hover:shadow-[0_0_28px_rgba(245,158,11,0.16)]">
               <span aria-hidden="true" className="pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-amber-300/55 to-transparent" />
-              <InstitutionMark label={institution.label} accent={institution.accent} logo={institution.logo} layout={institution.logoLayout} size="lg" className="mt-1" />
+              <InstitutionMark label={institution.label} accent={institution.accent} logo={institution.logo} bg={institution.markBg} size="lg" className="mt-1" />
               <p className="mt-1 max-w-full truncate text-[13px] font-bold leading-tight text-white">{institution.label}</p>
               <p className="text-[9px] font-bold uppercase tracking-wider text-amber-100/35">{institution.category === 'banco' ? 'Banco' : institution.category === 'fintech' ? 'Fintech' : 'Meios de pagamento'} · PJ</p>
               <div className="flex justify-center"><Tag tone={state.tone} label={state.label} /></div>
@@ -462,7 +462,7 @@ export default function BankingPage() {
             const pjStatus = PJ_STATUS[pj.status];
             const services = pjServiceLabels(institution);
             return <article key={institution.slug} aria-label={`Homologação PJ — ${institution.label}`} className="group flex gap-3 rounded-2xl border border-amber-500/15 bg-gradient-to-b from-[#14110c] to-[#0b0a07] p-3.5 shadow-[0_16px_36px_-26px_rgba(0,0,0,0.95)] transition-colors hover:border-amber-400/40">
-              <InstitutionMark label={institution.label} accent={institution.accent} logo={institution.logo} layout={institution.logoLayout} size="md" />
+              <InstitutionMark label={institution.label} accent={institution.accent} logo={institution.logo} bg={institution.markBg} size="md" />
               <div className="min-w-0 flex-1">
                 <div className="flex items-start justify-between gap-2">
                   <p className="truncate text-sm font-bold leading-tight text-white">{institution.label}</p>
@@ -509,7 +509,7 @@ export default function BankingPage() {
 
         <h3 className="mt-5 text-[11px] font-black uppercase tracking-wider text-amber-200/80">Nova conta bancária</h3>
         <form id="nova-conta" onSubmit={create} className="mt-2 grid gap-3 rounded-xl bg-black/40 p-4 ring-1 ring-white/5 md:grid-cols-3" aria-label="Nova conta bancária">
-          <label className="text-[11px] font-bold text-amber-100/70">Instituição (catálogo único)<span className="mt-1 flex items-center gap-2"><InstitutionMark label={formInstitution?.label ?? form.bank} accent={formInstitution?.accent ?? null} logo={formInstitution?.logo ?? null} layout={formInstitution?.logoLayout ?? 'square'} size="sm" /><select value={form.bank} onChange={event => setForm({ ...form, bank: event.target.value })} className={inputClass}>{BANK_INSTITUTIONS.map(institution => <option key={institution.slug} value={institution.label}>{institution.label}</option>)}<option value="Outro">Outra instituição</option></select></span></label>
+          <label className="text-[11px] font-bold text-amber-100/70">Instituição (catálogo único)<span className="mt-1 flex items-center gap-2"><InstitutionMark label={formInstitution?.label ?? form.bank} accent={formInstitution?.accent ?? null} logo={formInstitution?.logo ?? null} bg={formInstitution?.markBg ?? '#FFFFFF'} size="sm" /><select value={form.bank} onChange={event => setForm({ ...form, bank: event.target.value })} className={inputClass}>{BANK_INSTITUTIONS.map(institution => <option key={institution.slug} value={institution.label}>{institution.label}</option>)}<option value="Outro">Outra instituição</option></select></span></label>
           <label className="text-[11px] font-bold text-amber-100/70">Apelido da conta (como aparece nos relatórios)<input required minLength={2} maxLength={60} value={form.name} onChange={event => setForm({ ...form, name: event.target.value })} className={`${inputClass} mt-1`} placeholder="Ex.: Conta matriz — titular da empresa" ref={nameInputRef} /></label>
           <label className="text-[11px] font-bold text-amber-100/70">Número · dígito (opcional)<input value={form.accountNumber} onChange={event => setForm({ ...form, accountNumber: event.target.value })} className={`${inputClass} mt-1`} placeholder="Ex.: 12345678-9" maxLength={30} /></label>
           <label className="text-[11px] font-bold text-amber-100/70">Agência (opcional)<input value={form.agency} onChange={event => setForm({ ...form, agency: event.target.value })} className={`${inputClass} mt-1`} placeholder="Ex.: 1234" maxLength={20} /></label>

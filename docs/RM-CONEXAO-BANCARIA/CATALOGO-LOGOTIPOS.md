@@ -1,15 +1,18 @@
-# RM Conexão Bancária — Catálogo de logotipos oficiais recebidos (rodadas 19–21, 22/12/2026)
+# RM Conexão Bancária — Catálogo de logotipos oficiais recebidos (rodadas 19–22, 22/12/2026)
 
-> **Estado (rodada 21, 22/12/2026): DERIVADAS TRATADAS APLICADAS.** Os originais continuam **intactos** em
-> `docs/RM-CONEXAO-BANCARIA/logos-recebidos/` (SHA-256 conferido por teste). Em `apps/web/public/brands/` estão as
-> **derivadas tratadas** (margens externas recortadas, arte ampliada preservando a proporção, centralizada, fundo
-> uniforme): **11 quadradas 512×512** na moldura quadrada RM e **3 faixas horizontais 12:5 (768×320)** para Caixa,
-> Inter Empresas e PagBank (`logoLayout: 'wide'`), que nunca são espremidas em quadrado. O procedimento é reproduzível
-> por `docs/RM-CONEXAO-BANCARIA/tratamento-logotipos.mjs` (sharp). A renderização (`institution-mark.tsx`) mantém a moldura
-> RM, placa **branca** e `object-fit: contain` centralizado, sem filtros/blends/opacidade/sombra sobre os pixels.
-> Histórico: a rodada 20 aplicou cópias byte a byte; a rodada 21 as substituiu pelas derivadas tratadas (originais
-> preservados). Os SVGs antigos órfãos seguem removidos (`bancodobrasil.svg`, `bradesco.svg`, `btg.svg`, `inter.svg`,
-> `itau.svg`, `santander.svg`, `sicredi.svg`).
+> **Estado (rodada 22, 22/12/2026): MOLDURA QUADRADA FIXA + PADRÃO BRANDMARK (iFood/KEETA/Rappi/99Food).** Os originais
+> continuam **intactos** em `docs/RM-CONEXAO-BANCARIA/logos-recebidos/` (SHA-256 conferido por teste). Em
+> `apps/web/public/brands/` estão as 14 **derivadas QUADRADAS 512×512 full-bleed** (arte = quadrado inteiro, com o fundo
+> próprio de cada marca): cantos brancos de ícones arredondados preenchidos com a cor da própria marca (Sicoob, Itaú,
+> Nubank, C6), banners (Caixa, PagBank) compostos no quadrado por recorte central sem cortar a marca, BTG/PicPay com a
+> marca ampliada sobre a cor original e Santander/Mercado Pago/Sicredi/Inter no branco próprio do arquivo. **Nenhuma
+> instituição usa moldura retangular/banner** — todas usam a mesma moldura quadrada 1:1. A renderização
+> (`institution-mark.tsx`) reproduz o `BrandMark` do RM Connect: tile quadrado na cor da marca (`markBg`) +
+> `object-cover` + `clipPath: inset(0 round 22%)`, sem filtros/blends/opacidade; a moldura dourada do RM permanece.
+> Procedimento reproduzível por `docs/RM-CONEXAO-BANCARIA/tratamento-logotipos.mjs` (sharp).
+> Histórico: rodada 20 = cópias byte a byte; rodada 21 = derivadas com faixas 12:5 (substituída pela rodada 22, que
+> voltou todas as molduras ao quadrado). SVGs antigos órfãos seguem removidos (`bancodobrasil.svg`, `bradesco.svg`,
+> `btg.svg`, `inter.svg`, `itau.svg`, `santander.svg`, `sicredi.svg`).
 
 ## Origem e preservação
 
@@ -61,25 +64,41 @@
 - Ajuste de margens excessivas: feito nos arquivos finais (etapa de substituição) via recorte de borda neutra,
   **sem cortar conteúdo**; os originais acima permanecem intactos.
 
-## Rodada 21 — derivadas tratadas aplicadas (22/12/2026)
+## Rodada 22 — todas as 14 em moldura QUADRADA fixa, arte full-bleed no padrão BrandMark (22/12/2026)
 
-Procedimento (reproduzível por `tratamento-logotipos.mjs`) e resultado por grupo:
+Referência obrigatória adotada: `apps/web/components/integrations/brand-mark.tsx` (RM Connect) — iFood e KEETA (`art`):
+tile quadrado preenchido 100% pela arte (`h-full w-full object-cover`) com cantos `clipPath: inset(0 round 22%)` sobre a
+cor da marca; Rappi: tile branco com logo contida; 99Food: tile na cor da marca com wordmark. As instituições bancárias
+reproduzem o caso `art` (arte oficial full-colour com fundo próprio preenchendo o quadrado inteiro).
 
-| Grupo | Marcas | Saída | Tratamento aplicado |
+| Marca | Derivada 512×512 | Tratamento da rodada 22 | `markBg` (cor do tile) |
 |---|---|---|---|
-| Quadrado (moldura RM 11) | BB, Sicoob, Itaú, Bradesco, Nubank, C6, BTG, Mercado Pago, PicPay, Santander, Sicredi | PNG 512×512 | Recoloração não aplicada; **fundo preservado/estendido**. `tile` (BB, Sicoob, Itaú, Bradesco, Nubank, C6): arte full-bleed normalizada a 512 (Itaú recortado 2% de borda clara). `white` (Sicredi, Santander, Mercado Pago): bbox da arte recortado e ampliado até 95% do quadro, centralizado em branco uniforme. `flat-mark` (BTG no azul-marinho `rgb(1,34,106)`, PicPay no verde-escuro `rgb(1,62,39)`): marca recortada e ampliada até 94% do quadro, fundo sólido uniforme. |
-| Faixa horizontal 12:5 (3) | Caixa, Inter Empresas, PagBank | WebP 768×320 (Caixa/PagBank) e PNG 768×320 (Inter) | Caixa e PagBank (`banner` full-bleed): reduzidos para caber em 768×320 e fundo continuado pelas colunas de borda (sem faixas brancas nem emenda visível). Inter (fundo branco): bbox da marca recortado e ampliado (662×294) centralizado em branco uniforme. |
+| Banco do Brasil | `bb.png` | tile full-bleed (arte original) normalizado | `#EDEA37` |
+| Bradesco | `bradesco.png` | tile full-bleed (arte original) normalizado | `#D20252` |
+| Sicoob | `sicoob.png` | cantos brancos preenchidos com a cor teal da marca (`rgb(19,83,98)`) | `#0D4D5C` |
+| Itaú | `itau.png` | borda clara recortada (429×429) + cantos brancos preenchidos com o laranja `rgb(255,98,0)` | `#FF6200` |
+| Nubank | `nubank.png` | cantos brancos preenchidos com o roxo `rgb(130,10,209)` | `#820AD1` |
+| C6 Bank | `c6.png` | cantos brancos preenchidos com o grafite `rgb(33,33,32)` | `#222120` |
+| BTG Pactual | `btg.png` | marca recortada (385×153) ampliada p/ 481×194 sobre o azul-marinho original `rgb(1,34,106)` | `#01226A` |
+| PicPay Empresas | `picpay.png` | marca recortada (270×333) ampliada p/ 391×481 sobre o verde-escuro original `rgb(1,62,39)` | `#013E27` |
+| Caixa | `caixa.webp` | banner 1024×664 → quadrado central 664×664 (x 180..843; marca inteira, margens 55/58 px) → 512×512, fundo azul próprio | `#023DF5` |
+| PagBank | `pagbank.webp` | banner 738×414 → quadrado central 414×414 (x 162..575; marca inteira, margens 48/59 px) → 512×512, fundo verde próprio | `#5EBC4C` |
+| Inter Empresas | `inter-empresas.png` | fundo branco próprio: marca recortada e ampliada p/ 486×216 centralizada | `#FFFFFF` |
+| Santander | `santander.png` | fundo branco próprio: arte 486×452 centralizada | `#FFFFFF` |
+| Mercado Pago | `mercado-pago.png` | fundo branco próprio: arte 486×457 centralizada | `#FFFFFF` |
+| Sicredi | `sicredi.png` | fundo branco próprio: wordmark 486×122 centralizado (largura total) | `#FFFFFF` |
 
-- Catálogo (`apps/web/lib/banking.ts`) atualizado: `bb.png`, `bradesco.png`, `btg.png`, `c6.png`, `caixa.webp`,
-  `inter-empresas.png`, `itau.png`, `mercado-pago.png`, `nubank.png`, `pagbank.webp`, `picpay.png`, `santander.png`,
-  `sicoob.png`, `sicredi.png`; `logoLayout: 'wide'` para `caixa`, `inter` e `pagbank` e `'square'` para as 11 demais.
-- Renderização (`institution-mark.tsx`): moldura RM preservada; `layout="square"` = quadrado (`h-8..h-20`) com placa branca
-  e `p-[8%]`; `layout="wide"` = faixa `aspect-[12/5]` (`w-16..w-40`) preenchida pela arte (sem barras brancas). Sem filtros,
-  blends, opacidade ou zoom. O tile de `command-center` também respeita o layout.
-- Provas automatizadas: `apps/web/lib/banking.test.mjs` confere SHA-256 dos 14 **originais** em `logos-recebidos/`
-  (intactos), existência das derivadas, dimensões reais lidas do binário (11×512×512 e 3×768×320) e o `logoLayout`;
-  `apps/web/app/banking/page.test.mjs` confere a faixa 12:5, o uso de `layout` na tela e a ausência de efeitos sobre a imagem.
-- Validação visual: prévias geradas com o CSS compilado do app no markup real (catálogo 1440px + ampliação); todas as 14
-  marcas preenchem a moldura/faixa, centralizadas, sem bordas excedentes e com fundo uniforme.
+- Catálogo (`apps/web/lib/banking.ts`): sem `logoLayout` — **moldura única quadrada**; cada instituição tem `markBg`
+  (cor oficial da arte) usada atrás do arredondamento, exatamente como o `bg` do tile do `BrandMark`.
+- Renderização (`institution-mark.tsx`): espelha o `BrandMark` `art` — moldura dourada RM (`h-8..h-20`, todos 1:1) +
+  tile na cor `bg` + `<img class="h-full w-full object-cover object-center">` com `clipPath: inset(0 round 22%)`;
+  nenhum filtro/blend/opacidade/escala. `command-center` deixou de ter tile próprio (`BankLogoTile` removido) e usa o
+  MESMO `InstitutionMark` — sem implementação duplicada.
+- Provas automatizadas: `apps/web/lib/banking.test.mjs` (SHA-256 dos 14 originais intactos, 14 derivadas quadradas
+  512×512 lidas do binário, `markBg`, ausência de `logoLayout`); `apps/web/app/banking/page.test.mjs` (todos os tamanhos
+  1:1, zero `aspect-[`/retângulo, `object-cover` + `clipPath inset(0 round 22%)`, uso de `bg={institution.markBg}` e
+  reuso do componente no `command-center`).
+- Validação visual: prévia com o CSS compilado do app comparando lado a lado os tiles de referência do RM Connect
+  (iFood, KEETA, Rappi, 99Food) e as 14 instituições em dimensões reais (48 px e 64 px, desktop e mobile) + ampliação.
 - Os SVGs `mercadopago.svg`, `nubank.svg` e `picpay.svg` seguem mantidos apenas porque o RM Connect (meios de pagamento)
   ainda os usa; o módulo bancário não os referencia mais.

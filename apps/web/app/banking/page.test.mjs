@@ -32,30 +32,32 @@ test('rodada 15 §4.1: UMA única fonte de catálogo de instituições (grade, f
   assert.ok(source.includes('BANK_INSTITUTIONS.map(institution => <option'), 'o select de instituição do cadastro vem do catálogo único');
 });
 
-test('renderização premium: marca compartilhada centralizada (object-contain) e painel de homologação PJ', () => {
+test('renderização premium: marca compartilhada centralizada (arte full-bleed no quadrado) e painel de homologação PJ', () => {
   assert.ok(source.includes("from '../../components/banking/institution-mark'"), 'usa o componente compartilhado de marca');
   assert.ok(!source.includes('function BrandTile('), 'a marca local antiga foi substituída');
   const mark = readFileSync(join(here, '../../components/banking/institution-mark.tsx'), 'utf8');
-  assert.ok(mark.includes('object-contain') && mark.includes('object-center'), 'object-fit contain preservando a proporção oficial');
+  assert.ok(mark.includes('object-cover') && mark.includes('object-center'), 'arte preenche o quadrado (padrão BrandMark art) com centro exato');
   assert.ok(mark.includes('items-center justify-center'), 'centralização horizontal e vertical exatas');
   assert.ok(source.includes('id="homologacao-pj"') && source.includes('Homologação PJ · padrão empresarial'), 'painel de homologação PJ presente');
   assert.ok(source.includes('PJ_STATUS') && source.includes('pjServiceLabels'), 'estado real e serviços PJ do catálogo único');
 });
 
-test('fidelidade das logos: placa branca + imagem exibida sem filtros, blends ou alteração de pixels (escopo 22/12/2026)', () => {
+test('padrão BrandMark (iFood/KEETA/Rappi/99Food): moldura QUADRADA fixa + arte full-bleed, sem filtros (escopo 22/12/2026)', () => {
   const mark = readFileSync(join(here, '../../components/banking/institution-mark.tsx'), 'utf8');
-  assert.ok(mark.includes('bg-white'), 'placa branca de apresentação — fundo branco do arquivo continua branco');
-  assert.ok(mark.includes("filter: 'none'") && mark.includes("mixBlendMode: 'normal'"), 'imagem protegida contra filtro/blend');
-  assert.ok(mark.includes('object-contain object-center'), 'object-fit contain centralizado, sem corte nem distorção');
   const markNoComments = mark.replace(/\/\/[^\n]*/g, '').replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.ok(mark.includes('h-8 w-8') && mark.includes('h-10 w-10') && mark.includes('h-12 w-12') && mark.includes('h-16 w-16') && mark.includes('h-20 w-20'), 'todos os tamanhos são 1:1 (mesma moldura quadrada para todas as instituições)');
+  assert.ok(!/aspect-\[|(^|[^a-z])w-(2[4-9]|[3-9][0-9])(?![0-9])/.test(markNoComments) && !markNoComments.includes('wide') && !markNoComments.includes('layout'), 'nenhuma moldura retangular/banner/faixa horizontal — quem se ajusta é a arte');
+  assert.ok(mark.includes('object-cover object-center'), 'arte full-bleed preenchendo o quadrado inteiro (como iFood/KEETA art)');
+  assert.ok(mark.includes("clipPath: 'inset(0 round 22%)'"), 'cantos arredondados idênticos ao BrandMark (inset 0 round 22%)');
+  assert.ok(mark.includes("filter: 'none'") && mark.includes("mixBlendMode: 'normal'"), 'imagem protegida contra filtro/blend');
   assert.ok(!/(mix-blend|blend-|backdrop-|brightness-|grayscale|invert|sepia|saturate|contrast-|opacity-)/.test(markNoComments), 'nenhuma classe de efeito visual sobre a imagem no componente');
   assert.ok(!/(brightness-|grayscale|invert|mix-blend|blend-)/.test(source), 'nenhum efeito visual sobre logotipos na tela banking');
   assert.ok(!/InstitutionMark[\s\S]{0,400}?group-hover:scale/.test(source), 'marca sem zoom/escala no hover — imagem exibida intocada');
-  // Os arquivos finais são derivadas tratadas (margens recortadas/ampliadas) dos originais preservados — provado em lib/banking.test.mjs.
+  // Os arquivos finais são derivadas quadradas full-bleed dos originais preservados — provado em lib/banking.test.mjs.
   assert.ok(source.includes("from '../../components/banking/institution-mark'"), 'a tela usa a marca compartilhada');
-  assert.ok(mark.includes('aspect-[12/5]') && mark.includes('data-layout'), 'faixa horizontal 12:5 para os banners (Caixa, Inter Empresas, PagBank)');
-  assert.ok(source.includes('layout={institution.logoLayout}'), 'faixa de cartões, catálogo e painel PJ respeitam o layout do catálogo');
-  assert.ok(source.includes("layout={formInstitution?.logoLayout ?? 'square'}"), 'seletor do cadastro de conta respeita o layout');
+  assert.ok(source.includes('bg={institution.markBg}') && !source.includes('logoLayout'), 'tela usa a cor oficial da marca no tile e o catálogo sem layout alternativo');
+  const commandCenter = readFileSync(join(here, '../command-center/page.tsx'), 'utf8');
+  assert.ok(commandCenter.includes("from '../../components/banking/institution-mark'") && !commandCenter.includes('function BankLogoTile'), 'command-center usa o MESMO componente de marca (sem implementação duplicada)');
 });
 
 test('rodada 15 §4.2: "Adicionar conta" abre o cadastro de conta — NUNCA o DDA', () => {

@@ -1,57 +1,41 @@
-// Marca oficial da instituição bancária (RM Conexão Bancária) — moldura RM preservada + arte tratada.
-// Escopo 22/12/2026 (rodada 21): os arquivos de /public/brands são DERIVADAS TRATADAS (margens externas recortadas,
-// arte ampliada e centralizada preservando a proporção, fundo uniforme) dos originais preservados em
-// docs/RM-CONEXAO-BANCARIA/logos-recebidos. A moldura RM (preta/dourada) permanece; a imagem nunca recebe
-// filtro/blend/opacidade/sombra — apenas `object-fit: contain` + `object-position: center` sobre placa branca.
-// `layout`: 'square' = moldura quadrada (11 marcas, arte 512x512); 'wide' = faixa horizontal 12:5 (Caixa,
-// Inter Empresas e PagBank, arte 768x320) que ocupa a largura da apresentação sem ser espremida em quadrado.
+// Marca oficial da instituição bancária (RM Conexão Bancária) — MOLDURA QUADRADA FIXA + padrão BrandMark do RM Connect.
+// Escopo 22/12/2026 (rodada 22): TODAS as 14 instituições usam a MESMA moldura QUADRADA 1:1 — nunca retângulo ou
+// banner (Caixa, Inter Empresas e PagBank também ficam no quadrado; quem se ajusta é a arte). O enquadramento e o
+// comportamento reproduzem o padrão já aprovado no RM Connect (BrandMark de iFood/KEETA/Delivery Much/Helpness `art`):
+// tile quadrado na cor da própria marca (`bg` = fundo oficial da arte) com a arte full-colour preenchendo o quadrado
+// inteiro (`object-cover`) e cantos arredondados iguais (`clipPath: inset(0 round 22%)`). As derivadas de
+// /public/brands já vêm quadradas 512x512 full-bleed (originais preservados em docs/RM-CONEXAO-BANCARIA/logos-recebidos).
+// A moldura dourada do RM permanece como moldura; nenhum filtro/blend/opacidade é aplicado à imagem.
 export type InstitutionMarkSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl';
-export type InstitutionMarkLayout = 'square' | 'wide';
 
-const MARK_SIZES: Record<InstitutionMarkSize, { box: string; frame: string; pad: string; inner: string; word: string }> = {
-  xs: { box: 'h-8 w-8', frame: 'p-[2px]', pad: 'p-[8%]', inner: 'rounded-[8px]', word: 'text-[6px]' },
-  sm: { box: 'h-10 w-10', frame: 'p-[2px]', pad: 'p-[8%]', inner: 'rounded-[10px]', word: 'text-[8px]' },
-  md: { box: 'h-12 w-12', frame: 'p-[3px]', pad: 'p-[8%]', inner: 'rounded-[11px]', word: 'text-[9px]' },
-  lg: { box: 'h-16 w-16', frame: 'p-[3px]', pad: 'p-[8%]', inner: 'rounded-[14px]', word: 'text-[11px]' },
-  xl: { box: 'h-20 w-20', frame: 'p-1', pad: 'p-[8%]', inner: 'rounded-[18px]', word: 'text-xs' },
+const MARK_SIZES: Record<InstitutionMarkSize, { box: string; frame: string; inner: string; word: string }> = {
+  xs: { box: 'h-8 w-8', frame: 'p-[2px]', inner: 'rounded-[8px]', word: 'text-[6px]' },
+  sm: { box: 'h-10 w-10', frame: 'p-[2px]', inner: 'rounded-[10px]', word: 'text-[8px]' },
+  md: { box: 'h-12 w-12', frame: 'p-[3px]', inner: 'rounded-[11px]', word: 'text-[9px]' },
+  lg: { box: 'h-16 w-16', frame: 'p-[3px]', inner: 'rounded-[14px]', word: 'text-[11px]' },
+  xl: { box: 'h-20 w-20', frame: 'p-1', inner: 'rounded-[18px]', word: 'text-xs' },
 };
 
-// Faixas horizontais (12:5): a largura define o tamanho e a altura vem da proporção — o banner preenche a faixa.
-const WIDE_SIZES: Record<InstitutionMarkSize, { box: string; frame: string; inner: string; word: string }> = {
-  xs: { box: 'w-16 aspect-[12/5]', frame: 'p-[2px]', inner: 'rounded-[6px]', word: 'text-[6px]' },
-  sm: { box: 'w-20 aspect-[12/5]', frame: 'p-[2px]', inner: 'rounded-[7px]', word: 'text-[8px]' },
-  md: { box: 'w-24 aspect-[12/5]', frame: 'p-[3px]', inner: 'rounded-[9px]', word: 'text-[9px]' },
-  lg: { box: 'w-32 aspect-[12/5]', frame: 'p-[3px]', inner: 'rounded-[11px]', word: 'text-[11px]' },
-  xl: { box: 'w-40 aspect-[12/5]', frame: 'p-1', inner: 'rounded-[14px]', word: 'text-xs' },
-};
-
-export function InstitutionMark({ label, logo, accent, size = 'md', layout = 'square', className = '' }: { label: string; logo: string | null; accent: string | null; size?: InstitutionMarkSize; layout?: InstitutionMarkLayout; className?: string }) {
-  const wide = layout === 'wide';
+export function InstitutionMark({ label, logo, accent, bg = '#FFFFFF', size = 'md', className = '' }: { label: string; logo: string | null; accent: string | null; bg?: string; size?: InstitutionMarkSize; className?: string }) {
   const s = MARK_SIZES[size];
-  const w = WIDE_SIZES[size];
-  const box = wide ? w.box : s.box;
-  const frame = wide ? w.frame : s.frame;
-  const inner = wide ? w.inner : s.inner;
-  const word = wide ? w.word : s.word;
   return (
     <span
-      className={`relative inline-flex shrink-0 items-center justify-center bg-gradient-to-br from-amber-300/70 via-amber-500/20 to-amber-300/40 shadow-[0_14px_30px_-16px_rgba(0,0,0,0.95)] ${box} ${frame} ${inner} ${className}`}
+      className={`relative inline-flex shrink-0 items-center justify-center bg-gradient-to-br from-amber-300/70 via-amber-500/20 to-amber-300/40 shadow-[0_14px_30px_-16px_rgba(0,0,0,0.95)] ${s.box} ${s.frame} ${s.inner} ${className}`}
       aria-label={label}
       data-institution-mark={label}
-      data-layout={wide ? 'wide' : 'square'}
     >
-      <span className={`flex h-full w-full items-center justify-center overflow-hidden bg-white ${inner} ${wide ? '' : s.pad}`}>
+      <span className={`flex h-full w-full items-center justify-center overflow-hidden ${s.inner}`} style={{ backgroundColor: logo ? bg : '#FFFFFF' }}>
         {logo ? (
-          // eslint-disable-next-line @next/next/no-img-element -- official brand asset from /public/brands (derivada tratada)
+          // eslint-disable-next-line @next/next/no-img-element -- official brand artwork from /public/brands (full-bleed, padrão BrandMark art)
           <img
             src={logo}
             alt={label}
             draggable={false}
-            className="block h-full w-full object-contain object-center"
-            style={{ filter: 'none', mixBlendMode: 'normal', opacity: 1, background: 'transparent' }}
+            className="block h-full w-full object-cover object-center"
+            style={{ filter: 'none', mixBlendMode: 'normal', opacity: 1, clipPath: 'inset(0 round 22%)' }}
           />
         ) : (
-          <span className={`max-w-full truncate text-center font-black uppercase leading-tight tracking-tight ${word}`} style={{ color: accent ?? '#1f2937' }}>{label}</span>
+          <span className={`max-w-full truncate px-1 text-center font-black uppercase leading-tight tracking-tight ${s.word}`} style={{ color: accent ?? '#1f2937' }}>{label}</span>
         )}
       </span>
     </span>

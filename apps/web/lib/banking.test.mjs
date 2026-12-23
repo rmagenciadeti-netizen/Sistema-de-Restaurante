@@ -8,22 +8,29 @@ import { BANK_INSTITUTIONS, bankInstitution, matchBankInstitution, connectionSta
 const brandsDir = fileURLToPath(new URL('../public/brands/', import.meta.url));
 const receivedDir = fileURLToPath(new URL('../../../docs/RM-CONEXAO-BANCARIA/logos-recebidos/', import.meta.url));
 
-// Escopo 22/12/2026 (rodada 21): slug -> [derivada tratada em public/brands, layout, original preservado em logos-recebidos].
+// Escopo 22/12/2026 (rodada 22): slug -> [derivada QUADRADA 512x512 em public/brands, original preservado em logos-recebidos].
 const OFFICIAL_LOGOS = {
-  bb: ['bb.png', 'square', 'Banco do Brasil.png'],
-  bradesco: ['bradesco.png', 'square', 'Bradesco.jpg'],
-  btg: ['btg.png', 'square', 'btg pactual.png'],
-  c6: ['c6.png', 'square', 'c6 bank.jpg'],
-  caixa: ['caixa.webp', 'wide', 'caixa.webp'],
-  inter: ['inter-empresas.png', 'wide', 'inter.jpg'],
-  itau: ['itau.png', 'square', 'Itau.png'],
-  mercadopago: ['mercado-pago.png', 'square', 'mercado pago.png'],
-  nubank: ['nubank.png', 'square', 'nubank.png'],
-  pagbank: ['pagbank.webp', 'wide', 'pagbank.jpg'],
-  picpay: ['picpay.png', 'square', 'PicPay.png'],
-  santander: ['santander.png', 'square', 'Santander.png'],
-  sicoob: ['sicoob.png', 'square', 'Sicoob.jpg'],
-  sicredi: ['sicredi.png', 'square', 'sicredi.jpg'],
+  bb: ['bb.png', 'Banco do Brasil.png'],
+  bradesco: ['bradesco.png', 'Bradesco.jpg'],
+  btg: ['btg.png', 'btg pactual.png'],
+  c6: ['c6.png', 'c6 bank.jpg'],
+  caixa: ['caixa.webp', 'caixa.webp'],
+  inter: ['inter-empresas.png', 'inter.jpg'],
+  itau: ['itau.png', 'Itau.png'],
+  mercadopago: ['mercado-pago.png', 'mercado pago.png'],
+  nubank: ['nubank.png', 'nubank.png'],
+  pagbank: ['pagbank.webp', 'pagbank.jpg'],
+  picpay: ['picpay.png', 'PicPay.png'],
+  santander: ['santander.png', 'Santander.png'],
+  sicoob: ['sicoob.png', 'Sicoob.jpg'],
+  sicredi: ['sicredi.png', 'sicredi.jpg'],
+};
+
+// Cor oficial de fundo de cada marca (tile do padrão BrandMark) — 14 marcas, nenhuma em branco/preto genérico.
+const MARK_BG = {
+  sicredi: '#FFFFFF', sicoob: '#0D4D5C', bb: '#EDEA37', caixa: '#023DF5', itau: '#FF6200', bradesco: '#D20252',
+  santander: '#FFFFFF', inter: '#FFFFFF', nubank: '#820AD1', c6: '#222120', btg: '#01226A',
+  mercadopago: '#FFFFFF', pagbank: '#5EBC4C', picpay: '#013E27',
 };
 
 // SHA-256 dos 14 arquivos ORIGINAIS recebidos do proprietário (prova de que os originais nunca são alterados).
@@ -64,21 +71,22 @@ test('banking: all fourteen institutions are registered, each with a display nam
     assert.ok(institution.label.length > 0 && institution.wordmark.length > 0);
     assert.ok(institution.logo, `${institution.slug} tem logotipo oficial`);
     assert.match(institution.logo, /^\/brands\/[a-z0-9-]+\.(png|jpg|jpeg|webp)$/, `${institution.slug} points at a shipped brand file`);
-    assert.equal(institution.logoLayout, OFFICIAL_LOGOS[institution.slug][1], `${institution.slug} tem layout de marca definido`);
+    assert.equal(institution.markBg, MARK_BG[institution.slug], `${institution.slug} tem a cor oficial da marca para o tile`);
+    assert.match(institution.markBg, /^#[0-9A-F]{6}$/, `${institution.slug}: cor do tile em hexadecimal`);
+    assert.equal('logoLayout' in institution, false, `${institution.slug}: moldura única quadrada (sem layout alternativo)`);
   }
   assert.ok(bankInstitution('itau')?.accent, 'Itaú has its unmistakable official orange');
   assert.equal(bankInstitution('nubank')?.logo, '/brands/nubank.png');
   assert.equal(bankInstitution('inter')?.logo, '/brands/inter-empresas.png', 'Inter Empresas (PJ), not Inter PF');
 });
 
-test('banking: 14 derivadas tratadas (11 quadradas 512x512 + 3 faixas 768x320) e originais preservados em logos-recebidos', () => {
+test('banking: as 14 derivadas são QUADRADAS 512x512 (moldura 1:1 para todas) e os originais seguem intactos', () => {
   assert.equal(Object.keys(OFFICIAL_LOGOS).length, 14);
-  const square = [], wide = [];
-  for (const [slug, [file, layout, original]] of Object.entries(OFFICIAL_LOGOS)) {
+  assert.equal(Object.keys(MARK_BG).length, 14);
+  for (const [slug, [file, original]] of Object.entries(OFFICIAL_LOGOS)) {
     const institution = bankInstitution(slug);
     assert.ok(institution, `${slug} existe no catálogo`);
     assert.equal(institution.logo, `/brands/${file}`, `${slug} aponta para a derivada ${file}`);
-    assert.equal(institution.logoLayout, layout, `${slug} usa o layout ${layout}`);
     const derivedPath = `${brandsDir}${file}`;
     const originalPath = `${receivedDir}${original}`;
     assert.ok(existsSync(derivedPath), `${file} existe em public/brands`);
@@ -90,11 +98,8 @@ test('banking: 14 derivadas tratadas (11 quadradas 512x512 + 3 faixas 768x320) e
     assert.ok(!derived.equals(originalBuf), `${file} é derivada tratada (não é cópia crua do original)`);
     const size = imageSize(derived);
     assert.ok(size, `${file} tem assinatura de imagem válida`);
-    if (layout === 'square') { square.push(slug); assert.deepEqual([size.width, size.height], [512, 512], `${file} quadrada 512x512`); }
-    else { wide.push(slug); assert.deepEqual([size.width, size.height], [768, 320], `${file} faixa horizontal 12:5 768x320`); }
+    assert.deepEqual([size.width, size.height], [512, 512], `${file} é quadrada 512x512 (mesma moldura 1:1 para todas)`);
   }
-  assert.equal(square.length, 11, '11 marcas quadradas');
-  assert.deepEqual(wide.sort(), ['caixa', 'inter', 'pagbank'], '3 faixas horizontais (Caixa, Inter Empresas, PagBank)');
 });
 
 test('banking: a free-text bank name matches its institution accent-insensitively', () => {

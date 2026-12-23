@@ -1,9 +1,11 @@
-// Tratamento dos 14 logotipos oficiais (escopo 22/12/2026, rodada 21) — script de referência do procedimento aplicado.
+// Tratamento dos 14 logotipos oficiais (escopo 22/12/2026, rodada 22) — script de referência do procedimento aplicado.
 // Uso (da raiz do repositório, dependências instaladas): `node docs/RM-CONEXAO-BANCARIA/tratamento-logotipos.mjs`
 // Entrada: docs/RM-CONEXAO-BANCARIA/logos-recebidos/* (originais preservados — nunca são alterados)
-// Saída:   apps/web/public/brands/* (derivadas: 11 quadradas 512x512 + 3 faixas horizontais 12:5 768x320)
-// Regras: recorte da área útil (margens externas), ampliação individual preservando a proporção, centralização exata
-// e fundo uniforme (branco do arquivo, cor sólida da marca ou continuação da degradação pelas colunas de borda).
+// Saída:   apps/web/public/brands/* — TODAS quadradas 512x512 full-bleed (moldura 1:1 para todas as instituições,
+//          padrão BrandMark do RM Connect: arte = quadrado inteiro). Cantos brancos de ícones arredondados são
+//          preenchidos com a própria cor da marca (Sicoob, Itaú, Nubank, C6); banners (Caixa, PagBank) são compostos
+//          no quadrado por recorte central mantendo a marca inteira e sem deformar; BTG/PicPay têm a marca ampliada
+//          sobre a cor original; Santander/Mercado Pago/Sicredi/Inter mantêm o branco próprio do arquivo.
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -14,97 +16,130 @@ const require = createRequire(`${WT}/package.json`);
 const sharp = require('sharp');
 const SRC = `${WT}/docs/RM-CONEXAO-BANCARIA/logos-recebidos`;
 const OUT = `${WT}/apps/web/public/brands`;
-const SQ = 512, WD_W = 768, WD_H = 320;
+const S = 512;
+const WHITE = { r: 255, g: 255, b: 255 };
 const RECIPES = [
-  { slug: 'sicredi', out: 'sicredi.png', src: 'sicredi.jpg', group: 'square', kind: 'white' },
-  { slug: 'sicoob', out: 'sicoob.png', src: 'Sicoob.jpg', group: 'square', kind: 'tile' },
-  { slug: 'bb', out: 'bb.png', src: 'Banco do Brasil.png', group: 'square', kind: 'tile' },
-  { slug: 'itau', out: 'itau.png', src: 'Itau.png', group: 'square', kind: 'tile-trim' },
-  { slug: 'bradesco', out: 'bradesco.png', src: 'Bradesco.jpg', group: 'square', kind: 'tile' },
-  { slug: 'santander', out: 'santander.png', src: 'Santander.png', group: 'square', kind: 'white' },
-  { slug: 'nubank', out: 'nubank.png', src: 'nubank.png', group: 'square', kind: 'tile' },
-  { slug: 'c6', out: 'c6.png', src: 'c6 bank.jpg', group: 'square', kind: 'tile' },
-  { slug: 'btg', out: 'btg.png', src: 'btg pactual.png', group: 'square', kind: 'flat-mark', fill: [1, 34, 106] },
-  { slug: 'mercadopago', out: 'mercado-pago.png', src: 'mercado pago.png', group: 'square', kind: 'white' },
-  { slug: 'picpay', out: 'picpay.png', src: 'PicPay.png', group: 'square', kind: 'flat-mark', fill: [1, 62, 39] },
-  { slug: 'caixa', out: 'caixa.webp', src: 'caixa.webp', group: 'wide', kind: 'banner' },
-  { slug: 'inter', out: 'inter-empresas.png', src: 'inter.jpg', group: 'wide', kind: 'white' },
-  { slug: 'pagbank', out: 'pagbank.webp', src: 'pagbank.jpg', group: 'wide', kind: 'banner' },
+  { slug: 'sicredi', out: 'sicredi.png', src: 'sicredi.jpg', kind: 'white' },
+  { slug: 'sicoob', out: 'sicoob.png', src: 'Sicoob.jpg', kind: 'corner-fill' },
+  { slug: 'bb', out: 'bb.png', src: 'Banco do Brasil.png', kind: 'tile' },
+  { slug: 'caixa', out: 'caixa.webp', src: 'caixa.webp', kind: 'banner-square' },
+  { slug: 'itau', out: 'itau.png', src: 'Itau.png', kind: 'corner-fill-trim' },
+  { slug: 'bradesco', out: 'bradesco.png', src: 'Bradesco.jpg', kind: 'tile' },
+  { slug: 'santander', out: 'santander.png', src: 'Santander.png', kind: 'white' },
+  { slug: 'inter', out: 'inter-empresas.png', src: 'inter.jpg', kind: 'white' },
+  { slug: 'nubank', out: 'nubank.png', src: 'nubank.png', kind: 'corner-fill' },
+  { slug: 'c6', out: 'c6.png', src: 'c6 bank.jpg', kind: 'corner-fill' },
+  { slug: 'btg', out: 'btg.png', src: 'btg pactual.png', kind: 'flat-mark', fill: [1, 34, 106] },
+  { slug: 'mercadopago', out: 'mercado-pago.png', src: 'mercado pago.png', kind: 'white' },
+  { slug: 'pagbank', out: 'pagbank.webp', src: 'pagbank.jpg', kind: 'banner-square' },
+  { slug: 'picpay', out: 'picpay.png', src: 'PicPay.png', kind: 'flat-mark', fill: [1, 62, 39] },
 ];
-const raw = async (buf) => { const r = await sharp(buf).ensureAlpha().raw().toBuffer({ resolveWithObject: true }); return { data: r.data, w: r.info.width, h: r.info.height, ch: r.info.channels }; };
-const pxAt = (img, x, y) => { const i = (y * img.w + x) * img.ch; return [img.data[i], img.data[i + 1], img.data[i + 2], img.data[i + 3]]; };
+const rawOf = async buf => { const r = await sharp(buf).ensureAlpha().raw().toBuffer({ resolveWithObject: true }); return { data: r.data, w: r.info.width, h: r.info.height }; };
+const rawPng = (data, w, h) => sharp(data, { raw: { width: w, height: h, channels: 4 } }).png().toBuffer();
+const diff = (a, b, T) => Math.abs(a[0] - b[0]) > T || Math.abs(a[1] - b[1]) > T || Math.abs(a[2] - b[2]) > T;
 const bboxOf = (img, isContent) => {
   let minX = img.w, minY = img.h, maxX = -1, maxY = -1;
-  for (let y = 0; y < img.h; y++) for (let x = 0; x < img.w; x++) if (isContent(pxAt(img, x, y))) { if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y; }
+  const px = (x, y) => { const i = (y * img.w + x) * 4; return [img.data[i], img.data[i + 1], img.data[i + 2], img.data[i + 3]]; };
+  for (let y = 0; y < img.h; y++) for (let x = 0; x < img.w; x++) if (isContent(px(x, y))) { if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y; }
   return maxX < 0 ? null : { left: minX, top: minY, width: maxX - minX + 1, height: maxY - minY + 1 };
 };
-const diff = (a, b, T) => Math.abs(a[0] - b[0]) > T || Math.abs(a[1] - b[1]) > T || Math.abs(a[2] - b[2]) > T;
-const report = [];
-const originals = {};
-const WHITE = { r: 255, g: 255, b: 255 };
+// Preenche com a cor da marca os cantos claros/brancos conectados às bordas (ícones arredondados sobre branco).
+function fillCorners(data, w, h) {
+  const idx = (x, y) => (y * w + x) * 4;
+  const samples = [];
+  for (const [x, y] of [[w >> 1, 4], [w >> 1, h - 5], [4, h >> 1], [w - 5, h >> 1]]) {
+    const i = idx(x, y); const c = [data[i], data[i + 1], data[i + 2]];
+    if (!(c[0] > 200 && c[1] > 200 && c[2] > 200)) samples.push(c);
+  }
+  const brand = [0, 1, 2].map(k => Math.round(samples.reduce((s, c) => s + c[k], 0) / Math.max(1, samples.length)));
+  const visited = new Uint8Array(w * h);
+  const isWhiteish = (x, y) => { const i = idx(x, y); const r = data[i], g = data[i + 1], b = data[i + 2]; const mn = Math.min(r, g, b), mx = Math.max(r, g, b); return mn > 110 && (mx - mn) < 110; };
+  const stack = [];
+  for (const [x, y] of [[0, 0], [w - 1, 0], [0, h - 1], [w - 1, h - 1]]) if (isWhiteish(x, y)) { stack.push([x, y]); visited[y * w + x] = 1; }
+  let filled = 0;
+  while (stack.length) {
+    const [x, y] = stack.pop(); const i = idx(x, y);
+    data[i] = brand[0]; data[i + 1] = brand[1]; data[i + 2] = brand[2]; data[i + 3] = 255; filled++;
+    for (const [nx, ny] of [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]]) {
+      if (nx < 0 || ny < 0 || nx >= w || ny >= h || visited[ny * w + nx]) continue;
+      if (isWhiteish(nx, ny)) { visited[ny * w + nx] = 1; stack.push([nx, ny]); }
+    }
+  }
+  return { brand, filled };
+}
+const hex = c => '#' + c.slice(0, 3).map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('').toUpperCase();
+const report = []; const marks = {}; const originals = {};
 for (const r of RECIPES) {
   const srcBuf = readFileSync(`${SRC}/${r.src}`);
   originals[r.src] = createHash('sha256').update(srcBuf).digest('hex');
   const meta = await sharp(srcBuf).metadata();
-  const img = await raw(srcBuf);
-  const W = r.group === 'square' ? SQ : WD_W, H = r.group === 'square' ? SQ : WD_H;
+  const srcRaw = await rawOf(srcBuf);
   let pipeline;
   if (r.kind === 'tile') {
-    pipeline = sharp(srcBuf).resize(W, H, { fit: 'fill' }).flatten({ background: WHITE });
-    report.push(`${r.slug}: tile ${meta.width}x${meta.height} -> ${W}x${H} (full-bleed, sem recorte)`);
-  } else if (r.kind === 'tile-trim') {
-    const bg = pxAt(img, 0, 0);
-    const box = bboxOf(img, p => p[3] >= 8 && diff(p, bg, 26));
-    const cut = await sharp(srcBuf).extract(box).png().toBuffer();
-    pipeline = sharp(cut).resize(W, H, { fit: 'contain', background: { ...WHITE, alpha: 1 } }).flatten({ background: WHITE });
-    report.push(`${r.slug}: tile-trim bbox=${box.left},${box.top} ${box.width}x${box.height} (de ${img.w}x${img.h}) -> contido em ${W}x${H}`);
+    pipeline = sharp(srcBuf).resize(S, S, { fit: 'fill' }).flatten({ background: WHITE });
+    report.push(`${r.slug}: tile full-bleed ${meta.width}x${meta.height} -> ${S}x${S}`);
+  } else if (r.kind === 'corner-fill' || r.kind === 'corner-fill-trim') {
+    let buf = srcBuf; let w = srcRaw.w, h = srcRaw.h; let raw = srcRaw.data;
+    if (r.kind === 'corner-fill-trim') {
+      const box = bboxOf(srcRaw, p => p[3] >= 8 && !(p[0] > 244 && p[1] > 244 && p[2] > 244));
+      buf = await sharp(srcBuf).extract(box).png().toBuffer();
+      const rr = await rawOf(buf); raw = rr.data; w = rr.w; h = rr.h;
+      report.push(`${r.slug}: recorte da área útil ${box.width}x${box.height} (de ${srcRaw.w}x${srcRaw.h})`);
+    }
+    const { brand, filled } = fillCorners(raw, w, h);
+    const fixed = await rawPng(raw, w, h);
+    pipeline = sharp(fixed).resize(S, S, { fit: 'fill' }).flatten({ background: WHITE });
+    report.push(`${r.slug}: cantos brancos preenchidos com rgb(${brand.join(',')}) — ${filled}px -> ${S}x${S}`);
   } else if (r.kind === 'white') {
     const whitePx = [255, 255, 255, 255];
-    const box = bboxOf(img, p => p[3] >= 8 && diff(p, whitePx, 24) && !(p[0] > 244 && p[1] > 244 && p[2] > 244));
+    const box = bboxOf(srcRaw, p => p[3] >= 8 && diff(p, whitePx, 24) && !(p[0] > 244 && p[1] > 244 && p[2] > 244));
     const trimmed = await sharp(srcBuf).extract(box).png().toBuffer();
-    const maxW = Math.round(W * 0.95), maxH = Math.round(H * (r.group === 'square' ? 0.95 : 0.92));
-    const art = await sharp(trimmed).resize(maxW, maxH, { fit: 'inside', kernel: 'lanczos3' }).png().toBuffer({ resolveWithObject: true });
-    pipeline = sharp({ create: { width: W, height: H, channels: 4, background: { ...WHITE, alpha: 1 } } })
-      .composite([{ input: art.data, left: Math.round((W - art.info.width) / 2), top: Math.round((H - art.info.height) / 2) }]).flatten({ background: WHITE });
-    report.push(`${r.slug}: white bbox=${box.left},${box.top} ${box.width}x${box.height} (de ${img.w}x${img.h}) -> arte ${art.info.width}x${art.info.height} em ${W}x${H}`);
+    const maxDim = Math.round(S * 0.95);
+    const art = await sharp(trimmed).resize(maxDim, maxDim, { fit: 'inside', kernel: 'lanczos3' }).png().toBuffer({ resolveWithObject: true });
+    pipeline = sharp({ create: { width: S, height: S, channels: 4, background: { ...WHITE, alpha: 1 } } })
+      .composite([{ input: art.data, left: Math.round((S - art.info.width) / 2), top: Math.round((S - art.info.height) / 2) }]).flatten({ background: WHITE });
+    report.push(`${r.slug}: fundo branco próprio — arte ${art.info.width}x${art.info.height} centralizada em ${S}x${S}`);
   } else if (r.kind === 'flat-mark') {
     const fill = r.fill;
-    const bgPx = pxAt(img, 0, 0);
-    const box = bboxOf(img, p => p[3] >= 8 && diff(p, bgPx, 24));
-    const pad = 2;
-    const l = Math.max(0, box.left - pad), t = Math.max(0, box.top - pad);
-    const cropBox = { left: l, top: t, width: Math.min(img.w - l, box.width + pad * 2), height: Math.min(img.h - t, box.height + pad * 2) };
+    const bgPx = [srcRaw.data[0], srcRaw.data[1], srcRaw.data[2], srcRaw.data[3]];
+    const box = bboxOf(srcRaw, p => p[3] >= 8 && diff(p, bgPx, 24));
+    const l = Math.max(0, box.left - 2), t = Math.max(0, box.top - 2);
+    const cropBox = { left: l, top: t, width: Math.min(srcRaw.w - l, box.width + 4), height: Math.min(srcRaw.h - t, box.height + 4) };
     const trimmed = await sharp(srcBuf).extract(cropBox).png().toBuffer();
-    const art = await sharp(trimmed).resize(Math.round(W * 0.94), Math.round(H * 0.94), { fit: 'inside', kernel: 'lanczos3' }).png().toBuffer({ resolveWithObject: true });
-    pipeline = sharp({ create: { width: W, height: H, channels: 4, background: { r: fill[0], g: fill[1], b: fill[2], alpha: 1 } } })
-      .composite([{ input: art.data, left: Math.round((W - art.info.width) / 2), top: Math.round((H - art.info.height) / 2) }]).flatten({ background: { r: fill[0], g: fill[1], b: fill[2] } });
-    report.push(`${r.slug}: flat-mark bbox=${box.left},${box.top} ${box.width}x${box.height} cor=rgb(${fill.join(',')}) -> arte ${art.info.width}x${art.info.height} em ${W}x${H}`);
-  } else if (r.kind === 'banner') {
-    const scaled = await sharp(srcBuf).resize(WD_W, WD_H, { fit: 'inside', kernel: 'lanczos3' }).png().toBuffer({ resolveWithObject: true });
-    const sw = scaled.info.width, sh = scaled.info.height;
-    const gapL = Math.floor((WD_W - sw) / 2), gapR = WD_W - sw - gapL, top = Math.round((WD_H - sh) / 2);
-    const stripW = Math.min(24, sw);
-    const leftStrip = await sharp(scaled.data).extract({ left: 0, top: 0, width: stripW, height: sh }).resize(gapL || 1, sh, { fit: 'fill', kernel: 'cubic' }).png().toBuffer();
-    const rightStrip = await sharp(scaled.data).extract({ left: sw - stripW, top: 0, width: stripW, height: sh }).resize(gapR || 1, sh, { fit: 'fill', kernel: 'cubic' }).png().toBuffer();
-    const comps = [];
-    if (gapL > 0) comps.push({ input: leftStrip, left: 0, top });
-    comps.push({ input: scaled.data, left: gapL, top });
-    if (gapR > 0) comps.push({ input: rightStrip, left: gapL + sw, top });
-    pipeline = sharp({ create: { width: WD_W, height: WD_H, channels: 4, background: { ...WHITE, alpha: 1 } } }).composite(comps).flatten({ background: WHITE });
-    report.push(`${r.slug}: banner ${meta.width}x${meta.height} -> ${sw}x${sh} + continuação lateral ${gapL}/${gapR}px = ${WD_W}x${WD_H}`);
+    const art = await sharp(trimmed).resize(Math.round(S * 0.94), Math.round(S * 0.94), { fit: 'inside', kernel: 'lanczos3' }).png().toBuffer({ resolveWithObject: true });
+    pipeline = sharp({ create: { width: S, height: S, channels: 4, background: { r: fill[0], g: fill[1], b: fill[2], alpha: 1 } } })
+      .composite([{ input: art.data, left: Math.round((S - art.info.width) / 2), top: Math.round((S - art.info.height) / 2) }]).flatten({ background: { r: fill[0], g: fill[1], b: fill[2] } });
+    report.push(`${r.slug}: marca ${box.width}x${box.height} ampliada para ${art.info.width}x${art.info.height} sobre rgb(${fill.join(',')}) em ${S}x${S}`);
+  } else if (r.kind === 'banner-square') {
+    const img = srcRaw;
+    let minX = img.w, minY = img.h, maxX = -1, maxY = -1;
+    for (let y = 0; y < img.h; y++) for (let x = 0; x < img.w; x++) {
+      const i = (y * img.w + x) * 4; const rr = img.data[i], gg = img.data[i + 1], bb = img.data[i + 2];
+      const whiteish = rr > 170 && gg > 170 && bb > 170;
+      const orange = rr > 190 && gg > 90 && gg < 190 && bb < 90;
+      const yellow = rr > 200 && gg > 180 && bb < 140;
+      if (whiteish || orange || yellow) { if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y; }
+    }
+    const side = img.h;
+    const x0 = Math.round((img.w - side) / 2);
+    const marginL = minX - x0, marginR = x0 + side - 1 - maxX;
+    if (marginL < 8 || marginR < 8) throw new Error(`${r.slug}: corte quadrado encostaria na marca (margens ${marginL}/${marginR})`);
+    const cut = await sharp(srcBuf).extract({ left: x0, top: 0, width: side, height: side }).png().toBuffer();
+    pipeline = sharp(cut).resize(S, S, { fit: 'fill' }).flatten({ background: WHITE });
+    report.push(`${r.slug}: banner ${img.w}x${img.h} — quadrado central ${side}x${side} (x ${x0}..${x0 + side - 1}; marca ${maxX - minX + 1}x${maxY - minY + 1}, margens ${marginL}/${marginR}px) -> ${S}x${S}, fundo próprio`);
   }
   const outBuf = r.out.endsWith('.webp')
     ? await pipeline.webp({ quality: 92, effort: 6 }).toBuffer()
     : await pipeline.png({ compressionLevel: 9 }).toBuffer();
   writeFileSync(`${OUT}/${r.out}`, outBuf);
   const om = await sharp(outBuf).metadata();
-  report.push(`  => ${r.out} ${om.width}x${om.height} ${om.format} ${outBuf.length}B`);
-  const oimg = await raw(outBuf);
-  const corner = pxAt(oimg, 0, 0);
-  const nearWhite = p => p[0] > 244 && p[1] > 244 && p[2] > 244;
-  const ob = bboxOf(oimg, p => p[3] >= 8 && !nearWhite(p) && diff(p, corner, 22));
-  if (ob) report.push(`  fill: arte ${ob.width}x${ob.height} (${(ob.width / oimg.w * 100).toFixed(1)}% larg x ${(ob.height / oimg.h * 100).toFixed(1)}% alt; area ${(ob.width * ob.height / (oimg.w * oimg.h) * 100).toFixed(1)}%)`);
-  else report.push('  fill: full-bleed (arte = quadro inteiro)');
+  const o = await rawOf(outBuf);
+  const at = (x, y) => { const i = (y * o.w + x) * 4; return [o.data[i], o.data[i + 1], o.data[i + 2]]; };
+  const corners = [at(0, 0), at(o.w - 1, 0), at(0, o.h - 1), at(o.w - 1, o.h - 1)];
+  const mids = [at(o.w >> 1, 6), at(o.w >> 1, o.h - 7), at(6, o.h >> 1), at(o.w - 7, o.h >> 1)];
+  const bg = [0, 1, 2].map(k => Math.round(mids.reduce((s, c) => s + c[k], 0) / mids.length));
+  marks[r.slug] = hex(bg);
+  report.push(`  => ${r.out} ${om.width}x${om.height} ${om.format} ${outBuf.length}B | markBg=${hex(bg)} | cantos=${corners.map(c => c.join(',')).join(' | ')}`);
 }
-writeFileSync(`${tmpdir()}/cb_process.txt`, report.join('\n') + '\n\nORIGINAL_SHA256\n' + JSON.stringify(originals, null, 1), 'utf8');
+writeFileSync(`${tmpdir()}/cb_process3.txt`, report.join('\n') + '\n\nMARK_BG\n' + JSON.stringify(marks, null, 1) + '\n\nORIGINAL_SHA256\n' + JSON.stringify(originals, null, 1), 'utf8');
 console.log(report.join('\n'));
