@@ -28,7 +28,7 @@ const RECIPES = [
   { slug: 'bradesco', out: 'bradesco.png', src: 'Bradesco.jpg', kind: 'tile' },
   { slug: 'santander', out: 'santander.png', src: 'Santander.png', kind: 'own-bg' },
   // Inter Empresas: nova arte recebida pelo proprietário em 22/12 (rodada 23) — "inter empresas.png" (fundo creme próprio).
-  { slug: 'inter', out: 'inter-empresas.png', src: 'inter empresas.png', kind: 'own-bg' },
+  { slug: 'inter', out: 'inter-empresas-2.png', src: 'inter empresas.png', kind: 'own-bg' },
   { slug: 'nubank', out: 'nubank.png', src: 'nubank.png', kind: 'corner-fill' },
   { slug: 'c6', out: 'c6.png', src: 'c6 bank.jpg', kind: 'corner-fill' },
   { slug: 'btg', out: 'btg.png', src: 'btg pactual.png', kind: 'flat-mark', fill: [1, 34, 106] },

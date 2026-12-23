@@ -102,8 +102,9 @@ export const BANK_INSTITUTIONS: BankInstitution[] = [
   { slug: 'bradesco', label: 'Bradesco', category: 'banco', accent: '#CC092F', logo: '/brands/bradesco.png', markBg: '#D20252', wordmark: 'bradesco', keywords: ['bradesco'], pj: pjBank('Bradesco', 'https://developers.bradesco.com.br') },
   { slug: 'santander', label: 'Santander', category: 'banco', accent: '#EC0000', logo: '/brands/santander.png', markBg: '#FFFFFF', wordmark: 'Santander', keywords: ['santander'], pj: pjBank('Santander', 'https://developer.santander.com.br') },
   // Inter: a identificação PF (Banco Inter Pessoa Física) fica preservada à parte e não é usada na homologação — aqui só Inter Empresas (PJ).
-  // Inter Empresas — rodada 23: nova arte recebida pelo proprietário ("inter empresas.png", fundo creme próprio #FFF9EF).
-  { slug: 'inter', label: 'Inter Empresas', category: 'banco', accent: '#FF7A00', logo: '/brands/inter-empresas.png', markBg: '#FFF9EF', wordmark: 'inter empresas', keywords: ['inter empresas', 'inter', 'bancointer'], pj: pjBank('Inter Empresas', 'https://developers.inter.co') },
+  // Inter Empresas — rodada 23: nova arte recebida pelo proprietário ("inter empresas.png", fundo creme próprio #FFF9EF;
+  // URL versionada `-2` para furar cache antigo do navegador/PWA da mesma imagem).
+  { slug: 'inter', label: 'Inter Empresas', category: 'banco', accent: '#FF7A00', logo: '/brands/inter-empresas-2.png', markBg: '#FFF9EF', wordmark: 'inter empresas', keywords: ['inter empresas', 'inter', 'bancointer'], pj: pjBank('Inter Empresas', 'https://developers.inter.co') },
   {
     slug: 'nubank', label: 'Nubank', category: 'banco', accent: '#820AD1', logo: '/brands/nubank.png', markBg: '#820AD1', wordmark: 'Nubank', keywords: ['nubank'],
     pj: {

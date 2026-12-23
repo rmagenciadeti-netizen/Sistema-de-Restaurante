@@ -15,7 +15,7 @@ const OFFICIAL_LOGOS = {
   btg: ['btg.png', 'btg pactual.png'],
   c6: ['c6.png', 'c6 bank.jpg'],
   caixa: ['caixa.webp', 'caixa.webp'],
-  inter: ['inter-empresas.png', 'inter empresas.png'],
+  inter: ['inter-empresas-2.png', 'inter empresas.png'],
   itau: ['itau.png', 'Itau.png'],
   mercadopago: ['mercado-pago.png', 'mercado pago.png'],
   nubank: ['nubank.png', 'nubank.png'],
@@ -77,7 +77,7 @@ test('banking: all fourteen institutions are registered, each with a display nam
   }
   assert.ok(bankInstitution('itau')?.accent, 'Itaú has its unmistakable official orange');
   assert.equal(bankInstitution('nubank')?.logo, '/brands/nubank.png');
-  assert.equal(bankInstitution('inter')?.logo, '/brands/inter-empresas.png', 'Inter Empresas (PJ), not Inter PF');
+  assert.equal(bankInstitution('inter')?.logo, '/brands/inter-empresas-2.png', 'Inter Empresas (PJ), not Inter PF');
 });
 
 test('banking: as 14 derivadas são QUADRADAS 512x512 (moldura 1:1 para todas) e os originais seguem intactos', () => {

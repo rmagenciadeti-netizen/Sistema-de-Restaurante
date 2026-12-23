@@ -34,7 +34,7 @@
 | 3 | `btg pactual.png` | png | 447×447 | BTG Pactual | `btg` | PJ | `/brands/btg.png` |
 | 4 | `c6 bank.jpg` | jpg | 450×450 | C6 Bank | `c6` | PJ | `/brands/c6.jpg` |
 | 5 | `caixa.webp` | webp | (webp) | Caixa | `caixa` | PJ | `/brands/caixa.webp` |
-| 6 | `inter empresas.png` (nova arte, rodada 23; o antigo `inter.jpg` fica preservado como histórico) | png (conteúdo JPEG) | 447×447 | Inter Empresas | `inter` | PJ (inter empresas) | `/brands/inter-empresas.png` |
+| 6 | `inter empresas.png` (nova arte, rodada 23; o antigo `inter.jpg` fica preservado como histórico) | png (conteúdo JPEG) | 447×447 | Inter Empresas | `inter` | PJ (inter empresas) | `/brands/inter-empresas-2.png` |
 | 7 | `Itau.png` | png | 447×447 | Itaú | `itau` | PJ | `/brands/itau.png` |
 | 8 | `mercado pago.png` | png | 320×320 | Mercado Pago | `mercadopago` | PJ | `/brands/mercado-pago.png` |
 | 9 | `nubank.png` | png | 447×447 | Nubank | `nubank` | PJ | `/brands/nubank.png` |
@@ -87,7 +87,7 @@ reproduzem o caso `art` (arte oficial full-colour com fundo próprio preenchendo
 | PicPay Empresas | `picpay.png` | marca recortada (270×333) ampliada p/ 391×481 sobre o verde-escuro original `rgb(1,62,39)` | `#013E27` |
 | Caixa | `caixa.webp` | banner 1024×664 → quadrado central 664×664 (x 180..843; marca inteira, margens 55/58 px) → 512×512, fundo azul próprio | `#023DF5` |
 | PagBank | `pagbank.webp` | banner 738×414 → quadrado central 414×414 (x 162..575; marca inteira, margens 48/59 px) → 512×512, fundo verde próprio | `#5EBC4C` |
-| Inter Empresas | `inter-empresas.png` | **rodada 23 — nova arte `inter empresas.png`**: fundo próprio creme `rgb(255,249,239)`; margens recortadas (339×150 → **486×215**, 95% da largura) e centralizada em 512×512 | `#FFF9EF` |
+| Inter Empresas | `inter-empresas-2.png` | **rodada 23 — nova arte `inter empresas.png`**: fundo próprio creme `rgb(255,249,239)`; margens recortadas (339×150 → **486×215**, 95% da largura) e centralizada em 512×512 | `#FFF9EF` |
 | Santander | `santander.png` | fundo branco próprio: arte 486×452 centralizada | `#FFFFFF` |
 | Mercado Pago | `mercado-pago.png` | fundo branco próprio: arte 486×457 centralizada | `#FFFFFF` |
 | Sicredi | `sicredi.png` | fundo branco próprio: wordmark 486×122 centralizado (largura total) | `#FFFFFF` |
