@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { BANK_INSTITUTIONS, bankInstitution, matchBankInstitution, connectionState, accountBalance, pjServiceLabels, PJ_SERVICE_LABELS, PJ_STATUS } from './banking.ts';
@@ -7,23 +8,55 @@ import { BANK_INSTITUTIONS, bankInstitution, matchBankInstitution, connectionSta
 const brandsDir = fileURLToPath(new URL('../public/brands/', import.meta.url));
 const receivedDir = fileURLToPath(new URL('../../../docs/RM-CONEXAO-BANCARIA/logos-recebidos/', import.meta.url));
 
-// Mapa oficial: slug -> [arquivo final em public/brands, arquivo original recebido do proprietário].
+// Escopo 22/12/2026 (rodada 21): slug -> [derivada tratada em public/brands, layout, original preservado em logos-recebidos].
 const OFFICIAL_LOGOS = {
-  bb: ['bb.png', 'Banco do Brasil.png'],
-  bradesco: ['bradesco.jpg', 'Bradesco.jpg'],
-  btg: ['btg.png', 'btg pactual.png'],
-  c6: ['c6.jpg', 'c6 bank.jpg'],
-  caixa: ['caixa.webp', 'caixa.webp'],
-  inter: ['inter-empresas.png', 'inter.jpg'],
-  itau: ['itau.png', 'Itau.png'],
-  mercadopago: ['mercado-pago.png', 'mercado pago.png'],
-  nubank: ['nubank.png', 'nubank.png'],
-  pagbank: ['pagbank.jpg', 'pagbank.jpg'],
-  picpay: ['picpay.png', 'PicPay.png'],
-  santander: ['santander.png', 'Santander.png'],
-  sicoob: ['sicoob.jpg', 'Sicoob.jpg'],
-  sicredi: ['sicredi.jpg', 'sicredi.jpg'],
+  bb: ['bb.png', 'square', 'Banco do Brasil.png'],
+  bradesco: ['bradesco.png', 'square', 'Bradesco.jpg'],
+  btg: ['btg.png', 'square', 'btg pactual.png'],
+  c6: ['c6.png', 'square', 'c6 bank.jpg'],
+  caixa: ['caixa.webp', 'wide', 'caixa.webp'],
+  inter: ['inter-empresas.png', 'wide', 'inter.jpg'],
+  itau: ['itau.png', 'square', 'Itau.png'],
+  mercadopago: ['mercado-pago.png', 'square', 'mercado pago.png'],
+  nubank: ['nubank.png', 'square', 'nubank.png'],
+  pagbank: ['pagbank.webp', 'wide', 'pagbank.jpg'],
+  picpay: ['picpay.png', 'square', 'PicPay.png'],
+  santander: ['santander.png', 'square', 'Santander.png'],
+  sicoob: ['sicoob.png', 'square', 'Sicoob.jpg'],
+  sicredi: ['sicredi.png', 'square', 'sicredi.jpg'],
 };
+
+// SHA-256 dos 14 arquivos ORIGINAIS recebidos do proprietário (prova de que os originais nunca são alterados).
+const ORIGINAL_SHA256 = {
+  'Banco do Brasil.png': 'f7766f7e6d2b0f9f88eef08c3c2e96059826d2860cce4d59f87615114fbdf7bd',
+  'Bradesco.jpg': '6b0f0ff385552f4b29687e9cc2c1bdf1753dd36561fa2e98eac58ebfdf3e94ea',
+  'btg pactual.png': '5899aa208fcbdfc20b65aa33ebb01125f7665b453156f1b692c6f6a56f3885c7',
+  'c6 bank.jpg': '26bdbb3114a9549bbb5a1cc880a474fa9c581ec6d8c4d72536a120beaae6d075',
+  'caixa.webp': 'cd9da4949a42c27528e74027debd946e240956c3a9fec87f088651d7ca5ff813',
+  'inter.jpg': '3ed6ba685e27462a82b9d83a7470b34eb81de202addcda6778a80cbba7ae5b71',
+  'Itau.png': 'f750ba6744b43fd530bdf1bc25e6200ec7eab1cb4076679f985d447bdad77672',
+  'mercado pago.png': '1508d41a419dec7316dafc3107137b0674ea3be56a009d03aa8a6cadda718c17',
+  'nubank.png': '0dbbc43449bc0da49f4c5b31d7f31d0adaa6681f8d108d45dd19135fe4f1fd61',
+  'pagbank.jpg': 'fe67480ed0f4c2fa71d98b4272dd7affab5c166eacc04d27631b9314d6325027',
+  'PicPay.png': '1c33ab4ac5364b1ae455b95568e6bf6bd6ac5e19f34d91bd8a0c07a02c01c1c9',
+  'Santander.png': '2a68edbb5e182bcf9a6394351d640e23a17856077652663b1098e3fd00059e88',
+  'Sicoob.jpg': '99947b535bf69d94e5aa61f1cbefeea03db89647f77fe74f4c40008a52b06276',
+  'sicredi.jpg': 'fc1f2319fe313219bdcc7e4ffb678d244d6695a8ebf1ab821fe581141534fc3e',
+};
+
+const sha256 = buf => createHash('sha256').update(buf).digest('hex');
+
+// Dimensões reais lidas do próprio binário (PNG / WebP) — sem dependência externa.
+function imageSize(buf) {
+  if (buf.subarray(0, 4).toString('latin1') === '\x89PNG') return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20), format: 'png' };
+  if (buf.subarray(0, 4).toString('ascii') === 'RIFF' && buf.subarray(8, 12).toString('ascii') === 'WEBP') {
+    const chunk = buf.subarray(12, 16).toString('ascii');
+    if (chunk === 'VP8X') return { width: 1 + buf.readUIntLE(24, 3), height: 1 + buf.readUIntLE(27, 3), format: 'webp' };
+    if (chunk === 'VP8 ') return { width: buf.readUInt16LE(26) & 0x3fff, height: buf.readUInt16LE(28) & 0x3fff, format: 'webp' };
+    if (chunk === 'VP8L') { const bits = buf.readUInt32LE(21); return { width: 1 + (bits & 0x3fff), height: 1 + ((bits >> 14) & 0x3fff), format: 'webp' }; }
+  }
+  return null;
+}
 
 test('banking: all fourteen institutions are registered, each with a display name and its official supplied logo', () => {
   assert.equal(BANK_INSTITUTIONS.length, 14);
@@ -31,38 +64,37 @@ test('banking: all fourteen institutions are registered, each with a display nam
     assert.ok(institution.label.length > 0 && institution.wordmark.length > 0);
     assert.ok(institution.logo, `${institution.slug} tem logotipo oficial`);
     assert.match(institution.logo, /^\/brands\/[a-z0-9-]+\.(png|jpg|jpeg|webp)$/, `${institution.slug} points at a shipped brand file`);
+    assert.equal(institution.logoLayout, OFFICIAL_LOGOS[institution.slug][1], `${institution.slug} tem layout de marca definido`);
   }
   assert.ok(bankInstitution('itau')?.accent, 'Itaú has its unmistakable official orange');
   assert.equal(bankInstitution('nubank')?.logo, '/brands/nubank.png');
   assert.equal(bankInstitution('inter')?.logo, '/brands/inter-empresas.png', 'Inter Empresas (PJ), not Inter PF');
 });
 
-test('banking: os 14 logotipos oficiais estão aplicados byte a byte iguais aos arquivos recebidos (nenhuma imagem modificada)', () => {
+test('banking: 14 derivadas tratadas (11 quadradas 512x512 + 3 faixas 768x320) e originais preservados em logos-recebidos', () => {
   assert.equal(Object.keys(OFFICIAL_LOGOS).length, 14);
-  for (const [slug, [file, original]] of Object.entries(OFFICIAL_LOGOS)) {
+  const square = [], wide = [];
+  for (const [slug, [file, layout, original]] of Object.entries(OFFICIAL_LOGOS)) {
     const institution = bankInstitution(slug);
     assert.ok(institution, `${slug} existe no catálogo`);
-    assert.equal(institution.logo, `/brands/${file}`, `${slug} aponta para o arquivo oficial ${file}`);
-    const finalPath = `${brandsDir}${file}`;
+    assert.equal(institution.logo, `/brands/${file}`, `${slug} aponta para a derivada ${file}`);
+    assert.equal(institution.logoLayout, layout, `${slug} usa o layout ${layout}`);
+    const derivedPath = `${brandsDir}${file}`;
     const originalPath = `${receivedDir}${original}`;
-    assert.ok(existsSync(finalPath), `${file} aplicado em public/brands`);
-    assert.ok(existsSync(originalPath), `${original} preservado em docs/RM-CONEXAO-BANCARIA/logos-recebidos`);
-    const applied = readFileSync(finalPath);
-    const preserved = readFileSync(originalPath);
-    assert.ok(applied.length > 500, `${file} não está vazio`);
-    assert.ok(applied.equals(preserved), `${file} é idêntico ao original recebido (byte a byte)`);
+    assert.ok(existsSync(derivedPath), `${file} existe em public/brands`);
+    assert.ok(existsSync(originalPath), `${original} preservado em logos-recebidos`);
+    const originalBuf = readFileSync(originalPath);
+    assert.equal(sha256(originalBuf), ORIGINAL_SHA256[original], `${original} original intacto (SHA-256)`);
+    const derived = readFileSync(derivedPath);
+    assert.ok(derived.length > 1000, `${file} não está vazio`);
+    assert.ok(!derived.equals(originalBuf), `${file} é derivada tratada (não é cópia crua do original)`);
+    const size = imageSize(derived);
+    assert.ok(size, `${file} tem assinatura de imagem válida`);
+    if (layout === 'square') { square.push(slug); assert.deepEqual([size.width, size.height], [512, 512], `${file} quadrada 512x512`); }
+    else { wide.push(slug); assert.deepEqual([size.width, size.height], [768, 320], `${file} faixa horizontal 12:5 768x320`); }
   }
-});
-
-test('banking: formato real de cada arquivo de logotipo confere com a extensão (PNG/JPEG/WebP)', () => {
-  for (const [slug, [file]] of Object.entries(OFFICIAL_LOGOS)) {
-    const buf = readFileSync(`${brandsDir}${file}`);
-    const ext = file.split('.').pop();
-    if (ext === 'png') assert.deepEqual([...buf.subarray(0, 4)], [0x89, 0x50, 0x4e, 0x47], `${slug}: PNG`);
-    else if (ext === 'jpg' || ext === 'jpeg') assert.deepEqual([...buf.subarray(0, 2)], [0xff, 0xd8], `${slug}: JPEG`);
-    else if (ext === 'webp') assert.equal(buf.subarray(0, 4).toString('ascii') + buf.subarray(8, 12).toString('ascii'), 'RIFFWEBP', `${slug}: WebP`);
-    else assert.fail(`${slug}: extensão inesperada ${ext}`);
-  }
+  assert.equal(square.length, 11, '11 marcas quadradas');
+  assert.deepEqual(wide.sort(), ['caixa', 'inter', 'pagbank'], '3 faixas horizontais (Caixa, Inter Empresas, PagBank)');
 });
 
 test('banking: a free-text bank name matches its institution accent-insensitively', () => {

@@ -27,11 +27,13 @@ type PeriodKey = (typeof PERIODS)[number]['key'];
 type SourceState = 'OK' | 'PERMISSION' | 'DEGRADED';
 type CatalogPartner = { provider: string; label: string; category: 'MARKETPLACE' | 'DELIVERY_HUB'; status: string; statusLabel: string };
 
-function BankLogoTile({ label, logo, accent }: { label: string; logo: string | null; accent: string | null }) {
-  return <span className="inline-flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white ring-1 ring-black/20" aria-label={label} title={label}>
+function BankLogoTile({ label, logo, accent, layout = 'square' }: { label: string; logo: string | null; accent: string | null; layout?: 'square' | 'wide' }) {
+  // Faixa horizontal 12:5 para banners (Caixa, Inter Empresas, PagBank); quadrado para as demais — arte tratada.
+  const wide = layout === 'wide';
+  return <span className={`inline-flex ${wide ? 'aspect-[12/5] w-24' : 'h-12 w-12'} shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white ring-1 ring-black/20`} aria-label={label} title={label}>
     {logo
-      // eslint-disable-next-line @next/next/no-img-element -- official brand asset from /public/brands
-      ? <img src={logo} alt={label} className="h-[58%] w-[76%] object-contain" />
+      // eslint-disable-next-line @next/next/no-img-element -- official brand asset from /public/brands (derivada tratada)
+      ? <img src={logo} alt={label} className={`${wide ? 'h-full w-full' : 'h-[86%] w-[86%]'} object-contain`} />
       : <span className="max-w-full truncate px-1 text-center text-[9px] font-black uppercase leading-tight tracking-tight" style={{ color: accent ?? '#334155' }}>{label}</span>}
   </span>;
 }
@@ -105,14 +107,14 @@ export default function CommandCenterPage() {
   // Marketplaces do catálogo REAL do RM Connect (mesma fonte do módulo Integrações) para a faixa inferior.
   const marketplaces = (partners ?? []).filter(item => item.category === 'MARKETPLACE');
   // Contas reais agrupadas por instituição do catálogo único — saldo real por banco, nunca inventado.
-  const bankTiles: { key: string; label: string; logo: string | null; accent: string | null; total: number; accounts: number }[] = [];
+  const bankTiles: { key: string; label: string; logo: string | null; accent: string | null; layout: 'square' | 'wide'; total: number; accounts: number }[] = [];
   for (const account of cards?.banking?.accounts ?? []) {
     const slug = matchBankInstitution(account.bank);
     const institution = slug ? bankInstitution(slug) : undefined;
     const key = slug ?? `outro:${account.bank}`;
     const existing = bankTiles.find(tile => tile.key === key);
     if (existing) { existing.total += account.balance; existing.accounts += 1; }
-    else bankTiles.push({ key, label: institution?.label ?? account.bank, logo: institution?.logo ?? null, accent: institution?.accent ?? null, total: account.balance, accounts: 1 });
+    else bankTiles.push({ key, label: institution?.label ?? account.bank, logo: institution?.logo ?? null, accent: institution?.accent ?? null, layout: institution?.logoLayout ?? 'square', total: account.balance, accounts: 1 });
   }
 
   // RM Intelligence executive summary (§5.5): the EXISTING /ai/ask pipeline with the management specialist — the
@@ -238,7 +240,7 @@ export default function CommandCenterPage() {
               ? <p className="rounded-xl border border-sky-400/30 bg-sky-400/10 p-3 text-xs text-sky-200">Nenhuma conta cadastrada — cadastre no RM Conexão Bancária para acompanhar saldos reais.</p>
               : <>
                 <div className="flex flex-wrap items-center gap-2">
-                  {bankTiles.slice(0, 4).map(tile => <BankLogoTile key={tile.key} label={tile.label} logo={tile.logo} accent={tile.accent} />)}
+                  {bankTiles.slice(0, 4).map(tile => <BankLogoTile key={tile.key} label={tile.label} logo={tile.logo} accent={tile.accent} layout={tile.layout} />)}
                   {bankTiles.length > 4 && <span className="grid h-12 w-12 place-items-center rounded-xl border border-amber-500/30 bg-black/50 text-sm font-black text-amber-200">+{bankTiles.length - 4}</span>}
                 </div>
                 <ul className="mt-3 space-y-1 text-[11px] text-amber-100/55">

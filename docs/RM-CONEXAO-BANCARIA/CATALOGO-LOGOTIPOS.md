@@ -1,11 +1,15 @@
-# RM Conexão Bancária — Catálogo de logotipos oficiais recebidos (rodada 19, 22/12/2026)
+# RM Conexão Bancária — Catálogo de logotipos oficiais recebidos (rodadas 19–21, 22/12/2026)
 
-> **Estado (22/12/2026): APLICADOS.** Os 14 arquivos foram copiados **byte a byte** (SHA-256 idêntico ao original) para
-> `apps/web/public/brands/` com os nomes de destino abaixo e `BANK_INSTITUTIONS` (`apps/web/lib/banking.ts`) aponta para
-> eles. Nenhuma imagem foi editada, recortada, recolorida ou filtrada. A renderização (`institution-mark.tsx`) usa placa
-> **branca** de apresentação + `object-fit: contain` centralizado, sem filtros/blends/opacidade — fundo branco continua
-> branco e o tema escuro do RM não interfere na identidade do banco. Os SVGs antigos que ficaram órfãos foram removidos
-> (`bancodobrasil.svg`, `bradesco.svg`, `btg.svg`, `inter.svg`, `itau.svg`, `santander.svg`, `sicredi.svg`).
+> **Estado (rodada 21, 22/12/2026): DERIVADAS TRATADAS APLICADAS.** Os originais continuam **intactos** em
+> `docs/RM-CONEXAO-BANCARIA/logos-recebidos/` (SHA-256 conferido por teste). Em `apps/web/public/brands/` estão as
+> **derivadas tratadas** (margens externas recortadas, arte ampliada preservando a proporção, centralizada, fundo
+> uniforme): **11 quadradas 512×512** na moldura quadrada RM e **3 faixas horizontais 12:5 (768×320)** para Caixa,
+> Inter Empresas e PagBank (`logoLayout: 'wide'`), que nunca são espremidas em quadrado. O procedimento é reproduzível
+> por `docs/RM-CONEXAO-BANCARIA/tratamento-logotipos.mjs` (sharp). A renderização (`institution-mark.tsx`) mantém a moldura
+> RM, placa **branca** e `object-fit: contain` centralizado, sem filtros/blends/opacidade/sombra sobre os pixels.
+> Histórico: a rodada 20 aplicou cópias byte a byte; a rodada 21 as substituiu pelas derivadas tratadas (originais
+> preservados). Os SVGs antigos órfãos seguem removidos (`bancodobrasil.svg`, `bradesco.svg`, `btg.svg`, `inter.svg`,
+> `itau.svg`, `santander.svg`, `sicredi.svg`).
 
 ## Origem e preservação
 
@@ -57,15 +61,25 @@
 - Ajuste de margens excessivas: feito nos arquivos finais (etapa de substituição) via recorte de borda neutra,
   **sem cortar conteúdo**; os originais acima permanecem intactos.
 
-## Aplicação concluída (22/12/2026)
+## Rodada 21 — derivadas tratadas aplicadas (22/12/2026)
 
-- Cópia byte a byte conferida por SHA-256 (14/14 iguais aos originais de `logos-recebidos/`).
-- Catálogo atualizado: `/brands/bb.png`, `/brands/bradesco.jpg`, `/brands/btg.png`, `/brands/c6.jpg`, `/brands/caixa.webp`,
-  `/brands/inter-empresas.png` (Inter Empresas — nunca Inter PF; o arquivo recebido `inter.jpg` tem conteúdo PNG, por isso a cópia aplicada usa a extensão correta `.png`, bytes idênticos), `/brands/itau.png`, `/brands/mercado-pago.png`,
-  `/brands/nubank.png`, `/brands/pagbank.jpg`, `/brands/picpay.png` (PicPay Empresas), `/brands/santander.png`,
-  `/brands/sicoob.jpg`, `/brands/sicredi.jpg`.
-- Testes que provam a fidelidade: `apps/web/lib/banking.test.mjs` (arquivo existe, assinatura PNG/JPEG/WebP confere com a
-  extensão e conteúdo **idêntico byte a byte** ao original recebido) e `apps/web/app/banking/page.test.mjs` (placa branca,
-  `object-contain object-center`, `filter: none`/`mix-blend: normal`, ausência de qualquer classe de efeito na tela).
-- Os SVGs `mercadopago.svg`, `nubank.svg` e `picpay.svg` foram mantidos porque o RM Connect (meios de pagamento) ainda os usa;
-  o módulo bancário não os referencia mais.
+Procedimento (reproduzível por `tratamento-logotipos.mjs`) e resultado por grupo:
+
+| Grupo | Marcas | Saída | Tratamento aplicado |
+|---|---|---|---|
+| Quadrado (moldura RM 11) | BB, Sicoob, Itaú, Bradesco, Nubank, C6, BTG, Mercado Pago, PicPay, Santander, Sicredi | PNG 512×512 | Recoloração não aplicada; **fundo preservado/estendido**. `tile` (BB, Sicoob, Itaú, Bradesco, Nubank, C6): arte full-bleed normalizada a 512 (Itaú recortado 2% de borda clara). `white` (Sicredi, Santander, Mercado Pago): bbox da arte recortado e ampliado até 95% do quadro, centralizado em branco uniforme. `flat-mark` (BTG no azul-marinho `rgb(1,34,106)`, PicPay no verde-escuro `rgb(1,62,39)`): marca recortada e ampliada até 94% do quadro, fundo sólido uniforme. |
+| Faixa horizontal 12:5 (3) | Caixa, Inter Empresas, PagBank | WebP 768×320 (Caixa/PagBank) e PNG 768×320 (Inter) | Caixa e PagBank (`banner` full-bleed): reduzidos para caber em 768×320 e fundo continuado pelas colunas de borda (sem faixas brancas nem emenda visível). Inter (fundo branco): bbox da marca recortado e ampliado (662×294) centralizado em branco uniforme. |
+
+- Catálogo (`apps/web/lib/banking.ts`) atualizado: `bb.png`, `bradesco.png`, `btg.png`, `c6.png`, `caixa.webp`,
+  `inter-empresas.png`, `itau.png`, `mercado-pago.png`, `nubank.png`, `pagbank.webp`, `picpay.png`, `santander.png`,
+  `sicoob.png`, `sicredi.png`; `logoLayout: 'wide'` para `caixa`, `inter` e `pagbank` e `'square'` para as 11 demais.
+- Renderização (`institution-mark.tsx`): moldura RM preservada; `layout="square"` = quadrado (`h-8..h-20`) com placa branca
+  e `p-[8%]`; `layout="wide"` = faixa `aspect-[12/5]` (`w-16..w-40`) preenchida pela arte (sem barras brancas). Sem filtros,
+  blends, opacidade ou zoom. O tile de `command-center` também respeita o layout.
+- Provas automatizadas: `apps/web/lib/banking.test.mjs` confere SHA-256 dos 14 **originais** em `logos-recebidos/`
+  (intactos), existência das derivadas, dimensões reais lidas do binário (11×512×512 e 3×768×320) e o `logoLayout`;
+  `apps/web/app/banking/page.test.mjs` confere a faixa 12:5, o uso de `layout` na tela e a ausência de efeitos sobre a imagem.
+- Validação visual: prévias geradas com o CSS compilado do app no markup real (catálogo 1440px + ampliação); todas as 14
+  marcas preenchem a moldura/faixa, centralizadas, sem bordas excedentes e com fundo uniforme.
+- Os SVGs `mercadopago.svg`, `nubank.svg` e `picpay.svg` seguem mantidos apenas porque o RM Connect (meios de pagamento)
+  ainda os usa; o módulo bancário não os referencia mais.

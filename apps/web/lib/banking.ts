@@ -44,7 +44,11 @@ export type PjProfile = {
   limitation?: string;
 };
 
-export type BankInstitution = { slug: string; label: string; category: BankInstitutionCategory; accent: string | null; logo: string | null; wordmark: string; keywords: string[]; pj: PjProfile };
+// Formato de apresentação da marca (escopo 22/12/2026 — rodada 21): 'square' = moldura quadrada RM (11 marcas);
+// 'wide' = faixa horizontal 12:5 (Caixa, Inter Empresas e PagBank — banners que nunca devem ser espremidos em quadrado).
+export type BankLogoLayout = 'square' | 'wide';
+
+export type BankInstitution = { slug: string; label: string; category: BankInstitutionCategory; accent: string | null; logo: string | null; logoLayout: BankLogoLayout; wordmark: string; keywords: string[]; pj: PjProfile };
 
 export const PJ_STATUS: Record<PjStatusKey, { label: string; tone: 'green' | 'amber' | 'red' | 'slate'; hint: string }> = {
   NOT_CONFIGURED: { label: 'Não configurada', tone: 'slate', hint: 'Nenhuma configuração PJ cadastrada para esta instituição.' },
@@ -82,34 +86,35 @@ const pjFintech = (label: string, documentation: string, services: PjServiceKey[
   modality: 'PJ', status: 'AWAITING_PJ_CREDENTIALS', services, documentation, requirement: `${label}: ${PJ_FINTECH_REQUIREMENT}`,
 });
 
-// Official brand files in /public/brands — the 14 owner-supplied artworks (escopo mestre 22/12/2026), copied
-// BYTE-FOR-BYTE from docs/RM-CONEXAO-BANCARIA/logos-recebidos (see CATALOGO-LOGOTIPOS.md). The original image is the
-// definitive reference: the UI must show it exactly as received (white stays white, colours untouched, no filters).
-// `wordmark`/`accent` remain only as a defensive text fallback should a logo ever be missing.
+// Official brand files in /public/brands — DERIVADAS TRATADAS (escopo 22/12/2026, rodada 21) geradas a partir dos 14
+// originais preservados em docs/RM-CONEXAO-BANCARIA/logos-recebidos (ver CATALOGO-LOGOTIPOS.md): margens externas
+// recortadas, arte ampliada preservando proporção, centralizada e fundo uniforme. Quadradas = 512x512 (moldura
+// quadrada RM); faixas horizontais = 768x320 (12:5) para Caixa, Inter Empresas e PagBank (`logoLayout: 'wide'`).
+// A renderização nunca aplica filtros/blends sobre a imagem; `wordmark`/`accent` seguem só como fallback textual.
 export const BANK_INSTITUTIONS: BankInstitution[] = [
-  { slug: 'sicredi', label: 'Sicredi', category: 'banco', accent: '#146e37', logo: '/brands/sicredi.jpg', wordmark: 'Sicredi', keywords: ['sicredi'], pj: pjBank('Sicredi', 'https://developers.sicredi.com.br') },
-  { slug: 'sicoob', label: 'Sicoob', category: 'banco', accent: null, logo: '/brands/sicoob.jpg', wordmark: 'Sicoob', keywords: ['sicoob'], pj: pjBank('Sicoob', 'https://developers.sicoob.com.br') },
-  { slug: 'bb', label: 'Banco do Brasil', category: 'banco', accent: '#FDB913', logo: '/brands/bb.png', wordmark: 'Banco do Brasil', keywords: ['banco do brasil', 'bb', 'bancobrasil'], pj: pjBank('Banco do Brasil', 'https://developers.bb.com.br') },
-  { slug: 'caixa', label: 'Caixa', category: 'banco', accent: '#0070AB', logo: '/brands/caixa.webp', wordmark: 'Caixa', keywords: ['caixa', 'cef'], pj: pjBank('Caixa', 'https://developers.caixa.gov.br') },
-  { slug: 'itau', label: 'Itaú', category: 'banco', accent: '#FF6200', logo: '/brands/itau.png', wordmark: 'Itaú', keywords: ['itau', 'itaú', 'unibanco'], pj: pjBank('Itaú', 'https://developer.itau.com.br') },
-  { slug: 'bradesco', label: 'Bradesco', category: 'banco', accent: '#CC092F', logo: '/brands/bradesco.jpg', wordmark: 'bradesco', keywords: ['bradesco'], pj: pjBank('Bradesco', 'https://developers.bradesco.com.br') },
-  { slug: 'santander', label: 'Santander', category: 'banco', accent: '#EC0000', logo: '/brands/santander.png', wordmark: 'Santander', keywords: ['santander'], pj: pjBank('Santander', 'https://developer.santander.com.br') },
+  { slug: 'sicredi', label: 'Sicredi', category: 'banco', accent: '#146e37', logo: '/brands/sicredi.png', logoLayout: 'square', wordmark: 'Sicredi', keywords: ['sicredi'], pj: pjBank('Sicredi', 'https://developers.sicredi.com.br') },
+  { slug: 'sicoob', label: 'Sicoob', category: 'banco', accent: null, logo: '/brands/sicoob.png', logoLayout: 'square', wordmark: 'Sicoob', keywords: ['sicoob'], pj: pjBank('Sicoob', 'https://developers.sicoob.com.br') },
+  { slug: 'bb', label: 'Banco do Brasil', category: 'banco', accent: '#FDB913', logo: '/brands/bb.png', logoLayout: 'square', wordmark: 'Banco do Brasil', keywords: ['banco do brasil', 'bb', 'bancobrasil'], pj: pjBank('Banco do Brasil', 'https://developers.bb.com.br') },
+  { slug: 'caixa', label: 'Caixa', category: 'banco', accent: '#0070AB', logo: '/brands/caixa.webp', logoLayout: 'wide', wordmark: 'Caixa', keywords: ['caixa', 'cef'], pj: pjBank('Caixa', 'https://developers.caixa.gov.br') },
+  { slug: 'itau', label: 'Itaú', category: 'banco', accent: '#FF6200', logo: '/brands/itau.png', logoLayout: 'square', wordmark: 'Itaú', keywords: ['itau', 'itaú', 'unibanco'], pj: pjBank('Itaú', 'https://developer.itau.com.br') },
+  { slug: 'bradesco', label: 'Bradesco', category: 'banco', accent: '#CC092F', logo: '/brands/bradesco.png', logoLayout: 'square', wordmark: 'bradesco', keywords: ['bradesco'], pj: pjBank('Bradesco', 'https://developers.bradesco.com.br') },
+  { slug: 'santander', label: 'Santander', category: 'banco', accent: '#EC0000', logo: '/brands/santander.png', logoLayout: 'square', wordmark: 'Santander', keywords: ['santander'], pj: pjBank('Santander', 'https://developer.santander.com.br') },
   // Inter: a identificação PF (Banco Inter Pessoa Física) fica preservada à parte e não é usada na homologação — aqui só Inter Empresas (PJ).
-  { slug: 'inter', label: 'Inter Empresas', category: 'banco', accent: '#FF7A00', logo: '/brands/inter-empresas.png', wordmark: 'inter empresas', keywords: ['inter empresas', 'inter', 'bancointer'], pj: pjBank('Inter Empresas', 'https://developers.inter.co') },
+  { slug: 'inter', label: 'Inter Empresas', category: 'banco', accent: '#FF7A00', logo: '/brands/inter-empresas.png', logoLayout: 'wide', wordmark: 'inter empresas', keywords: ['inter empresas', 'inter', 'bancointer'], pj: pjBank('Inter Empresas', 'https://developers.inter.co') },
   {
-    slug: 'nubank', label: 'Nubank', category: 'banco', accent: '#820AD1', logo: '/brands/nubank.png', wordmark: 'Nubank', keywords: ['nubank'],
+    slug: 'nubank', label: 'Nubank', category: 'banco', accent: '#820AD1', logo: '/brands/nubank.png', logoLayout: 'square', wordmark: 'Nubank', keywords: ['nubank'],
     pj: {
       modality: 'PJ', status: 'UNAVAILABLE_OFFICIAL_LIMITATION', services: [], documentation: null,
       requirement: 'Nubank: não há API bancária PJ pública documentada para empresas; nenhuma API PF é usada como substituta.',
       limitation: 'Indisponível oficialmente para integração automática PJ — a conta PJ continua cadastrável manualmente (contábil, OFX/CSV).',
     },
   },
-  { slug: 'c6', label: 'C6 Bank', category: 'banco', accent: '#111111', logo: '/brands/c6.jpg', wordmark: 'C6 Bank', keywords: ['c6'], pj: pjBank('C6 Bank', 'https://developers.c6bank.com.br') },
-  { slug: 'btg', label: 'BTG Pactual', category: 'banco', accent: '#111111', logo: '/brands/btg.png', wordmark: 'BTG Pactual', keywords: ['btg', 'pactual'], pj: pjBank('BTG Pactual', 'https://developers.btgpactual.com', ['accounts', 'balance', 'statement', 'pix', 'payments']) },
-  { slug: 'mercadopago', label: 'Mercado Pago', category: 'meios-pagamento', accent: '#00B1EA', logo: '/brands/mercado-pago.png', wordmark: 'Mercado Pago', keywords: ['mercado pago', 'mercadopago'], pj: pjFintech('Mercado Pago', 'https://www.mercadopago.com.br/developers', ['pix', 'charges', 'payments', 'webhooks']) },
-  { slug: 'pagbank', label: 'PagBank', category: 'meios-pagamento', accent: null, logo: '/brands/pagbank.jpg', wordmark: 'PagBank', keywords: ['pagbank', 'pagseguro'], pj: pjFintech('PagBank', 'https://developer.pagbank.com.br', ['pix', 'charges', 'webhooks']) },
+  { slug: 'c6', label: 'C6 Bank', category: 'banco', accent: '#111111', logo: '/brands/c6.png', logoLayout: 'square', wordmark: 'C6 Bank', keywords: ['c6'], pj: pjBank('C6 Bank', 'https://developers.c6bank.com.br') },
+  { slug: 'btg', label: 'BTG Pactual', category: 'banco', accent: '#111111', logo: '/brands/btg.png', logoLayout: 'square', wordmark: 'BTG Pactual', keywords: ['btg', 'pactual'], pj: pjBank('BTG Pactual', 'https://developers.btgpactual.com', ['accounts', 'balance', 'statement', 'pix', 'payments']) },
+  { slug: 'mercadopago', label: 'Mercado Pago', category: 'meios-pagamento', accent: '#00B1EA', logo: '/brands/mercado-pago.png', logoLayout: 'square', wordmark: 'Mercado Pago', keywords: ['mercado pago', 'mercadopago'], pj: pjFintech('Mercado Pago', 'https://www.mercadopago.com.br/developers', ['pix', 'charges', 'payments', 'webhooks']) },
+  { slug: 'pagbank', label: 'PagBank', category: 'meios-pagamento', accent: null, logo: '/brands/pagbank.webp', logoLayout: 'wide', wordmark: 'PagBank', keywords: ['pagbank', 'pagseguro'], pj: pjFintech('PagBank', 'https://developer.pagbank.com.br', ['pix', 'charges', 'webhooks']) },
   // A arte recebida do PicPay é a versão "Empresas" (PJ), coerente com o padrão da missão.
-  { slug: 'picpay', label: 'PicPay Empresas', category: 'meios-pagamento', accent: '#21C25E', logo: '/brands/picpay.png', wordmark: 'PicPay Empresas', keywords: ['picpay'], pj: pjFintech('PicPay Empresas', 'https://developers.picpay.com', ['pix', 'charges', 'webhooks']) },
+  { slug: 'picpay', label: 'PicPay Empresas', category: 'meios-pagamento', accent: '#21C25E', logo: '/brands/picpay.png', logoLayout: 'square', wordmark: 'PicPay Empresas', keywords: ['picpay'], pj: pjFintech('PicPay Empresas', 'https://developers.picpay.com', ['pix', 'charges', 'webhooks']) },
 ];
 
 // Serviços PJ oficialmente disponíveis na instituição, com rótulo legível (para o painel de homologação PJ).

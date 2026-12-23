@@ -51,8 +51,11 @@ test('fidelidade das logos: placa branca + imagem exibida sem filtros, blends ou
   assert.ok(!/(mix-blend|blend-|backdrop-|brightness-|grayscale|invert|sepia|saturate|contrast-|opacity-)/.test(markNoComments), 'nenhuma classe de efeito visual sobre a imagem no componente');
   assert.ok(!/(brightness-|grayscale|invert|mix-blend|blend-)/.test(source), 'nenhum efeito visual sobre logotipos na tela banking');
   assert.ok(!/InstitutionMark[\s\S]{0,400}?group-hover:scale/.test(source), 'marca sem zoom/escala no hover — imagem exibida intocada');
-  // Os arquivos finais são os recebidos do proprietário, copiados sem edição (o teste byte a byte fica em lib/banking.test.mjs).
+  // Os arquivos finais são derivadas tratadas (margens recortadas/ampliadas) dos originais preservados — provado em lib/banking.test.mjs.
   assert.ok(source.includes("from '../../components/banking/institution-mark'"), 'a tela usa a marca compartilhada');
+  assert.ok(mark.includes('aspect-[12/5]') && mark.includes('data-layout'), 'faixa horizontal 12:5 para os banners (Caixa, Inter Empresas, PagBank)');
+  assert.ok(source.includes('layout={institution.logoLayout}'), 'faixa de cartões, catálogo e painel PJ respeitam o layout do catálogo');
+  assert.ok(source.includes("layout={formInstitution?.logoLayout ?? 'square'}"), 'seletor do cadastro de conta respeita o layout');
 });
 
 test('rodada 15 §4.2: "Adicionar conta" abre o cadastro de conta — NUNCA o DDA', () => {
