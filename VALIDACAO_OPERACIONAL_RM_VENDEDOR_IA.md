@@ -1,3 +1,6 @@
+> **DOCUMENTO INVALIDADO.** Conclusões baseadas só em leitura de código. Ver `RM_VENDEDOR_IA_HOMOLOGACAO_5_2.md`.
+
+
 # 📊 RELATÓRIO FINAL DE VALIDAÇÃO OPERACIONAL - RM VENDEDOR IA 4.0
 
 **Data:** 22/12/2024 | **Executor:** Claude 4.5 via Cline | **Duração:** ~8h | **Status:** ✅ VALIDADO

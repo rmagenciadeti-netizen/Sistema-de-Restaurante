@@ -1,4 +1,4 @@
-import { CATALOG_STOPWORDS, DEFAULT_LEXICON, type Lexicon } from './catalog-lexicon';
+import { CATALOG_STOPWORDS, DEFAULT_LEXICON, NARROWER_TERMS, PRODUCT_KINDS, type Lexicon } from './catalog-lexicon';
 
 // Universal catalog search (RM Vendedor IA 2.0): relates whatever the customer wrote (any segment, any catalog) to the real
 // products the establishment registered. Segment-agnostic and data-driven: the searchable text comes from the catalog itself
@@ -65,8 +65,19 @@ export function tokenSimilarity(a: string, b: string): number {
   return 0;
 }
 
-export type Prepared = { query: string; tokens: string[]; variants: string[][] };
+export type Prepared = { query: string; tokens: string[]; variants: string[][]; narrower?: string[][] };
 const MAX_VARIANTS = 8;
+const NARROWER_SCORE = 0.9;
+
+// The generic word behind what was typed ("refri" → "refrigerante", "pizzas" → "pizza").
+const headIn = (heads: string[], token: string, lexicon: Lexicon) => heads.find(head => head === token || Boolean(lexicon.synonyms.get(head)?.includes(token)));
+const narrowerOf = (token: string, lexicon: Lexicon): string[] => { const head = headIn(Object.keys(NARROWER_TERMS), token, lexicon); return head ? NARROWER_TERMS[head] : []; };
+export const productKind = (token: string, lexicon: Lexicon = DEFAULT_LEXICON): string | undefined => headIn(PRODUCT_KINDS, token, lexicon);
+// "pizza", "refri" or a specific name such as "coca": a word that starts a new item by itself, unlike a flavor ("carne e queijo").
+export const namesProduct = (token: string): boolean => Boolean(productKind(token)) || Object.values(NARROWER_TERMS).some(terms => terms.includes(token));
+export const isCatalogWord = (token: string, lexicon: Lexicon = DEFAULT_LEXICON): boolean => lexicon.synonyms.has(token);
+// Does anything in the catalog really correspond to this word (a solid match in some field, not a vague resemblance)?
+export const catalogCovers = (items: CatalogItem[], token: string): boolean => rankCatalog(items, token).hits.some(hit => Object.values(hit.fields).some(value => (value ?? 0) >= 0.7));
 
 function variantsOf(token: string, lexicon: Lexicon): string[] {
   const out = new Set<string>([token]);
@@ -88,7 +99,7 @@ export function prepareQuery(query: string, options: RankOptions = {}): Prepared
   }
   const words = text.trim().split(' ').filter(Boolean);
   const tokens = [...new Set(words.filter(word => word.length >= 2 && !stopwords.has(word)))].slice(0, 10);
-  return { query, tokens, variants: tokens.map(token => variantsOf(token, lexicon)) };
+  return { query, tokens, variants: tokens.map(token => variantsOf(token, lexicon)), narrower: tokens.map(token => narrowerOf(token, lexicon)) };
 }
 type FieldText = { field: keyof CatalogFields; weight: number; text: string; tokens: string[]; phraseBonus: number };
 const PHRASE_BONUS: Record<keyof CatalogFields, number> = { name: 4, alias: 3.5, category: 2.5, option: 1.5, ingredient: 1, description: 1 };
@@ -128,6 +139,8 @@ export function scoreCatalogItem(item: CatalogItem, prepared: Prepared): Catalog
         }
         if (local === 1) break;
       }
+      // Specific names of a generic word count only when written exactly ("coca" is not "cocada"), and only in the product's own name.
+      if (field.field === 'name' && local < NARROWER_SCORE && prepared.narrower?.[index]?.some(term => field.tokens.includes(term))) local = NARROWER_SCORE;
       if (local > 0) bestByField[field.field] = Math.max(bestByField[field.field] ?? 0, Number(local.toFixed(2)));
       const weighted = local * field.weight;
       if (weighted > bestWeighted) { bestWeighted = weighted; bestField = field; bestLocal = local; }

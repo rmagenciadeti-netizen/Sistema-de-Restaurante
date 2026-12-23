@@ -1,3 +1,6 @@
+> **DOCUMENTO INVALIDADO.** Conclusões baseadas só em leitura de código. Ver `RM_VENDEDOR_IA_HOMOLOGACAO_5_2.md`.
+
+
 # RM VENDEDOR IA 5.0 - STATUS FINAL
 
 **Data:** 22/12/2024 | **Commit:** 613c3e8 | **Status:** ✅ **COMPLETO E OPERACIONAL**

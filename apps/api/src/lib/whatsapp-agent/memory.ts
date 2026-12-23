@@ -14,7 +14,8 @@ const stamp = z.string().max(40).optional();
 const profile = z.object({ name: text(60).optional(), phone: text(20).optional(), addresses: z.array(text(300)).max(3).default([]), preferences: z.array(text(160)).max(10).default([]) });
 const reservation = z.object({ partySize: z.number().int().min(1).max(500).optional(), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), time: z.string().regex(/^\d{2}:\d{2}$/).optional(), name: text(80).optional(), notes: text(300).optional(), lastReservationId: z.string().max(60).optional(), lastReservationSummary: text(200).optional(), updatedAt: stamp });
 const order = z.object({
-  items: z.array(draftItem).max(30).default([]), fulfillment: z.enum(['DELIVERY', 'TAKEAWAY']).optional(), notes: text(300).optional(), scheduledFor: z.string().max(40).optional(), couponCode: text(40).optional(),
+  // `queue`: items asked for in the same message that still wait for their turn (one may need a flavor or a choice before the next is served).
+  items: z.array(draftItem).max(30).default([]), queue: z.array(text(200)).max(10).optional(), fulfillment: z.enum(['DELIVERY', 'TAKEAWAY']).optional(), notes: text(300).optional(), scheduledFor: z.string().max(40).optional(), couponCode: text(40).optional(),
   lastOrderId: z.string().max(60).optional(), lastOrderNumber: z.string().max(20).optional(), lastOrderAt: stamp, updatedAt: stamp,
 });
 const delivery = z.object({ address: text(300).optional(), neighborhood: text(80).optional(), zoneId: z.string().max(60).optional(), zoneName: text(80).optional(), fee: z.number().min(0).optional(), updatedAt: stamp });
@@ -67,6 +68,7 @@ export function pruneMemory(memory: AgentMemory, now: Date): AgentMemory {
   const next: AgentMemory = structuredClone(memory);
   next.pending = next.pending.filter(item => Date.parse(item.expiresAt) > now.getTime());
   if (next.order.items.length > 0 && age(next.order.updatedAt, now) > ORDER_DRAFT_TTL_MS) { next.order.items = []; next.order.scheduledFor = undefined; next.order.couponCode = undefined; next.order.notes = undefined; next.delivery = {}; next.payment = {}; }
+  if (next.order.queue?.length && age(next.order.updatedAt, now) > ORDER_DRAFT_TTL_MS) next.order.queue = undefined;
   // A half-asked question about a cart that no longer exists would trap the customer: the local seller's open question expires with the draft.
   if (next.local.awaiting && age(next.order.updatedAt, now) > ORDER_DRAFT_TTL_MS) next.local = emptyLocal() as AgentMemory['local'];
   if (age(next.reservation.updatedAt, now) > RESERVATION_DRAFT_TTL_MS) next.reservation = { lastReservationId: next.reservation.lastReservationId, lastReservationSummary: next.reservation.lastReservationSummary };

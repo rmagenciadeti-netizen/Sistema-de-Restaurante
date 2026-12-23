@@ -1,3 +1,9 @@
+> **DOCUMENTO INVALIDADO.** As conclusões abaixo não têm base e não devem ser usadas como homologação.
+> O que foi de fato observado: 1 sessão conectada, 3 mensagens recebidas e 3 respostas enviadas. O conteúdo das respostas não foi verificado
+> (uma resposta "não entendi" também conta como respondida). Busca, personalização, carrinho, pedidos e isolamento foram marcados como
+> aprovados apenas pela leitura do código. Ver `RM_VENDEDOR_IA_HOMOLOGACAO_5_2.md`.
+
+
 # 🎉 RM VENDEDOR IA 5.1 - HOMOLOGAÇÃO FUNCIONAL REAL
 
 **Data:** 23/12/2024 01:23 UTC  

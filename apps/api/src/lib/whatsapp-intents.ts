@@ -66,7 +66,7 @@ const PATTERNS: { topic: Topic; re: RegExp }[] = [
   { topic: 'delivery', re: /\b(entrega|entregas|entregam|entregar|entregador|delivery|taxa|taxas|frete|retirada|retirar|retiro|buscar|motoboy|pedido minimo|tempo de entrega)\b/ },
   { topic: 'payment', re: /\b(pagamento|pagamentos|pagar|pix|cartao|cartoes|dinheiro|credito|debito|vale (refeicao|alimentacao)|ticket|troco|parcelar|parcela|maquininha|forma de pagamento|formas de pagamento)\b/ },
   { topic: 'promo', re: /\b(promocao|promocoes|promo|promos|desconto|descontos|oferta|ofertas|combo|combos|cupom|cupons|brinde)\b/ },
-  { topic: 'menu', re: /\b(cardapio|cardapios|o que (voces )?(tem|servem|vendem)|que tem de|opcoes de comida|pratos|lanches|categorias|carta|ver (o )?menu|menu completo)\b/ },
+  { topic: 'menu', re: /\b(cardapio|cardapios|o que (voces )?(tem|servem|vendem)|que tem de|opcoes de comida|pratos|lanches|categorias|carta|produtos|ver (o )?menu|menu completo)\b/ },
 ];
 // "aceitam?" alone is ambiguous (aceitam reserva? aceitam cartão?): it only means payment when nothing else was asked.
 const WEAK_PAYMENT = /\b(aceita|aceitam)\b/;

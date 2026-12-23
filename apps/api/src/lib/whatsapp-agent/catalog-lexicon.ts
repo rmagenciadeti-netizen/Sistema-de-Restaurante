@@ -49,6 +49,18 @@ export const SYNONYM_GROUPS: string[][] = [
   ['molho', 'molhos', 'cobertura', 'coberturas'],
 ];
 
+// One-way relations: the generic word also finds these specific names ("refrigerante" finds "Coca-Cola Lata"), never the other way around
+// ("coca" must not find "Guaraná"). They only help to FIND what the restaurant registered; nothing here is ever offered by itself.
+export const NARROWER_TERMS: Record<string, string[]> = {
+  refrigerante: ['coca', 'guarana', 'fanta', 'sprite', 'pepsi', 'kuat', 'tubaina', 'schweppes', 'dolly', 'sukita'],
+  cerveja: ['brahma', 'skol', 'heineken', 'antarctica', 'budweiser', 'amstel', 'itaipava', 'corona', 'stella'],
+  hamburguer: ['x', 'xis', 'smash', 'cheeseburguer', 'cheeseburger'],
+};
+
+// Words that name a kind of product by themselves: when the customer asks for one and nothing in the catalog is of that kind, a product that only shares
+// the flavor ("pizza de frango" → "Pastel de Frango") is an alternative to offer, never the thing that was asked for.
+export const PRODUCT_KINDS = ['pizza', 'pastel', 'hamburguer', 'acai', 'sorvete', 'suco', 'cerveja', 'marmita', 'refrigerante'];
+
 export type Lexicon = {
   concepts: Map<string, number[]>;
   phrases: { phrase: string; head: string; terms: string[] }[];

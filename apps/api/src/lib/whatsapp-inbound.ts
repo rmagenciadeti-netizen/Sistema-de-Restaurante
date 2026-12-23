@@ -138,13 +138,14 @@ export async function answerInbound(db: PrismaClient, input: InboundInput, store
         },
       }).catch(error => { console.error('[local] o atendente local falhou:', error instanceof Error ? error.message : error); return null; });
       if (!turn || !turn.handled) return null;
-      // RM VENDEDOR IA 3.0: o fallback genérico do atendente local (ajuda / não entendi / catálogo vazio) não substitui o robô clássico:
+      // O fallback genérico do atendente local (ajuda / não entendi) não substitui o robô clássico. Um pedido de produto que não existe (local_not_found) ou
+      // com o catálogo vazio (no_products) foi entendido e é respondido aqui mesmo; só o que ninguém entendeu é delegado:
       // é ele que registra a dúvida em whatsappUnanswered, aplica o fallback de IA quando ligado, escala para uma pessoa depois de
       // repetidas incompreensões e mantém fluxos guiados em andamento (ex.: reserva esperando a resposta).
-      if (['local_help', 'local_unclear', 'no_products'].includes(turn.intent)) return null;
+      if (['local_help', 'local_unclear'].includes(turn.intent)) return null;
       // Respostas apenas informativas do atendente local (base de conhecimento do dono / "não temos X") não apagam o estado do robô clássico em andamento
       // (ex.: uma reserva que ficou guardada esperando o cliente terminar de responder). Qualquer outro turno do atendente local limpa o estado antigo.
-      const informational = turn.intent === 'local_knowledge' || turn.intent === 'local_not_found';
+      const informational = ['local_knowledge', 'local_not_found', 'no_products'].includes(turn.intent);
       await db.whatsappConversation.update({
         where: { id: conversation.id },
         data: {
