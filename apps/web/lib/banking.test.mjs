@@ -1,16 +1,68 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { existsSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { BANK_INSTITUTIONS, bankInstitution, matchBankInstitution, connectionState, accountBalance, pjServiceLabels, PJ_SERVICE_LABELS, PJ_STATUS } from './banking.ts';
 
-test('banking: all fourteen institutions are registered, each with a display name and no invented logos', () => {
+const brandsDir = fileURLToPath(new URL('../public/brands/', import.meta.url));
+const receivedDir = fileURLToPath(new URL('../../../docs/RM-CONEXAO-BANCARIA/logos-recebidos/', import.meta.url));
+
+// Mapa oficial: slug -> [arquivo final em public/brands, arquivo original recebido do proprietário].
+const OFFICIAL_LOGOS = {
+  bb: ['bb.png', 'Banco do Brasil.png'],
+  bradesco: ['bradesco.jpg', 'Bradesco.jpg'],
+  btg: ['btg.png', 'btg pactual.png'],
+  c6: ['c6.jpg', 'c6 bank.jpg'],
+  caixa: ['caixa.webp', 'caixa.webp'],
+  inter: ['inter-empresas.png', 'inter.jpg'],
+  itau: ['itau.png', 'Itau.png'],
+  mercadopago: ['mercado-pago.png', 'mercado pago.png'],
+  nubank: ['nubank.png', 'nubank.png'],
+  pagbank: ['pagbank.jpg', 'pagbank.jpg'],
+  picpay: ['picpay.png', 'PicPay.png'],
+  santander: ['santander.png', 'Santander.png'],
+  sicoob: ['sicoob.jpg', 'Sicoob.jpg'],
+  sicredi: ['sicredi.jpg', 'sicredi.jpg'],
+};
+
+test('banking: all fourteen institutions are registered, each with a display name and its official supplied logo', () => {
   assert.equal(BANK_INSTITUTIONS.length, 14);
   for (const institution of BANK_INSTITUTIONS) {
     assert.ok(institution.label.length > 0 && institution.wordmark.length > 0);
-    if (institution.logo) assert.match(institution.logo, /^\/brands\/[a-z0-9-]+\.svg$/, `${institution.slug} points at a shipped brand file`);
+    assert.ok(institution.logo, `${institution.slug} tem logotipo oficial`);
+    assert.match(institution.logo, /^\/brands\/[a-z0-9-]+\.(png|jpg|jpeg|webp)$/, `${institution.slug} points at a shipped brand file`);
   }
   assert.ok(bankInstitution('itau')?.accent, 'Itaú has its unmistakable official orange');
-  assert.equal(bankInstitution('sicoob')?.accent, null, 'unconfirmed colours stay neutral instead of guessing');
-  assert.equal(bankInstitution('nubank')?.logo, '/brands/nubank.svg');
+  assert.equal(bankInstitution('nubank')?.logo, '/brands/nubank.png');
+  assert.equal(bankInstitution('inter')?.logo, '/brands/inter-empresas.png', 'Inter Empresas (PJ), not Inter PF');
+});
+
+test('banking: os 14 logotipos oficiais estão aplicados byte a byte iguais aos arquivos recebidos (nenhuma imagem modificada)', () => {
+  assert.equal(Object.keys(OFFICIAL_LOGOS).length, 14);
+  for (const [slug, [file, original]] of Object.entries(OFFICIAL_LOGOS)) {
+    const institution = bankInstitution(slug);
+    assert.ok(institution, `${slug} existe no catálogo`);
+    assert.equal(institution.logo, `/brands/${file}`, `${slug} aponta para o arquivo oficial ${file}`);
+    const finalPath = `${brandsDir}${file}`;
+    const originalPath = `${receivedDir}${original}`;
+    assert.ok(existsSync(finalPath), `${file} aplicado em public/brands`);
+    assert.ok(existsSync(originalPath), `${original} preservado em docs/RM-CONEXAO-BANCARIA/logos-recebidos`);
+    const applied = readFileSync(finalPath);
+    const preserved = readFileSync(originalPath);
+    assert.ok(applied.length > 500, `${file} não está vazio`);
+    assert.ok(applied.equals(preserved), `${file} é idêntico ao original recebido (byte a byte)`);
+  }
+});
+
+test('banking: formato real de cada arquivo de logotipo confere com a extensão (PNG/JPEG/WebP)', () => {
+  for (const [slug, [file]] of Object.entries(OFFICIAL_LOGOS)) {
+    const buf = readFileSync(`${brandsDir}${file}`);
+    const ext = file.split('.').pop();
+    if (ext === 'png') assert.deepEqual([...buf.subarray(0, 4)], [0x89, 0x50, 0x4e, 0x47], `${slug}: PNG`);
+    else if (ext === 'jpg' || ext === 'jpeg') assert.deepEqual([...buf.subarray(0, 2)], [0xff, 0xd8], `${slug}: JPEG`);
+    else if (ext === 'webp') assert.equal(buf.subarray(0, 4).toString('ascii') + buf.subarray(8, 12).toString('ascii'), 'RIFFWEBP', `${slug}: WebP`);
+    else assert.fail(`${slug}: extensão inesperada ${ext}`);
+  }
 });
 
 test('banking: a free-text bank name matches its institution accent-insensitively', () => {
