@@ -7,7 +7,10 @@ import { chunkMessage } from '../whatsapp-text';
 import { pruneMemory, touch, type AgentMemory } from './memory';
 import { safeName } from './safety';
 import { toolsFor } from './tools';
-import { loadAgentMenu, quoteDraft, type MenuGroup, type MenuProduct } from './tools/menu';
+import { allows, orderBlockers } from './capabilities';
+import { rememberCustomer } from './customer';
+import { matchZones } from './zones';
+import { isUnpriced, loadAgentMenu, quoteDraft, type MenuGroup, type MenuProduct } from './tools/menu';
 import { catalogItemOf } from './tools/menu';
 import { catalogAliasesFor, catalogCovers, isCatalogWord, namesProduct, productKind, rankCatalog, tokenSimilarity } from './catalog-search';
 import { CATALOG_STOPWORDS } from './catalog-lexicon';
@@ -45,6 +48,10 @@ const NOT_A_PRODUCT_WISH = /\b(quero|queria|gostaria)( de| que)? (saber|falar|ve
 const REQUEST_NOISE = new Set(['comprar', 'encomendar', 'comer', 'beber', 'tomar', 'querer', 'pessoa', 'pessoas', 'hora', 'horas', 'domingo', 'segunda', 'terca', 'quarta', 'quinta', 'sexta', 'sabado', 'semana', 'por', 'favor', 'urgente', 'rapido', 'depois', 'antes', 'tres', 'dois', 'duas', 'quatro', 'cinco', 'seis', 'sete', 'oito', 'nove', 'dez', 'unidade', 'unidades', 'verdade', 'alias', 'melhor', 'apenas', 'somente']);
 // "Dois", "na verdade quero dois", "só um": the quantity of the last item, corrected.
 const QUANTITY_ONLY = /^(?:(?:na verdade|quer dizer|alias|melhor|nao|so|apenas|somente|quero|queria|vou querer|coloca|deixa|muda|para|sao)\s+)*(?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|\d{1,2})(?: so| apenas| mesmo)?$/;
+
+// Long lists are shown in pages; the customer walks through all of them.
+const PAGE = 8;
+const NEXT_PAGE = /^(mais|ver mais|mostra(r)? mais|proxim[oa]s?|continua(r)?|tem mais|mais opcoes|outras( opcoes)?|quero ver mais)$/;
 
 const flatOf = (text: string) => text.replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
 const canonicalWords = (value: string) => flatOf(canonical(value)).split(' ').filter(Boolean);
@@ -142,6 +149,7 @@ export async function runLocalSeller(args: LocalSellerArgs): Promise<LocalSeller
   const agent = env.settings.whatsapp.agent;
   const dryRun = Boolean(args.dryRun);
   const memory = pruneMemory(args.memory, now);
+  await rememberCustomer(args.db, env.tenantId, agent, args.customer.phone, memory);
   const raw = args.text.trim().slice(0, 1000);
   const text = canonical(raw);
   const flat = flatOf(text);
@@ -170,7 +178,7 @@ export async function runLocalSeller(args: LocalSellerArgs): Promise<LocalSeller
   async function invoke(toolName: string, input: Record<string, unknown> = {}): Promise<ToolOutput> {
     calledTools.add(toolName);
     const tool = byName.get(toolName);
-    if (!tool) return { ok: false, error: { code: 'UNKNOWN_TOOL', message: `A ferramenta ${toolName} não está disponível.` }, summary: toolName };
+    if (!tool) return { ok: false, error: { code: 'UNKNOWN_TOOL', message: 'Isso não está liberado para o atendimento automático.' }, summary: toolName };
     const started = Date.now();
     const parsed = tool.schema.safeParse(input);
     let out: ToolOutput;
@@ -195,11 +203,15 @@ export async function runLocalSeller(args: LocalSellerArgs): Promise<LocalSeller
   let zonesCache: { id: string; name: string; fee: unknown; neighborhoods: string[] }[] | null = null;
   const zones = async () => (zonesCache ??= await args.db.deliveryZone.findMany({ where: { tenantId: env.tenantId, active: true, ...(env.unitId ? { OR: [{ unitId: env.unitId }, { unitId: null }] } : {}) }, select: { id: true, name: true, fee: true, neighborhoods: true }, orderBy: { name: 'asc' }, take: 60 }));
   const handoffText = () => renderTemplate(agent.handoffMessage.trim() || env.templates('handoff').body, { nome: firstName ?? 'cliente', restaurante: env.restaurant });
-  async function paymentNames(): Promise<string[]> {
+  type PayMethod = { id?: string; name: string; type?: string; allowsChange?: boolean };
+  async function paymentMethods(): Promise<PayMethod[]> {
     const out = await invoke('list_payment_methods', {});
-    const methods = (out.ok ? (out.data as { methods?: { name: string }[] } | undefined)?.methods : undefined) ?? [];
-    return methods.map(method => method.name);
+    return (out.ok ? (out.data as { methods?: PayMethod[] } | undefined)?.methods : undefined) ?? [];
   }
+  const numbered = (names: string[]) => names.map((name, index) => `${index + 1}. ${name}`).join('\n');
+  const paymentList = async () => `Aceitamos:\n${numbered((await paymentMethods()).map(method => method.name))}\nPode responder com o número ou o nome.`;
+  const notPermitted = () => `Não consigo concluir o pedido por aqui: o estabelecimento não liberou ${orderBlockers(agent).join(', ')}.${allows(agent, 'humanHandoff') ? ' Se quiser, digite *atendente* que uma pessoa ajuda você.' : ''}`;
+  const zoneQuestion = (labels: string[]) => (labels.length === 1 ? `Você quer dizer *${labels[0]}*, certo?` : `Qual destes é o seu bairro?\n${numbered(labels)}`);
 
   async function missingPrompt(missing: string[]): Promise<string> {
     const first = missing[0];
@@ -208,7 +220,7 @@ export async function runLocalSeller(args: LocalSellerArgs): Promise<LocalSeller
     if (first === 'entrega ou retirada') return 'É para entrega ou você prefere retirar no local?';
     if (first === 'endereço de entrega') return 'Me passa o endereço de entrega completo (rua, número e bairro)?';
     if (first === 'bairro/região de entrega') return 'Qual o bairro da entrega?';
-    if (first === 'forma de pagamento' || first === 'forma de pagamento válida') return `Como prefere pagar? Aceitamos: ${(await paymentNames()).join(', ')}.`;
+    if (first === 'forma de pagamento' || first === 'forma de pagamento válida') return orderBlockers(agent).length > 0 ? notPermitted() : `Como prefere pagar? ${await paymentList()}`;
     if (first === 'nome do cliente') return 'Como posso te chamar?';
     if (first === 'telefone de contato') return 'Me passa um número de telefone de contato, por favor?';
     return `Ainda falta: ${first}.`;
@@ -271,6 +283,9 @@ export async function runLocalSeller(args: LocalSellerArgs): Promise<LocalSeller
       const product = products.find(item => item.id === state.productId);
       if (product) return `Qual peso de ${product.name} você quer? (ex.: 0,5 kg ou 1 kg)`;
     }
+    if (state.awaiting === 'ZONE' && state.zoneLabels?.length) return zoneQuestion(state.zoneLabels);
+    if (state.awaiting === 'CHANGE') return 'Vai precisar de troco? Se sim, para quanto?';
+    if (state.awaiting === 'ADDRESS' && memory.profile.addresses[0]) return `Entrego em *${memory.profile.addresses[0]}*?`;
     if (state.awaiting === 'SWAP') return 'Por qual item você quer trocar? Me diz o nome, por favor.';
     return null;
   }
@@ -313,6 +328,8 @@ export async function runLocalSeller(args: LocalSellerArgs): Promise<LocalSeller
   }
   async function startProduct(product: MenuProduct, messageWords: string[], options: { swapLineId?: string; quantity?: number; flat?: string } = {}): Promise<LocalSellerResult> {
     if (!product.available) return unavailableReply(product);
+    if (isUnpriced(product)) { clearLocal(); return finish('local_order', `Temos *${product.name}*, mas ele está sem preço cadastrado, então não consigo vender por aqui. ${allows(agent, 'humanHandoff') ? 'Digite *atendente* para saber o valor, ou me diga outro item.' : 'Quer escolher outro item?'}`); }
+    if (!allows(agent, 'buildCart')) { clearLocal(); return finish('local_order', notPermitted()); }
     const said = options.flat ?? flat;
     const quantity = Math.max(1, Math.min(99, options.quantity ?? quantityIn(words) ?? 1));
     clearLocal();
@@ -351,12 +368,102 @@ export async function runLocalSeller(args: LocalSellerArgs): Promise<LocalSeller
     const scored = rankMenu(products, useful);
     const one = pickOne(scored);
     if (one) return startProduct(one, useful, { quantity, flat: part });
-    const several = pickAmbiguous(scored);
-    if (several.length > 1) { const reply = productListReply(several, { ask: true }); memory.local.quantity = quantity; return reply; }
+    const several = matching(products, useful);
+    if (several.length > 1) { const reply = productListReply(several, { ask: true, steps: [useful.join(' ')] }); memory.local.quantity = quantity; return reply; }
     const name = termsOf(list).slice(0, 4).join(' ');
     await invoke('report_unanswered', { question: raw.slice(0, 200) });
     const text = `Não temos *${name}* no nosso cardápio 😕`;
     return finish('local_order', memory.order.queue?.length ? text : `${text}\n${await nextStepQuestion()}`);
+  }
+  // Everything that matches as well as the best one: by name when the name matched, otherwise (category, ingredient, description) what is comparably close.
+  function matching(list: MenuProduct[], input: string[]): MenuProduct[] {
+    const scored = rankMenu(list, input);
+    if (scored.length === 0) return [];
+    const floor = scored[0].nameHits > 0 ? scored[0].score - tieLimit(scored[0].score) : scored[0].score * 0.6;
+    return scored.filter(item => item.score >= floor).map(item => item.product);
+  }
+  // Registers the address/neighborhood. An approximate name is confirmed first; an unregistered one follows the owner's rule.
+  async function applyDelivery(said: string, options: { address?: string; neighborhoodOnly?: boolean } = {}): Promise<LocalSellerResult> {
+    const zoneList = await zones();
+    const byZone = !['SINGLE', 'UNMAPPED'].includes(env.settings.fulfillment.deliveryFeeMode) && zoneList.length > 0;
+    const found = matchZones(zoneList, said);
+    const out = await invoke('update_order_draft', { fulfillment: 'DELIVERY', ...(options.address ? { address: options.address } : {}), ...(found.exact ? { neighborhood: found.exact.zone.name } : {}) });
+    if (!out.ok) return finish('local_order', out.error?.message ?? 'Não consegui anotar o endereço.');
+    if (byZone && !found.exact && found.candidates.length > 0) {
+      const labels = [...new Set(found.candidates.map(item => item.label))].slice(0, 6);
+      clearLocal(); memory.local.awaiting = 'ZONE'; memory.local.zoneLabels = labels;
+      return finish('local_order', [options.address ? `Anotei a entrega em ${options.address} ✅` : '', zoneQuestion(labels)].filter(Boolean).join('\n'));
+    }
+    if (byZone && !found.exact && options.neighborhoodOnly) return unmappedZone(said);
+    const quoted = await quoteDraft(ctx);
+    const fee = quoted.ok ? quoted.quote.deliveryFee : null;
+    const feeLine = fee === null ? null : fee === 0 ? 'A entrega sai *grátis*.' : `Taxa de entrega${found.exact ? ` (${found.exact.zone.name})` : ''}: ${brl(fee)}.`;
+    const intro = [options.address ? `Anotei a entrega em ${options.address} ✅` : `Entrega no bairro ${found.exact?.label ?? said} ✅`, feeLine].filter(Boolean).join(' ');
+    if (memory.order.items.length > 0) return finish('local_order', await cartReply(intro));
+    const needZone = quoted.ok && quoted.quote.missing.includes('bairro/região de entrega');
+    return finish('local_order', `${intro}\n${needZone ? 'Qual o bairro da entrega?' : 'O que você gostaria de pedir?'}`);
+  }
+  async function unmappedZone(said: string): Promise<LocalSellerResult> {
+    clearLocal();
+    const name = said.replace(/^(bairro|no|na|em|é)\s+/i, '').trim().slice(0, 80);
+    if (allows(agent, 'freeUnmappedDelivery')) {
+      const out = await invoke('update_order_draft', { neighborhood: name });
+      if (!out.ok) return finish('local_order', out.error?.message ?? 'Não consegui anotar o bairro.');
+      track('delivery.unmapped', { free: true });
+      return finish('local_order', await cartReply(`O bairro ${name} ainda não tem taxa cadastrada, então a entrega sai *grátis* ✅`));
+    }
+    const names = (await zones()).slice(0, 12).map(zone => zone.name);
+    return finish('local_order', `Não encontrei *${name}* entre os bairros que atendemos 😕 Entregamos em: ${names.join(', ')}.\nÉ algum desses${allows(agent, 'takePickup') && env.settings.fulfillment.allowPickup ? ', ou prefere retirar no local' : ''}?`);
+  }
+  // Short answers to a question about the delivery or the change ("sim", "o segundo", "para 50").
+  async function resolveDetails(): Promise<LocalSellerResult | null> {
+    const state = memory.local;
+    if (state.awaiting === 'ZONE' && state.zoneLabels?.length) {
+      const labels = state.zoneLabels; const index = ordinalIndex(flat);
+      const picked = labels.length === 1 && isYes(flat) ? labels[0] : index !== null && labels[index] ? labels[index] : matchZones(await zones(), raw).exact?.label;
+      clearLocal();
+      if (picked) return applyDelivery(picked);
+      if (!isNo(flat) && !/\bnenhum\b/.test(flat)) return null;
+      // "Não, é no Centro Sul": the correction is already in the answer.
+      const other = raw.replace(/^\s*(n[aã]o|nenhum( deles| desses)?)[\s,.!]*/i, '').replace(/[.!]+$/, '').trim();
+      return other.length >= 3 ? applyDelivery(other, { neighborhoodOnly: true }) : finish('local_order', 'Certo! Então me diz o nome do seu bairro, por favor.');
+    }
+    if (state.awaiting === 'ADDRESS') {
+      const saved = memory.profile.addresses[0];
+      clearLocal();
+      if (saved && isYes(flat)) return applyDelivery(saved, { address: saved });
+      return isNo(flat) && words.length <= 3 ? finish('local_order', 'Me passa então o endereço de entrega completo (rua, número e bairro)?') : null;
+    }
+    if (state.awaiting === 'CHANGE') {
+      const value = flat.match(/\b(\d{1,5})(?:\s(\d{2}))?\b/);
+      clearLocal();
+      if (value) {
+        const changeFor = Number(`${value[1]}.${value[2] ?? '0'}`);
+        const quoted = await quoteDraft(ctx); const total = quoted.ok ? quoted.quote.total ?? quoted.quote.goods : 0;
+        if (changeFor < total) { memory.local.awaiting = 'CHANGE'; return finish('local_order', `O pedido está em ${brl(total)}. O troco é para quanto?`); }
+        const out = await invoke('update_order_draft', { changeFor });
+        return finish('local_order', out.ok ? await cartReply(`Certo, troco para ${brl(changeFor)} ✅`) : out.error?.message ?? 'Não consegui anotar o troco.');
+      }
+      if (isNo(flat) || /\b(sem troco|trocado|certinho|nao precisa)\b/.test(flat)) return finish('local_order', await cartReply('Combinado, sem troco ✅'));
+      if (isYes(flat)) { memory.local.awaiting = 'CHANGE'; return finish('local_order', 'Para quanto é o troco?'); }
+    }
+    return null;
+  }
+  // The customer is answering what the cart still needs: the payment by number or name, the neighborhood, an address without the word "rua".
+  async function answerMissing(products: MenuProduct[]): Promise<LocalSellerResult | null> {
+    if (memory.order.items.length === 0 || memory.local.awaiting || /\?/.test(raw)) return null;
+    const missing = (await quoteView()).missing[0];
+    if (missing === 'forma de pagamento' || missing === 'forma de pagamento válida') {
+      if (orderBlockers(agent).length > 0 || words.length > 6) return null;
+      const methods = await paymentMethods(); const index = words.length <= 3 ? ordinalIndex(flat) : null;
+      if (index !== null && !methods[index]) return finish('local_order', `Essa opção não existe. ${await paymentList()}`);
+      const picked = index !== null ? methods[index] : methods.find(method => { const name = canonicalWords(method.name).join(' '); return name === flat || (name.length >= 4 && ` ${flat} `.includes(` ${name} `)); });
+      return picked ? handlePayment(picked) : null;
+    }
+    const free = words.length <= 12 && detectTopics(text).length === 0 && !isYes(flat) && !isNo(flat) && !QUANTITY_ONLY.test(flat) && !/^(tira|remove|troca|adiciona|coloca|quero|mais|cancela|fecha|pode|sem|com)\b/.test(flat) && !pickOne(rankMenu(products, meaningful));
+    if (missing === 'bairro/região de entrega' && free && words.length <= 6) return applyDelivery(raw.replace(/[.!]+$/, '').trim(), { neighborhoodOnly: true });
+    if (missing === 'endereço de entrega' && free && words.length >= 2 && /\d/.test(flat)) return handleAddress();
+    return null;
   }
   async function resolveAwaiting(): Promise<LocalSellerResult | 'again' | null> {
     const state = memory.local;
@@ -393,8 +500,21 @@ export async function runLocalSeller(args: LocalSellerArgs): Promise<LocalSeller
       return 'again';
     }
     if (state.awaiting === 'PRODUCT' && state.candidates.length) {
-      const candidates = state.candidates.map(id => products.find(product => product.id === id)).filter((product): product is MenuProduct => Boolean(product));
-      const ordinal = ordinalIndex(flat);
+      // The list is searched again from what was asked, so every product of a huge catalog can be reached, not only the page on screen.
+      const steps = state.listTerms ?? []; const offset = state.listOffset ?? 0;
+      const page = state.candidates.map(id => products.find(product => product.id === id)).filter((product): product is MenuProduct => Boolean(product));
+      const candidates = steps.length > 0 ? steps.reduce((list, step) => matching(list, step.split(' ')), products) : page;
+      if (steps.length > 0 && NEXT_PAGE.test(flat)) {
+        const kept = { quantity: state.quantity, swapLineId: state.swapLineId };
+        if (offset + PAGE >= candidates.length) return finish('local_order', 'Essas foram todas as opções. Qual você prefere? Pode dizer o número ou o nome.');
+        const reply = productListReply(candidates, { ask: true, steps, offset: offset + PAGE });
+        Object.assign(memory.local, kept);
+        return reply;
+      }
+      // Items are numbered across pages ("12" is the 12th); "o segundo" is the second one on screen.
+      const typed = flat.match(/^(?:o |a |opcao |numero |item )?(\d{1,5})$/);
+      const spoken = ordinalIndex(flat);
+      const ordinal = typed ? Number(typed[1]) - 1 : spoken === null ? null : spoken + offset;
       // "Quero dois pastéis" → list → "carne": still two. A lone "2" picks the second of the list, it is not a quantity.
       const quantity = (ordinal === null ? quantityIn(words) : null) ?? state.quantity ?? 1;
       if (ordinal !== null && candidates[ordinal]) return startProduct(candidates[ordinal], meaningful, { swapLineId: state.swapLineId, quantity });
@@ -402,10 +522,10 @@ export async function runLocalSeller(args: LocalSellerArgs): Promise<LocalSeller
       const chosen = pickOne(rankMenu(candidates, meaningful));
       if (chosen) return startProduct(chosen, meaningful, { swapLineId: state.swapLineId, quantity });
       // "Carne" with two meat options in the list: keep only those and ask again.
-      const narrowed = pickAmbiguous(rankMenu(candidates, meaningful));
+      const narrowed = pickAmbiguous(rankMenu(candidates, meaningful)).length > 0 ? matching(candidates, meaningful) : [];
       if (narrowed.length > 1 && narrowed.length < candidates.length) {
         const swapLineId = state.swapLineId;
-        const reply = productListReply(narrowed, { ask: true });
+        const reply = productListReply(narrowed, { ask: true, steps: steps.length > 0 ? [...steps, meaningful.join(' ')] : undefined });
         memory.local.swapLineId = swapLineId; memory.local.quantity = quantity;
         return reply;
       }
@@ -414,7 +534,7 @@ export async function runLocalSeller(args: LocalSellerArgs): Promise<LocalSeller
       if (pickOne(elsewhere) || (narrowed.length === 0 && (pickAmbiguous(elsewhere).length > 0 || (requested.length > 0 && namesFood)))) { clearLocal(); return 'again'; }
       state.misses += 1;
       if (state.misses >= 3) { clearLocal(); return 'again'; }
-      return finish('local_order', `Temos: ${candidates.map(product => `${product.name}${product.available ? '' : ' (indisponível)'}`).join(', ')}. Qual você prefere?`);
+      return finish('local_order', `Temos: ${page.map(product => `${product.name}${product.available ? '' : ' (indisponível)'}`).join(', ')}. Qual você prefere?`);
     }
     if (state.awaiting === 'OPTION' && state.productId && state.groupId) {
       const product = products.find(item => item.id === state.productId);
@@ -516,6 +636,7 @@ export async function runLocalSeller(args: LocalSellerArgs): Promise<LocalSeller
 
   async function closeOrder(): Promise<LocalSellerResult> {
     if (memory.order.items.length === 0) return finish('local_order', 'Ainda não tem nada no pedido. O que você gostaria de pedir?');
+    if (orderBlockers(agent).length > 0) return finish('local_order', notPermitted());
     const out = await invoke('place_order', {});
     const data = (out.ok ? out.data : undefined) as { status?: string; whatTheCustomerMustSee?: string } | undefined;
     if (out.ok && data?.status === 'NEEDS_CUSTOMER_CONFIRMATION') {
@@ -535,28 +656,17 @@ export async function runLocalSeller(args: LocalSellerArgs): Promise<LocalSeller
     return finish('local_order', `Não consegui fechar o pedido agora: ${out.error?.message ?? 'tente de novo em instantes.'}`);
   }
   async function handleAddress(): Promise<LocalSellerResult> {
-    const zoneList = await zones();
-    const hit = zoneList.find(zone => [zone.name, ...zone.neighborhoods].some(label => { const clean = canonicalWords(label).join(' '); return clean.length >= 3 && flat.includes(clean); }));
-    const address = cleanAddress(raw);
-    const out = await invoke('update_order_draft', { fulfillment: 'DELIVERY', address, ...(hit ? { neighborhood: hit.name } : {}) });
-    if (!out.ok) return finish('local_order', out.error?.message ?? 'Não consegui anotar o endereço.');
-    const quoted = await quoteDraft(ctx);
-    const fee = quoted.ok ? quoted.quote.deliveryFee : null;
-    const feeLine = fee === null || fee === undefined ? null : fee === 0 ? 'A entrega sai *grátis*.' : `Taxa de entrega${hit ? ` (${hit.name})` : ''}: ${brl(Number(fee))}.`;
-    const intro = [`Anotei a entrega em ${address} ✅`, feeLine].filter(Boolean).join(' ');
-    if (memory.order.items.length > 0) return finish('local_order', await cartReply(intro));
-    const needZone = quoted.ok && quoted.quote.missing.includes('bairro/região de entrega');
-    return finish('local_order', `${intro}\n${needZone ? 'Qual o bairro da entrega?' : 'O que você gostaria de pedir?'}`);
+    return applyDelivery(raw, { address: cleanAddress(raw) });
   }
 
-  async function handlePayment(): Promise<LocalSellerResult> {
-    const names = await paymentNames();
+  async function handlePayment(chosen?: PayMethod): Promise<LocalSellerResult> {
+    if (!allows(agent, 'listPayments') || !allows(agent, 'choosePayment')) return finish('local_order', notPermitted());
     const asking = /\?/.test(raw) || /\b(aceita|aceitam|quais|tem como|da pra|posso pagar|formas de pagamento|quais formas|como pago)\b/.test(flat);
     const changeMatch = flat.match(/\btroco (?:para|pra|de)\s*(?:r\$)?\s*(\d{1,4})(?:[.,](\d{1,2}))?\b/) ?? flat.match(/\b(?:pago|pagar) com (?:nota de )?(\d{1,4})(?:[.,](\d{1,2}))?\b/);
     const changeFor = changeMatch ? Number(`${changeMatch[1]}.${changeMatch[2] ?? '0'}`) : undefined;
-    const method = paymentWord(flat);
-    if (asking && !method && !changeFor) return finish('local_order', `Aceitamos: ${names.join(', ')}. Qual você prefere?`);
-    if (!method && !changeFor) return finish('local_order', `Não entendi a forma de pagamento 🤔 Aceitamos: ${names.join(', ')}.`);
+    const method = chosen?.id ?? chosen?.name ?? paymentWord(flat);
+    if (asking && !method && !changeFor) return finish('local_order', await paymentList());
+    if (!method && !changeFor) return finish('local_order', `Qual destas formas de pagamento você prefere? ${await paymentList()}`);
     const input: Record<string, unknown> = {};
     if (method) input.paymentMethod = method;
     if (changeFor && changeFor > 0) input.changeFor = changeFor;
@@ -566,6 +676,12 @@ export async function runLocalSeller(args: LocalSellerArgs): Promise<LocalSeller
     const label = view.payment ?? method ?? 'pagamento';
     const intro = `Combinado${who}: pagamento em *${label}*${changeFor ? ` (troco para ${brl(changeFor)})` : ''} ✅`;
     if (memory.order.items.length === 0) return finish('local_order', `${intro}\nO que você gostaria de pedir?`);
+    // Cash: whether change is needed is asked once, before the order is closed.
+    const paid = (await paymentMethods()).find(item => item.name === view.payment);
+    if (!changeFor && (paid?.type === 'CASH' ? paid.allowsChange !== false : /dinheiro/i.test(label))) {
+      clearLocal(); memory.local.awaiting = 'CHANGE';
+      return finish('local_order', `${await cartReply(intro, { askNext: false })}\n\nVai precisar de troco? Se sim, para quanto?`);
+    }
     return finish('local_order', await cartReply(intro));
   }
 
@@ -591,6 +707,10 @@ export async function runLocalSeller(args: LocalSellerArgs): Promise<LocalSeller
     if (!out.ok) return finish('local_order', out.error?.message ?? 'Não consegui anotar isso.');
     const intro = fulfillment === 'TAKEAWAY' ? 'Combinado, retirada no local ✅' : 'Combinado, entrega em casa ✅';
     if (memory.order.items.length === 0) return finish('local_order', `${intro}\nO que você gostaria de pedir?`);
+    if (fulfillment === 'DELIVERY' && !memory.delivery.address && memory.profile.addresses[0]) {
+      clearLocal(); memory.local.awaiting = 'ADDRESS';
+      return finish('local_order', `${intro}\n\nEntrego em *${memory.profile.addresses[0]}*?`);
+    }
     return finish('local_order', await cartReply(intro));
   }
   async function handleDeliveryQuestion(): Promise<LocalSellerResult> {
@@ -725,27 +845,33 @@ export async function runLocalSeller(args: LocalSellerArgs): Promise<LocalSeller
 
   async function productInfoReply(product: MenuProduct): Promise<LocalSellerResult> {
     if (!product.available) return unavailableReply(product);
-    const price = product.promo !== null ? `~${brl(product.price)}~ *${brl(product.promo)}*` : brl(product.price);
     const extra = product.description ? ` ${product.description.slice(0, 120)}` : '';
     const combo = product.isCombo && product.comboComponents?.length ? ` (${product.comboComponents.map(item => `${item.quantity}x ${item.name}`).join(' + ')})` : '';
     clearLocal();
+    if (isUnpriced(product) || orderBlockers(agent).length > 0) return finish('local_order', `Temos *${product.name}*${withPrice(product)}.${combo}${extra}`);
     memory.local.awaiting = 'PRODUCT_CONFIRM'; memory.local.productId = product.id; memory.local.misses = 0;
-    return finish('local_order', `Temos *${product.name}* — ${price}${product.byWeight ? '/kg' : ''}.${combo}${extra}\nQuer que eu adicione ao pedido?`);
+    return finish('local_order', `Temos *${product.name}*${withPrice(product)}.${combo}${extra}\nQuer que eu adicione ao pedido?`);
   }
   async function unavailableReply(product: MenuProduct): Promise<LocalSellerResult> {
     const products = await menu();
     const alternatives = products.filter(item => item.available && item.id !== product.id && (item.category === product.category || rankMenu([item], canonicalWords(product.name)).length > 0)).slice(0, 4);
     clearLocal();
-    const suffix = alternatives.length ? `\nMas temos disponível: ${alternatives.map(item => `${item.name} (${brl(item.promo ?? item.price)})`).join(', ')}. Quer algum desses?` : '\nQuer que eu veja outra opção do cardápio?';
+    const suffix = alternatives.length ? `\nMas temos disponível: ${alternatives.map(item => `${item.name}${agent.showPrices && !isUnpriced(item) ? ` (${brl(item.promo ?? item.price)})` : ''}`).join(', ')}. Quer algum desses?` : '\nQuer que eu veja outra opção do cardápio?';
     return finish('local_order', `Temos *${product.name}*, mas está indisponível no momento 😕${suffix}`);
   }
-  function productListReply(list: MenuProduct[], options: { ask?: boolean; intro?: string } = {}): LocalSellerResult {
-    const lines = list.map(product => `• ${product.name} — ${product.promo !== null ? `~${brl(product.price)}~ *${brl(product.promo)}*` : brl(product.price)}${product.byWeight ? '/kg' : ''}${product.available ? '' : ' (indisponível)'}`);
+  // Price as the owner wants it shown; an unregistered price is said, never invented.
+  const priceText = (product: MenuProduct) => (isUnpriced(product) ? 'preço a consultar' : !agent.showPrices ? '' : product.price <= 0 ? 'preço conforme a opção' : `${product.promo !== null ? `~${brl(product.price)}~ *${brl(product.promo)}*` : brl(product.price)}${product.byWeight ? '/kg' : ''}`);
+  const withPrice = (product: MenuProduct, separator = ' — ') => { const price = priceText(product); return price ? `${separator}${price}` : ''; };
+  function productListReply(list: MenuProduct[], options: { ask?: boolean; intro?: string; steps?: string[]; offset?: number } = {}): LocalSellerResult {
+    const offset = options.offset ?? 0; const page = list.slice(offset, offset + PAGE);
+    const lines = page.map((product, index) => `${offset + index + 1}. ${product.name}${withPrice(product)}${product.available ? '' : ' (indisponível)'}`);
     if (options.ask) {
       clearLocal();
-      memory.local.awaiting = 'PRODUCT'; memory.local.candidates = list.map(product => product.id); memory.local.misses = 0;
+      memory.local.awaiting = 'PRODUCT'; memory.local.candidates = page.map(product => product.id); memory.local.misses = 0;
+      if (options.steps?.length) { memory.local.listTerms = options.steps.map(step => step.slice(0, 80)).slice(-12); memory.local.listOffset = offset; }
     }
-    return finish('local_order', `${options.intro ?? 'Temos:'}\n${lines.join('\n')}\nQual você prefere?`);
+    const more = list.length > PAGE && options.steps?.length ? `\n_Mostrando ${offset + 1} a ${offset + page.length} de ${list.length}._${offset + PAGE < list.length ? ' Diga *mais* para ver as próximas, ou um sabor/ingrediente para filtrar.' : ''}` : '';
+    return finish('local_order', `${options.intro ?? 'Temos:'}\n${lines.join('\n')}${more}\nQual você prefere?`);
   }
   // Something was asked for and the catalog has nothing like it: the owner's official answer first, then an honest "we don't have it" with real options.
   async function missingProductReply(terms: string[]): Promise<LocalSellerResult> {
@@ -837,6 +963,7 @@ export async function runLocalSeller(args: LocalSellerArgs): Promise<LocalSeller
     if (/^(parar|stop|sair|cancelar mensagens|nao quero receber( mensagens| avisos)?)$/.test(flat)) return finish('opt_out', 'Tudo bem! Você não receberá mais mensagens automáticas. Para voltar a receber, envie *voltar*.', { optOut: true });
     // 2. atendente humano a qualquer momento
     if (/\b(atendente|atendimento humano|humano|gerente|gerencia|responsavel|dono|dona|proprietario|ouvidoria|reclamacao|reclamar|falar com (alguem|uma pessoa|pessoa|o dono|a dona|a gerencia))\b/.test(flat)) {
+      if (!allows(agent, 'humanHandoff')) return finish('local_not_permitted', `Por aqui o atendimento é só automático${who}.${env.settings.company.phone ? ` Para falar com a equipe, ligue para ${env.settings.company.phone}.` : ''} Posso ajudar com mais alguma coisa?`);
       const summary = pendingSummary();
       const out = await invoke('request_human_handoff', { reason: 'O cliente pediu para falar com uma pessoa', summary });
       return finish('handoff', handoffText(), { handoff: out.handoff ?? { reason: 'pedido do cliente', summary } });
@@ -861,10 +988,16 @@ export async function runLocalSeller(args: LocalSellerArgs): Promise<LocalSeller
       const view = await quoteView();
       if (view.ok && view.missing.length === 0) return closeOrder();
     }
-    if (!agent.allowOrders) return null;
+    // Sem consulta de produtos liberada, nada do catálogo é lido nem comentado (nem pelo robô clássico).
+    if (!allows(agent, 'searchProducts')) return requested.length > 0 || detectTopics(text).some(item => ['menu', 'order', 'promo'].includes(item.topic)) ? finish('local_not_permitted', `Não consigo consultar os produtos por aqui${who}.${allows(agent, 'humanHandoff') ? ' Digite *atendente* que uma pessoa ajuda você.' : ''}`) : null;
+    if (!agent.allowOrders && memory.order.items.length === 0 && !memory.local.awaiting && (requested.length === 0 || detectTopics(text).length > 0)) return detectTopics(text).some(item => item.topic === 'order') ? finish('local_not_permitted', notPermitted()) : null;
     // 7. pergunta em aberto do atendente (sabor, adicional, peso, troca, qual produto...): o cliente está respondendo
+    const details = await resolveDetails();
+    if (details) return details;
     const awaitingOutcome = await resolveAwaiting();
     if (awaitingOutcome && awaitingOutcome !== 'again') return awaitingOutcome;
+    const answered = await answerMissing(await menu());
+    if (answered) return answered;
 
     const draft = memory.order;
     const hasDraft = draft.items.length > 0;
@@ -973,7 +1106,8 @@ export async function runLocalSeller(args: LocalSellerArgs): Promise<LocalSeller
     }
     // Pediu um tipo de produto que a casa não tem ("pizza de frango" onde só há pastel de frango): nunca entra no carrinho por engano,
     // o que combina com o resto do pedido é oferecido como alternativa.
-    const missingKind = products.length > 0 ? productTerms.find(word => productKind(word) && !catalogCovers(products.map(product => ({ ...catalogItemOf(product), aliases: catalogAliasesFor(aliases, product, products.flatMap(item => [item.name, item.category])) })), word)) : undefined;
+    const allNames = products.flatMap(item => [item.name, item.category]);
+    const missingKind = products.length > 0 && productTerms.some(word => productKind(word)) ? (items => productTerms.find(word => productKind(word) && !catalogCovers(items, word)))(products.map(product => ({ ...catalogItemOf(product), aliases: catalogAliasesFor(aliases, product, allNames) }))) : undefined;
     if (missingKind) {
       const related = scored.filter(item => item.product.available && item.nameHits > 0).slice(0, 4).map(item => item.product);
       if (related.length === 0) return missingProductReply([missingKind]);
@@ -988,11 +1122,11 @@ export async function runLocalSeller(args: LocalSellerArgs): Promise<LocalSeller
       if (!wantsAdd) return productInfoReply(chosenTarget);
       return startProduct(chosenTarget, meaningful);
     }
-    if (ambiguous.length > 1) { const reply = productListReply(ambiguous, { ask: true }); memory.local.quantity = quantityIn(words) ?? undefined; return reply; }
+    if (ambiguous.length > 1) { const reply = productListReply(matching(products, meaningful), { ask: true, steps: [meaningful.join(' ')] }); memory.local.quantity = quantityIn(words) ?? undefined; return reply; }
     // algo do cardápio foi citado sem ser pelo nome do produto (ex.: "tem de carne?" → sabor Carne): informa com os dados reais
     if (scored.length > 0) {
-      const options = scored.slice(0, 4).map(item => item.product);
-      return options.length === 1 ? productInfoReply(options[0]) : productListReply(options, { ask: true });
+      const options = matching(products, meaningful);
+      return options.length === 1 ? productInfoReply(options[0]) : productListReply(options, { ask: true, steps: [meaningful.join(' ')] });
     }
     // Pediu algo que não existe no catálogo ("quero pastel" numa casa sem pastel): isso foi entendido, então a resposta é "não temos" com opções reais,
     // nunca "não entendi" nem a contagem de incompreensões que termina em atendente humano.
@@ -1000,7 +1134,7 @@ export async function runLocalSeller(args: LocalSellerArgs): Promise<LocalSeller
     // nada reconhecido: com pedido em andamento, recupera de forma natural (sem menu); depois de 3 tentativas, chama uma pessoa
     if (hasDraft) {
       memory.local.misses = Math.min(5, memory.local.misses + 1);
-      if (memory.local.misses >= 3) {
+      if (memory.local.misses >= 3 && allows(agent, 'humanHandoff')) {
         const summary = pendingSummary();
         const out = await invoke('request_human_handoff', { reason: 'Não consegui entender o cliente depois de várias tentativas', summary });
         return finish('handoff', handoffText(), { handoff: out.handoff ?? { reason: 'não entendi o cliente', summary } });

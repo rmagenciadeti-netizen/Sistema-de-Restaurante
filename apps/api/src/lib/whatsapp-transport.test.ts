@@ -172,6 +172,11 @@ test('a message that cannot be decrypted is counted and written to the log witho
   const { fake, transport, events, logs } = await startTransport();
   await fake.emit('messages.upsert', { type: 'notify', messages: [{ key: { remoteJid: PN, id: 'U1' }, messageStubType: 2, message: null }] });
   assert.equal(events.messages.length, 0); assert.equal(transport.stats().undecryptable, 1);
+  await fake.emit('messages.upsert', { type: 'notify', messages: [{ key: { remoteJid: PN, id: 'U2' }, messageStubType: 2, messageStubParameters: ['Bad MAC'], message: null }] });
+  assert.deepEqual(transport.stats().dropped, { undecryptable: 2, undecryptable_other: 1, undecryptable_bad_mac: 1 }, 'the health view says why');
+  // The re-delivery of the same message (what the retry asks for) is a normal message: it is answered.
+  await fake.emit('messages.upsert', { type: 'notify', messages: [text('oi', {}, { id: 'U2' })] });
+  assert.deepEqual(events.messages.map(message => message.id), ['U2']);
   const warnings = logs.filter(line => line.startsWith('warn:'));
   assert.equal(warnings.length, 1); assert.match(warnings[0], /could not be decrypted/); assert.ok(!logs.join('\n').includes('5566999991111'));
 });

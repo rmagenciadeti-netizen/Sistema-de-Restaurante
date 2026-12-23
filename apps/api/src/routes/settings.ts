@@ -87,7 +87,16 @@ settingsRoutes.put('/:section', requireRoles(...MANAGEMENT_ROLES), async (req, r
     if (issues.length > 0) return res.status(400).json({ message: 'Validation failed', errors: { formErrors: issues, fieldErrors: {} } });
     const tenantId = req.auth!.tenantId!;
     const value = await prisma.$transaction(async tx => {
+      const before = section === 'whatsapp' ? (await loadSettings(tx, tenantId)).whatsapp.agent : null;
       const saved = await saveSettingsSection(tx, tenantId, section, parsed.data);
+      if (before) {
+        // What the seller may do is a business decision: who changed which permission, and to what, stays in the audit.
+        const after = (saved as { agent: typeof before }).agent;
+        const flags = (agent: typeof before): Record<string, boolean> => ({ ...agent.capabilities, ...Object.fromEntries(Object.entries(agent).filter((entry): entry is [string, boolean] => typeof entry[1] === 'boolean')) });
+        const [old, now] = [flags(before), flags(after)];
+        const changed = Object.fromEntries(Object.keys(now).filter(key => now[key] !== old[key]).map(key => [key, now[key]]));
+        if (Object.keys(changed).length > 0) await tx.auditLog.create({ data: { tenantId, actorUserId: req.auth!.userId, action: 'SELLER_PERMISSIONS_UPDATED', entityType: 'TenantSettings', entityId: tenantId, metadata: { changed } } });
+      }
       await tx.auditLog.create({ data: { tenantId, actorUserId: req.auth!.userId, action: 'SETTINGS_UPDATED', entityType: 'TenantSettings', entityId: tenantId, metadata: { section } } });
       return saved;
     });

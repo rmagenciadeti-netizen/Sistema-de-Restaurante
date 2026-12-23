@@ -3,6 +3,7 @@ import { ChargeStatus, OrderStatus, PaymentMethod, PaymentStatus, Prisma } from 
 import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { serializable } from '../lib/serializable';
+import { emitForSellerOrderLater } from '../lib/seller-fiscal';
 import { requireAuth, requireTenant } from '../middleware/auth';
 import { CASH_ROLES, requireRoles } from '../lib/permissions';
 import { paymentProviders } from '../lib/providers';
@@ -34,6 +35,10 @@ paymentWebhookRoutes.post('/:provider', async (req, res, next) => {
       await tx.auditLog.create({ data: { tenantId: charge.tenantId, action: 'PAYMENT_CHARGE_PAID', entityType: 'PaymentCharge', entityId: charge.id, metadata: { provider: provider.name, exceeds } } });
       return 'paid' as const;
     });
+    if (result === 'paid') {
+      const charge = await prisma.paymentCharge.findUnique({ where: { provider_externalRef: { provider: provider.name, externalRef: event.externalRef } }, select: { tenantId: true, orderId: true } });
+      if (charge) emitForSellerOrderLater(charge.tenantId, charge.orderId);
+    }
     return res.status(200).json({ result });
   } catch (error) { return next(error); }
 });
@@ -114,6 +119,7 @@ paymentRoutes.post('/charges/:id/sync', async (req, res, next) => {
       await tx.auditLog.create({ data: { tenantId: charge.tenantId, action: 'PAYMENT_CHARGE_PAID', entityType: 'PaymentCharge', entityId: charge.id, metadata: { provider: provider.name, exceeds, via: 'sync' } } });
       return 'paid' as const;
     });
+    emitForSellerOrderLater(charge.tenantId, charge.orderId, req.auth!.userId);
     return res.json({ result });
   } catch (error) { return next(error); }
 });

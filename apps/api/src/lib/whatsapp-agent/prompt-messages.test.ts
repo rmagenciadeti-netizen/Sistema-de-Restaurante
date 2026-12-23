@@ -13,7 +13,7 @@ const settings = Object.fromEntries(Object.entries(SETTINGS_SECTIONS).map(([key,
 const agent = (change: Partial<AgentSettings> = {}): AgentSettings => ({
   enabled: true, assistantName: 'Léo', tone: 'FRIENDLY', emojis: false, instructions: '', allowReservations: true, allowOrders: true, allowOrderChanges: true,
   autoConfirmReservations: false, maxPartySize: 12, maxOrderTotal: 500, orderChangeWindowMinutes: 10, greeting: '', greetingByPeriod: true, awayMessage: '',
-  outsideHoursMessage: '', handoffMessage: '', returnMessage: '', showPrices: true, showAddonPrices: true, offerAddons: true, suggestCombos: true, acceptCoupons: true, useLoyalty: true, catalogAliases: [], ...change,
+  outsideHoursMessage: '', handoffMessage: '', returnMessage: '', showPrices: true, showAddonPrices: true, offerAddons: true, suggestCombos: true, acceptCoupons: true, useLoyalty: true, catalogAliases: [], capabilities: settings.whatsapp.agent.capabilities, ...change,
 });
 
 const env = (open = true) => ({ tenantId: 't1', restaurant: 'Bom Sabor', slug: 'bom-sabor', settings, address: 'Rua X, 10', unitId: null, open, templates: () => ({ key: 'handoff', body: 'uma pessoa vai continuar' }), storeUrl: null }) as unknown as BotEnv;

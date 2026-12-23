@@ -31,7 +31,9 @@ export type StoreOrderInput = {
   paymentMethodId?: string; changeFor?: number; adultConfirmed?: boolean;
   items: NewOrderInput['items'];
   // Origin of the order (audit and delivery panel), idempotency key and whether the generic "order received" message is sent.
-  origin?: { provider: string; label?: string; clientRequestId?: string; notifyCustomer?: boolean };
+  origin?: { provider: string; label?: string; clientRequestId?: string; notifyCustomer?: boolean;
+    // Set only by the backend when the owner allowed free delivery to neighborhoods that are not registered: the order goes without a zone and the gap is audited.
+    unmappedNeighborhood?: string };
 };
 
 // The one place where a customer-made (not staff-made) delivery/takeaway order is validated and created: the public store and the WhatsApp attendant both use it,
@@ -61,6 +63,7 @@ export async function placeStoreOrder(db: PrismaClient, input: StoreOrderInput) 
   if (channel === OrderChannel.DELIVERY && !input.deliveryZoneId) {
     const { deliveryFeeMode, singleFee } = settings.fulfillment;
     if (deliveryFeeMode === 'SINGLE' || deliveryFeeMode === 'UNMAPPED') deliveryFeeOverride = new Prisma.Decimal(singleFee);
+    else if (input.origin?.unmappedNeighborhood) deliveryFeeOverride = new Prisma.Decimal(0);
     else if (await db.deliveryZone.count({ where: { tenantId, active: true, OR: [{ unitId }, { unitId: null }] } }) > 0) throw new StoreOrderError(400, 'DELIVERY_ZONE_REQUIRED');
   }
   // The method is one of the system's payment methods, as offered by the digital menu for this way of receiving (same list the customer saw).
@@ -101,7 +104,7 @@ export async function placeStoreOrder(db: PrismaClient, input: StoreOrderInput) 
       await tx.auditLog.create({
         data: {
           tenantId, action: 'STORE_ORDER_DETAILS', entityType: 'Order', entityId: created.id,
-          metadata: { fulfillment: input.fulfillment, address: input.address ?? null, notes: input.notes ?? null, document, payment: method ? { name: method.name, equivalent: method.equivalent, changeFor: input.changeFor ?? null } : null, autoAccept: settings.store.autoAccept, held: holdForConfirmation, adultConfirmed: settings.store.minorControl ? input.adultConfirmed === true : null, ...(origin.label ? { origin: origin.label } : {}) },
+          metadata: { fulfillment: input.fulfillment, address: input.address ?? null, notes: input.notes ?? null, document, payment: method ? { name: method.name, equivalent: method.equivalent, changeFor: input.changeFor ?? null } : null, autoAccept: settings.store.autoAccept, held: holdForConfirmation, adultConfirmed: settings.store.minorControl ? input.adultConfirmed === true : null, ...(origin.label ? { origin: origin.label } : {}), ...(origin.unmappedNeighborhood ? { unmappedNeighborhood: origin.unmappedNeighborhood, deliveryFeeRule: 'FREE_UNMAPPED' } : {}) },
         },
       });
       if (origin.notifyCustomer !== false) await enqueueOrderNotice(tx, 'order_received', created);

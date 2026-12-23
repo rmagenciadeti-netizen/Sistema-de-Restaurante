@@ -2,6 +2,8 @@ import { z } from 'zod';
 import { hoursText } from '../../whatsapp-bot';
 import { isStoreOpen } from '../../scheduling';
 import { matchScore, normalizeText, parseWhen } from '../../whatsapp-text';
+import { offeredInStore, paymentOptions } from '../../payment-methods';
+import { matchZones } from '../zones';
 import { addAddress } from '../memory';
 import { touch } from '../memory';
 import { defineTool, type ToolDef } from '../types';
@@ -30,8 +32,10 @@ export const listPaymentMethods = defineTool({
   name: 'list_payment_methods', kind: 'READ', schema: none,
   description: 'Formas de pagamento aceitas pelo restaurante (dinheiro, Pix, débito, crédito etc., conforme a configuração). O pagamento é feito na entrega/retirada; o atendente não cobra nem recebe dados de cartão.',
   async run(ctx) {
-    const rows = await ctx.db.paymentMethodConfig.findMany({ where: { tenantId: ctx.tenantId, active: true }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] });
-    if (rows.length === 0) return ok({ configured: false, methods: ['Dinheiro', 'PIX', 'Cartão de crédito', 'Cartão de débito', 'Vale'].map(name => ({ name })), note: 'O restaurante ainda não cadastrou as formas de pagamento; estas são as usuais.' }, 'Formas de pagamento (padrão)');
+    // Exactly the methods an order accepts for the chosen way of receiving, so nothing offered here is refused later.
+    const configured = await ctx.db.paymentMethodConfig.count({ where: { tenantId: ctx.tenantId } });
+    const rows = configured > 0 ? offeredInStore(await paymentOptions(ctx.db, ctx.tenantId), ctx.memory.order.fulfillment ?? undefined) : [];
+    if (configured === 0) return ok({ configured: false, methods: ['Dinheiro', 'PIX', 'Cartão de crédito', 'Cartão de débito', 'Vale'].map(name => ({ name })), note: 'O restaurante ainda não cadastrou as formas de pagamento; estas são as usuais.' }, 'Formas de pagamento (padrão)');
     return ok({ configured: true, methods: rows.map(row => ({ id: row.id, name: row.name, type: row.equivalent, allowsChange: row.allowChange, forOnlineOrders: row.showStore })) }, `${rows.length} forma(s) de pagamento`);
   },
 });
@@ -57,6 +61,8 @@ export const quoteDelivery = defineTool({
       return ok({ ...base, matched: true, zone: view(zone) }, `Região ${zone.name}: taxa ${money(zone.fee)}`);
     }
     if (hits.length > 1) return ok({ ...base, matched: false, ambiguous: true, zones: hits.map(view) }, 'Mais de uma região possível');
+    const near = needle.length >= 3 ? matchZones(zones, needle).candidates : [];
+    if (near.length > 0) return ok({ ...base, matched: false, needsConfirmation: true, possible: near.map(item => ({ neighborhood: item.label, zone: view(item.zone) })), note: 'Nome parecido com um bairro cadastrado: pergunte ao cliente se é esse antes de informar a taxa.' }, 'Bairro parecido encontrado; falta confirmar');
     return ok({ ...base, matched: false, zones: zones.slice(0, 25).map(view), note: needle.length >= 3 ? 'Não encontrei essa região entre as atendidas; pode estar fora da área de entrega.' : 'Informe o bairro do cliente para calcular a taxa.' }, 'Regiões de entrega listadas');
   },
 });

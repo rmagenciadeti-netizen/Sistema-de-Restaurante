@@ -7,6 +7,8 @@ import { applyStatusSideEffects } from '../../order-effects';
 import { serializable } from '../../serializable';
 import { placeStoreOrder, StoreOrderError } from '../../store-order';
 import { normalizeText } from '../../whatsapp-text';
+import { orderBlockers } from '../capabilities';
+import { findCustomer } from '../customer';
 import { addAddress, touch } from '../memory';
 import { defineTool, type ToolContext, type ToolDef } from '../types';
 import { consumePending, requireConfirmation } from './confirm';
@@ -67,7 +69,12 @@ export const placeOrder = defineTool({
     if (!gate.proceed) return gate.output;
     if (ctx.dryRun) return ok({ status: 'PLACED', simulated: true, ref: '#SIM', total, note: 'simulação: nada foi gravado' }, 'Pedido simulado', { wrote: 'order' });
 
-    const phone = verifiedPhone(ctx) ?? ctx.memory.profile.phone!;
+    // Checked again at the moment of writing, whoever calls: without the owner's permission no order exists.
+    const blockers = orderBlockers(ctx.agent);
+    if (blockers.length > 0) return fail('ORDER_NOT_PERMITTED', `O estabelecimento não liberou: ${blockers.join(', ')}.`);
+    // A customer already registered under another spelling of the same phone keeps the same record (no duplicate).
+    const known = await findCustomer(ctx.db, ctx.tenantId, verifiedPhone(ctx));
+    const phone = known?.phone ?? verifiedPhone(ctx) ?? ctx.memory.profile.phone!;
     const name = ctx.memory.profile.name ?? ctx.customer.name ?? 'Cliente WhatsApp';
     const key = `wa-${ctx.messageId}-${gate && JSON.stringify(snapshot).length}`;
     try {
@@ -75,7 +82,7 @@ export const placeOrder = defineTool({
         tenantId: ctx.tenantId, unitId: ctx.unitId!, fulfillment: d.fulfillment!, customer: { name, phone }, address: ctx.memory.delivery.address, deliveryZoneId: q.zoneId ?? undefined, couponCode: d.couponCode,
         scheduledFor: d.scheduledFor ? new Date(d.scheduledFor) : undefined, notes: d.notes, paymentMethodId: q.paymentMethodId ?? undefined, changeFor: ctx.memory.payment.changeFor,
         items: d.items.map(item => ({ productId: item.productId, quantity: item.quantity, ...(item.weightKg ? { weightKg: item.weightKg } : {}), ...(item.notes ? { notes: item.notes } : {}), ...(item.optionIds.length ? { modifiers: item.optionIds.map(optionId => ({ optionId })) } : {}) })),
-        origin: { provider: 'WHATSAPP', label: 'WHATSAPP_AGENT', clientRequestId: key, notifyCustomer: false },
+        origin: { provider: 'WHATSAPP', label: 'WHATSAPP_AGENT', clientRequestId: key, notifyCustomer: false, ...(q.unmappedDelivery ? { unmappedNeighborhood: ctx.memory.delivery.neighborhood } : {}) },
       });
       if (ctx.memory.delivery.address) addAddress(ctx.memory, ctx.memory.delivery.address);
       ctx.memory.profile.name = ctx.memory.profile.name ?? name;

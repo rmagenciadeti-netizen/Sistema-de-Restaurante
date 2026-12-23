@@ -1,6 +1,9 @@
 import { Prisma } from '@prisma/client';
 import { kdsStagesSection } from './kds-stages';
 import { z } from 'zod';
+import { CAPABILITY_DEFAULTS, CAPABILITY_KEYS, type Capabilities, type CapabilityKey } from './whatsapp-agent/capabilities';
+
+const capabilitiesSection = z.object(Object.fromEntries(CAPABILITY_KEYS.map(key => [key, z.boolean().default(CAPABILITY_DEFAULTS[key])])) as Record<CapabilityKey, z.ZodDefault<z.ZodBoolean>>);
 
 const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use HH:mm');
 const weekday = z.number().int().min(0).max(6);
@@ -22,6 +25,8 @@ const whatsappAgentSection = z.object({
   // Free instructions of the restaurant (style, policies, upsell, local expressions). They never override the safety rules.
   instructions: z.string().max(2000).default(''),
   allowReservations: z.boolean().default(true), allowOrders: z.boolean().default(true), allowOrderChanges: z.boolean().default(true),
+  // Individual permissions of the "RM Inteligente" panel, enforced by the tools themselves (see whatsapp-agent/capabilities.ts).
+  capabilities: capabilitiesSection.default({ ...CAPABILITY_DEFAULTS } as Capabilities),
   // Reservations are created as PENDING (the team confirms) unless this is on and a free table was found.
   autoConfirmReservations: z.boolean().default(false),
   maxPartySize: z.number().int().min(1).max(100).default(12),

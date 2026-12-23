@@ -145,7 +145,7 @@ export async function answerInbound(db: PrismaClient, input: InboundInput, store
       if (['local_help', 'local_unclear'].includes(turn.intent)) return null;
       // Respostas apenas informativas do atendente local (base de conhecimento do dono / "não temos X") não apagam o estado do robô clássico em andamento
       // (ex.: uma reserva que ficou guardada esperando o cliente terminar de responder). Qualquer outro turno do atendente local limpa o estado antigo.
-      const informational = ['local_knowledge', 'local_not_found', 'no_products'].includes(turn.intent);
+      const informational = ['local_knowledge', 'local_not_found', 'no_products', 'local_not_permitted'].includes(turn.intent);
       await db.whatsappConversation.update({
         where: { id: conversation.id },
         data: {

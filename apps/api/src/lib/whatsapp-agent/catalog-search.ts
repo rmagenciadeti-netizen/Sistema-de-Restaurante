@@ -47,9 +47,20 @@ function trigramDice(a: string, b: string): number {
 }
 
 // 0..1 similarity between two single words: equal, plural/gender ending, contained ("burguer" in "hamburguer"), one/two typos or n-grams.
+// The same pairs of words come back for every product of a large catalog, so the result is remembered (bounded).
+const similarityCache = new Map<string, number>();
 export function tokenSimilarity(a: string, b: string): number {
   if (!a || !b) return 0;
   if (a === b) return 1;
+  const key = `${a}|${b}`;
+  const known = similarityCache.get(key);
+  if (known !== undefined) return known;
+  if (similarityCache.size > 50_000) similarityCache.clear();
+  const value = computeSimilarity(a, b);
+  similarityCache.set(key, value);
+  return value;
+}
+function computeSimilarity(a: string, b: string): number {
   const [s, l] = a.length <= b.length ? [a, b] : [b, a];
   if (s.length >= 3 && l.startsWith(s) && l.length - s.length <= 2) return 0.92;
   if (s.length >= 4 && l.includes(s)) return 0.8;
@@ -194,10 +205,12 @@ export function rankCatalog(items: CatalogItem[], query: string, options: RankOp
 
 // Builds the searchable item from whatever the caller has (the WhatsApp menu product, a product row, etc.).
 // An alias points to the exact product/category name when one exists; only then falls back to "contains".
+const nameSets = new WeakMap<string[], Set<string>>();
 export function catalogAliasesFor(aliases: { term: string; target: string }[], product: { name: string; category: string }, allNames: string[] = []): string[] {
   if (!aliases.length) return [];
   const name = clean(product.name); const category = clean(product.category);
-  const exactNames = new Set(allNames.map(clean));
+  const exactNames = nameSets.get(allNames) ?? new Set(allNames.map(clean));
+  nameSets.set(allNames, exactNames);
   return aliases.filter(alias => {
     const target = clean(alias.target);
     if (target.length < 2) return false;

@@ -6,6 +6,8 @@ import { AGENT_MODULE } from '../ai/usage';
 import { renderTemplate } from '../whatsapp-messages';
 import type { BotEnv } from '../whatsapp-bot';
 import { chunkMessage, matchScore, normalizeText } from '../whatsapp-text';
+import { allows } from './capabilities';
+import { rememberCustomer } from './customer';
 import { pruneMemory, type AgentMemory } from './memory';
 import { buildSystemPrompt } from './prompt';
 import { cleanReply, collectAmounts, receiptFor, repeatsLastReply, unbackedAmounts, unbackedClaims, type Executed } from './safety';
@@ -66,7 +68,9 @@ export async function runAgentTurn(args: AgentTurnArgs): Promise<AgentTurnResult
   const cache = new Map<string, unknown>();
   const ctx: ToolContext = { db: args.db, env, agent, now, dryRun: args.dryRun, tenantId: env.tenantId, unitId: env.unitId, conversationId: args.conversationId, messageId: args.messageId, inboundText: args.text, customer: args.customer, memory, saveMemory: persist, cache };
 
-  const [knowledge, methods] = await Promise.all([relevantKnowledge(args.db, env.tenantId, args.text), args.db.paymentMethodConfig.findMany({ where: { tenantId: env.tenantId, active: true }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }], select: { name: true } })]);
+  await rememberCustomer(args.db, env.tenantId, agent, args.customer.phone, memory);
+  // What the owner did not allow is not even in the model's context.
+  const [knowledge, methods] = await Promise.all([allows(agent, 'useKnowledge') ? relevantKnowledge(args.db, env.tenantId, args.text) : [], !allows(agent, 'listPayments') ? [] : args.db.paymentMethodConfig.findMany({ where: { tenantId: env.tenantId, active: true }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }], select: { name: true } })]);
   const system = buildSystemPrompt({ env, agent, memory, now, customerName: args.customer.name, phoneVerified: Boolean(args.customer.phone && args.customer.phone.replace(/\D/g, '').length >= 8), greetingDue: args.greetingDue, returnedFromHandoff: args.returnedFromHandoff, knowledge, paymentNames: methods.map(method => method.name) });
 
   const messages: ChatMessage[] = [...args.history];

@@ -7,6 +7,8 @@ import { mergeNotes, planIngredientChanges } from '../../personalization';
 import { offeredInStore, paymentOptions } from '../../payment-methods';
 import { effectiveUnitPrice, type ActivePromotion } from '../../promotions';
 import { distinctiveWords, matchScore, normalizeText } from '../../whatsapp-text';
+import { allows } from '../capabilities';
+import { matchZones } from '../zones';
 import { addAddress, touch, type DraftItem } from '../memory';
 import { defineTool, type ToolContext, type ToolDef, type ToolOutput } from '../types';
 import { clip, dateField, fail, money, num, ok, timeField, toInstant, tzOf, describeInstant } from './common';
@@ -23,14 +25,17 @@ export type MenuProduct = {
 // plus the product's own personalization switches and its recipe ingredients (so the agent can only offer removals/substitutions that really exist).
 // Cached per turn (`ctx.cache`): several tool calls in the same customer message reuse the same real read instead of querying again.
 export async function loadAgentMenu(ctx: ToolContext): Promise<MenuProduct[]> {
+  // The permission is checked at the source: no tool, engine or fallback can read the catalog by another path when the owner switched it off.
+  if (!allows(ctx.agent, 'searchProducts')) return [];
   const cached = ctx.cache?.get('agent-menu');
   if (Array.isArray(cached)) return cached as MenuProduct[];
+  const describe = allows(ctx.agent, 'showDescriptions'); const composition = allows(ctx.agent, 'showIngredients'); const personalize = allows(ctx.agent, 'personalize');
   const unitScope = ctx.unitId ? { OR: [{ unitId: ctx.unitId }, { unitId: null }] } : {};
   const [products, hidden, promoRows, unitPrices] = await Promise.all([
     ctx.db.product.findMany({
       where: { tenantId: ctx.tenantId, active: true, localOnly: false, isComponent: false, ...unitScope },
       select: { id: true, name: true, description: true, price: true, soldByWeight: true, allowFractionalQuantity: true, stockControlled: true, stockQuantity: true, packagingEnabled: true, isCombo: true, allowIngredientRemoval: true, allowIngredientSubstitution: true, modelKey: true, category: { select: { id: true, name: true } }, modifierGroups: { select: { group: { select: { id: true, name: true, minSelect: true, maxSelect: true, active: true, options: { where: { active: true }, select: { id: true, name: true, price: true }, orderBy: { name: 'asc' } } } } } }, recipe: { select: { ingredients: { select: { ingredient: { select: { id: true, name: true } } } } } }, comboComponents: { select: { quantity: true, product: { select: { name: true } } } } },
-      orderBy: { name: 'asc' }, take: 500,
+      orderBy: { name: 'asc' },
     }),
     hiddenCategoryIds(ctx.db, ctx.tenantId, ctx.now),
     ctx.db.promotion.findMany({ where: { tenantId: ctx.tenantId, active: true, startsAt: { lte: ctx.now }, OR: [{ endsAt: null }, { endsAt: { gte: ctx.now } }] }, include: { products: { select: { productId: true } } } }),
@@ -43,11 +48,12 @@ export async function loadAgentMenu(ctx: ToolContext): Promise<MenuProduct[]> {
     if (product.category && hidden.has(product.category.id)) continue;
     const base = override.get(product.id) ?? product.price;
     const price = effectiveUnitPrice(product.id, base, promotions, ctx.now);
+    if (Number(base) <= 0 && !allows(ctx.agent, 'showUnpriced') && !product.modifierGroups.some(link => link.group.options.some(option => Number(option.price) > 0))) continue;
     out.push({
-      id: product.id, name: product.name, description: product.description, category: product.category?.name ?? 'Outros', price: Number(base), promo: price.lt(base) ? Number(price) : null,
+      id: product.id, name: product.name, description: describe ? product.description : null, category: product.category?.name ?? 'Outros', price: Number(base), promo: price.lt(base) ? Number(price) : null,
       byWeight: product.soldByWeight, fractional: product.allowFractionalQuantity, available: !(product.stockControlled && Number(product.stockQuantity) <= 0), packaging: product.packagingEnabled, isCombo: product.isCombo,
       groups: product.modifierGroups.map(link => link.group).filter(group => group.active && group.options.length > 0).map(group => ({ id: group.id, name: group.name, min: group.minSelect, max: group.maxSelect, options: group.options.map(option => ({ id: option.id, name: option.name, price: Number(option.price) })) })),
-      allowIngredientRemoval: product.allowIngredientRemoval, allowIngredientSubstitution: product.allowIngredientSubstitution, recipeIngredients: (product.recipe?.ingredients ?? []).map(link => link.ingredient.name).filter(Boolean),
+      allowIngredientRemoval: personalize && product.allowIngredientRemoval, allowIngredientSubstitution: personalize && product.allowIngredientSubstitution, recipeIngredients: composition || personalize ? (product.recipe?.ingredients ?? []).map(link => link.ingredient.name).filter(Boolean) : [],
       modelKey: product.modelKey ?? null, stockControlled: product.stockControlled, comboComponents: (product.comboComponents ?? []).map(link => ({ name: link.product?.name ?? '', quantity: link.quantity })).filter(item => item.name),
     });
   }
@@ -56,6 +62,8 @@ export async function loadAgentMenu(ctx: ToolContext): Promise<MenuProduct[]> {
 }
 
 // The same MenuProduct turned into a searchable catalog entry (name, category, description, option groups/choices, recipe ingredients).
+// No price registered anywhere (neither the product nor any of its options): it can be shown, never sold.
+export const isUnpriced = (product: MenuProduct) => product.price <= 0 && !product.groups.some(group => group.options.some(option => option.price > 0));
 export function catalogItemOf(product: MenuProduct) {
   return {
     id: product.id, name: product.name, category: product.category, description: product.description,
@@ -65,7 +73,7 @@ export function catalogItemOf(product: MenuProduct) {
 }
 
 const view = (product: MenuProduct) => ({
-  id: product.id, name: product.name, category: product.category, description: clip(product.description, 140), price: product.price, promoPrice: product.promo, unit: product.byWeight ? 'kg (preço por quilo; informe o peso)' : 'un', available: product.available,
+  id: product.id, name: product.name, category: product.category, description: clip(product.description, 140), price: product.price, promoPrice: product.promo, unit: product.byWeight ? 'kg (preço por quilo; informe o peso)' : 'un', available: product.available, ...(isUnpriced(product) ? { priceMissing: 'sem preço cadastrado: pode ser mostrado, mas não vendido' } : {}),
   ...(product.groups.length ? { options: product.groups.map(group => ({ group: group.name, required: group.min > 0, min: group.min, max: group.max, choices: group.options.slice(0, 20).map(option => ({ id: option.id, name: option.name, extraPrice: option.price })) })) } : {}),
   ...(product.allowIngredientRemoval && product.recipeIngredients.length ? { removableIngredients: product.recipeIngredients } : {}),
   ...(product.allowIngredientSubstitution && product.recipeIngredients.length ? { substitutableIngredients: product.recipeIngredients } : {}),
@@ -81,6 +89,7 @@ export const searchMenu = defineTool({
     category: z.string().trim().max(80).optional().describe('nome da categoria, para listar o que há nela'),
     onlyPromotions: z.boolean().optional().describe('true para listar só itens em promoção'),
     limit: z.number().int().min(1).max(40).optional().describe('máximo de itens (padrão 12)'),
+    offset: z.number().int().min(0).max(100_000).optional().describe('quantos itens pular, para continuar uma lista grande (ex.: 12 para ver a partir do 13º)'),
   }),
   description: 'Consulta o catálogo REAL do estabelecimento com busca inteligente: aceita linguagem natural, sinônimos, erros de digitação, singular/plural, sabor/tamanho cadastrado como opção, ingrediente e descrição — em qualquer segmento (pastelaria, hamburgueria, açaiteria, pizzaria, marmitaria, restaurante, conveniência...). Devolve os produtos reais (id, preço, promoção, disponibilidade, opções/adicionais) em ordem de relevância, as categorias e, quando o item encontrado está indisponível, alternativas disponíveis. Use ANTES de dizer que não tem algo. Todo preço e adicional que você disser ao cliente deve vir daqui.',
   async run(ctx, args) {
@@ -108,7 +117,8 @@ export const searchMenu = defineTool({
       const seen = new Set<string>();
       alternatives = [...rankedAvailable, ...sameCategory].filter(product => !seen.has(product.id) && (seen.add(product.id), true)).slice(0, 5).map(product => ({ id: product.id, name: product.name, price: product.price, promoPrice: product.promo }));
     }
-    const shown = items.slice(0, limit);
+    const offset = args.offset ?? 0;
+    const shown = items.slice(offset, offset + limit);
     const categories = allCategories(menu);
     const miss = Boolean(ranked && ranked.hits.length === 0 && menu.length > 0);
     track('catalog.search', { via: 'search_menu', tokens: ranked?.tokens.length ?? 0, hits: ranked ? ranked.hits.length : items.length, miss, ambiguous: ranked?.ambiguous.length ?? 0, topScore: ranked?.hits[0]?.score ?? null, unavailable: unavailableMatches.length, alternatives: alternatives.length, ms: Date.now() - started });
@@ -119,7 +129,7 @@ export const searchMenu = defineTool({
       items: shown.map(product => ({ ...view(product), ...(hitsById.get(product.id) ? { matchedBy: Object.keys(hitsById.get(product.id)!.fields) } : {}) })),
       ...(alternatives.length ? { alternatives } : {}),
       ...(unavailableMatches.length ? { unavailableMatches } : {}),
-      ...(items.length > shown.length ? { note: `Mostrando ${shown.length} de ${items.length}; refine por categoria, sabor ou nome.` } : {}),
+      ...(items.length > shown.length ? { note: `Mostrando ${shown.length} de ${items.length}; refine por categoria, sabor ou nome${offset + shown.length < items.length ? `, ou continue com offset ${offset + shown.length}` : ''}.` } : {}),
       ...(menu.length === 0 ? { note: 'Nenhum produto cadastrado no cardápio.' } : {}),
       ...(ranked && ranked.hits.length === 0 && menu.length > 0 ? { note: `Nenhum produto com esse termo. Categorias: ${categories.map(entry => entry.name).join(', ')}. Tente pelo sabor, ingrediente ou tipo de comida.` } : {}),
     }, ranked ? `${items.length} item(ns) encontrado(s)` : `${items.length} item(ns)`);
@@ -138,6 +148,7 @@ const ENGINE_MESSAGES: Record<string, string> = {
   DELIVERY_ZONE_REQUIRED: 'É preciso informar o bairro/região para calcular a entrega.', PAYMENT_METHOD_UNAVAILABLE: 'Essa forma de pagamento não está disponível para pedidos.', BELOW_DELIVERY_MINIMUM: 'O pedido está abaixo do valor mínimo para entrega.',
   COUPON_UNAVAILABLE: 'Cupom inválido, vencido ou esgotado.', SCHEDULING_DISABLED: 'O restaurante não aceita pedidos agendados.', SCHEDULE_TOO_SOON: 'O horário agendado está muito próximo.', SCHEDULE_TOO_FAR: 'O horário agendado está além do limite de dias.',
   SCHEDULE_BLOCKED: 'O restaurante não aceita agendamentos nessa data.', SCHEDULE_OUTSIDE_SLOTS: 'Esse horário está fora das faixas de agendamento.', INVALID_PHONE: 'Telefone inválido.', AGE_CONFIRMATION_REQUIRED: 'Este restaurante exige confirmação de maioridade; um atendente precisa concluir o pedido.',
+  CHANGE_BELOW_TOTAL: 'O valor informado para o troco é menor que o total do pedido.', DOCUMENT_REQUIRED: 'Essa forma de pagamento exige CPF ou CNPJ; escolha outra ou peça um atendente.',
   INSUFFICIENT_STOCK: 'Um dos itens acabou no estoque.', DELIVERY_ZONE_UNAVAILABLE: 'A região de entrega escolhida não está disponível.',
 };
 export const explainOrderError = (code: string) => ENGINE_MESSAGES[code] ?? `Não foi possível concluir (${code}).`;
@@ -148,7 +159,7 @@ const toEngineItems = (items: DraftItem[]) => items.map(item => ({ productId: it
 export type DraftQuote = {
   lines: { lineId: string; name: string; quantity: number; weightKg: number | null; options: string[]; unitPrice: number; total: number; notes?: string }[];
   subtotal: number; discount: number; coupon: { code: string; discount: number } | null; couponProblem: string | null; deliveryFee: number | null; total: number | null; goods: number;
-  warnings: string[]; missing: string[]; zoneId: string | null; deliveryFeeOverride: boolean; paymentMethodId: string | null; paymentMethodName: string | null;
+  warnings: string[]; missing: string[]; zoneId: string | null; deliveryFeeOverride: boolean; unmappedDelivery: boolean; paymentMethodId: string | null; paymentMethodName: string | null;
 };
 
 export async function resolvePaymentMethod(ctx: ToolContext, wanted: string) {
@@ -206,7 +217,7 @@ export async function quoteDraft(ctx: ToolContext): Promise<{ ok: true; quote: D
   const goods = Number((subtotal - discount).toFixed(2));
   if (d.items.length === 0) missing.push('itens do pedido');
   if (!d.fulfillment) missing.push('entrega ou retirada');
-  let deliveryFee: number | null = d.fulfillment === 'TAKEAWAY' ? 0 : null; let zoneId: string | null = null; let override = false;
+  let deliveryFee: number | null = d.fulfillment === 'TAKEAWAY' ? 0 : null; let zoneId: string | null = null; let override = false; let unmapped = false;
   if (d.fulfillment === 'DELIVERY') {
     if (!f.allowDelivery) warnings.push('O restaurante não faz entregas.');
     if (!ctx.memory.delivery.address) missing.push('endereço de entrega');
@@ -217,7 +228,12 @@ export async function quoteDraft(ctx: ToolContext): Promise<{ ok: true; quote: D
       else if (ctx.memory.delivery.zoneId) {
         const zone = await ctx.db.deliveryZone.findFirst({ where: { id: ctx.memory.delivery.zoneId, tenantId: ctx.tenantId, active: true } });
         if (zone) { deliveryFee = Number(zone.fee); zoneId = zone.id; if (zone.minOrder && goods < Number(zone.minOrder)) warnings.push(`Pedido mínimo para ${zone.name}: ${money(zone.minOrder)}.`); } else missing.push('bairro/região de entrega');
-      } else missing.push('bairro/região de entrega');
+      } else {
+        // Free delivery for an unregistered neighborhood: only when the owner turned it on and the name does not resemble any registered one (that is confirmed first).
+        const said = ctx.memory.delivery.neighborhood;
+        const near = said && allows(ctx.agent, 'freeUnmappedDelivery') ? matchZones(await ctx.db.deliveryZone.findMany({ where: { tenantId: ctx.tenantId, active: true, ...(ctx.unitId ? { OR: [{ unitId: ctx.unitId }, { unitId: null }] } : {}) }, select: { id: true, name: true, neighborhoods: true } }), said) : null;
+        if (near && !near.exact && near.candidates.length === 0) { deliveryFee = 0; unmapped = true; } else missing.push('bairro/região de entrega');
+      }
     }
     if (f.minDelivery > 0 && goods < f.minDelivery) warnings.push(`Pedido mínimo para entrega: ${money(f.minDelivery)} (faltam ${money(f.minDelivery - goods)}).`);
     if (f.freeDeliveryMin > 0 && deliveryFee && deliveryFee > 0 && goods >= f.freeDeliveryMin) deliveryFee = 0;
@@ -228,7 +244,7 @@ export async function quoteDraft(ctx: ToolContext): Promise<{ ok: true; quote: D
   else if (methods.rows.length > 0) missing.push('forma de pagamento');
   if (!ctx.memory.profile.name && !ctx.customer.name) missing.push('nome do cliente');
   if (!(ctx.customer.phone && ctx.customer.phone.replace(/\D/g, '').length >= 8) && !ctx.memory.profile.phone) missing.push('telefone de contato');
-  return { ok: true, quote: { lines, subtotal, discount, coupon, couponProblem: couponProblemText, deliveryFee, total: deliveryFee === null ? null : Number((goods + deliveryFee).toFixed(2)), goods, warnings, missing, zoneId, deliveryFeeOverride: override, paymentMethodId, paymentMethodName } };
+  return { ok: true, quote: { lines, subtotal, discount, coupon, couponProblem: couponProblemText, deliveryFee, total: deliveryFee === null ? null : Number((goods + deliveryFee).toFixed(2)), goods, warnings, missing, zoneId, deliveryFeeOverride: override, unmappedDelivery: unmapped, paymentMethodId, paymentMethodName } };
 }
 
 const draftView = (ctx: ToolContext, quote: DraftQuote) => ({
@@ -252,6 +268,7 @@ export function buildItem(menu: MenuProduct[], add: ItemAdd, ingredientNames?: s
   const product = menu.find(item => item.id === add.productId);
   if (!product) return { ok: false, out: fail('PRODUCT_NOT_FOUND', `O produto "${add.productId}" não está no cardápio. Use o id retornado por search_menu.`) };
   if (!product.available) return { ok: false, out: fail('OUT_OF_STOCK', `${product.name} está indisponível no momento.`) };
+  if (isUnpriced(product)) return { ok: false, out: fail('PRICE_MISSING', `${product.name} está sem preço cadastrado, então não consigo vender por aqui. Um atendente pode informar o valor.`) };
   const chosen = add.optionIds ?? [];
   for (const group of product.groups) {
     const count = chosen.filter(id => group.options.some(option => option.id === id)).length;
@@ -315,6 +332,8 @@ export const updateOrderDraft = defineTool({
     }
     for (const removal of args.removeItems ?? []) draft.items = draft.items.filter(item => !(removal.lineId ? item.id === removal.lineId : removal.productId ? item.productId === removal.productId : false));
     for (const change of args.setQuantity ?? []) { const line = draft.items.find(item => item.id === change.lineId); if (line) line.quantity = change.quantity; }
+    if (args.fulfillment && !allows(ctx.agent, args.fulfillment === 'DELIVERY' ? 'takeDelivery' : 'takePickup')) { restore(); return fail('FULFILLMENT_NOT_PERMITTED', `Não consigo registrar ${args.fulfillment === 'DELIVERY' ? 'entrega' : 'retirada'} por aqui.`); }
+    if (args.paymentMethod && !(allows(ctx.agent, 'listPayments') && allows(ctx.agent, 'choosePayment'))) { restore(); return fail('PAYMENT_NOT_PERMITTED', 'Não consigo registrar a forma de pagamento por aqui.'); }
     if (args.fulfillment) { draft.fulfillment = args.fulfillment; if (args.fulfillment === 'TAKEAWAY') ctx.memory.delivery = {}; }
     if (args.address) { ctx.memory.delivery.address = args.address; addAddress(ctx.memory, args.address); }
     if (args.neighborhood) {

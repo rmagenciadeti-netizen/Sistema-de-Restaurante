@@ -5,7 +5,8 @@ import { cfopSettingsOf, destinationOf, natureApplies, resolveCfop } from './fis
 import { fiscalUnitKey, independentFiscalUnitIds, reserveFiscalNumber } from './fiscal-numbering';
 import { fiscalProviders, type FiscalContext, type FiscalEmission, type FiscalItemTax, type FiscalOrder, type FiscalProvider, type FiscalRecipient } from './providers';
 
-export type Actor = { tenantId: string; userId: string; unitId: string | null };
+// `userId` is null when the system itself acts (a payment confirmed by the provider's webhook).
+export type Actor = { tenantId: string; userId: string | null; unitId: string | null };
 export type ItemOverride = Partial<Record<keyof FiscalItemTax, string | number | null>> & { index: number };
 export type EmissionOptions = {
   provider?: string; kind: FiscalKind; nature?: string; finality?: '1' | '2' | '3' | '4'; freight?: number; otherExpenses?: number; additionalInfo?: string;

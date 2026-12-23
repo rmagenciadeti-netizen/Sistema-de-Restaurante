@@ -6,6 +6,7 @@ import { MAX_MONEY, moneySchema, positiveMoneySchema } from '../lib/money';
 import { syncPromissory } from '../lib/payment-ledger';
 import { methodLabelFor } from '../lib/payment-methods';
 import { serializable } from '../lib/serializable';
+import { emitForSellerOrderLater } from '../lib/seller-fiscal';
 import { requireAuth, requireTenant } from '../middleware/auth';
 import { CASH_ROLES, FINANCE_ROLES, requireRoles } from '../lib/permissions';
 
@@ -89,6 +90,7 @@ cashRoutes.post('/payments', async (req, res, next) => {
       return { payment, amountPaid, orderTotal: order.total } as const;
     });
     if (result.error !== undefined) return res.status(result.status).json({ message: result.error });
+    emitForSellerOrderLater(tenantId!, result.payment.orderId, userId);
     return res.status(201).json(result);
   } catch (error) { return next(error); }
 });

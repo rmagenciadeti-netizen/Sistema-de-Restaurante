@@ -9,6 +9,7 @@ import { callModel } from './ai/gateway';
 import { currentAiProvider } from './ai-provider';
 import { ACTIVE_RESERVATION_STATUSES } from './reservations';
 import { weekdaysIn } from './whatsapp-intents';
+import { allows } from './whatsapp-agent/capabilities';
 
 type Db = PrismaClient | Prisma.TransactionClient;
 
@@ -77,6 +78,8 @@ export type MenuData = {
 };
 
 export async function loadMenu(db: Db, env: BotEnv, now: Date): Promise<MenuData> {
+  // Same permission as the seller's own search: the classic bot is not a way around it.
+  if (!allows(env.settings.whatsapp.agent, 'searchProducts')) return { categories: [], flat: [], promotions: [] };
   const [products, hidden, promoRows] = await Promise.all([
     db.product.findMany({ where: { tenantId: env.tenantId, active: true, localOnly: false, isComponent: false, ...(env.unitId ? { OR: [{ unitId: env.unitId }, { unitId: null }] } : {}) }, select: { id: true, name: true, description: true, price: true, soldByWeight: true, category: { select: { id: true, name: true } } }, orderBy: { name: 'asc' }, take: 400 }),
     hiddenCategoryIds(db, env.tenantId, now),

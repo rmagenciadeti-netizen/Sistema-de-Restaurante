@@ -23,7 +23,7 @@ export type TransportStats = {
   openedAt: number | null; lastEventAt: number | null; lastInboundAt: number | null;
   upserts: { notify: number; append: number; other: number };
   accepted: number; offline: number; own: number; undecryptable: number; deliveries: number; closes: number;
-  dropped: Partial<Record<DropReason, number>>;
+  dropped: Partial<Record<DropReason | `undecryptable_${'absent' | 'key_used' | 'bad_mac' | 'no_session' | 'prekey' | 'other'}`, number>>;
   lastClose: { code: number | null; reason: string | null; at: number } | null;
 };
 export const emptyStats = (): TransportStats => ({ openedAt: null, lastEventAt: null, lastInboundAt: null, upserts: { notify: 0, append: 0, other: 0 }, accepted: 0, offline: 0, own: 0, undecryptable: 0, deliveries: 0, closes: 0, dropped: {}, lastClose: null });
@@ -176,9 +176,14 @@ export class BaileysTransport implements WaTransport {
     this.counters.dropped[reason] = (this.counters.dropped[reason] ?? 0) + 1;
     if (reason !== 'undecryptable') return;
     this.counters.undecryptable += 1;
+    // Why it could not be read (a category, never content): tells a message WhatsApp did not deliver to this device from a broken encryption session.
+    const raw = String(item.messageStubParameters?.[0] ?? '');
+    const why = /absent/i.test(raw) ? 'absent' : /already|never filled/i.test(raw) ? 'key_used' : /mac/i.test(raw) ? 'bad_mac' : /session|record/i.test(raw) ? 'no_session' : /pre ?key/i.test(raw) ? 'prekey' : 'other';
+    const label = `undecryptable_${why}` as const;
+    this.counters.dropped[label] = (this.counters.dropped[label] ?? 0) + 1;
     if (this.now() - this.lastUndecryptableLog < 10_000) return;
     this.lastUndecryptableLog = this.now();
-    this.log('warn', `a message from ${redact(String(item.key?.remoteJid ?? '?'))} arrived but could not be decrypted; WhatsApp is asked to send it again (${this.counters.undecryptable} so far)`);
+    this.log('warn', `a message from ${redact(String(item.key?.remoteJid ?? '?'))} arrived but could not be decrypted (${why}); WhatsApp is asked to send it again (${this.counters.undecryptable} so far)`);
   }
 
   // The customer's phone number behind a LID, when this library version can look it up (the number is private when WhatsApp says so).

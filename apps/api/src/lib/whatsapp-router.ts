@@ -10,6 +10,7 @@ import {
 } from './whatsapp-bot';
 import { canonical, detectTopics, isGreetingOnly, isNo, isYes, menuChoice, parsePeople, startsWithGreeting, wantsToResume, wantsToStop, weekdaysIn, type Detected, type Topic } from './whatsapp-intents';
 import { renderTemplate } from './whatsapp-messages';
+import { allows } from './whatsapp-agent/capabilities';
 import { chunkMessage, distinctiveWords, extractWhen, formatLocal, matchScore, normalizeText, parseWhen, samePhone } from './whatsapp-text';
 
 type Db = PrismaClient | Prisma.TransactionClient;
@@ -238,7 +239,9 @@ export async function respond(db: Db, env: BotEnv, input: BotInput, options: Bot
     if (topic === 'thanks' && (topics.length > 1 || answers.length > 0 || progressed)) continue;
     const at = found.find(item => item.topic === topic)?.at ?? 0;
     let reply: string;
-    if (topic === 'address') reply = env.address ? `📍 *Endereço*\n${env.address}${env.settings.company.phone ? `\n📞 ${env.settings.company.phone}` : ''}` : 'Ainda não temos o endereço cadastrado por aqui. Digite *atendente* que informamos. 🙋';
+    const needs = { delivery: 'quoteDelivery', payment: 'listPayments', promo: 'showPromotions', menu: 'searchProducts', order_status: 'consultOrders' } as const;
+    if (topic in needs && !allows(env.settings.whatsapp.agent, needs[topic as keyof typeof needs])) reply = 'Não consigo informar isso por aqui.';
+    else if (topic === 'address') reply = env.address ? `📍 *Endereço*\n${env.address}${env.settings.company.phone ? `\n📞 ${env.settings.company.phone}` : ''}` : 'Ainda não temos o endereço cadastrado por aqui. Digite *atendente* que informamos. 🙋';
     else if (topic === 'hours') reply = [hoursInfo(env, c), env.address ? `📍 ${env.address}` : ''].filter(Boolean).join('\n\n');
     else if (topic === 'delivery') reply = await deliveryInfo(db, env, c);
     else if (topic === 'payment') reply = await paymentInfo(db, env, c);

@@ -15,6 +15,7 @@ import { Flash, friendlyError } from '../../components/whatsapp/common';
 const AgentTab = dynamic(() => import('../../components/whatsapp/agent-tab').then(module => module.AgentTab), { loading: () => <PanelSkeleton lines={5} /> });
 const AutoMessagesTab = dynamic(() => import('../../components/whatsapp/auto-messages-tab').then(module => module.AutoMessagesTab), { loading: () => <PanelSkeleton lines={5} /> });
 const BotSettingsPanel = dynamic(() => import('../../components/whatsapp/bot-settings-panel').then(module => module.BotSettingsPanel), { loading: () => <PanelSkeleton lines={5} /> });
+const CapabilitiesTab = dynamic(() => import('../../components/whatsapp/capabilities-tab').then(module => module.CapabilitiesTab), { loading: () => <PanelSkeleton lines={5} /> });
 const ConnectionTab = dynamic(() => import('../../components/whatsapp/connection-tab').then(module => module.ConnectionTab), { loading: () => <PanelSkeleton lines={5} /> });
 const ConversationsTab = dynamic(() => import('../../components/whatsapp/conversations-tab').then(module => module.ConversationsTab), { loading: () => <PanelSkeleton lines={5} /> });
 const GeneralSwitches = dynamic(() => import('../../components/whatsapp/general-switches').then(module => module.GeneralSwitches), { loading: () => <PanelSkeleton lines={5} /> });
@@ -28,6 +29,7 @@ const DEFAULT_AGENT: WhatsappSettings['agent'] = { enabled: true, assistantName:
 const tabs = [
   { key: 'connection', label: 'Conexão' },
   { key: 'conversations', label: 'Conversas' },
+  { key: 'capabilities', label: 'RM Inteligente' },
   { key: 'agent', label: 'Atendente de IA' },
   { key: 'auto', label: 'Mensagens automáticas' },
   { key: 'bot', label: 'Robô e conhecimento' },
@@ -127,6 +129,7 @@ function WhatsappCenter() {
     {tab === 'connection' && <ConnectionTab session={session} loadError={sessionError} onSession={setSession} />}
     {tab === 'conversations' && <ConversationsTab botEnabled={wa?.botEnabled} onChanged={() => void loadStats()} />}
     {tab === 'agent' && (wa ? <AgentTab settings={wa} canEdit={canEdit} saving={saving} onSave={change => saveWhatsapp(change, 'Atendente de IA salvo.')} /> : <p className="text-sm text-slate-500">Carregando configurações do atendente…</p>)}
+    {tab === 'capabilities' && (wa ? <CapabilitiesTab settings={wa} session={session} canEdit={canEdit} saving={saving} onSave={change => saveWhatsapp(change, 'Permissões do vendedor salvas.')} /> : <p className="text-sm text-slate-500">Carregando permissões do vendedor…</p>)}
     {tab === 'auto' && <AutoMessagesTab autoMessagesEnabled={autoMessagesEnabled} />}
     {tab === 'bot' && <div className="grid gap-4">
       {wa ? <BotSettingsPanel settings={wa} canEdit={canEdit} saving={saving} onSave={change => saveWhatsapp(change, 'Configurações do robô salvas.')} /> : <p className="text-sm text-slate-500">Carregando configurações do robô…</p>}

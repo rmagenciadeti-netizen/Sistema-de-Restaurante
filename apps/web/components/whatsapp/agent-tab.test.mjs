@@ -17,6 +17,24 @@ test('apelidos do cardápio: texto da caixa ↔ lista do atendente com as mesmas
   assert.equal(parseAliases(`${'t'.repeat(90)} = ${'x'.repeat(120)}`)[0].target.length, 80);
 });
 
+test('RM Inteligente: as permissões da tela são as mesmas do servidor, com os mesmos padrões e dependências', async () => {
+  const { PERMISSIONS, readPermission, writePermissions, orderBlockers } = await import('./capabilities.ts');
+  const server = await import('../../../api/src/lib/whatsapp-agent/capabilities.ts');
+  const caps = PERMISSIONS.filter(item => item.key.startsWith('cap.'));
+  assert.deepEqual(caps.map(item => item.key.slice(4)).sort(), [...server.CAPABILITY_KEYS].sort(), 'nenhuma caixa sem efeito e nenhuma permissão escondida');
+  const agent = { allowOrders: true };
+  for (const item of caps) assert.equal(readPermission(agent, item), server.CAPABILITY_DEFAULTS[item.key.slice(4)], item.key);
+  const all = value => writePermissions(agent, Object.fromEntries(PERMISSIONS.map(item => [item.key, value])));
+  assert.ok(PERMISSIONS.every(item => readPermission(all(true), item) === true) && PERMISSIONS.every(item => readPermission(all(false), item) === false));
+  for (const next of [all(true), all(false), writePermissions(agent, { 'cap.takePickup': false }), writePermissions(agent, { 'cap.choosePayment': false })]) {
+    const values = Object.fromEntries(PERMISSIONS.map(item => [item.key, readPermission(next, item)]));
+    assert.equal(orderBlockers(values).length === 0, server.orderBlockers(next).length === 0, 'a tela avisa exatamente quando o servidor recusaria');
+  }
+  const { CapabilitiesTab } = await import('./capabilities-tab.tsx');
+  const html = renderToStaticMarkup(React.createElement(CapabilitiesTab, { settings: { botEnabled: true, agent: { ...all(true), 'enabled': true, capabilities: { ...all(true).capabilities, buildCart: false } } }, session: null, canEdit: true, saving: false, onSave: async () => true }));
+  assert.match(html, /Selecionar todas/); assert.match(html, /Desmarcar todas/); assert.match(html, /Falta ligar: Montar carrinho/);
+});
+
 test('tela do atendente: a caixa de apelidos mostra o que está salvo e explica que a busca já entende o resto sozinha', async () => {
   const { AgentTab } = await import('./agent-tab.tsx');
   const agent = {
