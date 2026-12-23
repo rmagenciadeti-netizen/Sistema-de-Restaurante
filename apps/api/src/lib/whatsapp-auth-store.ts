@@ -8,6 +8,8 @@ import { openWith, sealWith } from './secret-box';
 export interface AuthStore {
   load(baileys: any): Promise<{ state: any; saveCreds: () => Promise<void> }>;
   wipe(): Promise<void>;
+  // Resolves when every key handed over so far is stored.
+  flush?(): Promise<void>;
 }
 
 const AUTH_KEYS = ['WHATSAPP_AUTH_ENCRYPTION_KEY', 'MFA_ENCRYPTION_KEY'];
@@ -15,6 +17,11 @@ export const encryptAuth = (plain: string) => sealWith('rm-whatsapp-auth', AUTH_
 export const decryptAuth = (payload: string) => openWith('rm-whatsapp-auth', AUTH_KEYS, payload);
 
 export class DbAuthStore implements AuthStore {
+  // Writes run one batch after the other: two updates of the same session finishing out of order would leave the older one stored.
+  private tail: Promise<unknown> = Promise.resolve();
+  private inOrder<T>(work: () => Promise<T>): Promise<T> { const next = this.tail.then(work); this.tail = next.catch(() => undefined); return next; }
+  async flush() { await this.tail; }
+
   constructor(private readonly prisma: PrismaClient, private readonly tenantId: string) {}
 
   async load(baileys: any) {
@@ -35,6 +42,7 @@ export class DbAuthStore implements AuthStore {
         creds,
         keys: {
           get: async (type: string, ids: string[]) => {
+            await this.tail;
             const data: Record<string, unknown> = {};
             await Promise.all(ids.map(async id => {
               let value = await read(`${type}-${id}`);
@@ -43,17 +51,17 @@ export class DbAuthStore implements AuthStore {
             }));
             return data;
           },
-          set: async (data: Record<string, Record<string, unknown>>) => {
+          set: (data: Record<string, Record<string, unknown>>) => this.inOrder(async () => {
             const tasks: Promise<unknown>[] = [];
             for (const category of Object.keys(data)) for (const id of Object.keys(data[category])) {
               const value = data[category][id]; const name = `${category}-${id}`;
               tasks.push(value ? write(name, value) : prisma.whatsappAuthKey.deleteMany({ where: { tenantId, name } }));
             }
             await Promise.all(tasks);
-          },
+          }),
         },
       },
-      saveCreds: async () => { await write('creds', creds); },
+      saveCreds: () => this.inOrder(async () => { await write('creds', creds); }),
     };
   }
 

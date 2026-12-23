@@ -140,7 +140,7 @@ function fakeBaileys() {
   const emit = async (name: string, payload: unknown) => { for (const listener of listeners.get(name) ?? []) listener(payload); await new Promise(resolve => setTimeout(resolve, 5)); };
   return { module, sock, calls, emit };
 }
-async function startTransport(options: { lookupSent?: (id: string) => Promise<string | null> } = {}) {
+async function startTransport(options: { lookupSent?: (id: string) => Promise<string | null>; unreadableGraceMs?: number } = {}) {
   const fake = fakeBaileys();
   const logs: string[] = [];
   const events = { messages: [] as InboundMessage[], own: [] as InboundMessage[], deliveries: [] as DeliveryUpdate[], closes: [] as any[], opens: [] as any[] };
@@ -173,12 +173,25 @@ test('a message that cannot be decrypted is counted and written to the log witho
   await fake.emit('messages.upsert', { type: 'notify', messages: [{ key: { remoteJid: PN, id: 'U1' }, messageStubType: 2, message: null }] });
   assert.equal(events.messages.length, 0); assert.equal(transport.stats().undecryptable, 1);
   await fake.emit('messages.upsert', { type: 'notify', messages: [{ key: { remoteJid: PN, id: 'U2' }, messageStubType: 2, messageStubParameters: ['Bad MAC'], message: null }] });
-  assert.deepEqual(transport.stats().dropped, { undecryptable: 2, undecryptable_other: 1, undecryptable_bad_mac: 1 }, 'the health view says why');
+  assert.deepEqual(transport.stats().dropped, { undecryptable: 2, undecryptable_other: 1, undecryptable_live: 2, undecryptable_bad_mac: 1 }, 'the health view says why');
   // The re-delivery of the same message (what the retry asks for) is a normal message: it is answered.
   await fake.emit('messages.upsert', { type: 'notify', messages: [text('oi', {}, { id: 'U2' })] });
   assert.deepEqual(events.messages.map(message => message.id), ['U2']);
   const warnings = logs.filter(line => line.startsWith('warn:'));
   assert.equal(warnings.length, 1); assert.match(warnings[0], /could not be decrypted/); assert.ok(!logs.join('\n').includes('5566999991111'));
+});
+
+test('a message that stays unreadable is handed over as such; one that is delivered again, a second copy or the restaurant\'s own is not', async () => {
+  const { fake, transport, events } = await startTransport({ unreadableGraceMs: 30 });
+  const stub = (id: string, reason: string, key: Partial<WaMessage['key']> = {}): WaMessage => ({ key: { remoteJid: PN, id, ...key }, messageTimestamp: at, messageStubType: 2, messageStubParameters: [reason], message: null });
+  await fake.emit('messages.upsert', { type: 'append', messages: [stub('LOST', 'No session record'), stub('AGAIN', 'No session record'), stub('COPY', 'Key used already or never filled'), stub('OWN', 'No session record', { fromMe: true })] });
+  await fake.emit('messages.upsert', { type: 'notify', messages: [text('oi', {}, { id: 'AGAIN' })] });
+  await new Promise(resolve => setTimeout(resolve, 80));
+  assert.deepEqual(events.messages.map(message => [message.id, message.media, message.timestamp]), [['AGAIN', null, at], ['LOST', 'unreadable', at]]);
+  const { dropped } = transport.stats(); assert.deepEqual([dropped.undecryptable_queued, dropped.undecryptable_live, dropped.undecryptable_own, dropped.undecryptable_recorded], [4, undefined, 1, 1]);
+  await fake.emit('messages.upsert', { type: 'notify', messages: [stub('LATE', 'No session record')] });
+  await transport.stop(); await new Promise(resolve => setTimeout(resolve, 60));
+  assert.deepEqual(events.messages.map(message => message.id), ['AGAIN', 'LOST', 'LATE'], 'a connection that ends during the wait records the message once instead of forgetting it');
 });
 
 test('the robot never mistakes its own replies (echoed back by WhatsApp) for staff typing on the phone, but sees the phone itself', async () => {

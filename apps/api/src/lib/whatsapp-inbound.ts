@@ -6,7 +6,7 @@ import { agentGate, loadMemory, runConversationTurn } from './whatsapp-agent';
 import { runLocalSeller } from './whatsapp-agent/local';
 import { track } from './whatsapp-agent/telemetry';
 import { normalizeText } from './whatsapp-text';
-import { MEDIA_REPLY, mediaOnlyKind } from './whatsapp-message-parser';
+import { MEDIA_PLACEHOLDER, MEDIA_REPLY, mediaOnlyKind } from './whatsapp-message-parser';
 
 // `sentAt`: when the customer really sent it (WhatsApp's own timestamp). Messages that were waiting while the connection was down arrive late; the history keeps the real time.
 export type InboundInput = { tenantId: string; jid: string; phone: string | null; name: string | null; text: string; externalId?: string | null; sentAt?: Date | null };
@@ -56,7 +56,13 @@ export async function findOrCreateConversation(db: PrismaClient | Prisma.Transac
 export async function storeInbound(db: PrismaClient, input: InboundInput): Promise<StoredInbound | null> {
   const text = input.text.trim();
   if (!text) return null;
-  if (input.externalId && await db.whatsappChatMessage.findFirst({ where: { tenantId: input.tenantId, externalId: input.externalId }, select: { id: true } })) return null;
+  const known = input.externalId ? await db.whatsappChatMessage.findFirst({ where: { tenantId: input.tenantId, externalId: input.externalId }, select: { id: true, body: true, direction: true, conversationId: true, createdAt: true } }) : null;
+  if (known) {
+    // Recorded as unreadable and now delivered with its content: the same message, finally readable, is answered. Any other repetition is a duplicate.
+    if (known.direction !== 'IN' || known.body !== MEDIA_PLACEHOLDER.unreadable || text === known.body) return null;
+    const claimed = await db.whatsappChatMessage.updateMany({ where: { id: known.id, tenantId: input.tenantId, body: known.body }, data: { body: text.slice(0, 4000), processedAt: null, attempts: 0 } });
+    return claimed.count === 1 ? { conversationId: known.conversationId, rowId: known.id, createdAt: known.createdAt, text: text.slice(0, 4000) } : null;
+  }
   const conversation = await findOrCreateConversation(db, input.tenantId, input.jid, input.phone, input.name);
   // Strictly increasing within the conversation, so "which message is the newest" never depends on a tie in the clock. A late message keeps the time the customer sent it.
   const latest = await db.whatsappChatMessage.findFirst({ where: { conversationId: conversation.id, direction: 'IN' }, orderBy: { createdAt: 'desc' }, select: { createdAt: true } });
@@ -95,7 +101,9 @@ export async function answerInbound(db: PrismaClient, input: InboundInput, store
   const settings = await loadSettings(db, input.tenantId);
   if (!settings.whatsapp.botEnabled) return { ...base, replies: [], intent: 'bot_disabled' };
 
-  const text = options.batch ? await unansweredText(db, conversation.id, stored) : stored.text.slice(0, 1000);
+  const said = options.batch ? await unansweredText(db, conversation.id, stored) : stored.text.slice(0, 1000);
+  // An unreadable message next to a readable one adds nothing to understand.
+  const text = said.split('\n').filter(line => line !== MEDIA_PLACEHOLDER.unreadable).join('\n').trim() || said;
   const normalized = normalizeText(text);
   let returnedFromHandoff = false;
   if (conversation.handoff) {
@@ -129,7 +137,7 @@ export async function answerInbound(db: PrismaClient, input: InboundInput, store
     const useLocalSeller = async (): Promise<InboundOutcome | null> => {
       const turn = await runLocalSeller({
         db, env, now, conversationId: conversation.id, messageId: stored.rowId, text,
-        memory: loadMemory(conversation.agentMemory), customer: { phone: conversation.phone, name: conversation.name }, greetingDue: greetDue,
+        memory: loadMemory(conversation.agentMemory), customer: { phone: conversation.phone, name: conversation.name }, greetingDue: greetDue, classicFlow: readState(conversation.stateData) !== null,
         saveMemory: async memory => { await db.whatsappConversation.update({ where: { id: conversation.id }, data: { agentMemory: memory as unknown as Prisma.InputJsonObject } }); },
         recordAction: async action => {
           try {

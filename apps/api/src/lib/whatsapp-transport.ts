@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import type { PrismaClient } from '@prisma/client';
 import { authStoreFor, type AuthStore } from './whatsapp-auth-store';
 import { createBaileysLogger, redact, type LogSink } from './whatsapp-log';
-import { digitsOfJid, interpretMessage, readContent, type DropReason, type InboundMessage, type WaMessage } from './whatsapp-message-parser';
+import { digitsOfJid, epochSeconds, interpretMessage, MEDIA_PLACEHOLDER, readContent, type DropReason, type InboundMessage, type WaMessage } from './whatsapp-message-parser';
 
 export type { InboundMessage, MediaKind } from './whatsapp-message-parser';
 // `error`: the code WhatsApp gave when it refused the message (FAILED only).
@@ -23,7 +23,7 @@ export type TransportStats = {
   openedAt: number | null; lastEventAt: number | null; lastInboundAt: number | null;
   upserts: { notify: number; append: number; other: number };
   accepted: number; offline: number; own: number; undecryptable: number; deliveries: number; closes: number;
-  dropped: Partial<Record<DropReason | `undecryptable_${'absent' | 'key_used' | 'bad_mac' | 'no_session' | 'prekey' | 'other'}`, number>>;
+  dropped: Partial<Record<DropReason | `undecryptable_${'absent' | 'key_used' | 'bad_mac' | 'no_session' | 'prekey' | 'other' | 'live' | 'queued' | 'own' | 'recorded'}`, number>>;
   lastClose: { code: number | null; reason: string | null; at: number } | null;
 };
 export const emptyStats = (): TransportStats => ({ openedAt: null, lastEventAt: null, lastInboundAt: null, upserts: { notify: 0, append: 0, other: 0 }, accepted: 0, offline: 0, own: 0, undecryptable: 0, deliveries: 0, closes: 0, dropped: {}, lastClose: null });
@@ -75,6 +75,8 @@ export type BaileysOptions = {
   // The text of a message this system sent, by WhatsApp id: lets the library re-send it when the customer's phone asks (otherwise the customer sees "Aguardando mensagem").
   lookupSent?: (id: string) => Promise<string | null>;
   now?: () => number;
+  // How long a message that could not be decrypted waits for WhatsApp to deliver it again before it is recorded as unreadable.
+  unreadableGraceMs?: number;
 };
 
 // Unofficial WhatsApp Web client (Baileys). Credentials come from the AuthStore (encrypted in the database by default); treat them like a password.
@@ -88,6 +90,7 @@ export class BaileysTransport implements WaTransport {
   private readonly log: LogSink;
   private readonly now: () => number;
   private lastUndecryptableLog = 0;
+  private readonly unreadable = new Map<string, { timer: NodeJS.Timeout; record: () => Promise<void> }>();
 
   constructor(private readonly auth: AuthStore, private readonly options: BaileysOptions = {}) {
     this.load = options.load ?? (() => import('@whiskeysockets/baileys'));
@@ -158,11 +161,12 @@ export class BaileysTransport implements WaTransport {
     this.counters.upserts[kind] += 1;
     for (const item of messages) {
       const result = interpretMessage(item, kind !== 'notify');
-      if (result.kind === 'dropped') { this.drop(result.reason, item); continue; }
+      if (result.kind === 'dropped') { this.drop(result.reason, item, kind); if (result.reason === 'undecryptable') this.waitForContent(sock, handlers, item, kind !== 'notify'); continue; }
       const message = result.message;
+      if (message.id) { clearTimeout(this.unreadable.get(message.id)?.timer); this.unreadable.delete(message.id); }
       if (!message.phone && message.jid.endsWith('@lid')) message.phone = await this.phoneForLid(sock, message.jid);
       if (result.kind === 'own') {
-        if (message.id && this.sent.has(message.id)) { this.drop('echo', item); continue; }
+        if (message.id && this.sent.has(message.id)) { this.drop('echo', item, kind); continue; }
         this.counters.own += 1; handlers.onOwnMessage?.(message);
         continue;
       }
@@ -172,18 +176,36 @@ export class BaileysTransport implements WaTransport {
     }
   }
 
-  private drop(reason: DropReason, item: WaMessage) {
+  // The library asks WhatsApp to send the message again. If nothing readable comes, the customer's attempt is handed over as an unreadable message: it stays in the
+  // conversation, the staff sees it and the customer is asked to repeat. Old ones are only recorded.
+  private waitForContent(sock: any, handlers: TransportHandlers, item: WaMessage, offline: boolean) {
+    const id = item.key?.id; const jid = item.key?.remoteJid;
+    // "Key used already" is a second copy of a message that was read before.
+    if (!id || !jid || item.key.fromMe || this.unreadable.has(id) || /already|never filled/i.test(String(item.messageStubParameters?.[0] ?? ''))) return;
+    const record = async () => {
+      if (!this.unreadable.delete(id)) return;
+      const phone = digitsOfJid(jid) ?? digitsOfJid(item.key.remoteJidAlt) ?? digitsOfJid(item.key.senderPn) ?? (jid.endsWith('@lid') ? await this.phoneForLid(sock, jid) : null);
+      this.counters.dropped.undecryptable_recorded = (this.counters.dropped.undecryptable_recorded ?? 0) + 1;
+      handlers.onMessage({ jid, phone, name: item.pushName?.trim() || null, text: MEDIA_PLACEHOLDER.unreadable, id, timestamp: epochSeconds(item.messageTimestamp), media: 'unreadable', offline });
+    };
+    const timer = setTimeout(() => { void record().catch(error => this.log('error', `an unreadable message could not be recorded: ${error instanceof Error ? error.message : String(error)}`)); }, this.options.unreadableGraceMs ?? 45_000);
+    timer.unref();
+    this.unreadable.set(id, { timer, record });
+  }
+
+  private drop(reason: DropReason, item: WaMessage, kind: 'notify' | 'append' | 'other') {
     this.counters.dropped[reason] = (this.counters.dropped[reason] ?? 0) + 1;
     if (reason !== 'undecryptable') return;
     this.counters.undecryptable += 1;
     // Why it could not be read (a category, never content): tells a message WhatsApp did not deliver to this device from a broken encryption session.
     const raw = String(item.messageStubParameters?.[0] ?? '');
     const why = /absent/i.test(raw) ? 'absent' : /already|never filled/i.test(raw) ? 'key_used' : /mac/i.test(raw) ? 'bad_mac' : /session|record/i.test(raw) ? 'no_session' : /pre ?key/i.test(raw) ? 'prekey' : 'other';
-    const label = `undecryptable_${why}` as const;
-    this.counters.dropped[label] = (this.counters.dropped[label] ?? 0) + 1;
+    // Live or from WhatsApp's queue, and whether the restaurant's own phone wrote it: tells "customers are not being read" from leftovers of a reconnection.
+    for (const label of [`undecryptable_${why}`, kind === 'notify' ? 'undecryptable_live' : 'undecryptable_queued', ...(item.key?.fromMe ? ['undecryptable_own' as const] : [])] as const) this.counters.dropped[label] = (this.counters.dropped[label] ?? 0) + 1;
+    const sentAt = epochSeconds(item.messageTimestamp); const age = sentAt ? `, sent ${Math.max(0, Math.round(this.now() / 60_000 - sentAt / 60))} min ago` : '';
     if (this.now() - this.lastUndecryptableLog < 10_000) return;
     this.lastUndecryptableLog = this.now();
-    this.log('warn', `a message from ${redact(String(item.key?.remoteJid ?? '?'))} arrived but could not be decrypted (${why}); WhatsApp is asked to send it again (${this.counters.undecryptable} so far)`);
+    this.log('warn', `a message from ${redact(String(item.key?.remoteJid ?? '?'))} arrived but could not be decrypted (${why}${age}); WhatsApp is asked to send it again (${this.counters.undecryptable} so far)`);
   }
 
   // The customer's phone number behind a LID, when this library version can look it up (the number is private when WhatsApp says so).
@@ -240,11 +262,16 @@ export class BaileysTransport implements WaTransport {
 
   async stop(options: { logout?: boolean } = {}): Promise<void> {
     const sock = this.sock; this.sock = null;
+    // The connection is going away: what was still waiting to be delivered again is recorded now instead of being forgotten.
+    for (const { timer, record } of [...this.unreadable.values()]) { clearTimeout(timer); if (!options.logout) await record().catch(() => undefined); }
+    this.unreadable.clear();
     if (!sock) return;
     try {
       if (options.logout) await sock.logout();
       else sock.end(undefined);
     } catch { /* already closed */ }
+    // A key still being written when the process exits would leave that contact without a session: every later message of theirs unreadable.
+    await withTimeout(Promise.resolve(this.auth.flush?.()), 10_000, 'FLUSH_TIMEOUT').catch(error => this.log('error', `the encryption keys may not be fully saved: ${error instanceof Error ? error.message : String(error)}`));
   }
 }
 

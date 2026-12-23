@@ -1,7 +1,7 @@
 // Pure reading of what WhatsApp Web (Baileys) delivers: which events are customer messages, what they say and who sent them. No sockets, no database.
 // Everything here is covered by unit tests with payloads shaped like the real ones, because a silent mistake in this file means "the robot never saw the message".
 
-export type MediaKind = 'audio' | 'image' | 'video' | 'document' | 'sticker' | 'location' | 'contact' | 'poll' | 'other';
+export type MediaKind = 'audio' | 'image' | 'video' | 'document' | 'sticker' | 'location' | 'contact' | 'poll' | 'unreadable' | 'other';
 export type InboundMessage = {
   // Where to answer: exactly the address WhatsApp used (a phone number JID, or a LID when the customer's number is private).
   jid: string;
@@ -60,7 +60,7 @@ const MEDIA_FIELDS: [string, MediaKind][] = [
   ['pollCreationMessage', 'poll'], ['pollCreationMessageV2', 'poll'], ['pollCreationMessageV3', 'poll'],
 ];
 export const MEDIA_PLACEHOLDER: Record<MediaKind, string> = {
-  audio: '[áudio]', image: '[imagem]', video: '[vídeo]', document: '[documento]', sticker: '[figurinha]', location: '[localização]', contact: '[contato]', poll: '[enquete]', other: '[mensagem sem texto]',
+  audio: '[áudio]', image: '[imagem]', video: '[vídeo]', document: '[documento]', sticker: '[figurinha]', location: '[localização]', contact: '[contato]', poll: '[enquete]', unreadable: '[mensagem não lida: o WhatsApp não entregou o conteúdo]', other: '[mensagem sem texto]',
 };
 // Content that is bookkeeping between devices, never something the customer wrote.
 const NOT_A_MESSAGE = ['protocolMessage', 'senderKeyDistributionMessage', 'messageContextInfo', 'pollUpdateMessage', 'keepInChatMessage', 'encReactionMessage', 'encEventResponseMessage', 'requestPhoneNumberMessage', 'peerDataOperationRequestResponseMessage', 'appStateSyncKeyShare', 'fastRatchetKeySenderKeyDistributionMessage'];
@@ -126,6 +126,7 @@ export const MEDIA_REPLY: Record<MediaKind, string | null> = {
   location: 'Recebi sua localização, mas preciso do endereço por escrito (rua, número e bairro). Pode me enviar?',
   contact: 'Recebi o contato, mas por aqui só consigo ler mensagens de texto. Pode escrever o que você precisa?',
   poll: 'Recebi sua enquete, mas por aqui só consigo ler mensagens de texto. Pode escrever o que você precisa?',
+  unreadable: 'Sua mensagem chegou, mas não consegui abrir o conteúdo. 😕 Pode enviar de novo, por favor?',
   other: 'Recebi sua mensagem, mas não consegui ler esse tipo de conteúdo. Pode escrever o que você precisa?',
 };
 const PLACEHOLDER_KIND = new Map<string, MediaKind>((Object.entries(MEDIA_PLACEHOLDER) as [MediaKind, string][]).map(([kind, text]) => [text, kind]));

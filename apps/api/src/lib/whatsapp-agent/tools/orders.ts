@@ -76,7 +76,8 @@ export const placeOrder = defineTool({
     const known = await findCustomer(ctx.db, ctx.tenantId, verifiedPhone(ctx));
     const phone = known?.phone ?? verifiedPhone(ctx) ?? ctx.memory.profile.phone!;
     const name = ctx.memory.profile.name ?? ctx.customer.name ?? 'Cliente WhatsApp';
-    const key = `wa-${ctx.messageId}-${gate && JSON.stringify(snapshot).length}`;
+    // One summary, one order: confirming it again (another message, a retry after a crash) finds the order already created.
+    const key = `wa-${ctx.conversationId}-${gate.proposalId}`;
     try {
       const order = await placeStoreOrder(ctx.db, {
         tenantId: ctx.tenantId, unitId: ctx.unitId!, fulfillment: d.fulfillment!, customer: { name, phone }, address: ctx.memory.delivery.address, deliveryZoneId: q.zoneId ?? undefined, couponCode: d.couponCode,
@@ -91,7 +92,7 @@ export const placeOrder = defineTool({
       await ctx.saveMemory();
       track('order.placed', { via: 'whatsapp_agent', fulfillment: d.fulfillment, items: d.items.length, total: Number(order.total) });
       const minutes = ctx.env.settings.fulfillment.estimatedTime ? (d.fulfillment === 'DELIVERY' ? ctx.env.settings.fulfillment.deliveryMinutes : ctx.env.settings.fulfillment.pickupMinutes) : null;
-      return ok({ status: 'PLACED', ref: orderRef(order), code: order.code, total: num(order.total), deliveryFee: num(order.deliveryFee), scheduledFor: order.scheduledFor ? describeInstant(order.scheduledFor, tzOf(ctx)).human : null, estimatedMinutes: minutes, fulfillment: d.fulfillment }, `Pedido ${orderRef(order)} registrado`, { wrote: 'order' });
+      return ok({ status: 'PLACED', ref: orderRef(order), code: order.code, total: num(order.total), deliveryFee: num(order.deliveryFee), scheduledFor: order.scheduledFor ? describeInstant(order.scheduledFor, tzOf(ctx)).human : null, estimatedMinutes: minutes, fulfillment: d.fulfillment, awaitingAcceptance: !order.autoAccept && !order.scheduledFor }, `Pedido ${orderRef(order)} registrado`, { wrote: 'order' });
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
         const existing = await ctx.db.order.findFirst({ where: { tenantId: ctx.tenantId, clientRequestId: key } });

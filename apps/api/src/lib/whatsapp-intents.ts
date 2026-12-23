@@ -104,6 +104,11 @@ const YES = /^(s|sim|ss|claro|certo|isso|ok|okay|pode|podemos|confirmo|confirmad
 const YES_ANYWHERE = /\b(pode confirmar|pode reservar|pode marcar|confirmo|isso mesmo|fechou)\b/;
 const NO = /^(n|nao|nn|nop|nope|negativo|nada|melhor nao|agora nao|depois|cancela|cancelar|cancelei|desisto|desistir|deixa (pra|para) la|deixa quieto|deixa isso|esquece|nao quero|nao precisa|nao obrigado)\b/;
 export const isYes = (c: string) => YES.test(c) || YES_ANYWHERE.test(c);
+// Closing an order is irreversible, so the WHOLE message must be a confirmation: "pode fechar", "é isso mesmo", "sim, está correto". "Pode tirar a cebola",
+// "ok, mas troca a bebida" or "confirmado para sábado?" start like a yes and are not one.
+const CONFIRM_WORDS = new Set('s sim ss claro certo certa certinho isso e eh mesmo ok okay pode podemos podem confirmo confirmado confirmada confirma confirmar fechado fecha fechar fechou finaliza finalizar finalizado conclui concluir manda mandar ver envia enviar combinado beleza perfeito positivo exato aham uhum bora vamos vai com certeza ser esta ta bom tudo correto correta por favor obrigado obrigada valeu o a pedido meu esse ja so quero para mim cozinha agora entao ai'.split(' '));
+const CONFIRM_CORE = /^pode$|\b(s|sim|ss|claro|certo|certinho|isso|ok|okay|confirm\w+|fecha\w*|fechou|finaliza\w*|conclui\w*|pode (mandar|enviar|ser)|manda ver|(esta|ta) bom|combinado|beleza|perfeito|positivo|exato|aham|uhum|bora|com certeza|corret[oa])\b/;
+export const isOrderConfirmation = (c: string, raw = c) => { const list = c.replace(/[^a-z0-9\s]/g, ' ').split(' ').filter(Boolean); return !raw.includes('?') && list.length > 0 && list.length <= 14 && list.every(word => CONFIRM_WORDS.has(word)) && CONFIRM_CORE.test(list.join(' ')); };
 export const isNo = (c: string) => NO.test(c) && !/^nao (sei|entendi|tenho|consigo|me lembro)\b/.test(c);
 // "cancelar" also stops a booking in progress; "deixa pra lá", "esquece isso", "desisti" and "não quero mais" mean the same.
 export const wantsToStop = (c: string) => /\b(cancela|cancelar|cancelei|desisto|desisti|desistir|deixa (pra|para) la|deixa quieto|deixa isso|esquece( isso)?|nao quero mais|melhor nao|para com isso)\b/.test(c);

@@ -1,6 +1,6 @@
 import type { PrismaClient } from '@prisma/client';
 import { mergeNotes, planIngredientChanges, type IngredientChange } from '../personalization';
-import { canonical, detectTopics, isGreetingOnly, isNo, isYes } from '../whatsapp-intents';
+import { canonical, detectTopics, isGreetingOnly, isNo, isOrderConfirmation, isYes } from '../whatsapp-intents';
 import { renderTemplate } from '../whatsapp-messages';
 import type { BotEnv } from '../whatsapp-bot';
 import { chunkMessage } from '../whatsapp-text';
@@ -28,6 +28,8 @@ export type LocalAction = { tool: string; kind: ToolKind; ok: boolean; args: unk
 export type LocalSellerArgs = {
   db: PrismaClient; env: BotEnv; now: Date; conversationId: string; messageId: string; text: string;
   memory: AgentMemory; customer: { phone: string | null; name: string | null };
+  // The classic bot is in the middle of its own question (a reservation, a cancellation): a "sim" may belong to it.
+  classicFlow?: boolean;
   greetingDue?: boolean; dryRun?: boolean;
   saveMemory?(memory: AgentMemory): Promise<void>;
   recordAction?(action: LocalAction): Promise<void>;
@@ -45,7 +47,7 @@ const WISH = /\b(quero|queria|gostaria|vou querer|me ve|me traz|adiciona|coloca|
 // "Quero saber/falar/ver...": wants information or help, not a product.
 const NOT_A_PRODUCT_WISH = /\b(quero|queria|gostaria)( de| que)? (saber|falar|ver|conhecer|entender|perguntar|tirar|reclamar|agradecer|voces|voce|alguem|ajuda|informacao|informacoes|mudar|trocar|alterar|continuar|receber|trabalhar)\b/;
 // Words that go with a request but never name a product.
-const REQUEST_NOISE = new Set(['comprar', 'encomendar', 'comer', 'beber', 'tomar', 'querer', 'pessoa', 'pessoas', 'hora', 'horas', 'domingo', 'segunda', 'terca', 'quarta', 'quinta', 'sexta', 'sabado', 'semana', 'por', 'favor', 'urgente', 'rapido', 'depois', 'antes', 'tres', 'dois', 'duas', 'quatro', 'cinco', 'seis', 'sete', 'oito', 'nove', 'dez', 'unidade', 'unidades', 'verdade', 'alias', 'melhor', 'apenas', 'somente']);
+const REQUEST_NOISE = new Set(['mandar', 'enviar', 'fechar', 'finalizar', 'comprar', 'encomendar', 'comer', 'beber', 'tomar', 'querer', 'pessoa', 'pessoas', 'hora', 'horas', 'domingo', 'segunda', 'terca', 'quarta', 'quinta', 'sexta', 'sabado', 'semana', 'por', 'favor', 'urgente', 'rapido', 'depois', 'antes', 'tres', 'dois', 'duas', 'quatro', 'cinco', 'seis', 'sete', 'oito', 'nove', 'dez', 'unidade', 'unidades', 'verdade', 'alias', 'melhor', 'apenas', 'somente']);
 // "Dois", "na verdade quero dois", "só um": the quantity of the last item, corrected.
 const QUANTITY_ONLY = /^(?:(?:na verdade|quer dizer|alias|melhor|nao|so|apenas|somente|quero|queria|vou querer|coloca|deixa|muda|para|sao)\s+)*(?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|\d{1,2})(?: so| apenas| mesmo)?$/;
 
@@ -615,13 +617,24 @@ export async function runLocalSeller(args: LocalSellerArgs): Promise<LocalSeller
     return finish('local_social', `${line}\n${next}`);
   }
 
+  // "Confirmo" again after the order exists: the customer gets the same order back, never a second one nor a "não entendi".
+  async function alreadyPlaced(): Promise<LocalSellerResult | null> {
+    const last = memory.order;
+    if (args.classicFlow || last.items.length > 0 || memory.local.awaiting || !last.lastOrderId || !last.lastOrderAt || now.getTime() - Date.parse(last.lastOrderAt) > 2 * 3_600_000) return null;
+    if (!isOrderConfirmation(flat, raw) || !/\b(sim|isso|confirm\w+|fech\w+|finaliza\w*|conclui\w*|corret[oa]|pode mandar)\b/.test(flat)) return null;
+    const order = await args.db.order.findFirst({ where: { id: last.lastOrderId, tenantId: env.tenantId, status: { not: 'CANCELLED' } }, select: { id: true } });
+    return order ? finish('local_order_placed', `Seu pedido *${last.lastOrderNumber}* já está registrado${who} ✅ Não precisa confirmar de novo.`) : null;
+  }
+
   async function resolvePendingConfirmation(): Promise<LocalSellerResult | null> {
-    if (isYes(flat)) {
+    // A question asked after the summary ("quer que eu adicione a Coca?") owns the next answer: that "sim" is not the order's.
+    if (memory.local.awaiting) return null;
+    if (isOrderConfirmation(flat, raw)) {
       const out = await invoke('place_order', { confirmation: raw });
-      const data = (out.ok ? out.data : undefined) as { status?: string; ref?: string; total?: number; estimatedMinutes?: number | null; whatTheCustomerMustSee?: string } | undefined;
+      const data = (out.ok ? out.data : undefined) as { status?: string; ref?: string; total?: number; estimatedMinutes?: number | null; whatTheCustomerMustSee?: string; awaitingAcceptance?: boolean } | undefined;
       if (out.ok && data?.status === 'PLACED') {
         const eta = data.estimatedMinutes ? ` Previsão: cerca de ${data.estimatedMinutes} min.` : '';
-        return finish('local_order_placed', `Pronto${who}! Pedido *${data.ref}* registrado ✅${eta}\nTotal: ${brl(Number(data.total ?? 0))}\nVamos avisar por aqui a cada etapa. Obrigado! 💛`);
+        return finish('local_order_placed', `Pronto${who}! Pedido *${data.ref}* registrado ✅${eta}\nTotal: ${brl(Number(data.total ?? 0))}${data.awaitingAcceptance ? '\nO restaurante ainda vai aceitar o pedido.' : ''}\nVamos avisar por aqui a cada etapa. Obrigado! 💛`);
       }
       if (out.ok && data?.status === 'NEEDS_CUSTOMER_CONFIRMATION') return finish('local_order_confirm', `${String(data.whatTheCustomerMustSee ?? '').trim()}\n\nConfirma? Responda *sim*.`);
       return finish('local_order', `Não consegui fechar o pedido: ${out.error?.message ?? out.summary}`);
@@ -640,6 +653,7 @@ export async function runLocalSeller(args: LocalSellerArgs): Promise<LocalSeller
     const out = await invoke('place_order', {});
     const data = (out.ok ? out.data : undefined) as { status?: string; whatTheCustomerMustSee?: string } | undefined;
     if (out.ok && data?.status === 'NEEDS_CUSTOMER_CONFIRMATION') {
+      clearLocal();
       return finish('local_order_confirm', `${String(data.whatTheCustomerMustSee ?? '').trim()}\n\nConfirma? Responda *sim* que eu já envio para a cozinha.`);
     }
     const code = out.error?.code;
@@ -981,10 +995,12 @@ export async function runLocalSeller(args: LocalSellerArgs): Promise<LocalSeller
       if (isYes(flat) && points) return redeemOutcome(await invoke('redeem_loyalty_points', { points, confirmation: raw }), points);
       if (isNo(flat)) { memory.pending = memory.pending.filter(item => item.action !== 'redeem_points'); clearLocal(); return finish('local_order', `Sem problema${who}! Não fiz o resgate.`); }
     }
+    const placed = await alreadyPlaced();
+    if (placed) return placed;
     // 5. conversa social: cumprimento, "tudo bem?", agradecimento, "ok"...
     if (isGreetingOnly(text) || (words.length > 0 && words.length <= 6 && words.every(word => SOCIAL_WORDS.has(word)))) return socialReply();
     // 6. "sim" para um carrinho que já está completo fecha o pedido
-    if (isYes(flat) && memory.order.items.length > 0) {
+    if (!memory.local.awaiting && isOrderConfirmation(flat, raw) && memory.order.items.length > 0) {
       const view = await quoteView();
       if (view.ok && view.missing.length === 0) return closeOrder();
     }
@@ -1013,7 +1029,9 @@ export async function runLocalSeller(args: LocalSellerArgs): Promise<LocalSeller
     const asksAvailability = /^(tem|tens|voces tem|vc tem|vcs tem|voce tem|vendem|vende|voces vendem|vc vendem|vcs vendem|existe|trabalham com)\b/.test(flat);
 
     const startSignals = /\b(quero (fazer )?(um |meu )?pedido|quero pedir|vou pedir|quero comprar|fazer (um )?pedido|bora pedir|vamos pedir|quero encomendar|encomendar|quero comer algo|quero algo|quero pedir algo)\b/.test(flat);
-    const wantsClose = /\b(pode fechar|fechar (o |esse |meu )?pedido|finalizar (o |esse |meu )?pedido|finaliza|e isso( mesmo)?|so isso( mesmo)?|era isso|acabou|manda ver|pode mandar|quero fechar|fechou|pode finalizar|ja pode fechar|bora fechar|vamos fechar|fecha pra mim)\b/.test(flat) || /^(fechar|fecha|finalizar|fechado|pronto|isso)$/.test(flat);
+    const wantsClose = /\b(pode fechar|fechar (o |esse |meu )?pedido|finalizar (o |esse |meu )?pedido|finaliza|e isso( mesmo)?|so isso( mesmo)?|era isso|acabou|quero fechar|fechou|pode finalizar|ja pode fechar|bora fechar|vamos fechar|fecha pra mim)\b/.test(flat) || /^(fechar|fecha|finalizar|fechado|pronto|isso)$/.test(flat)
+      // "Pode mandar" closes; "pode mandar uma coca" adds.
+      || (/\b(manda ver|pode mandar)\b/.test(flat) && !target && ambiguous.length === 0);
     const streetWord = /(^|\s)(rua|avenida|av|travessa|alameda|praca|estrada|rodovia|beco|passagem|condominio|logradouro)(\s|$)/.test(flat);
     const zoneList = hasDraft || streetWord || /\b(bairro|endereco|moro|mora|entrega)\b/.test(flat) ? await zones() : [];
     const zoneHit = zoneList.some(zone => [zone.name, ...zone.neighborhoods].some(label => { const clean = canonicalWords(label).join(' '); return clean.length >= 3 && flat.includes(clean); }));
