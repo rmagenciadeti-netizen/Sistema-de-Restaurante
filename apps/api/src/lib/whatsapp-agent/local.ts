@@ -252,9 +252,20 @@ export async function runLocalSeller(args: LocalSellerArgs): Promise<LocalSeller
     const names = optionIds.map(id => product.groups.flatMap(group => group.options).find(option => option.id === id)?.name).filter((name): name is string => Boolean(name));
     return `${quantity}${weightKg ? ` (${weightKg} kg)` : 'x'} ${product.name}${names.length ? ` (${names.join(', ')})` : ''}`;
   }
-  function groupQuestion(product: MenuProduct, group: MenuGroup): string {
-    const options = group.options.slice(0, 10).map(option => `${option.name}${option.price ? ` (+${brl(option.price)})` : ''}`).join(', ');
-    return `Qual ${group.name.toLowerCase()} do ${product.name}? Temos: ${options}.`;
+const HALF_SIGNAL = /\b(meio a meio|meia a meia|metade|dois sabores|2 sabores|meia |meio )\b/;
+const HALF_OPTION_STOP = new Set(['meia', 'meio', 'metade', 'sabores', 'sabor', 'dois', 'duas', 'inteira', 'inteiro', 'pizza']);
+
+function groupQuestion(product: MenuProduct, group: MenuGroup, already: string[] = []): string {
+    const remaining = group.options.filter(option => !already.includes(option.id));
+    const list = (remaining.length ? remaining : group.options).slice(0, 10);
+    const options = list.map(option => `${option.name}${option.price ? ` (+${brl(option.price)})` : ''}`).join(', ');
+    if (already.length > 0 && group.max > 1) {
+      const chosen = already.map(id => group.options.find(option => option.id === id)?.name).filter(Boolean).join(', ');
+      const rule = group.pricingMode === 'HIGHEST' ? ' (vale o maior valor)' : group.pricingMode === 'AVERAGE' ? ' (média dos sabores)' : '';
+      return `Já anotei ${chosen}. Qual o outro ${group.name.toLowerCase()} do ${product.name}?${rule} Temos: ${options}.`;
+    }
+    const rule = group.pricingMode === 'HIGHEST' ? ' (vale o maior valor)' : group.pricingMode === 'AVERAGE' ? ' (média dos escolhidos)' : '';
+    return `Qual ${group.name.toLowerCase()} do ${product.name}?${rule} Temos: ${options}.`;
   }
   function addonQuestion(product: MenuProduct, groups: MenuGroup[]): string {
     const options = groups.slice(0, 3).flatMap(group => group.options.slice(0, 6)).map(option => `${option.name}${option.price ? ` (+${brl(option.price)})` : ''}`).join(', ');
@@ -275,7 +286,7 @@ export async function runLocalSeller(args: LocalSellerArgs): Promise<LocalSeller
     }
     if (state.awaiting === 'OPTION' && state.productId && state.groupId) {
       const product = products.find(item => item.id === state.productId); const group = product?.groups.find(item => item.id === state.groupId);
-      if (product && group) return groupQuestion(product, group);
+      if (product && group) return groupQuestion(product, group, state.optionIds.filter(id => group.options.some(option => option.id === id)));
     }
     if (state.awaiting === 'ADDON' && state.productId) {
       const product = products.find(item => item.id === state.productId);
@@ -312,12 +323,13 @@ export async function runLocalSeller(args: LocalSellerArgs): Promise<LocalSeller
   async function completePending(product: MenuProduct, extraOptionIds: string[]): Promise<LocalSellerResult> {
     return finish('local_order', await addPendingToCart(product, extraOptionIds));
   }
-  async function advancePending(product: MenuProduct): Promise<LocalSellerResult> {
+  async function advancePending(product: MenuProduct, wantedHalf = false): Promise<LocalSellerResult> {
     const state = memory.local;
     for (const group of product.groups) {
       if (group.min <= 0) continue;
-      const have = state.optionIds.filter(id => group.options.some(option => option.id === id)).length;
-      if (have < group.min) { memory.local.awaiting = 'OPTION'; memory.local.groupId = group.id; memory.local.misses = 0; return finish('local_order', groupQuestion(product, group)); }
+      const inGroup = state.optionIds.filter(id => group.options.some(option => option.id === id));
+      const needed = wantedHalf && group.max >= 2 && group.options.length >= 2 && /sabor|recheio|metade|pizza/i.test(`${group.name} ${product.name} ${product.category}`) ? Math.max(group.min, 2) : group.min;
+      if (inGroup.length < needed) { memory.local.awaiting = 'OPTION'; memory.local.groupId = group.id; memory.local.misses = 0; return finish('local_order', groupQuestion(product, group, inGroup)); }
     }
     if (product.byWeight && !state.weightKg) { memory.local.awaiting = 'WEIGHT'; memory.local.misses = 0; return finish('local_order', `${product.name} é vendido por quilo (${brl(product.promo ?? product.price)}/kg). Qual peso você quer?`); }
     const optional = product.groups.filter(group => group.min === 0 && group.max > 0 && group.options.some(option => !state.optionIds.includes(option.id)));
@@ -337,15 +349,25 @@ export async function runLocalSeller(args: LocalSellerArgs): Promise<LocalSeller
     clearLocal();
     memory.local.productId = product.id; memory.local.quantity = quantity; memory.local.swapLineId = options.swapLineId;
     const chosen: string[] = [];
-    for (const group of product.groups) for (const option of pickOptions(group, messageWords, said, false)) if (!chosen.includes(option.id)) chosen.push(option.id);
+    const optWords = messageWords.filter(word => !HALF_OPTION_STOP.has(word));
+    for (const group of product.groups) for (const option of pickOptions(group, optWords.length ? optWords : messageWords, said, false)) if (!chosen.includes(option.id)) chosen.push(option.id);
     memory.local.optionIds = chosen;
     const removalTexts = [...said.matchAll(/\bsem\s+(.{3,25}?)(?=\s+e\s+sem\b|\s*$)/g)].map(match => match[1]);
     memory.local.remove = removalTexts.length ? product.recipeIngredients.filter(ingredient => removalTexts.some(textPart => canonicalWords(ingredient).some(word => word.length >= 3 && textPart.includes(word)))) : [];
-    return advancePending(product);
+    const wantsHalf = HALF_SIGNAL.test(said);
+    if (wantsHalf && !product.groups.some(group => group.max >= 2 && group.min > 0)) {
+      const multi = (await menu()).find(item => item.available && item.id !== product.id && item.category === product.category && item.groups.some(group => group.max >= 2 && group.min > 0));
+      if (multi) return startProduct(multi, messageWords, { ...options, flat: said });
+      clearLocal();
+      return finish('local_order', `*${product.name}* é vendido com 1 sabor apenas (não tem opção meio a meio cadastrada). Quer pedir *${product.name}* inteira ou escolher outro item?`);
+    }
+    return advancePending(product, wantsHalf);
   }
   // "Um x-bacon, duas batatas e uma coca" → one text per item. A part only starts a new item when it brings its own quantity/article or names a kind of
   // product; otherwise it belongs to the item before it ("carne e queijo", "sem cebola e com bacon").
   function splitItems(products: MenuProduct[]): string[] {
+    // "Pizza grande metade calabresa e metade mussarela" is ONE item (half-and-half), never two separate items.
+    if (HALF_SIGNAL.test(flat) && !/[,;\n+]/.test(raw)) return [];
     const parts: string[] = [];
     for (const piece of raw.split(/[,;\n+]|\s+e\s+|\s+mais\s+/i)) {
       const part = flatOf(canonical(piece));
@@ -542,17 +564,22 @@ export async function runLocalSeller(args: LocalSellerArgs): Promise<LocalSeller
       const product = products.find(item => item.id === state.productId);
       const group = product?.groups.find(item => item.id === state.groupId);
       if (!product || !group) { clearLocal(); return 'again'; }
-      const picked = pickOptions(group, words, flat);
+      const picked = pickOptions(group, words.filter(word => !HALF_OPTION_STOP.has(word)), flat);
       if (picked.length) {
-        memory.local.optionIds = [...new Set([...state.optionIds, ...picked.map(option => option.id)])];
+        const before = state.optionIds.filter(id => group.options.some(option => option.id === id));
+        const merged = [...new Set([...before, ...picked.map(option => option.id)])];
+        if (merged.length > group.max) return finish('local_order', `Em ${group.name.toLowerCase()} de ${product.name} dá para escolher no máximo ${group.max} opção(ões). ${groupQuestion(product, group, before)}`);
+        const otherGroups = state.optionIds.filter(id => !group.options.some(option => option.id === id));
+        memory.local.optionIds = [...otherGroups, ...merged];
         memory.local.groupId = undefined; memory.local.misses = 0;
-        return advancePending(product);
+        const stillNeedsSecond = HALF_SIGNAL.test(flat) && merged.length < 2 && group.max >= 2;
+        return advancePending(product, stillNeedsSecond);
       }
       if (negative) { clearLocal(); return finish('local_order', 'Tudo bem, deixei esse item de lado. Quer escolher outra coisa?'); }
       if (pickOne(rankMenu(products, meaningful))) { clearLocal(); return 'again'; }
       state.misses += 1;
       if (state.misses >= 3) { clearLocal(); return 'again'; }
-      return finish('local_order', groupQuestion(product, group));
+      return finish('local_order', groupQuestion(product, group, state.optionIds.filter(id => group.options.some(option => option.id === id))));
     }
     if (state.awaiting === 'ADDON' && state.productId) {
       const product = products.find(item => item.id === state.productId);

@@ -55,12 +55,13 @@ export function CapabilitiesTab({ settings, session, canEdit, saving, onSave }: 
       <div className="mt-4">{actions}</div>
       {blockers.length > 0 && <p role="alert" className={warningClass}>Com esta seleção o vendedor não conclui pedidos. Falta ligar: {blockers.join(', ')}. O restante do atendimento continua.</p>}
       {values['cap.autoNfce'] && fiscal && fiscal.readiness.NFCE.length > 0 && <p role="alert" className={warningClass}>A NFC-e automática não vai funcionar até a configuração fiscal ser concluída. Os pedidos são criados normalmente.</p>}
+      {values['cap.autoNfe'] && fiscal && fiscal.readiness.NFE.length > 0 && <p role="alert" className={warningClass}>A NF-e automática não vai funcionar até a configuração fiscal ser concluída. Os pedidos são criados normalmente.</p>}
       {!canEdit && <p className="mt-3 text-sm text-slate-500">Seu perfil pode apenas visualizar estas permissões.</p>}
     </section>
     {PERMISSION_GROUPS.map(group => <section key={group.title} className={panelClass}>
       <h3 className="font-semibold text-slate-900">{group.title} <span className="text-sm font-normal text-slate-500">({group.items.filter(item => values[item.key]).length} de {group.items.length})</span></h3>
       <div className="mt-3 grid gap-3 md:grid-cols-2">{group.items.map(item => <Toggle key={item.key} label={item.label} hint={item.hint} checked={values[item.key]} disabled={locked} onChange={value => setTouched(current => ({ ...current, [item.key]: value }))} />)}</div>
-      {group.title === 'Fiscal' && <p className="mt-2 text-xs text-slate-500">A NF-e continua manual, na tela Fiscal: ela exige documento e endereço completo do destinatário, que o cadastro do cliente não guarda.</p>}
+      {group.title === 'Fiscal' && <p className="mt-2 text-xs text-slate-500">Para NF-e automática, preencha CPF/CNPJ e endereço fiscal completo (logradouro, número, bairro, município, código IBGE, UF e CEP) no cadastro do cliente em Clientes (CRM). Se faltarem dados ou a SEFAZ rejeitar, o pedido continua criado normalmente.</p>}
     </section>)}
     <section className={panelClass}>{actions}</section>
   </div>;

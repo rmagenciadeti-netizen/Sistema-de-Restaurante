@@ -44,6 +44,7 @@ export const PERMISSION_GROUPS: { title: string; items: PermissionItem[] }[] = [
   ] },
   { title: 'Fiscal', items: [
     { key: 'cap.autoNfce', label: 'Emitir NFC-e automaticamente', hint: 'Só nos pedidos do vendedor e depois do pagamento confirmado. O pedido nunca depende da nota.', off: true },
+    { key: 'cap.autoNfe', label: 'Emitir NF-e automaticamente', hint: 'Só quando o cliente tem CPF/CNPJ e endereço fiscal completo (com IBGE e CEP) no cadastro, após pagamento confirmado. O pedido nunca depende da nota.', off: true },
   ] },
 ];
 export const PERMISSIONS = PERMISSION_GROUPS.flatMap(group => group.items);

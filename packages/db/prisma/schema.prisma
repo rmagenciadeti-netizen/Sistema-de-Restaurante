@@ -849,6 +849,14 @@ model Customer {
   zip              String?
   city             String?
   state            String?
+  // Fiscal recipient address (NF-e 55): optional, only filled when the customer needs NF-e. Never required for normal sales or NFC-e.
+  street           String?
+  addressNumber    String?
+  complement       String?
+  district         String?
+  cityIbge         String?
+  stateRegistration String?
+  contributorIndicator String?
   whatsapp         String?
   notes            String?
   marketingConsent Boolean          @default(false)
@@ -1123,17 +1131,24 @@ model Reservation {
   @@index([tenantId, unitId, reservedAt])
 }
 
+enum ModifierPricingMode {
+  SUM
+  HIGHEST
+  AVERAGE
+}
+
 model ModifierGroup {
-  id        String                 @id @default(uuid())
-  tenantId  String
-  name      String
-  minSelect Int                    @default(0)
-  maxSelect Int                    @default(1)
-  active    Boolean                @default(true)
-  createdAt DateTime               @default(now())
-  tenant    Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  options   ModifierOption[]
-  products  ProductModifierGroup[]
+  id          String                 @id @default(uuid())
+  tenantId    String
+  name        String
+  minSelect   Int                    @default(0)
+  maxSelect   Int                    @default(1)
+  pricingMode ModifierPricingMode    @default(SUM)
+  active      Boolean                @default(true)
+  createdAt   DateTime               @default(now())
+  tenant      Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  options     ModifierOption[]
+  products    ProductModifierGroup[]
 
   @@unique([tenantId, name])
 }

@@ -66,7 +66,7 @@ const productSelect = {
   stockControlled: true, stockQuantity: true, stockMin: true, unitId: true,
   image: { select: { updatedAt: true } }, category: { select: { id: true, name: true } },
   comboComponents: { select: { quantity: true, product: { select: { name: true } } } },
-  modifierGroups: { select: { group: { select: { id: true, name: true, minSelect: true, maxSelect: true, active: true, options: { where: { active: true }, select: { id: true, name: true, price: true }, orderBy: { name: 'asc' as const } } } } } },
+  modifierGroups: { select: { group: { select: { id: true, name: true, minSelect: true, maxSelect: true, pricingMode: true, active: true, options: { where: { active: true }, select: { id: true, name: true, price: true }, orderBy: { name: 'asc' as const } } } } } },
 } satisfies Prisma.ProductSelect;
 
 export type CatalogProduct = {
@@ -74,7 +74,7 @@ export type CatalogProduct = {
   isCombo: boolean; soldByWeight: boolean; allowFractionalQuantity: boolean; packagingEnabled: boolean; packagingPrice: Prisma.Decimal; favorite: boolean; allowNotes: boolean;
   bestSeller: boolean; stock: StockView; imageVersion: number | null;
   comboComponents: { quantity: number; product: { name: string } }[];
-  modifierGroups: { id: string; name: string; minSelect: number; maxSelect: number; options: { id: string; name: string; price: Prisma.Decimal }[] }[];
+  modifierGroups: { id: string; name: string; minSelect: number; maxSelect: number; pricingMode: 'SUM' | 'HIGHEST' | 'AVERAGE'; options: { id: string; name: string; price: Prisma.Decimal }[] }[];
 };
 export type CatalogCategory = { id: string | null; name: string; imageProductId: string | null; imageVersion: number | null; products: CatalogProduct[] };
 

@@ -7,7 +7,7 @@ import { useAutoLoad } from '../../lib/use-auto-load';
 import { AppShell, buttonClass, Check, Field, Notice, panelClass, secondaryButtonClass } from '../../components/app-shell';
 
 const PAGE_SIZE = 25;
-const emptyForm = { name: '', phone: '', email: '', document: '', address: '', notes: '', birthDate: '', marketingConsent: false };
+const emptyForm = { name: '', phone: '', email: '', document: '', address: '', street: '', addressNumber: '', complement: '', district: '', zip: '', city: '', cityIbge: '', state: '', stateRegistration: '', contributorIndicator: '9', notes: '', birthDate: '', marketingConsent: false };
 
 export default function CustomersPage() {
   const [items, setItems] = useState<Customer[]>([]); const [total, setTotal] = useState(0); const [page, setPage] = useState(1); const [search, setSearch] = useState('');
@@ -29,17 +29,23 @@ export default function CustomersPage() {
   }
   async function save(event: React.FormEvent) {
     event.preventDefault(); setNotice(null);
-    const common = { name: form.name, email: form.email || undefined, address: form.address || undefined, notes: form.notes || undefined, marketingConsent: form.marketingConsent, ...(editingId ? { birthDate: form.birthDate || null } : form.birthDate ? { birthDate: form.birthDate } : {}) };
+    const fiscalFields = {
+      document: form.document || undefined, street: form.street || null, addressNumber: form.addressNumber || null, complement: form.complement || null,
+      district: form.district || null, zip: form.zip || null, city: form.city || null, cityIbge: form.cityIbge || null,
+      state: form.state || null, stateRegistration: form.stateRegistration || null,
+      contributorIndicator: (form.contributorIndicator as '1' | '2' | '9') || null,
+    };
+    const common = { name: form.name, email: form.email || undefined, address: form.address || undefined, ...fiscalFields, notes: form.notes || undefined, marketingConsent: form.marketingConsent, ...(editingId ? { birthDate: form.birthDate || null } : form.birthDate ? { birthDate: form.birthDate } : {}) };
     try {
       if (editingId) await api(`/customers/${editingId}`, { method: 'PATCH', body: JSON.stringify(common) });
-      else await api('/customers', { method: 'POST', body: JSON.stringify({ ...common, phone: form.phone, document: form.document || undefined }) });
+      else await api('/customers', { method: 'POST', body: JSON.stringify({ ...common, phone: form.phone }) });
       ok(editingId ? 'Cliente atualizado.' : 'Cliente cadastrado.');
       const id = editingId; setEditingId(null); setForm(emptyForm); await load(); if (id && detail?.id === id) await openDetail(id);
     } catch (e) { fail(e, 'Erro ao salvar cliente'); }
   }
   function startEdit(customer: Customer) {
     setEditingId(customer.id);
-    setForm({ name: customer.name, phone: customer.phone, email: customer.email ?? '', document: customer.document ?? '', address: customer.address ?? '', notes: customer.notes ?? '', birthDate: customer.birthDate?.slice(0, 10) ?? '', marketingConsent: customer.marketingConsent });
+    setForm({ name: customer.name, phone: customer.phone, email: customer.email ?? '', document: customer.document ?? '', address: customer.address ?? '', street: customer.street ?? '', addressNumber: customer.addressNumber ?? '', complement: customer.complement ?? '', district: customer.district ?? '', zip: customer.zip ?? '', city: customer.city ?? '', cityIbge: customer.cityIbge ?? '', state: customer.state ?? '', stateRegistration: customer.stateRegistration ?? '', contributorIndicator: customer.contributorIndicator ?? '9', notes: customer.notes ?? '', birthDate: customer.birthDate?.slice(0, 10) ?? '', marketingConsent: customer.marketingConsent });
   }
   async function exportData(customer: Customer) {
     try {
@@ -63,10 +69,24 @@ export default function CustomersPage() {
         <Field label="Nome" required minLength={2} maxLength={160} value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} />
         <Field label="Telefone" required={!editingId} disabled={!!editingId} minLength={8} maxLength={30} value={form.phone} onChange={e => setForm({ ...form, phone: e.target.value })} />
         <Field label="E-mail" type="email" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} />
-        {!editingId && <Field label="Documento" maxLength={20} value={form.document} onChange={e => setForm({ ...form, document: e.target.value })} />}
-        <Field label="Endereço" maxLength={500} value={form.address} onChange={e => setForm({ ...form, address: e.target.value })} />
+        <Field label="CPF / CNPJ" maxLength={20} value={form.document} onChange={e => setForm({ ...form, document: e.target.value })} />
+        <Field label="Endereço (resumo)" maxLength={500} value={form.address} onChange={e => setForm({ ...form, address: e.target.value })} />
         <Field label="Observações" maxLength={1000} value={form.notes} onChange={e => setForm({ ...form, notes: e.target.value })} />
         <Field label="Data de aniversário" type="date" max={new Date().toISOString().slice(0, 10)} value={form.birthDate} onChange={e => setForm({ ...form, birthDate: e.target.value })} />
+        <details className="md:col-span-3 rounded-xl border border-slate-700/60 p-3">
+          <summary className="cursor-pointer text-sm font-medium text-slate-300">Endereço fiscal para NF-e (opcional)</summary>
+          <div className="mt-3 grid gap-3 md:grid-cols-4">
+            <Field label="Logradouro" maxLength={120} value={form.street} onChange={e => setForm({ ...form, street: e.target.value })} />
+            <Field label="Número" maxLength={20} value={form.addressNumber} onChange={e => setForm({ ...form, addressNumber: e.target.value })} />
+            <Field label="Complemento" maxLength={60} value={form.complement} onChange={e => setForm({ ...form, complement: e.target.value })} />
+            <Field label="Bairro" maxLength={60} value={form.district} onChange={e => setForm({ ...form, district: e.target.value })} />
+            <Field label="CEP (8 dígitos)" maxLength={10} value={form.zip} onChange={e => setForm({ ...form, zip: e.target.value })} />
+            <Field label="Município" maxLength={60} value={form.city} onChange={e => setForm({ ...form, city: e.target.value })} />
+            <Field label="Código IBGE (7 dígitos)" maxLength={7} value={form.cityIbge} onChange={e => setForm({ ...form, cityIbge: e.target.value })} />
+            <Field label="UF" maxLength={2} value={form.state} onChange={e => setForm({ ...form, state: e.target.value.toUpperCase() })} />
+            <Field label="Inscrição Estadual (opcional)" maxLength={20} value={form.stateRegistration} onChange={e => setForm({ ...form, stateRegistration: e.target.value })} />
+          </div>
+        </details>
         <div className="flex flex-wrap items-center gap-4 md:col-span-3"><Check label="Cliente consentiu receber marketing (LGPD)" checked={form.marketingConsent} onChange={e => setForm({ ...form, marketingConsent: e.target.checked })} /><button className={buttonClass}>{editingId ? 'Salvar cliente' : 'Adicionar cliente'}</button>{editingId && <button type="button" className={secondaryButtonClass} onClick={() => { setEditingId(null); setForm(emptyForm); }}>Cancelar edição</button>}</div>
       </form></section>
 

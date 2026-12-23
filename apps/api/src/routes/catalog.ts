@@ -16,7 +16,8 @@ async function ingredientRulesOk(tenantId: string, option: { ingredientId?: stri
   if (!option.ingredientId) return !option.ingredientQuantity;
   return Boolean(option.ingredientQuantity) && await prisma.ingredient.count({ where: { id: option.ingredientId, tenantId, active: true } }) === 1;
 }
-const groupSchema = z.object({ name: z.string().min(2).max(100), minSelect: z.number().int().min(0).max(50).default(0), maxSelect: z.number().int().min(1).max(50).default(1), options: z.array(optionSchema).min(1).max(100) })
+const pricingModeSchema = z.enum(['SUM', 'HIGHEST', 'AVERAGE']);
+const groupSchema = z.object({ name: z.string().min(2).max(100), minSelect: z.number().int().min(0).max(50).default(0), maxSelect: z.number().int().min(1).max(50).default(1), pricingMode: pricingModeSchema.default('SUM'), options: z.array(optionSchema).min(1).max(100) })
   .refine(group => group.minSelect <= group.maxSelect, { message: 'minSelect cannot exceed maxSelect', path: ['minSelect'] });
 
 async function sectorsBelongToTenant(tenantId: string, sectorIds: Array<string | null | undefined>) {
@@ -43,7 +44,7 @@ catalogRoutes.post('/modifier-groups', async (req, res, next) => {
 });
 catalogRoutes.patch('/modifier-groups/:id', async (req, res, next) => {
   try {
-    const parsed = z.object({ name: z.string().min(2).max(100), minSelect: z.number().int().min(0).max(50), maxSelect: z.number().int().min(1).max(50), active: z.boolean() }).partial().safeParse(req.body); if (!parsed.success) return res.status(400).json({ message: 'Validation failed', errors: parsed.error.flatten() });
+    const parsed = z.object({ name: z.string().min(2).max(100), minSelect: z.number().int().min(0).max(50), maxSelect: z.number().int().min(1).max(50), pricingMode: pricingModeSchema, active: z.boolean() }).partial().safeParse(req.body); if (!parsed.success) return res.status(400).json({ message: 'Validation failed', errors: parsed.error.flatten() });
     const current = await prisma.modifierGroup.findFirst({ where: { id: req.params.id, tenantId: req.auth!.tenantId! } }); if (!current) return res.status(404).json({ message: 'Group not found' });
     if ((parsed.data.minSelect ?? current.minSelect) > (parsed.data.maxSelect ?? current.maxSelect)) return res.status(400).json({ message: 'minSelect cannot exceed maxSelect' });
     return res.json(await prisma.modifierGroup.update({ where: { id: current.id }, data: parsed.data, include: { options: true } }));

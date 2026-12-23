@@ -16,7 +16,21 @@ export function selectionError(groups: ModifierGroupView[], selection: ModifierS
 }
 
 export const modifiersPayload = (selection: ModifierSelection) => Object.entries(selection).filter(([, quantity]) => quantity > 0).map(([optionId, quantity]) => ({ optionId, quantity }));
-export const modifiersUnitTotal = (groups: ModifierGroupView[], selection: ModifierSelection) => groups.reduce((sum, group) => sum + group.options.reduce((inner, option) => inner + Number(option.price) * (selection[option.id] ?? 0), 0), 0);
+export function modifiersUnitTotal(groups: ModifierGroupView[], selection: ModifierSelection): number {
+  let total = 0;
+  for (const group of groups) {
+    const picked = group.options.filter(option => (selection[option.id] ?? 0) > 0);
+    if (picked.length === 0) continue;
+    const mode = group.pricingMode ?? 'SUM';
+    if (mode === 'HIGHEST') total += Math.max(...picked.map(option => Number(option.price)));
+    else if (mode === 'AVERAGE') {
+      const units = picked.reduce((sum, option) => sum + (selection[option.id] ?? 0), 0);
+      const sum = picked.reduce((acc, option) => acc + Number(option.price) * (selection[option.id] ?? 0), 0);
+      if (units > 0) total += Math.round((sum / units) * 100) / 100;
+    } else total += picked.reduce((acc, option) => acc + Number(option.price) * (selection[option.id] ?? 0), 0);
+  }
+  return Math.round(total * 100) / 100;
+}
 
 export function ModifierPicker({ groups, value, onChange, large = false }: { groups: ModifierGroupView[]; value: ModifierSelection; onChange: (next: ModifierSelection) => void; large?: boolean }) {
   function setOption(group: ModifierGroupView, optionId: string, quantity: number) {

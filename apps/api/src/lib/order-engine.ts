@@ -93,6 +93,37 @@ export function resolveOrderUnitPrice(
   return round2(price);
 }
 
+// Computes the per-unit modifier cost for one line, applying each group's pricingMode:
+// SUM (default: every option added), HIGHEST (e.g. pizza meio a meio: the priciest flavor wins), AVERAGE (arithmetic mean of selected flavors).
+export function computeModifiersPerUnit(
+  groups: Array<{ id: string; pricingMode?: 'SUM' | 'HIGHEST' | 'AVERAGE' | null }>,
+  selected: Array<{ groupId: string; price: Prisma.Decimal; quantity: number }>,
+): Prisma.Decimal {
+  const modeOf = new Map(groups.map(group => [group.id, group.pricingMode ?? 'SUM']));
+  const byGroup = new Map<string, Array<{ price: Prisma.Decimal; quantity: number }>>();
+  for (const entry of selected) {
+    const list = byGroup.get(entry.groupId) ?? [];
+    list.push({ price: entry.price, quantity: entry.quantity });
+    byGroup.set(entry.groupId, list);
+  }
+  let total = new Prisma.Decimal(0);
+  for (const [groupId, entries] of byGroup) {
+    const mode = modeOf.get(groupId) ?? 'SUM';
+    if (mode === 'HIGHEST') {
+      let max = new Prisma.Decimal(0);
+      for (const entry of entries) if (entry.price.gt(max)) max = entry.price;
+      total = total.add(max);
+    } else if (mode === 'AVERAGE') {
+      const units = entries.reduce((sum, entry) => sum + entry.quantity, 0);
+      const sum = entries.reduce((acc, entry) => acc.add(entry.price.mul(entry.quantity)), new Prisma.Decimal(0));
+      if (units > 0) total = total.add(round2(sum.div(units)));
+    } else {
+      for (const entry of entries) total = total.add(entry.price.mul(entry.quantity));
+    }
+  }
+  return round2(total);
+}
+
 // Prices the cart lines (promotions, weight, modifiers, combos). Shared by order creation and order editing so both charge the same way.
 export async function priceOrderLines(tx: Prisma.TransactionClient, scope: { tenantId: string; unitId: string | null; channel: OrderChannel }, items: OrderLineInput[], now: Date) {
   const { tenantId, unitId, channel } = scope;
@@ -129,7 +160,8 @@ export async function priceOrderLines(tx: Prisma.TransactionClient, scope: { ten
       if (!group) throw new OrderEngineError('MODIFIER_UNAVAILABLE');
       const quantity = entry.quantity ?? 1;
       chosen.set(group.id, (chosen.get(group.id) ?? 0) + quantity);
-      return { option: group.options.find(option => option.id === entry.optionId)!, quantity };
+      const option = group.options.find(option => option.id === entry.optionId)!;
+      return { groupId: group.id, option, quantity };
     });
     for (const group of groups) {
       const count = chosen.get(group.id) ?? 0;
@@ -138,7 +170,7 @@ export async function priceOrderLines(tx: Prisma.TransactionClient, scope: { ten
     if (product.isCombo) {
       if (product.comboComponents.length === 0 || product.comboComponents.some(component => !component.product.active || component.product.tenantId !== tenantId)) throw new OrderEngineError('COMBO_UNAVAILABLE');
     }
-    const modifiersPerUnit = selected.reduce((sum, entry) => sum.add(entry.option.price.mul(entry.quantity)), new Prisma.Decimal(0));
+    const modifiersPerUnit = computeModifiersPerUnit(groups, selected.map(entry => ({ groupId: entry.groupId, price: entry.option.price, quantity: entry.quantity })));
     const baseTotal = weightKg ? round2(unitPrice.mul(weightKg)) : unitPrice;
     return { ...line, product, selected, weightKg, unitPrice, packagingPrice, withPackaging: Boolean(line.withPackaging), total: round2(baseTotal.add(modifiersPerUnit).add(packagingPrice).mul(line.quantity)) };
   });

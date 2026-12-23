@@ -53,14 +53,28 @@ por padrão). A saúde do worker passa a contar cada silêncio pelo motivo (`no_
 
 `migration-backup` e `schema-migrations` não rodam nesta máquina. O resultado de todos deve ser conferido no GitHub Actions, em Linux.
 
+## Pizza meio a meio, chamar garçom e NF-e automática opcional
+
+### Pizza meio a meio
+- Adicionada a regra de preço por grupo de opções (`ModifierPricingMode`: `SUM`, `HIGHEST`, `AVERAGE`) na migration aditiva `20261222040000_modifier_pricing_customer_fiscal`, aplicada em `order-engine.ts` (`computeModifiersPerUnit`), PDV (`modifier-picker.tsx`), loja/mesa (`storefront/cart.ts`), cadastro (`apps/web/app/catalog/page.tsx`) e vendedor WhatsApp (`tools/menu.ts`, `local.ts`).
+- O vendedor WhatsApp interpreta pedidos meio a meio ("metade calabresa e metade mussarela", "meio a meio", "dois sabores") sem quebrar em dois itens, evita sabores/cobranças duplicados, conduz a escolha do segundo sabor e adicionais (como borda), aplica a regra real do grupo (maior valor ou média) e avisa quando o produto só aceita 1 sabor.
+
+### Chamar garçom (QR Code de mesa)
+- Fluxo completo validado ponta a ponta: `POST /public/tables/:qrToken/requests` (com deduplicação de chamados abertos e isolamento entre estabelecimentos) → `GET /alerts/feed` (consumido globalmente em qualquer tela pelo `AlertCenter` com som distinto `waiterCall` "ding-dong", cartão âmbar separado de handoff/pedido/impressão) → `POST /table-requests/:id/done` (baixa e remoção imediata do feed).
+
+### NF-e automática opcional
+- Adicionada permissão explícita `autoNfe` (padrão desligado) na Central de Permissões (RM Inteligente) e campos opcionais de endereço fiscal estruturado no cadastro do cliente (`street`, `addressNumber`, `complement`, `district`, `cityIbge`, `stateRegistration`, `contributorIndicator`, além de `document`, `city`, `state`, `zip`) em `routes/customers.ts` e `apps/web/app/customers/page.tsx` (também limpos na anonimização LGPD).
+- Em `seller-fiscal.ts`, `recipientForNfe` exige CPF/CNPJ e endereço fiscal completo (logradouro, número, bairro, município, código IBGE de 7 dígitos, UF e CEP de 8 dígitos) sem inventar nenhum dado. Só emite após pagamento integral confirmado, uma única vez por pedido; se faltarem dados ou o provedor recusar, audita (`SELLER_NFE_INCOMPLETE_RECIPIENT` / `SELLER_NFE_FAILED`) e mantém o pedido comercial intacto.
+
 ## Evidências
 
 | Critério | Resultado | Evidência |
 |---|---|---|
 | Confirmação, repetição, queda e mudança após o resumo | APROVADO em teste de integração | `whatsapp-order-confirmation` |
 | Mensagem ilegível registrada e recuperada | APROVADO em teste automatizado | `whatsapp-order-confirmation`, `whatsapp-transport` |
-| Venda completa pelo WhatsApp real | PENDENTE | Exige um celular de cliente |
-| Pedido real visível no painel | PENDENTE | Depende do item anterior |
-| NFC-e na SEFAZ | NÃO TESTADO | Exige certificado e credenciais |
-| NF-e automática | NÃO IMPLEMENTADO | Falta o endereço completo do cliente no cadastro |
-| Pizza meio a meio; alerta de chamar garçom | NÃO TESTADO | |
+| Pizza meio a meio (maior valor, média, borda, sem duplicar) | APROVADO em teste unitário e de integração | `order-engine.test`, `storefront.test`, `whatsapp-half-waiter-nfe` |
+| Chamar garçom (QR mesa → Central de Alertas → baixa + sons distintos) | APROVADO em teste unitário e de integração | `whatsapp-half-waiter-nfe`, `service-flow`, `alerts`, `alert-sounds.test` |
+| NF-e automática opcional (regras de destinatário, idempotência, isolamento do pedido) | APROVADO com provedor simulado em banco isolado | `whatsapp-half-waiter-nfe`, `fiscal-module` |
+| Venda completa pelo WhatsApp real | PENDENTE (dependência externa) | Exige um celular externo de cliente enviando para o número conectado |
+| Pedido real visível no painel | PENDENTE (dependência externa) | Depende do item anterior |
+| NFC-e / NF-e na SEFAZ real | PENDENTE (dependência externa) | Exige certificado digital A1, CSC/credenciais e autorização do titular na SEFAZ |

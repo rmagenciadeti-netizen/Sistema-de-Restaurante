@@ -11,9 +11,9 @@ export const CAPABILITY_DEFAULTS = {
   listPayments: true, choosePayment: true, useCustomerRecord: true,
   // attendance
   useKnowledge: true, humanHandoff: true,
-  // NFC-e of the seller's own orders, once the payment is confirmed: never automatic unless the owner asks. There is no automatic NF-e: it needs the
-  // recipient's document and full address (with the city code), which the customer record does not hold.
-  autoNfce: false,
+  // Fiscal documents of the seller's own orders, once the payment is confirmed: never automatic unless the owner asks.
+  // Automatic NF-e (model 55) only runs when the customer record already holds CPF/CNPJ and full fiscal address (street, number, district, city, IBGE, UF, CEP).
+  autoNfce: false, autoNfe: false,
 } as const satisfies Record<string, boolean>;
 
 export type CapabilityKey = keyof typeof CAPABILITY_DEFAULTS;

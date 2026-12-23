@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DiscountType, OrderChannel, Prisma } from '@prisma/client';
 import { renderProductionTicket, paperColumns } from './ticket';
-import { computeDiscount, normalizePhone, resolveOrderUnitPrice, OrderEngineError } from './order-engine';
+import { computeDiscount, computeModifiersPerUnit, normalizePhone, resolveOrderUnitPrice, OrderEngineError } from './order-engine';
 
 test('production ticket wraps long lines to the paper width and lists notes', () => {
   const ticket = renderProductionTicket({
@@ -50,4 +50,14 @@ test('production tickets preserve fractional quantities to three decimal places'
     items: [{ quantity: 0.375, name: 'Queijo' }],
   });
   assert.match(ticket, /0\.375x Queijo/);
+});
+
+test('modifier group pricing modes: SUM adds, HIGHEST charges the priciest flavor, AVERAGE charges the mean', () => {
+  const dec = (value: number) => new Prisma.Decimal(value);
+  const flavors = [{ groupId: 'g', price: dec(48), quantity: 1 }, { groupId: 'g', price: dec(42), quantity: 1 }];
+  assert.equal(computeModifiersPerUnit([{ id: 'g', pricingMode: 'SUM' }], flavors).toFixed(2), '90.00');
+  assert.equal(computeModifiersPerUnit([{ id: 'g', pricingMode: 'HIGHEST' }], flavors).toFixed(2), '48.00');
+  assert.equal(computeModifiersPerUnit([{ id: 'g', pricingMode: 'AVERAGE' }], flavors).toFixed(2), '45.00');
+  const mixed = [...flavors, { groupId: 'b', price: dec(8), quantity: 1 }];
+  assert.equal(computeModifiersPerUnit([{ id: 'g', pricingMode: 'HIGHEST' }, { id: 'b', pricingMode: 'SUM' }], mixed).toFixed(2), '56.00');
 });

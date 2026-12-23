@@ -12,7 +12,17 @@ import { adjustPoints, daysSince, expireIfIdle, isBirthdayMonth, LoyaltyError, r
 export const customerRoutes = Router();
 customerRoutes.use(requireAuth, requireTenant, allowRead(SALES_ROLES, SALES_ROLES));
 const birthDateField = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).transform(value => new Date(`${value}T00:00:00Z`)).refine(date => !Number.isNaN(date.getTime()) && date.getUTCFullYear() >= 1900 && date.getTime() <= Date.now(), 'Invalid birth date').nullable().optional();
-const schema = z.object({ name: z.string().min(2).max(160), phone: z.string().min(8).max(30), email: z.string().email().optional(), document: z.string().max(20).optional(), address: z.string().max(500).optional(), notes: z.string().max(1000).optional(), birthDate: birthDateField, marketingConsent: z.boolean().default(false) });
+const schema = z.object({
+  name: z.string().min(2).max(160), phone: z.string().min(8).max(30), email: z.string().email().optional(), document: z.string().max(20).optional(),
+  address: z.string().max(500).optional(), street: z.string().trim().max(120).nullable().optional(), addressNumber: z.string().trim().max(20).nullable().optional(),
+  complement: z.string().trim().max(60).nullable().optional(), district: z.string().trim().max(60).nullable().optional(),
+  zip: z.string().trim().max(12).transform(value => value.replace(/\D/g, '') || null).refine(value => !value || value.length === 8, 'CEP deve ter 8 dígitos').nullable().optional(),
+  city: z.string().trim().max(60).nullable().optional(),
+  cityIbge: z.string().trim().max(10).transform(value => value.replace(/\D/g, '') || null).refine(value => !value || value.length === 7, 'Código IBGE deve ter 7 dígitos').nullable().optional(),
+  state: z.string().trim().toUpperCase().max(2).refine(value => !value || /^[A-Z]{2}$/.test(value), 'UF inválida').nullable().optional(),
+  stateRegistration: z.string().trim().max(20).nullable().optional(), contributorIndicator: z.enum(['1', '2', '9']).nullable().optional(),
+  notes: z.string().max(1000).optional(), birthDate: birthDateField, marketingConsent: z.boolean().default(false),
+});
 
 customerRoutes.get('/', async (req, res, next) => {
   try {
@@ -147,7 +157,7 @@ customerRoutes.post('/:id/anonymize', requireRoles(...MANAGEMENT_ROLES), async (
     const tenantId = req.auth!.tenantId!;
     const current = await prisma.customer.findFirst({ where: { id: req.params.id, tenantId } }); if (!current) return res.status(404).json({ message: 'Customer not found' });
     await prisma.$transaction([
-      prisma.customer.update({ where: { id: current.id }, data: { name: 'Cliente anonimizado', phone: `anon-${current.id}`, email: null, document: null, address: null, notes: null, birthDate: null, marketingConsent: false, active: false } }),
+      prisma.customer.update({ where: { id: current.id }, data: { name: 'Cliente anonimizado', phone: `anon-${current.id}`, email: null, document: null, address: null, street: null, addressNumber: null, complement: null, district: null, zip: null, city: null, cityIbge: null, state: null, stateRegistration: null, contributorIndicator: null, notes: null, birthDate: null, marketingConsent: false, active: false } }),
       prisma.loyaltyEntry.updateMany({ where: { customerId: current.id, tenantId }, data: { note: null, couponCode: null } }),
       prisma.order.updateMany({ where: { customerId: current.id, tenantId }, data: { customerName: null } }),
       prisma.whatsappMessage.updateMany({ where: { tenantId, order: { customerId: current.id } }, data: { toPhone: 'redacted', payload: Prisma.DbNull } }),

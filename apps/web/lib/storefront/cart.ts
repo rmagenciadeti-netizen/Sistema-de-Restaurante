@@ -22,7 +22,21 @@ export function selectionError(groups: ModifierGroupView[], mods: Mods): string 
   }
   return null;
 }
-export const modifiersTotal = (groups: ModifierGroupView[], mods: Mods) => groups.reduce((sum, group) => sum + group.options.reduce((inner, option) => inner + Number(option.price) * (mods[option.id] ?? 0), 0), 0);
+export function modifiersTotal(groups: ModifierGroupView[], mods: Mods): number {
+  let total = 0;
+  for (const group of groups) {
+    const picked = group.options.filter(option => (mods[option.id] ?? 0) > 0);
+    if (picked.length === 0) continue;
+    const mode = group.pricingMode ?? 'SUM';
+    if (mode === 'HIGHEST') total += Math.max(...picked.map(option => Number(option.price)));
+    else if (mode === 'AVERAGE') {
+      const units = picked.reduce((sum, option) => sum + (mods[option.id] ?? 0), 0);
+      const sum = picked.reduce((acc, option) => acc + Number(option.price) * (mods[option.id] ?? 0), 0);
+      if (units > 0) total += round2(sum / units);
+    } else total += picked.reduce((acc, option) => acc + Number(option.price) * (mods[option.id] ?? 0), 0);
+  }
+  return round2(total);
+}
 export const modifiersPayload = (mods: Mods) => Object.keys(mods).filter(optionId => mods[optionId] > 0).map(optionId => ({ optionId, quantity: mods[optionId] }));
 
 // Fractional quantities (e.g. 0,5 of a dish) exist only for products that allow them and are not sold by weight (those carry a weight instead).

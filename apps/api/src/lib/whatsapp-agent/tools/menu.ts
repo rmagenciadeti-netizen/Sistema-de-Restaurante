@@ -15,7 +15,7 @@ import { clip, dateField, fail, money, num, ok, timeField, toInstant, tzOf, desc
 import { catalogAliasesFor, rankCatalog } from '../catalog-search';
 import { track } from '../telemetry';
 
-export type MenuGroup = { id: string; name: string; min: number; max: number; options: { id: string; name: string; price: number }[] };
+export type MenuGroup = { id: string; name: string; min: number; max: number; pricingMode?: 'SUM' | 'HIGHEST' | 'AVERAGE'; options: { id: string; name: string; price: number }[] };
 export type MenuProduct = {
   id: string; name: string; description: string | null; category: string; price: number; promo: number | null; byWeight: boolean; fractional: boolean; available: boolean; packaging: boolean; isCombo: boolean; groups: MenuGroup[]; allowIngredientRemoval: boolean; allowIngredientSubstitution: boolean; recipeIngredients: string[];
   modelKey?: string | null; stockControlled?: boolean; comboComponents?: { name: string; quantity: number }[];
@@ -34,7 +34,7 @@ export async function loadAgentMenu(ctx: ToolContext): Promise<MenuProduct[]> {
   const [products, hidden, promoRows, unitPrices] = await Promise.all([
     ctx.db.product.findMany({
       where: { tenantId: ctx.tenantId, active: true, localOnly: false, isComponent: false, ...unitScope },
-      select: { id: true, name: true, description: true, price: true, soldByWeight: true, allowFractionalQuantity: true, stockControlled: true, stockQuantity: true, packagingEnabled: true, isCombo: true, allowIngredientRemoval: true, allowIngredientSubstitution: true, modelKey: true, category: { select: { id: true, name: true } }, modifierGroups: { select: { group: { select: { id: true, name: true, minSelect: true, maxSelect: true, active: true, options: { where: { active: true }, select: { id: true, name: true, price: true }, orderBy: { name: 'asc' } } } } } }, recipe: { select: { ingredients: { select: { ingredient: { select: { id: true, name: true } } } } } }, comboComponents: { select: { quantity: true, product: { select: { name: true } } } } },
+      select: { id: true, name: true, description: true, price: true, soldByWeight: true, allowFractionalQuantity: true, stockControlled: true, stockQuantity: true, packagingEnabled: true, isCombo: true, allowIngredientRemoval: true, allowIngredientSubstitution: true, modelKey: true, category: { select: { id: true, name: true } }, modifierGroups: { select: { group: { select: { id: true, name: true, minSelect: true, maxSelect: true, pricingMode: true, active: true, options: { where: { active: true }, select: { id: true, name: true, price: true }, orderBy: { name: 'asc' } } } } } }, recipe: { select: { ingredients: { select: { ingredient: { select: { id: true, name: true } } } } } }, comboComponents: { select: { quantity: true, product: { select: { name: true } } } } },
       orderBy: { name: 'asc' },
     }),
     hiddenCategoryIds(ctx.db, ctx.tenantId, ctx.now),
@@ -52,7 +52,7 @@ export async function loadAgentMenu(ctx: ToolContext): Promise<MenuProduct[]> {
     out.push({
       id: product.id, name: product.name, description: describe ? product.description : null, category: product.category?.name ?? 'Outros', price: Number(base), promo: price.lt(base) ? Number(price) : null,
       byWeight: product.soldByWeight, fractional: product.allowFractionalQuantity, available: !(product.stockControlled && Number(product.stockQuantity) <= 0), packaging: product.packagingEnabled, isCombo: product.isCombo,
-      groups: product.modifierGroups.map(link => link.group).filter(group => group.active && group.options.length > 0).map(group => ({ id: group.id, name: group.name, min: group.minSelect, max: group.maxSelect, options: group.options.map(option => ({ id: option.id, name: option.name, price: Number(option.price) })) })),
+      groups: product.modifierGroups.map(link => link.group).filter(group => group.active && group.options.length > 0).map(group => ({ id: group.id, name: group.name, min: group.minSelect, max: group.maxSelect, pricingMode: group.pricingMode, options: group.options.map(option => ({ id: option.id, name: option.name, price: Number(option.price) })) })),
       allowIngredientRemoval: personalize && product.allowIngredientRemoval, allowIngredientSubstitution: personalize && product.allowIngredientSubstitution, recipeIngredients: composition || personalize ? (product.recipe?.ingredients ?? []).map(link => link.ingredient.name).filter(Boolean) : [],
       modelKey: product.modelKey ?? null, stockControlled: product.stockControlled, comboComponents: (product.comboComponents ?? []).map(link => ({ name: link.product?.name ?? '', quantity: link.quantity })).filter(item => item.name),
     });
@@ -74,7 +74,7 @@ export function catalogItemOf(product: MenuProduct) {
 
 const view = (product: MenuProduct) => ({
   id: product.id, name: product.name, category: product.category, description: clip(product.description, 140), price: product.price, promoPrice: product.promo, unit: product.byWeight ? 'kg (preço por quilo; informe o peso)' : 'un', available: product.available, ...(isUnpriced(product) ? { priceMissing: 'sem preço cadastrado: pode ser mostrado, mas não vendido' } : {}),
-  ...(product.groups.length ? { options: product.groups.map(group => ({ group: group.name, required: group.min > 0, min: group.min, max: group.max, choices: group.options.slice(0, 20).map(option => ({ id: option.id, name: option.name, extraPrice: option.price })) })) } : {}),
+  ...(product.groups.length ? { options: product.groups.map(group => ({ group: group.name, required: group.min > 0, min: group.min, max: group.max, ...(group.pricingMode && group.pricingMode !== 'SUM' ? { pricingRule: group.pricingMode === 'HIGHEST' ? 'maior valor' : 'média dos escolhidos' } : {}), choices: group.options.slice(0, 20).map(option => ({ id: option.id, name: option.name, extraPrice: option.price })) })) } : {}),
   ...(product.allowIngredientRemoval && product.recipeIngredients.length ? { removableIngredients: product.recipeIngredients } : {}),
   ...(product.allowIngredientSubstitution && product.recipeIngredients.length ? { substitutableIngredients: product.recipeIngredients } : {}),
   ...(product.isCombo && product.comboComponents?.length ? { combo: product.comboComponents.map(item => `${item.quantity}x ${item.name}`) } : {}),
@@ -269,7 +269,7 @@ export function buildItem(menu: MenuProduct[], add: ItemAdd, ingredientNames?: s
   if (!product) return { ok: false, out: fail('PRODUCT_NOT_FOUND', `O produto "${add.productId}" não está no cardápio. Use o id retornado por search_menu.`) };
   if (!product.available) return { ok: false, out: fail('OUT_OF_STOCK', `${product.name} está indisponível no momento.`) };
   if (isUnpriced(product)) return { ok: false, out: fail('PRICE_MISSING', `${product.name} está sem preço cadastrado, então não consigo vender por aqui. Um atendente pode informar o valor.`) };
-  const chosen = add.optionIds ?? [];
+  const chosen = [...new Set(add.optionIds ?? [])];
   for (const group of product.groups) {
     const count = chosen.filter(id => group.options.some(option => option.id === id)).length;
     if (count < group.min || count > group.max) return { ok: false, out: fail('OPTIONS_REQUIRED', `${product.name}: o grupo "${group.name}" exige escolher de ${group.min} a ${group.max} opção(ões). Opções: ${group.options.map(option => `${option.name} [${option.id}]${option.price ? ` +${money(option.price)}` : ''}`).join('; ')}. Pergunte ao cliente.`) };
@@ -386,7 +386,7 @@ const detailView = (product: MenuProduct, alternatives: MenuProduct[]) => ({
   byWeight: product.byWeight, fractionalQuantity: product.fractional, packaging: product.packaging, isCombo: product.isCombo,
   ...(product.modelKey ? { model: product.modelKey } : {}),
   ...(product.comboComponents?.length ? { comboComponents: product.comboComponents } : {}),
-  ...(product.groups.length ? { optionGroups: product.groups.map(group => ({ group: group.name, required: group.min > 0, min: group.min, max: group.max, choices: group.options.slice(0, 40).map(option => ({ id: option.id, name: option.name, extraPrice: option.price })) })) } : {}),
+  ...(product.groups.length ? { optionGroups: product.groups.map(group => ({ group: group.name, required: group.min > 0, min: group.min, max: group.max, ...(group.pricingMode && group.pricingMode !== 'SUM' ? { pricingRule: group.pricingMode === 'HIGHEST' ? 'maior valor' : 'média dos escolhidos' } : {}), choices: group.options.slice(0, 40).map(option => ({ id: option.id, name: option.name, extraPrice: option.price })) })) } : {}),
   ...(product.recipeIngredients.length ? { recipeIngredients: product.recipeIngredients } : {}),
   ...(product.allowIngredientRemoval && product.recipeIngredients.length ? { removableIngredients: product.recipeIngredients } : {}),
   ...(product.allowIngredientSubstitution && product.recipeIngredients.length ? { substitutableIngredients: product.recipeIngredients } : {}),

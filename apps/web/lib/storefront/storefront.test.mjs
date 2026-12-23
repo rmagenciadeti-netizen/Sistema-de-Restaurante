@@ -112,6 +112,19 @@ test('cart: price of a line = promotion price + add-ons + packaging, times the q
   assert.equal(cartSubtotal([{ id: 'x', ...draft('gone') }], byId), 0, 'a product that left the menu counts nothing');
 });
 
+test('cart: modifier pricing modes (HIGHEST and AVERAGE) match the backend for half-and-half items', () => {
+  const pizza = {
+    id: 'pz', name: 'Pizza Grande', price: '0.00',
+    modifierGroups: [
+      { id: 's', name: 'Sabores', minSelect: 1, maxSelect: 2, pricingMode: 'HIGHEST', options: [{ id: 's1', name: 'Calabresa', price: '48.00' }, { id: 's2', name: 'Mussarela', price: '42.00' }] },
+      { id: 'b', name: 'Borda', minSelect: 0, maxSelect: 1, pricingMode: 'SUM', options: [{ id: 'b1', name: 'Catupiry', price: '8.00' }] },
+    ],
+  };
+  assert.equal(lineUnitPrice(pizza, draft('pz', { mods: { s1: 1, s2: 1, b1: 1 } })), 56);
+  const avgPizza = { ...pizza, modifierGroups: [{ ...pizza.modifierGroups[0], pricingMode: 'AVERAGE' }, pizza.modifierGroups[1]] };
+  assert.equal(lineUnitPrice(avgPizza, draft('pz', { mods: { s1: 1, s2: 1, b1: 1 } })), 53);
+});
+
 test('cart: same product with the same choices merges, other choices are another line, quantity respects stock', () => {
   let lines = addLine([], soda, draft('p2'));
   lines = addLine(lines, soda, draft('p2'));

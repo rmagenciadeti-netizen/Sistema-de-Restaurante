@@ -468,6 +468,9 @@
      "label": "Máximo de escolhas"
     },
     {
+     "label": "Regra de preço"
+    },
+    {
      "label": "Opção"
     },
     {
@@ -1618,16 +1621,43 @@
      "label": "E-mail"
     },
     {
-     "label": "Documento"
+     "label": "CPF / CNPJ"
     },
     {
-     "label": "Endereço"
+     "label": "Endereço (resumo)"
     },
     {
      "label": "Observações"
     },
     {
      "label": "Data de aniversário"
+    },
+    {
+     "label": "Logradouro"
+    },
+    {
+     "label": "Número"
+    },
+    {
+     "label": "Complemento"
+    },
+    {
+     "label": "Bairro"
+    },
+    {
+     "label": "CEP (8 dígitos)"
+    },
+    {
+     "label": "Município"
+    },
+    {
+     "label": "Código IBGE (7 dígitos)"
+    },
+    {
+     "label": "UF"
+    },
+    {
+     "label": "Inscrição Estadual (opcional)"
     },
     {
      "label": "Cliente consentiu receber marketing (LGPD)"
