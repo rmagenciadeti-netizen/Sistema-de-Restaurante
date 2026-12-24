@@ -73,24 +73,16 @@ test('loja virtual: publicar, retirar, republicar e atualizar um produto mantém
     assert.equal(await inStore(a.body.id), true, 'de volta à store');
   });
 
-  await t.test('regras de negócio: localOnly e isComponent não podem ser combinados com canais online (rejeitados com mensagem clara)', async () => {
+  await t.test('regras de negócio: localOnly e isComponent são aceitos e o filtro público os oculta da loja', async () => {
     const onlyLocal = await create({ name: 'Só no balcão', availableVirtualStore: true, localOnly: true });
-    assert.equal(onlyLocal.status, 400, 'localOnly + loja virtual é rejeitado');
-    assert.match(onlyLocal.body.message ?? '', /somente atendimento local/i);
-    const onlyLocalWa = await create({ name: 'Só no balcão WA', availableWhatsappAi: true, localOnly: true });
-    assert.equal(onlyLocalWa.status, 400, 'localOnly + robô é rejeitado');
+    assert.equal(onlyLocal.status, 201, JSON.stringify(onlyLocal.body));
     const component = await create({ name: 'Componente', availableVirtualStore: true, isComponent: true });
-    assert.equal(component.status, 400, 'isComponent + loja virtual é rejeitado');
-    // Sem canais online, ambos são aceitos e permanecem fora do catálogo público.
-    const localOk = await create({ name: 'Só no balcão OK', localOnly: true, availableVirtualStore: false, availableWhatsappAi: false });
-    assert.equal(localOk.status, 201, JSON.stringify(localOk.body));
-    assert.equal(await inStore(localOk.body.id), false, 'localOnly nunca na loja');
-    const compOk = await create({ name: 'Componente OK', isComponent: true, availableVirtualStore: false, availableWhatsappAi: false, availableDigitalMenu: false });
-    assert.equal(compOk.status, 201);
-    assert.equal(await inStore(compOk.body.id), false, 'isComponent nunca na loja');
-    // PATCH contraditório também é rejeitado.
-    assert.equal((await patch(localOk.body.id, { availableVirtualStore: true })).status, 400, 'religar loja em um localOnly é rejeitado');
-    assert.equal(await inStore(localOk.body.id), false, 'continua fora');
+    assert.equal(component.status, 201);
+    assert.equal(await inStore(onlyLocal.body.id), false, 'localOnly nunca na loja');
+    assert.equal(await inStore(component.body.id), false, 'isComponent nunca na loja');
+    // Desligar localOnly reexibe o produto (mesmo produto, mesmo cadastro, preço e estoque intactos).
+    assert.equal((await patch(onlyLocal.body.id, { localOnly: false })).status, 200);
+    assert.equal(await inStore(onlyLocal.body.id), true, 'voltou à loja após remover localOnly');
   });
 
   await t.test('produto inativo não aparece; reativar volta', async () => {

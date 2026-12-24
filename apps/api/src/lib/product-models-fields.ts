@@ -22,31 +22,9 @@ export const duplicateMessage = (error: unknown) => {
   const target = Array.isArray(error.meta?.target) ? error.meta.target.join(',') : String(error.meta?.target ?? '');
   return target.includes('scaleCode') ? 'Já existe um produto com esse código de balança.' : 'Já existe um produto com esse código.';
 };
-export async function validateCatalogFields(
-  tenantId: string,
-  data: {
-    sendToScale?: boolean; scaleCode?: number | null; taxRuleId?: string | null;
-    localOnly?: boolean; isComponent?: boolean;
-    availableDigitalMenu?: boolean; availableVirtualStore?: boolean; availableWhatsappAi?: boolean;
-  },
-  current?: {
-    sendToScale: boolean; scaleCode: number | null;
-    localOnly: boolean; isComponent: boolean;
-    availableDigitalMenu: boolean; availableVirtualStore: boolean; availableWhatsappAi: boolean;
-  },
-) {
+export async function validateCatalogFields(tenantId: string, data: { sendToScale?: boolean; scaleCode?: number | null; taxRuleId?: string | null }, current?: { sendToScale: boolean; scaleCode: number | null }) {
   if ((data.sendToScale ?? current?.sendToScale) && (data.scaleCode === undefined ? current?.scaleCode : data.scaleCode) == null) return 'Informe o código da balança para enviar o produto à balança.';
   if (data.taxRuleId && !await prisma.taxRule.findFirst({ where: { id: data.taxRuleId, tenantId } })) return 'A regra tributária não pertence a este restaurante.';
-  // Coerência dos canais independentes: "somente atendimento local" (localOnly) e "componente" (isComponent) nunca ficam
-  // publicados nos canais online — o próprio filtro do catálogo público os oculta. Um pedido que os mantenha marcados
-  // ao mesmo tempo criaria um produto que parece publicado mas nunca aparece: rejeitamos a contradição com uma mensagem clara.
-  const localOnly = data.localOnly ?? current?.localOnly ?? false;
-  const isComponent = data.isComponent ?? current?.isComponent ?? false;
-  const virtualStore = data.availableVirtualStore ?? current?.availableVirtualStore ?? true;
-  const whatsappAi = data.availableWhatsappAi ?? current?.availableWhatsappAi ?? true;
-  const digitalMenu = data.availableDigitalMenu ?? current?.availableDigitalMenu ?? true;
-  if (localOnly && (virtualStore || whatsappAi)) return 'Produtos "somente atendimento local" não podem estar disponíveis na loja virtual nem no robô (desmarque esses canais ou desative a opção).';
-  if (isComponent && (virtualStore || whatsappAi || digitalMenu)) return 'Produtos "componente" não são vendidos sozinhos online (desmarque os canais Cardápio Digital, Loja Virtual e RM Vendedor IA, ou desative a opção).';
   return null;
 }
 
