@@ -126,15 +126,6 @@ const main = async () => {
     entry.applied = true;
   }
   for (const entry of partial.filter(entry => entry.applied)) await resolveIfNew(entry.name, applied, redeploy, failed);
-
-  const stillPending = pending.filter(entry => !entry.name.startsWith('20261222010000_keeta_rename') || dataOnly.some(dataEntry => dataEntry.name === '20261222010000_keeta_rename'));
-  const dataOnlyPending = dataOnly.filter(entry => pending.some(pendingEntry => pendingEntry.name === entry.name));
-  const toApply = [...stillPending, ...dataOnlyPending.filter(entry => !stillPending.includes(entry))];
-  if (toApply.length > 0) {
-    console.log(`Aplicando de fato ${toApply.length} migration(s) com efeito ausente: ${toApply.map(entry => entry.name).join(', ')}`);
-    execFileSync('npx', ['prisma@5.22.0', 'migrate', 'deploy', '--schema', 'packages/db/prisma/schema.prisma'], { stdio: 'inherit', shell: true });
-  } else console.log('Nenhuma migration com efeito ausente — o deploy não precisou aplicar nada.');
-
   // Recuperação de registros FAILED (finished_at IS NULL): resolve --rolled-back e re-aplicação idempotente via deploy.
   const failedList = await single(`SELECT migration_name FROM "_prisma_migrations" WHERE finished_at IS NULL`);
   for (const row of failedList) {
@@ -160,6 +151,13 @@ const main = async () => {
     console.log(`Re-aplicando (idempotente) ${redeploy.size} migration(s) recuperadas: ${[...redeploy].join(', ')}`);
     execFileSync('npx', ['prisma@5.22.0', 'migrate', 'deploy', '--schema', 'packages/db/prisma/schema.prisma'], { stdio: 'inherit', shell: true });
   }
+  const stillPending = pending.filter(entry => !entry.name.startsWith('20261222010000_keeta_rename') || dataOnly.some(dataEntry => dataEntry.name === '20261222010000_keeta_rename'));
+  const dataOnlyPending = dataOnly.filter(entry => pending.some(pendingEntry => pendingEntry.name === entry.name));
+  const toApply = [...stillPending, ...dataOnlyPending.filter(entry => !stillPending.includes(entry))];
+  if (toApply.length > 0 || redeploy.size > 0) {
+    console.log(`Aplicando de fato ${toApply.length} migration(s) com efeito ausente: ${toApply.map(entry => entry.name).join(', ')}`);
+    execFileSync('npx', ['prisma@5.22.0', 'migrate', 'deploy', '--schema', 'packages/db/prisma/schema.prisma'], { stdio: 'inherit', shell: true });
+  } else console.log('Nenhuma migration com efeito ausente — o deploy não precisou aplicar nada.');
   const failedAfter = await single(`SELECT count(*)::int AS c FROM "_prisma_migrations" WHERE finished_at IS NULL AND rolled_back_at IS NULL`);
   console.log(`Registros FAILED após a operação: ${failedAfter[0]?.c}`);
 

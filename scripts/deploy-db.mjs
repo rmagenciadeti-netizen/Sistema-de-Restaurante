@@ -32,11 +32,15 @@ function runPrisma(args) {
 
 // O P3009 do Prisma lista cada migration falhada como:
 //   The `20261222050000_...` migration started at 2026-... failed
+// O P3018 (recusa quando há um registro FAILED no histórico) traz o nome como:
+//   Migration name: 20261222040000_...
 function failedMigrationNames(output) {
   const names = new Set();
-  const pattern = /The `([^`]+)` migration started at .+ failed/g;
   let match;
-  while ((match = pattern.exec(output)) !== null) names.add(match[1]);
+  const p3009 = /The `([^`]+)` migration started at .+ failed/g;
+  while ((match = p3009.exec(output)) !== null) names.add(match[1]);
+  const p3018 = /Migration name:\s*([^\s]+)/g;
+  while ((match = p3018.exec(output)) !== null) names.add(match[1]);
   return [...names];
 }
 
