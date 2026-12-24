@@ -277,8 +277,8 @@ export default function ProductsPage() {
             <Check label="Permitir retirar ingredientes da receita (Vendedor IA)" checked={form.allowIngredientRemoval} onChange={e => setForm({ ...form, allowIngredientRemoval: e.target.checked })} />
             <Check label="Permitir substituir ingredientes da receita (Vendedor IA)" checked={form.allowIngredientSubstitution} onChange={e => setForm({ ...form, allowIngredientSubstitution: e.target.checked })} />
             <Check label="Sempre mostrar descrição no PDV" checked={form.alwaysShowDescription} onChange={e => setForm({ ...form, alwaysShowDescription: e.target.checked })} />
-            <Check label="Somente atendimento local (fora da loja virtual e do robô)" checked={form.localOnly} onChange={e => setForm({ ...form, localOnly: e.target.checked })} />
-            <Check label="Componente (não é vendido sozinho online)" checked={form.isComponent} onChange={e => setForm({ ...form, isComponent: e.target.checked })} />
+            <Check label="Somente atendimento local (fora da loja virtual e do robô)" checked={form.localOnly} onChange={e => setForm(current => e.target.checked ? { ...current, localOnly: true, availableVirtualStore: false, availableWhatsappAi: false } : { ...current, localOnly: false })} />
+            <Check label="Componente (não é vendido sozinho online)" checked={form.isComponent} onChange={e => setForm(current => e.target.checked ? { ...current, isComponent: true, availableDigitalMenu: false, availableVirtualStore: false, availableWhatsappAi: false } : { ...current, isComponent: false })} />
             {!activeModel && <Check label="Vendido por peso (preço por kg)" checked={form.soldByWeight} onChange={e => setForm({ ...form, soldByWeight: e.target.checked })} />}
             {!activeModel && !form.soldByWeight && <Check label="Fracionado (permite quantidades decimais)" checked={form.allowFractionalQuantity} onChange={e => setForm({ ...form, allowFractionalQuantity: e.target.checked })} />}
             <Check label="Ticket de retirada para este produto" checked={form.pickupTicket} onChange={e => setForm({ ...form, pickupTicket: e.target.checked })} />
@@ -291,9 +291,9 @@ export default function ProductsPage() {
             <p className="text-xs font-bold uppercase tracking-wider text-brand-700">Disponibilidade e distribuição</p>
             <p className="mt-0.5 text-xs text-slate-600">Escolha de forma independente em quais canais este produto será publicado e vendido. Todos os canais compartilham o mesmo cadastro e o mesmo estoque central.</p>
             <div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
-              <Check label="Disponível no Cardápio Digital" checked={form.availableDigitalMenu} onChange={e => setForm({ ...form, availableDigitalMenu: e.target.checked })} />
-              <Check label="Disponível na Loja Virtual" checked={form.availableVirtualStore} onChange={e => setForm({ ...form, availableVirtualStore: e.target.checked })} />
-              <Check label="Disponível para o RM Vendedor IA (WhatsApp)" checked={form.availableWhatsappAi} onChange={e => setForm({ ...form, availableWhatsappAi: e.target.checked })} />
+              <Check label="Disponível no Cardápio Digital" checked={form.availableDigitalMenu} onChange={e => setForm(current => e.target.checked ? { ...current, availableDigitalMenu: true, isComponent: false } : { ...current, availableDigitalMenu: false })} />
+              <Check label="Disponível na Loja Virtual" checked={form.availableVirtualStore} onChange={e => setForm(current => e.target.checked ? { ...current, availableVirtualStore: true, localOnly: false, isComponent: false } : { ...current, availableVirtualStore: false })} />
+              <Check label="Disponível para o RM Vendedor IA (WhatsApp)" checked={form.availableWhatsappAi} onChange={e => setForm(current => e.target.checked ? { ...current, availableWhatsappAi: true, localOnly: false, isComponent: false } : { ...current, availableWhatsappAi: false })} />
               <Check label="Disponível no POS Maquininha (PDV)" checked={form.availablePosTerminal} onChange={e => setForm({ ...form, availablePosTerminal: e.target.checked })} />
             </div>
           </div>

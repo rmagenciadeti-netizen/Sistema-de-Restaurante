@@ -234,6 +234,20 @@ test('product form toggles the four independent distribution channels', async t 
   assert.equal(sent.availablePosTerminal, true);
 });
 
+test('product form: localOnly and isComponent cannot be combined with online channels', async t => {
+  const page = await mountProducts(t);
+  page.find('Nome').props.onChange({ target: { value: 'Só no balcão' } });
+  page.find('Preço de venda (R$)').props.onChange({ target: { value: '10.00' } });
+  page.find('Disponível na Loja Virtual').props.onChange({ target: { checked: true } });
+  page.find('Somente atendimento local (fora da loja virtual e do robô)').props.onChange({ target: { checked: true } });
+  await page.submit();
+  const sent = page.requests.find(request => request.method === 'POST' && request.path === '/products')?.body;
+  assert.equal(sent.localOnly, true);
+  assert.equal(sent.availableVirtualStore, false, 'marcar localOnly desliga a loja virtual');
+  assert.equal(sent.availableWhatsappAi, false, 'marcar localOnly desliga o robô');
+  assert.equal(sent.availableDigitalMenu, true, 'localOnly preserva o cardápio digital');
+});
+
 // ---- product models (pastel, açaí) ----
 // Walks an element tree expanding the components that have no hooks (the model sections), so a test can type in their inputs and click their buttons.
 function deep(node, predicate, found = []) {
