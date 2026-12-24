@@ -29,14 +29,33 @@ SET "availableVirtualStore" = false, "availableWhatsappAi" = false
 WHERE "localOnly" = true OR "isComponent" = true;
 
 ALTER TABLE "ProductStockMovement"
-  ADD COLUMN "origin" "ProductStockOrigin" NOT NULL DEFAULT 'OTHER',
-  ADD COLUMN "balanceBefore" DECIMAL(12,3),
-  ADD COLUMN "balanceAfter" DECIMAL(12,3),
-  ADD COLUMN "orderId" TEXT,
-  ADD COLUMN "orderCode" TEXT,
-  ADD COLUMN "idempotencyKey" TEXT;
+  ADD COLUMN IF NOT EXISTS "origin" "ProductStockOrigin" NOT NULL DEFAULT 'OTHER',
+  ADD COLUMN IF NOT EXISTS "balanceBefore" DECIMAL(12,3),
+  ADD COLUMN IF NOT EXISTS "balanceAfter" DECIMAL(12,3),
+  ADD COLUMN IF NOT EXISTS "orderId" TEXT,
+  ADD COLUMN IF NOT EXISTS "orderCode" TEXT,
+  ADD COLUMN IF NOT EXISTS "idempotencyKey" TEXT;
 
-CREATE UNIQUE INDEX "ProductStockMovement_tenantId_productId_idempotencyKey_key"
+-- Segurança do índice único: bases legadas podem conter movimentações gravadas em corrida
+-- (a mesma chave idempotente registrada mais de uma vez antes de a constraint existir).
+-- Preserva 100% dos dados e do histórico: mantém a movimentação mais antiga com a chave
+-- original e renomeia as demais com um sufixo derivado do próprio id, sem apagar nada.
+WITH ranked AS (
+  SELECT
+    "id",
+    row_number() OVER (
+      PARTITION BY "tenantId", "productId", "idempotencyKey"
+      ORDER BY "createdAt" ASC, "id" ASC
+    ) AS rn
+  FROM "ProductStockMovement"
+  WHERE "idempotencyKey" IS NOT NULL
+)
+UPDATE "ProductStockMovement" AS m
+SET "idempotencyKey" = m."idempotencyKey" || '#' || m."id"
+FROM ranked AS r
+WHERE r."id" = m."id" AND r.rn > 1;
+
+CREATE UNIQUE INDEX IF NOT EXISTS "ProductStockMovement_tenantId_productId_idempotencyKey_key"
   ON "ProductStockMovement"("tenantId", "productId", "idempotencyKey");
 
 CREATE INDEX "ProductStockMovement_tenantId_orderId_type_idx"

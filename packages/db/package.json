@@ -6,7 +6,7 @@
     "db:validate": "prisma validate",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
-    "db:deploy": "prisma migrate deploy",
+    "db:deploy": "node ../../scripts/deploy-db.mjs",
     "db:studio": "prisma studio"
   },
   "devDependencies": { "prisma": "^5.18.0" },
