@@ -19,6 +19,7 @@ const existsTable = async (table) => (await single(`SELECT to_regclass('public."
 const existsIndex = async (name) => (await single(`SELECT 1 AS ok FROM pg_indexes WHERE indexname = '${name}'`)).length > 0;
 const existsType = async (name) => (await single(`SELECT 1 AS ok FROM pg_type WHERE typname = '${name}'`)).length > 0;
 const existsColumn = async (table, column) => (await single(`SELECT 1 AS ok FROM information_schema.columns WHERE table_schema='public' AND table_name='${table}' AND column_name='${column}'`)).length > 0;
+const existsConstraint = async (table, name) => (await single(`SELECT 1 AS ok FROM pg_constraint con JOIN pg_class t ON t.oid = con.conrelid JOIN pg_namespace n ON n.oid = t.relnamespace WHERE n.nspname='public' AND t.relname='${table}' AND con.conname='${name}'`)).length > 0;
 const uniqueIndexesOf = async (table) => (await single(`SELECT indexdef FROM pg_indexes WHERE tablename = '${table}' AND indexdef ILIKE '%UNIQUE%'`)).map(row => row.indexdef);
 
 // Colunas de um indexdef: corta o WHERE (índices parciais) e extrai o que está entre parênteses do USING.
@@ -37,9 +38,10 @@ const coveringIndex = async (table, nominalColumns) => {
   return null;
 };
 const effectsOf = (sql) => ({
-  tables: [...sql.matchAll(/CREATE TABLE\s+"([^"]+)"/g)].map(match => match[1]),
+  tables: [...sql.matchAll(/CREATE TABLE(?:\s+IF\s+NOT\s+EXISTS)?\s+"([^"]+)"/g)].map(match => match[1]),
   indexes: [...sql.matchAll(/CREATE (?:UNIQUE )?INDEX [^"]*?"([^"]+)"[^;]*?ON "([^"]+)"\s*\(([^)]+)\)/g)].map(match => ({ name: match[1], table: match[2], columns: match[3] })),
   columns: [...sql.matchAll(/ALTER TABLE\s+"([^"]+)"\s+ADD\s+COLUMN(?:\s+IF\s+NOT\s+EXISTS)?\s+"([^"]+)"/g)].map(match => ({ table: match[1], column: match[2] })),
+  constraints: [...sql.matchAll(/ALTER TABLE\s+"([^"]+)"\s+ADD CONSTRAINT\s+"([^"]+)"/g)].map(match => ({ table: match[1], name: match[2] })),
   types: [...sql.matchAll(/CREATE TYPE\s+"([^"]+)"/g)].map(match => match[1]),
 });
 // SQL exato do CREATE INDEX da migration (tolerante a CRLF/LF e comentários no próprio statement).
@@ -70,6 +72,7 @@ const main = async () => {
       if (equivalentBy) equivalent.push({ name, index: index.name, by: equivalentBy });
     }
     for (const column of effects.columns) checks.push({ kind: 'column', target: `${column.table}.${column.column}`, ok: await existsColumn(column.table, column.column) });
+    for (const constraint of effects.constraints) checks.push({ kind: 'constraint', target: `${constraint.table}.${constraint.name}`, ok: await existsConstraint(constraint.table, constraint.name) });
     for (const type of effects.types) checks.push({ kind: 'type', target: type, ok: await existsType(type) });
     const missing = checks.filter(check => !check.ok);
     const entry = { name, checks, missing: missing.map(item => `${item.kind}:${item.target}`) };
@@ -102,7 +105,7 @@ const main = async () => {
   };
   const appliedRows = await single(`SELECT migration_name FROM "_prisma_migrations" WHERE finished_at IS NOT NULL`);
   const applied = new Set(appliedRows.map(row => row.migration_name));
-  const failedRows = await single(`SELECT migration_name FROM "_prisma_migrations" WHERE finished_at IS NULL`);
+  const failedRows = await single(`SELECT migration_name FROM "_prisma_migrations" WHERE finished_at IS NULL AND rolled_back_at IS NULL`);
   const failed = new Set(failedRows.map(row => row.migration_name));
   const redeploy = new Set();
   console.log(`Já registradas como aplicadas: ${applied.size} | FAILED: ${failed.size} (serão ignoradas nos resolves)`);
@@ -126,8 +129,11 @@ const main = async () => {
     entry.applied = true;
   }
   for (const entry of partial.filter(entry => entry.applied)) await resolveIfNew(entry.name, applied, redeploy, failed);
+  for (const entry of baseline) {
+    if (!applied.has(entry.name) && !failed.has(entry.name)) await resolveIfNew(entry.name, applied, redeploy, failed);
+  }
   // Recuperação de registros FAILED (finished_at IS NULL): resolve --rolled-back e re-aplicação idempotente via deploy.
-  const failedList = await single(`SELECT migration_name FROM "_prisma_migrations" WHERE finished_at IS NULL`);
+  const failedList = await single(`SELECT migration_name FROM "_prisma_migrations" WHERE finished_at IS NULL AND rolled_back_at IS NULL`);
   for (const row of failedList) {
     const name = row.migration_name;
     const sql = readFileSync(join(dir, name, 'migration.sql'), 'utf8');
@@ -139,6 +145,7 @@ const main = async () => {
       okAll = okAll && (byName || (await coveringIndex(index.table, nominal)) !== null);
     }
     for (const column of effects.columns) okAll = okAll && (await existsColumn(column.table, column.column));
+    for (const constraint of effects.constraints) okAll = okAll && (await existsConstraint(constraint.table, constraint.name));
     for (const table of effects.tables) okAll = okAll && (await existsTable(table));
     for (const type of effects.types) okAll = okAll && (await existsType(type));
     if (okAll) {
@@ -169,5 +176,3 @@ const main = async () => {
 };
 
 main().catch(error => { console.error(error); process.exitCode = 1; }).finally(() => prisma.$disconnect());
-
-
