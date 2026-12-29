@@ -49,10 +49,12 @@ const PERSONALIZATION_FLAGS = '20261222030000_product_personalization_flags';
 const MODIFIER_PRICING_CUSTOMER_FISCAL = '20261222040000_modifier_pricing_customer_fiscal';
 const MULTICHANNEL_CENTRAL_STOCK = '20261222050000_multichannel_central_stock';
 const BANK_CREDENTIALING = '20261222060000_bank_credentialing';
+// Applied in production before the duplicate 20261229123000 folder was added; already on origin/main, so it cannot be renamed or removed.
+const BANK_CREDENTIAL_FILES_LEGACY = '20261229120000_bank_credential_files';
 const FISCAL_QR_RECEIPT = '20261229120000_fiscal_document_qr_receipt';
 const BANK_CREDENTIAL_FILES = '20261229123000_bank_credential_files';
 const TAX_RULE_IS_FIELDS = '20261229130000_tax_rule_is_fields';
-const AFTER_ACCESS_CONTROL = [MARKETPLACE_CONFIG, WEBHOOK_BACKFILL, IFOOD_SYNC_RUNS, MODULE_HOMOLOGATIONS, RM_CONNECT_DDA, KEETA_RENAME, PARTNER_SYNC_RUNS, PERSONALIZATION_FLAGS, MODIFIER_PRICING_CUSTOMER_FISCAL, MULTICHANNEL_CENTRAL_STOCK, BANK_CREDENTIALING, FISCAL_QR_RECEIPT, BANK_CREDENTIAL_FILES, TAX_RULE_IS_FIELDS];
+const AFTER_ACCESS_CONTROL = [MARKETPLACE_CONFIG, WEBHOOK_BACKFILL, IFOOD_SYNC_RUNS, MODULE_HOMOLOGATIONS, RM_CONNECT_DDA, KEETA_RENAME, PARTNER_SYNC_RUNS, PERSONALIZATION_FLAGS, MODIFIER_PRICING_CUSTOMER_FISCAL, MULTICHANNEL_CENTRAL_STOCK, BANK_CREDENTIALING, BANK_CREDENTIAL_FILES_LEGACY, FISCAL_QR_RECEIPT, BANK_CREDENTIAL_FILES, TAX_RULE_IS_FIELDS];
 const NEW_FOUR = ['20261119120000_smart_migration', '20261119180000_migration_finance_scope', '20261119230000_pricing_costs', '20261120120000_migration_backup'];
 const id = randomBytes(4).toString('hex');
 const q = (identifier: string) => `"${identifier.replace(/"/g, '""')}"`;
@@ -147,7 +149,9 @@ test('schema migrations: ordering, clean database, upgrade with legacy data, fin
 
   await t.test('static audit: sequence, lock file, no destructive statements beyond the two documented index swaps and one safe widening', async () => {
     assert.deepEqual([...allMigrations], [...allMigrations].sort(), 'chronological order');
-    assert.equal(new Set(allMigrations.map(name => name.slice(0, 14))).size, allMigrations.length, 'no duplicate timestamps');
+    const sharedTimestamps = allMigrations.map(name => name.slice(0, 14)).filter((timestamp, index, list) => list.indexOf(timestamp) !== index);
+    assert.deepEqual(sharedTimestamps, ['20261229120000'], 'only the already-applied 20261229120000 bank/fiscal pair shares a timestamp; names stay unique and apply in deterministic order');
+    assert.equal(new Set(allMigrations).size, allMigrations.length, 'no duplicate migration names');
     for (const name of NEW_FOUR) assert.ok(allMigrations.includes(name), name);
     assert.deepEqual(allMigrations.slice(allMigrations.indexOf(NEW_FOUR[0])), [...NEW_FOUR.slice(0, 3), '20261120120000_migration_backup', TEF_CORE, SUPER_AI, PRINT_DEDUP, MIGRATION_UNIT, CRM_LOYALTY, STOCK_INTELLIGENCE, SERVICE_FLOW, AUTOMATIONS, COMMISSION_RULES, UNIT_PRICES, RECON_CLOSINGS, KDS_STAGES, MODULE_NETWORK, WHATSAPP_DB_AUTH, WORKER_HEARTBEAT, WHATSAPP_AGENT, WHATSAPP_PIPELINE, WHATSAPP_QUEUE_INDEX, PRODUCT_MODELS, COMPANY_CONTRACTS, PAYMENT_DIGITAL_MENU, ACCESS_CONTROL, ...AFTER_ACCESS_CONTROL], 'audited migrations, then the TEF core, the AI tables, the print dedup, the migration unit, the loyalty ledger, the stock intelligence, the service flow, the RM Connect set and the partner/personalization additions, in this order');
     // Comments are documentation, not statements: `-- 1) Rename where ...` must not read as a destructive statement.
@@ -162,6 +166,9 @@ test('schema migrations: ordering, clean database, upgrade with legacy data, fin
       // deliberate `keeta` row already exists for that tenant; every other row is renamed in place and no schema changes.
       '20261222010000_keeta_rename: DELETE FROM "MarketplaceProviderConfig" AS old_qita',
       '20261222010000_keeta_rename: DELETE FROM "PartnerSetup" AS old_qita',
+      // Renames only the equivalent unique index (same columns, e.g. a legacy truncated name) to the name expected by Prisma.
+      '20261229120000_bank_credential_files: EXECUTE format(\'ALTER INDEX %I RENAME TO %I\', equivalent, \'BankCredentialFile_tenantId_institution_service_environment_key\');',
+      '20261229123000_bank_credential_files: EXECUTE format(\'ALTER INDEX %I RENAME TO %I\', equivalent, \'BankCredentialFile_tenantId_institution_service_environment_key\');',
     ], 'only: integer→decimal(12,3) widening (lossless), two unique-index replacements on FiscalNumbering (re-created in the same migration; no row is touched) and the two conditional deletes of the data-only keeta_rename correction');
     for (const name of NEW_FOUR) assert.doesNotMatch(sqlOf(name).join('\n'), /\bDROP\b|\bDELETE\s+FROM\b|\bTRUNCATE\b|^\s*UPDATE\b|\bALTER\s+COLUMN\b/im, `${name} must be purely additive`);
     for (const name of allMigrations) assert.doesNotMatch(sqlOf(name).join('\n'), /CONCURRENTLY|CREATE\s+EXTENSION|CREATE\s+(OR\s+REPLACE\s+)?(FUNCTION|TRIGGER)/i, `${name}: managed-Postgres (Supabase)-incompatible or privileged construct`);
