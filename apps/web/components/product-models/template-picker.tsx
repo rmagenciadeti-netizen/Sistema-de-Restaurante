@@ -1,5 +1,6 @@
 'use client';
 
+import React from 'react';
 import { productTemplates, type ProductTemplate } from '../../lib/product-templates';
 
 // Illustration of a template: the model's own image (açaí, pastel) or its emoji, in the same square so every card lines up.
