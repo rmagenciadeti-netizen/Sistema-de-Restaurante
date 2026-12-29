@@ -48,3 +48,18 @@ test('store shelves: the chosen order first, the rest alphabetical, and one step
   assert.deepEqual(moveShelf(ordered, 'd', -1), ['d', 'b', 'c', 'a'], 'the first one cannot go further up');
   assert.deepEqual(moveShelf(ordered, 'zzz', 1), ['d', 'b', 'c', 'a'], 'a shelf that does not exist changes nothing');
 });
+
+test('PDV model defaults to CLASSIC and brand logos fall back to the store logo', async () => {
+  const { pdvModelOf, brandLogoKind, brandPlacementOn } = await import('./settings-helpers.ts');
+  assert.equal(pdvModelOf(null), 'CLASSIC', 'no saved model keeps the original PDV');
+  assert.equal(pdvModelOf({ pdv: { model: 'CLASSIC' } }), 'CLASSIC');
+  assert.equal(pdvModelOf({ pdv: { model: 'PREMIUM' } }), 'PREMIUM');
+  assert.equal(brandLogoKind('PDV', undefined), null);
+  assert.equal(brandLogoKind('PDV', { LOGO: 1 }), 'LOGO', 'no PDV logo: uses the store logo');
+  assert.equal(brandLogoKind('PDV', { LOGO: 1, PDV_LOGO: 2 }), 'PDV_LOGO');
+  assert.equal(brandLogoKind('RECEIPT', { LOGO: 1, PDV_LOGO: 2 }), 'LOGO', 'a PDV-only logo never leaks into the receipt');
+  assert.equal(brandLogoKind('FISCAL', { FISCAL_LOGO: 3 }), 'FISCAL_LOGO');
+  assert.equal(brandPlacementOn(undefined, 'STORE'), true);
+  assert.equal(brandPlacementOn({ logoOnStore: false }, 'STORE'), false);
+  assert.equal(brandPlacementOn({ logoOnStore: false }, 'MENU'), true);
+});

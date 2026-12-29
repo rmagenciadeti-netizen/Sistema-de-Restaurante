@@ -2,13 +2,15 @@
 
 import Link from '../../components/nav-link';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { api, ApiError, errorMessage, formatMoney, ListResponse, ModifierGroup, ModifierGroupView, ProductComposition, storedUser, toIso, Unit, userStorageKey } from '../../lib/api';
+import { api, ApiError, errorMessage, formatMoney, ListResponse, logout, ModifierGroup, ModifierGroupView, ProductComposition, storedUser, toIso, Unit, userStorageKey } from '../../lib/api';
 import { can } from '../../lib/use-access';
 import { useAutoLoad } from '../../lib/use-auto-load';
 import { OfflineSyncBar } from '../../components/offline-sync';
 import { OrderQueuedOffline, placeOrder, saveSnapshot, loadSnapshot, isNetworkFailure } from '../../lib/offline-pos';
 import type { SettingsResponse, TenantSettings } from '../../lib/settings';
-import { foreignTotals } from '../../lib/settings-helpers';
+import { brandLogoKind, brandPlacementOn, foreignTotals, pdvModelOf, type PdvModel } from '../../lib/settings-helpers';
+import { resetShellProfile } from '../../lib/shell-profile';
+import { PdvPremium, type PremiumCartLine } from '../../components/pdv-premium';
 import { parseQuantity } from '../../lib/quantity';
 import { AppShell, buttonClass, Check, Field, inputClass, Notice, secondaryButtonClass, Select } from '../../components/app-shell';
 import { ModifierPicker, ModifierSelection, modifiersPayload, selectionError } from '../../components/modifier-picker';
@@ -28,11 +30,12 @@ import {
   type CoverEventNow, type OpsCashSession, type OpsCustomer, type OpsOrder, type OpsProduct, type OpsPromotion, type OpsTable, type OpsZone, type PaymentMethodOption, type ScaleLookup,
 } from '../../lib/types-ops';
 
-type CartLine = { key: string; product: OpsProduct; quantity: number | string; weightKg: number | null; unitPrice: number | null; withPackaging: boolean; notes: string; modifiers: { optionId: string; name: string; price: number; quantity: number }[] };
+type CartLine = PremiumCartLine;
 type ChannelKey = 'POS' | 'TAKEAWAY' | 'DELIVERY' | 'TABLE' | 'TAB';
 type Config = { product: OpsProduct; groups: ModifierGroupView[]; weight: string; unitPrice: string; sel: ModifierSelection; withPackaging: boolean; notes: string; error: string };
 
-const DEFAULT_PDV: TenantSettings['pdv'] = { layout: 'FOOD', side: 'LEFT', orderMode: true, saleMode: true, whatsappNotify: true, autoRegisterCustomer: true, tableControl: 'TABLES_AND_TABS', askSeller: false, serviceFeeName: 'Taxa de serviço', defaultOrderStatus: 'OPEN', requireAdminPasswordOnline: false, showPixOnTerminal: false, usdRate: 0, pesoRate: 0 };
+const DEFAULT_PDV: TenantSettings['pdv'] = { model: 'CLASSIC', identity: 'ROBOT', layout: 'FOOD', side: 'LEFT', orderMode: true, saleMode: true, whatsappNotify: true, autoRegisterCustomer: true, tableControl: 'TABLES_AND_TABS', askSeller: false, serviceFeeName: 'Taxa de serviço', defaultOrderStatus: 'OPEN', requireAdminPasswordOnline: false, showPixOnTerminal: false, usdRate: 0, pesoRate: 0 };
+const ROLE_LABELS: Record<string, string> = { ADMIN: 'Administrador', MANAGER: 'Gerente', CASHIER: 'Operador de caixa', WAITER: 'Garçom', KITCHEN: 'Cozinha', DELIVERY: 'Entregador' };
 const channelOptions: { key: ChannelKey; label: string }[] = [{ key: 'POS', label: 'Balcão' }, { key: 'TAKEAWAY', label: 'Retirada' }, { key: 'DELIVERY', label: 'Entrega' }, { key: 'TABLE', label: 'Mesa' }, { key: 'TAB', label: 'Comanda' }];
 const round2 = (value: number) => Math.round(value * 100) / 100;
 const normalize = (value: string) => value.toLocaleLowerCase('pt-BR').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
@@ -99,6 +102,7 @@ export default function PdvPage() {
   const [cart, setCart] = useState<CartLine[]>([]);
   const [config, setConfig] = useState<Config | null>(null);
   const [channel, setChannel] = useState<ChannelKey>('POS');
+  const [extrasOpen, setExtrasOpen] = useState(false);
   const [unitId, setUnitId] = useState('');
   const [tableId, setTableId] = useState('');
   const [tabLabel, setTabLabel] = useState('');
@@ -139,6 +143,14 @@ export default function PdvPage() {
   const [fiscalSettings, setFiscalSettings] = useState<FiscalSettingsView | null>(null);
   const [fiscalAsk, setFiscalAsk] = useState(false);
   const [inutilOpen, setInutilOpen] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [brandLogos, setBrandLogos] = useState<Record<string, string>>({});
+  const [storeImages, setStoreImages] = useState<Partial<Record<string, number>>>({});
+  const [modelGuess, setModelGuess] = useState<PdvModel | null>(null);
+  useEffect(() => {
+    try { const stored = localStorage.getItem('rm_pdv_model'); if (stored === 'PREMIUM' || stored === 'CLASSIC') setModelGuess(stored); } catch { /* storage unavailable */ }
+  }, []);
 
   const pdv = settings?.pdv ?? DEFAULT_PDV;
   const unit = units.find(item => item.id === unitId);
@@ -148,6 +160,7 @@ export default function PdvPage() {
   const canSchedule = Boolean(settings?.scheduling.enabled) && !isTable;
 
   async function load() {
+    setLoading(true); setLoadError('');
     try {
       const fetchAll = () => Promise.all([
         loadProducts(),
@@ -172,6 +185,16 @@ export default function PdvPage() {
       }
       const [catalog, settingsResult, promotionList, tableList, zoneList, groupList, unitList, sessionList, methodList, coverNow, fiscalView] = loaded;
       setProducts(catalog); setSettings(settingsResult?.settings ?? null); setFiscalSettings(fiscalView); setPromotions(promotionList.items);
+      if (settingsResult?.settings) {
+        try { localStorage.setItem('rm_pdv_model', pdvModelOf(settingsResult.settings)); } catch { /* storage unavailable */ }
+        setStoreImages(settingsResult.storeImages ?? {});
+        const branding = settingsResult.settings.branding;
+        const kinds = new Set<string>();
+        if (brandPlacementOn(branding, 'PDV')) { const kind = brandLogoKind('PDV', settingsResult.storeImages); if (kind) kinds.add(kind); }
+        if (brandPlacementOn(branding, 'RECEIPT')) { const kind = brandLogoKind('RECEIPT', settingsResult.storeImages); if (kind) kinds.add(kind); }
+        const fetched = await Promise.all(Array.from(kinds).map(async kind => [kind, (await optional(api<{ dataUrl: string }>(`/settings/store-image/${kind}`), { dataUrl: '' })).dataUrl] as const));
+        setBrandLogos(Object.fromEntries(fetched.filter(([, url]) => url)));
+      }
       if (settingsResult?.settings.pdv.askSeller) {
         const staff = await optional(api<ListResponse<{ id: string; name: string }>>('/orders/sellers'), { items: [], total: 0 });
         setSellers(staff.items);
@@ -197,7 +220,8 @@ export default function PdvPage() {
           if (found) { setChannel('TABLE'); setTableId(found.id); setUnitId(found.unitId); } else setMessage('Mesa indisponível ou sem acesso. Selecione outra mesa.');
         } else if (wantedTab) { setChannel('TAB'); setTabLabel(wantedTab.slice(0, 30)); }
       }
-    } catch (error) { setMessage(opsError(error, 'Erro ao carregar o PDV')); }
+    } catch (error) { const text = opsError(error, 'Erro ao carregar o PDV'); setLoadError(text); setMessage(text); }
+    finally { setLoading(false); }
   }
   useAutoLoad(load);
 
@@ -472,6 +496,132 @@ export default function PdvPage() {
   const channelsAllowed = channelOptions.filter(option => option.key === 'TABLE' ? pdv.tableControl !== 'TABS' : option.key === 'TAB' ? pdv.tableControl !== 'TABLES' : true);
   const actionButton = 'grid h-11 w-11 place-items-center rounded-xl border border-white/15 text-lg text-white transition hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-400';
 
+  const activeModel: PdvModel = settings ? pdvModelOf(settings) : (modelGuess ?? 'CLASSIC');
+  const branding = settings?.branding;
+  const pdvLogoKind = settings && brandPlacementOn(branding, 'PDV') ? brandLogoKind('PDV', storeImages) : null;
+  const pdvLogoUrl = pdvLogoKind ? brandLogos[pdvLogoKind] ?? null : null;
+  const receiptLogoKind = settings && brandPlacementOn(branding, 'RECEIPT') ? brandLogoKind('RECEIPT', storeImages) : null;
+  const receiptLogoUrl = receiptLogoKind ? brandLogos[receiptLogoKind] ?? null : null;
+
+  if (activeModel === 'PREMIUM' && settings) {
+    const company = settings.company;
+    const storeName = company.tradeName.trim() || unit?.name || 'RM Restaurant';
+    const storeAddress = [company.address, company.number, company.district, company.city].filter(Boolean).join(', ');
+    const role = storedUser().role ?? '';
+    const premiumCartExtras = <details className="rounded-xl border border-[var(--pdv-border)] bg-black/25 p-2" open={extrasOpen} onToggle={event => setExtrasOpen(event.currentTarget.open)}>
+      <summary className="cursor-pointer text-xs font-bold text-[var(--pdv-gold-soft)]">Canal, mesa, cliente e agendamento</summary>
+      <div className="mt-2 space-y-2" hidden={!extrasOpen}>
+        <div role="group" aria-label="Canal de venda" className="flex flex-wrap gap-1.5">
+          {channelsAllowed.map(option => <button key={option.key} type="button" aria-pressed={channel === option.key} onClick={() => {
+            if (option.key !== 'POS' && cart.some(line => line.unitPrice !== null)) { setMessage('Remova os preços livres do carrinho antes de trocar o canal; preço livre só pode ser usado no Balcão.'); return; }
+            setChannel(option.key);
+          }} className={`pdv-pay-chip ${channel === option.key ? 'pdv-pay-chip-active' : ''}`}>{option.label}</button>)}
+        </div>
+        {units.length > 1 && !storedUser().unitId && <label className="pdv-field"><span>Unidade</span><select value={unitId} onChange={event => { setUnitId(event.target.value); setTableId(''); }} className="pdv-input !min-h-10 text-xs"><option value="">Selecione</option>{units.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
+        {channel === 'DELIVERY' && <label className="pdv-field"><span>Zona de entrega</span><select value={zoneId} onChange={event => setZoneId(event.target.value)} className="pdv-input !min-h-10 text-xs"><option value="">Selecione</option>{zones.map(item => <option key={item.id} value={item.id}>{item.name} — {formatMoney(item.fee)}</option>)}</select></label>}
+        {channel === 'TABLE' && <label className="pdv-field"><span>Mesa</span><select value={tableId} onChange={event => setTableId(event.target.value)} className="pdv-input !min-h-10 text-xs"><option value="">Selecione</option>{tableOptions.map(item => <option key={item.id} value={item.id}>Mesa {item.label} ({item.seats} lugares)</option>)}</select></label>}
+        {channel === 'TAB' && <label className="pdv-field"><span>Comanda (número ou nome)</span><input maxLength={30} value={tabLabel} onChange={event => setTabLabel(event.target.value)} className="pdv-input !min-h-10 text-xs" /></label>}
+        {pdv.askSeller && <label className="pdv-field"><span>Vendedor</span><select aria-label="Vendedor" value={sellerId} onChange={event => { setSellerId(event.target.value); if (event.target.value) try { localStorage.setItem('rm_pdv_seller', event.target.value); } catch { /* storage unavailable */ } }} className="pdv-input !min-h-10 text-xs"><option value="">Selecione o vendedor</option>{sellers.map(seller => <option key={seller.id} value={seller.id}>{seller.name}</option>)}</select></label>}
+        <details className="group rounded-lg border border-[var(--pdv-border)] p-2" open={Boolean(customer || customerName)}>
+          <summary className="cursor-pointer text-xs font-semibold text-white">Cliente{customer ? `: ${customer.name}` : ''}</summary>
+          <div className="mt-2 space-y-2">
+            {customer
+              ? <div className="flex items-center justify-between gap-2 rounded-lg bg-black/40 px-2 py-1.5 text-xs text-white"><span className="truncate">{customer.name} · {customer.phone}</span><button type="button" className="font-semibold text-[var(--pdv-gold-soft)]" onClick={() => { setCustomer(null); setCustomerTerm(''); setCustomerName(''); }}>Trocar</button></div>
+              : <>
+                <label className="pdv-field"><span>Telefone ou nome</span><input type="search" value={customerTerm} onChange={event => typeCustomer(event.target.value)} className="pdv-input !min-h-10 text-xs" /></label>
+                {customerResults.length > 0 && <ul className="rounded-lg border border-[var(--pdv-border)]">{customerResults.map(item => <li key={item.id}><button type="button" className="block min-h-11 w-full px-3 text-left text-xs text-white hover:bg-white/10" onClick={() => { setCustomer(item); setCustomerResults([]); }}>{item.name} · {item.phone}</button></li>)}</ul>}
+                {customerTerm.trim().length >= 2 && customerResults.length === 0 && <><label className="pdv-field"><span>Nome do novo cliente</span><input maxLength={160} value={customerName} onChange={event => setCustomerName(event.target.value)} className="pdv-input !min-h-10 text-xs" /></label><p className="text-[11px] text-[var(--pdv-muted)]">{pdv.autoRegisterCustomer ? 'Se informar telefone e nome, o cliente é cadastrado automaticamente.' : 'Cadastro automático desativado: o nome vai apenas neste pedido.'}</p></>}
+              </>}
+          </div>
+        </details>
+        {isTable && <label className="flex items-center gap-2 text-xs font-semibold text-white"><input type="checkbox" checked={applyFee} onChange={event => setApplyFee(event.target.checked)} className="h-4 w-4 accent-[var(--pdv-gold)]" />Cobrar {pdv.serviceFeeName}{feePercent ? ` (${feePercent}%)` : ''}</label>}
+        {isTable && cover && <label className="pdv-field"><span>Pessoas (couvert {formatMoney(cover.amount)})</span><input type="number" min="0" max="99" inputMode="numeric" value={people} onChange={event => setPeople(event.target.value)} className="pdv-input !min-h-10 text-xs" /></label>}
+        {canSchedule && <label className="flex items-center gap-2 text-xs font-semibold text-white"><input type="checkbox" checked={scheduleOn} onChange={event => setScheduleOn(event.target.checked)} className="h-4 w-4 accent-[var(--pdv-gold)]" />Agendar pedido</label>}
+        {canSchedule && scheduleOn && <><label className="pdv-field"><span>Data e hora</span><input type="datetime-local" min={minSchedule} value={scheduledFor} onChange={event => setScheduledFor(event.target.value)} className="pdv-input !min-h-10 text-xs" /></label><p className="text-[11px] text-[var(--pdv-muted)]">O pedido fica retido e só vai para a cozinha no horário de liberação.</p></>}
+      </div>
+    </details>;
+    const premiumOrderActions = pdv.orderMode
+      ? <button type="button" disabled={busy || cart.length === 0} onClick={() => void submit('order')} className="pdv-ghost-btn w-full justify-center">{busy && !payOpen ? 'Enviando…' : 'Gerar pedido (cozinha)'}</button>
+      : null;
+    const premiumNotices = <>
+      {message && <Notice message={message} />}
+      {success && <Notice message={success} kind="success" />}
+      <OfflineSyncBar />
+    </>;
+    const premiumDialogs = <>
+      {config && <div role="dialog" aria-modal="true" aria-label={`Configurar ${config.product.name}`} className="fixed inset-0 z-50 grid place-items-center bg-black/70 p-4" onKeyDown={event => { if (event.key === 'Escape') setConfig(null); }}>
+        <div className="rm-surface max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl">
+          <h3 className="text-lg font-bold text-slate-900">{config.product.name}</h3>
+          <p className="text-sm text-slate-500">{formatMoney(unitPrice(config.product))}{config.product.soldByWeight ? ' por kg' : ''}</p>
+          {config.product.allowFreePrice && !config.product.soldByWeight && <label className="mt-3 block text-sm font-medium text-slate-700">Preço deste item (R$)<input autoFocus type="number" inputMode="decimal" min="0" max="9999999999.99" step="0.01" value={config.unitPrice} onChange={event => setConfig({ ...config, unitPrice: event.target.value, error: '' })} className={`${inputClass} text-lg`} /></label>}
+          {config.product.soldByWeight && <label className="mt-3 block text-sm font-medium text-slate-700">Peso (kg)<input autoFocus type="number" inputMode="decimal" step="0.001" min="0.001" max="999.999" value={config.weight} onChange={event => setConfig({ ...config, weight: event.target.value, error: '' })} className={`${inputClass} text-lg`} /></label>}
+          {config.product.soldByWeight && Number(config.weight) > 0 && <p className="mt-1 text-sm font-semibold text-slate-700">Total do item: {formatMoney(round2(unitPrice(config.product) * Number(config.weight)))}</p>}
+          {config.groups.length > 0 && <ModifierPicker large groups={config.groups} value={config.sel} onChange={sel => setConfig({ ...config, sel, error: '' })} />}
+          {config.product.packagingEnabled && <label className="mt-3 flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" checked={config.withPackaging} onChange={event => setConfig({ ...config, withPackaging: event.target.checked })} className="h-4 w-4 accent-brand-600" />Adicionar embalagem {Number(config.product.packagingPrice) > 0 && `(+${formatMoney(config.product.packagingPrice)})`}</label>}
+          {config.product.allowNotes !== false && <label className="mt-3 block text-sm font-medium text-slate-700">Observação<input maxLength={200} value={config.notes} onChange={event => setConfig({ ...config, notes: event.target.value })} className={inputClass} /></label>}
+          {config.error && <p role="alert" className="mt-2 text-sm text-red-700">{config.error}</p>}
+          <div className="mt-4 flex gap-2"><button type="button" className={`${buttonClass} min-h-12 flex-1`} onClick={confirmConfig}>Adicionar ao carrinho</button><button type="button" className={`${secondaryButtonClass} min-h-12`} onClick={() => setConfig(null)}>Cancelar</button></div>
+        </div>
+      </div>}
+      {payOpen && <div role="dialog" aria-modal="true" aria-label="Forma de pagamento" className="fixed inset-0 z-50 grid place-items-center bg-black/70 p-4" onKeyDown={event => { if (event.key === 'Escape') setPayOpen(false); }}>
+        <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl">
+          <h3 className="text-lg font-bold text-slate-900">Pagamento</h3>
+          <p className="mt-1 text-3xl font-black text-slate-900">{formatMoney(total)}</p>
+          <div className="mt-3 grid grid-cols-2 gap-2" role="group" aria-label="Formas de pagamento">{methods.map(item => <button key={item.id} type="button" aria-pressed={method.id === item.id} onClick={() => setMethodId(item.id)} className={`min-h-12 rounded-xl border px-2 text-sm font-semibold transition ${method.id === item.id ? 'border-brand-500 bg-brand-50 text-brand-700' : 'border-slate-300 text-slate-700 hover:bg-slate-50'}`}>{item.name}</button>)}</div>
+          {method.allowChange && <div className="mt-3"><Field label="Valor recebido" inputMode="decimal" value={received} onChange={event => setReceived(event.target.value)} />{receivedValue > total && <p className="mt-1 text-sm font-semibold text-emerald-700">Troco: {formatMoney(receivedValue - total)}</p>}{receivedValue > 0 && receivedValue < total && <p className="mt-1 text-sm text-red-700">Valor recebido menor que o total.</p>}</div>}
+          <p className="mt-3 text-xs text-slate-500">{pdv.showPixOnTerminal && method.equivalent === 'PIX' ? 'O PIX online será confirmado pelo provedor configurado; sem provedor, você poderá receber manualmente no Caixa.' : `O pagamento é registrado no caixa aberto${openSession ? '' : ' (nenhum encontrado!)'}. Maquininhas e PIX são confirmados manualmente.`}</p>
+          <div className="mt-4 flex gap-2"><button type="button" disabled={busy || (method.allowChange && receivedValue > 0 && receivedValue < total)} className={`${buttonClass} min-h-12 flex-1`} onClick={() => void submit('sale')}>{busy ? 'Registrando…' : 'Confirmar venda'}</button><button type="button" className={`${secondaryButtonClass} min-h-12`} onClick={() => setPayOpen(false)}>Voltar</button></div>
+        </div>
+      </div>}
+      {onlinePixOrderId && <div role="dialog" aria-modal="true" aria-label="Cobrança PIX no terminal" className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-black/70 p-4">
+        <div className="w-full max-w-3xl rounded-2xl bg-white p-5 shadow-2xl">
+          <div className="mb-3 flex items-center justify-between gap-3"><h3 className="text-lg font-bold text-slate-900">PIX do pedido {lastOrder ? orderTitle(lastOrder) : ''}</h3><button type="button" className={secondaryButtonClass} onClick={() => setOnlinePixOrderId('')}>Fechar</button></div>
+          <OnlineCharges key={onlinePixOrderId} orderId={onlinePixOrderId} onPaid={() => { setSuccess('Pagamento PIX confirmado pelo provedor.'); setOnlinePixOrderId(''); }} />
+          <p className="mt-3 text-sm text-slate-600">A confirmação é recebida pelo servidor. Se nenhum provedor estiver configurado, feche esta janela e registre o pagamento manualmente no Caixa.</p>
+        </div>
+      </div>}
+      {tefPending && <TefPaymentDialog transaction={tefPending.transaction} orderLabel={tefPending.orderLabel} onClose={() => setTefPending(null)} onApproved={() => { setSuccess(`Pagamento TEF do pedido ${tefPending.orderLabel} aprovado.`); setTefPending(null); }} />}
+      {fiscalAsk && <FiscalChoiceDialog onChoose={emit => { setFiscalAsk(false); fiscalResolver.current?.(emit); fiscalResolver.current = null; }} />}
+      {inutilOpen && <InutilizationDialog onClose={() => setInutilOpen(false)} />}
+      <PasswordReleaseDialog key={releaseAction} open={releaseOpen} action={releaseAction} defaultReason={releaseAction === 'OTHER' ? 'PDV_TABLE_ORDER' : undefined} fixedReason={releaseAction === 'OTHER'} onCancel={() => setReleaseOpen(false)} onAuthorized={id => {
+        setReleaseOpen(false);
+        if (pendingRelease.current === 'ONLINE_ORDER') { setOrderReleaseId(id); void submit(pendingSubmit.current, releaseId, id); }
+        else { setReleaseId(id); void submit(pendingSubmit.current, id, orderReleaseId); }
+      }} />
+    </>;
+    return <>
+      <PdvPremium
+        settings={settings} pdv={pdv}
+        storeName={storeName} storeAddress={storeAddress} operatorName={operatorName} operatorRole={ROLE_LABELS[role] ?? role} unitName={unit?.name ?? ''}
+        units={units} unitId={unitId} onUnit={setUnitId}
+        channelsAllowed={channelsAllowed} channel={channel} onChannel={key => setChannel(key as ChannelKey)}
+        tables={tableOptions} tableId={tableId} onTable={setTableId} tabLabel={tabLabel} onTabLabel={setTabLabel}
+        zones={zones} zoneId={zoneId} onZone={setZoneId} isTable={isTable}
+        sessions={sessions} openSession={openSession}
+        categories={categories} category={category} onCategory={setCategory} hasFavorites={hasFavorites}
+        search={search} onSearch={setSearch} searchRef={searchRef} onSubmitSearch={submitSearch}
+        products={products} shown={shown} unitPrice={unitPrice} onAddProduct={product => { void addProduct(product); }}
+        loading={loading} loadError={loadError} onReload={() => { void load(); }}
+        cart={cart} setCart={setCart} lineTotal={lineTotal}
+        totals={{ subtotal, discount: discountAmount, surcharge: surchargeAmount, serviceFee, couvert, deliveryFee, total, feePercent }}
+        observation={observation} onObservation={setObservation}
+        couponCode={couponCode} onCoupon={setCouponCode}
+        adjValue={adjValue} onAdjValue={value => { setAdjValue(value); setReleaseId(''); }}
+        adjType={adjType} onAdjType={value => { setAdjType(value); setReleaseId(''); }}
+        adjMode={adjMode} onAdjMode={value => { setAdjMode(value); setReleaseId(''); }}
+        methods={methods} methodId={methodId} onMethod={setMethodId}
+        busy={busy} payOpen={payOpen} onSubmit={mode => { void submit(mode); }}
+        lastOrder={lastOrder} onPrintLast={printLast} onPrintPickup={printPickupTicket} onOpenInutil={() => setInutilOpen(true)}
+        fullscreen={fullscreen} onToggleFullscreen={toggleFullscreen}
+        useRobot={pdv.identity === 'ROBOT' || !pdvLogoUrl} showPdvLogo={Boolean(pdvLogoUrl)} pdvLogoUrl={pdvLogoUrl}
+        cartExtras={premiumCartExtras} orderActions={premiumOrderActions} topNotices={premiumNotices} dialogs={premiumDialogs}
+        onLogout={() => { resetShellProfile(); void logout(); }}
+      />
+      {lastOrder && printContent.receipt && <OrderReceipt order={lastOrder} serviceFeeName={pdv.serviceFeeName} printing={settings.printing} company={settings.company} logoUrl={receiptLogoUrl} />}
+      {lastOrder && printContent.ticket && settings.ticket.enabled && <PickupTicket order={lastOrder} printing={settings.printing} />}
+    </>;
+  }
+
   return <AppShell title="PDV">
     <div className="print:hidden">
       <OpsNav />
@@ -692,7 +842,7 @@ export default function PdvPage() {
         }} />
       </div>
     </div>
-    {lastOrder && printContent.receipt && <OrderReceipt order={lastOrder} serviceFeeName={pdv.serviceFeeName} printing={settings?.printing} company={settings?.company} />}
+    {lastOrder && printContent.receipt && <OrderReceipt order={lastOrder} serviceFeeName={pdv.serviceFeeName} printing={settings?.printing} company={settings?.company} logoUrl={receiptLogoUrl} />}
     {lastOrder && printContent.ticket && settings?.ticket.enabled && <PickupTicket order={lastOrder} printing={settings.printing} />}
   </AppShell>;
 }

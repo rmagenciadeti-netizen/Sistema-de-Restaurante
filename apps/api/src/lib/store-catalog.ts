@@ -131,7 +131,7 @@ export async function loadCatalog(db: Db, scope: { tenantId: string; unitId: str
 }
 
 type Company = TenantSettingsData['company'];
-export type RestaurantProfile = { name: string; slug: string; tagline: string; about: string; phone: string; whatsapp: string; address: string; zip: string; logoVersion: number | null; coverVersion: number | null; banners: { kind: (typeof BANNER_KINDS)[number]; version: number }[] };
+export type RestaurantProfile = { name: string; slug: string; tagline: string; about: string; phone: string; whatsapp: string; address: string; zip: string; logoVersion: number | null; showLogo: boolean; coverVersion: number | null; banners: { kind: (typeof BANNER_KINDS)[number]; version: number }[] };
 
 // "Av. Principal, 1234 - Centro - Cidade/UF": only what the restaurant filled in at Configurações › Painel.
 export function formatCompanyAddress(company: Pick<Company, 'address' | 'number' | 'district' | 'city' | 'state'>): string {
@@ -141,13 +141,15 @@ export function formatCompanyAddress(company: Pick<Company, 'address' | 'number'
 }
 
 // Public business card of the restaurant (name, contact, address, pictures). The legal data (CNPJ, legal name, responsible person, DPO) never leaves the company settings.
-export function restaurantProfile(tenant: { name: string; slug: string }, settings: TenantSettingsData, images: { kind: string; updatedAt: Date }[]): RestaurantProfile {
-  const { company, store } = settings;
+export function restaurantProfile(tenant: { name: string; slug: string }, settings: TenantSettingsData, images: { kind: string; updatedAt: Date }[], placement: 'store' | 'menu' = 'store'): RestaurantProfile {
+  const { company, store, branding } = settings;
+  const placementOn = placement === 'menu' ? branding.logoOnMenu : branding.logoOnStore;
   return {
     name: company.tradeName.trim() || tenant.name, slug: tenant.slug,
     tagline: store.headline.trim() || company.slogan.trim(), about: store.about.trim(),
     phone: company.phone.trim(), whatsapp: company.whatsapp.trim(), address: formatCompanyAddress(company), zip: company.zip.trim(),
-    logoVersion: images.find(image => image.kind === 'LOGO')?.updatedAt.getTime() ?? null, coverVersion: images.find(image => image.kind === 'COVER')?.updatedAt.getTime() ?? null, banners: bannersOf(images),
+    logoVersion: images.find(image => image.kind === 'LOGO')?.updatedAt.getTime() ?? null, showLogo: placementOn && branding.logoOnLink,
+    coverVersion: images.find(image => image.kind === 'COVER')?.updatedAt.getTime() ?? null, banners: bannersOf(images),
   };
 }
 

@@ -15,7 +15,7 @@ export const NAV: { id: NavTarget; label: string; icon: IconName }[] = [
 ];
 
 export function Brand({ data, small = false }: { data: StoreData; small?: boolean }) {
-  const logo = storeImageUrl(data.restaurant.slug, 'LOGO', data.restaurant.logoVersion);
+  const logo = data.restaurant.showLogo === false ? null : storeImageUrl(data.restaurant.slug, 'LOGO', data.restaurant.logoVersion);
   const kind = data.storeMode === 'ECOMMERCE' ? 'Loja virtual' : 'Cardápio digital';
   return <div className="sf-brand">
     {logo

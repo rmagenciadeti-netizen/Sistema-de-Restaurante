@@ -32,7 +32,7 @@ publicRoutes.get('/tables/:qrToken/menu', async (req, res, next) => {
       prisma.storeImage.findMany({ where: { tenantId: table.tenantId }, select: { kind: true, updatedAt: true } }),
       prisma.tenant.findUniqueOrThrow({ where: { id: table.tenantId }, select: { name: true, slug: true } }),
     ]);
-    const profile = restaurantProfile(tenant, settings, images);
+    const profile = restaurantProfile(tenant, settings, images, 'menu');
     res.setHeader('Cache-Control', 'no-store');
     return res.json({
       restaurant: profile.name, unit: table.unit.name, table: table.label, serviceFeePercent: table.unit.serviceFeePercent,

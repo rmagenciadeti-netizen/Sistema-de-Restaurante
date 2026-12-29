@@ -353,7 +353,31 @@ export type AdminPasswordControls = { hasPassword: boolean; canManage: boolean; 
 export function PdvSection({ value, onChange, disabled, password, orderStatuses }: SectionProps<'pdv'> & { password: AdminPasswordControls; orderStatuses: TenantSettings['orderStatuses'] }) {
   const [next, setNext] = useState(''); const [visible, setVisible] = useState(false);
   async function submit(newValue: string | null) { if (await password.onSet(newValue)) setNext(''); }
+  const modelCard = (model: typeof value.model, title: string, text: string) => <button type="button" role="radio" aria-checked={value.model === model} disabled={disabled} onClick={() => onChange({ model })}
+    className={`rounded-xl border-2 p-4 text-left transition ${value.model === model ? 'border-brand-600 bg-brand-50' : 'border-slate-200 bg-white hover:border-slate-300'}`}>
+    <span className="block text-sm font-bold text-slate-900">{title}</span>
+    <span className="mt-1 block text-xs text-slate-600">{text}</span>
+    <span className={`mt-3 inline-flex items-center gap-1 text-xs font-semibold ${value.model === model ? 'text-brand-700' : 'text-slate-400'}`}>{value.model === model ? '● Selecionado' : '○ Escolher'}</span>
+  </button>;
+  const identityCard = (identity: typeof value.identity, title: string, text: string) => <button type="button" role="radio" aria-checked={value.identity === identity} disabled={disabled} onClick={() => onChange({ identity })}
+    className={`rounded-xl border-2 p-4 text-left transition ${value.identity === identity ? 'border-brand-600 bg-brand-50' : 'border-slate-200 bg-white hover:border-slate-300'}`}>
+    <span className="block text-sm font-bold text-slate-900">{title}</span>
+    <span className="mt-1 block text-xs text-slate-600">{text}</span>
+    <span className={`mt-3 inline-flex items-center gap-1 text-xs font-semibold ${value.identity === identity ? 'text-brand-700' : 'text-slate-400'}`}>{value.identity === identity ? '● Selecionado' : '○ Escolher'}</span>
+  </button>;
   return <div>
+    <Subtitle>Modelo do PDV</Subtitle>
+    <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Modelo do PDV">
+      {modelCard('CLASSIC', 'Modelo antigo (atual)', 'Mantém o PDV atual, com todas as telas, rotas e configurações como estão.')}
+      {modelCard('PREMIUM', 'Modelo atualizado — Black Gold Premium', 'Novo visual preto e dourado com o mesmo mecanismo de vendas, produtos, caixa e fiscal.')}
+    </div>
+    <p className="mt-2 text-xs text-slate-500">A escolha vale somente para este estabelecimento, fica salva e pode ser alterada quando quiser. Os dois modelos usam os mesmos dados, vendas e histórico.</p>
+    <Subtitle>Identidade visual do novo PDV</Subtitle>
+    <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Identidade visual do PDV">
+      {identityCard('ROBOT', 'Robô RM PDV', 'Usa o mascote oficial do RM PDV na área de identidade do novo layout.')}
+      {identityCard('LOGO', 'Logo do estabelecimento', 'Exibe a logomarca cadastrada em “Logotipos e identidade” no lugar do robô.')}
+    </div>
+    <p className="mt-2 text-xs text-slate-500">As imagens e onde cada logo aparece são configuradas em <Link href="/settings?tab=branding" className="font-semibold text-brand-700 hover:underline">Logotipos e identidade</Link>.</p>
     <Subtitle>Terminal de vendas</Subtitle>
     <Grid>
       <Select label="Layout do PDV" value={value.layout} disabled={disabled} onChange={event => onChange({ layout: event.target.value as typeof value.layout })}><option value="FOOD">Alimentação (restaurante, lanchonete)</option><option value="RETAIL">Varejo (mercado, loja)</option></Select>
@@ -466,6 +490,83 @@ export function PrintingSection({ value, onChange, disabled }: SectionProps<'pri
 
 export function TicketSection({ value, onChange, disabled }: SectionProps<'ticket'>) {
   return <Toggle label="Ticket de retirada" hint="Permite imprimir no PDV e no quadro de pedidos o ticket dos produtos que tenham esta opção habilitada no cadastro. A impressão usa a impressora selecionada no navegador." checked={value.enabled} disabled={disabled} onChange={enabled => onChange({ enabled })} />;
+}
+
+const BRAND_SLOTS: { kind: 'LOGO' | 'PDV_LOGO' | 'RECEIPT_LOGO' | 'FISCAL_LOGO'; title: string; hint: string }[] = [
+  { kind: 'LOGO', title: 'Logo da loja, cardápio e link', hint: 'Também é usada como padrão nos demais locais quando não há uma imagem própria.' },
+  { kind: 'PDV_LOGO', title: 'Logo do PDV', hint: 'Aparece no cabeçalho e na identidade visual do novo PDV.' },
+  { kind: 'RECEIPT_LOGO', title: 'Logo do cupom', hint: 'Aparece no cabeçalho do cupom não fiscal impresso.' },
+  { kind: 'FISCAL_LOGO', title: 'Logo da nota fiscal', hint: 'Aparece no DANFE e nas representações impressas de NFC-e/NF-e.' },
+];
+
+// Uploads, previews, replaces and removes the establishment logos (each kind is isolated per tenant by the API) and toggles where the logo is shown.
+export function BrandingSection({ value, onChange, disabled }: SectionProps<'branding'>) {
+  const [images, setImages] = useState<Partial<Record<string, string>>>({});
+  const [present, setPresent] = useState<Partial<Record<string, number | boolean>>>({});
+  const [busy, setBusy] = useState<string | null>(null);
+  const [message, setMessage] = useState<{ text: string; ok: boolean } | null>(null);
+  async function loadImages() {
+    setMessage(null);
+    try {
+      const result = await api<{ storeImages?: Partial<Record<string, number>> }>('/settings');
+      const map = result.storeImages ?? {};
+      setPresent(map);
+      const entries = await Promise.all(BRAND_SLOTS.filter(slot => map[slot.kind]).map(async slot => [slot.kind, (await api<{ dataUrl: string }>(`/settings/store-image/${slot.kind}`)).dataUrl] as const));
+      setImages(Object.fromEntries(entries));
+    } catch (e) { setMessage({ text: errorMessage(e, 'Erro ao carregar os logotipos'), ok: false }); }
+  }
+  useAutoLoad(loadImages);
+  async function choose(kind: string, file: File | undefined) {
+    if (!file) return;
+    setBusy(kind); setMessage(null);
+    try {
+      const dataUrl = await fileToDataUrl(file, 600);
+      await api(`/settings/store-image/${kind}`, { method: 'PUT', body: JSON.stringify({ dataUrl }) });
+      setImages(current => ({ ...current, [kind]: dataUrl }));
+      setPresent(current => ({ ...current, [kind]: Date.now() }));
+      setMessage({ text: 'Logotipo salvo.', ok: true });
+    } catch (e) { setMessage({ text: errorMessage(e, 'Erro ao enviar o logotipo'), ok: false }); } finally { setBusy(null); }
+  }
+  async function remove(kind: string) {
+    setBusy(kind); setMessage(null);
+    try {
+      await api(`/settings/store-image/${kind}`, { method: 'DELETE' });
+      setImages(current => ({ ...current, [kind]: undefined }));
+      setPresent(current => ({ ...current, [kind]: 0 }));
+      setMessage({ text: 'Logotipo removido.', ok: true });
+    } catch (e) { setMessage({ text: errorMessage(e, 'Erro ao remover o logotipo'), ok: false }); } finally { setBusy(null); }
+  }
+  return <div>
+    <Subtitle>Onde o logotipo aparece</Subtitle>
+    <div className="grid gap-3 sm:grid-cols-2">
+      <Toggle label="PDV" hint="Cabeçalho e área de identidade do novo PDV (quando a identidade for a logo)." checked={value.logoOnPdv} disabled={disabled} onChange={logoOnPdv => onChange({ logoOnPdv })} />
+      <Toggle label="Nota fiscal" hint="DANFE e representações impressas de NFC-e/NF-e." checked={value.logoOnFiscal} disabled={disabled} onChange={logoOnFiscal => onChange({ logoOnFiscal })} />
+      <Toggle label="Cupom" hint="Cabeçalho do cupom não fiscal." checked={value.logoOnReceipt} disabled={disabled} onChange={logoOnReceipt => onChange({ logoOnReceipt })} />
+      <Toggle label="Loja virtual" hint="Identificação da loja online." checked={value.logoOnStore} disabled={disabled} onChange={logoOnStore => onChange({ logoOnStore })} />
+      <Toggle label="Cardápio virtual" hint="Cabeçalho do cardápio digital acessado pelo cliente." checked={value.logoOnMenu} disabled={disabled} onChange={logoOnMenu => onChange({ logoOnMenu })} />
+      <Toggle label="Link virtual" hint="Páginas públicas abertas pelos links da loja e do cardápio." checked={value.logoOnLink} disabled={disabled} onChange={logoOnLink => onChange({ logoOnLink })} />
+    </div>
+    <Subtitle>Imagens dos logotipos</Subtitle>
+    <div className="grid gap-5 sm:grid-cols-2">
+      {BRAND_SLOTS.map(slot => <div key={slot.kind} className="rounded-xl border border-slate-200 p-4">
+        <p className="text-sm font-semibold text-slate-800">{slot.title}</p>
+        <div className="mt-2 flex h-32 items-center justify-center overflow-hidden rounded-xl border border-dashed border-slate-300 bg-[linear-gradient(45deg,#f1f5f9_25%,transparent_25%,transparent_75%,#f1f5f9_75%),linear-gradient(45deg,#f1f5f9_25%,transparent_25%,transparent_75%,#f1f5f9_75%)] bg-[length:16px_16px] bg-[position:0_0,8px_8px]">
+          {/* eslint-disable-next-line @next/next/no-img-element -- preview of the uploaded data URL */}
+          {images[slot.kind] ? <img src={images[slot.kind]} alt={slot.title} className="h-full w-full object-contain p-2" /> : <span className="px-3 text-center text-xs text-slate-500">{present[slot.kind] ? 'Carregando imagem…' : 'Sem imagem'}</span>}
+        </div>
+        <div className="mt-2 flex flex-wrap gap-2">
+          <label className={`${secondaryButtonClass} cursor-pointer ${disabled || busy !== null ? 'pointer-events-none opacity-50' : ''}`}>{busy === slot.kind ? 'Enviando…' : images[slot.kind] ? 'Substituir' : 'Escolher imagem'}<input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" disabled={disabled || busy !== null} onChange={event => { void choose(slot.kind, event.target.files?.[0]); event.target.value = ''; }} /></label>
+          {images[slot.kind] && <button type="button" className={secondaryButtonClass} disabled={disabled || busy !== null} onClick={() => void remove(slot.kind)}>Remover</button>}
+        </div>
+        <p className="mt-1 text-xs text-slate-500">{slot.hint} PNG, JPEG ou WebP até 300 KB; o enquadramento é ajustado sem distorcer.</p>
+      </div>)}
+    </div>
+    <div className="mt-3 flex flex-wrap items-center gap-3">
+      {message && <p role="status" className={`text-sm ${message.ok ? 'text-emerald-700' : 'text-red-700'}`}>{message.text}</p>}
+      {message && !message.ok && <button type="button" className={secondaryButtonClass} onClick={() => void loadImages()}>Tentar novamente</button>}
+    </div>
+    <p className="mt-2 text-xs text-slate-500">As imagens são salvas na hora, separadas por estabelecimento. Os interruptores acima e a escolha entre robô e logo são salvos com o botão “Salvar”.</p>
+  </div>;
 }
 
 export function FinancialSection({ value, onChange, disabled }: SectionProps<'financial'>) {

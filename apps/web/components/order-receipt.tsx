@@ -4,13 +4,14 @@ import { chosenPayment, paymentName } from '../lib/payment-display';
 import type { TenantSettings } from '../lib/settings';
 
 // Paper sheet that only shows when printing (window.print); the rest of the page uses `print:hidden`.
-export function OrderReceipt({ order, serviceFeeName = 'Taxa de serviço', printing, company }: { order: OpsOrder; serviceFeeName?: string; printing?: TenantSettings['printing']; company?: TenantSettings['company'] }) {
+export function OrderReceipt({ order, serviceFeeName = 'Taxa de serviço', printing, company, logoUrl }: { order: OpsOrder; serviceFeeName?: string; printing?: TenantSettings['printing']; company?: TenantSettings['company']; logoUrl?: string | null }) {
   const discount = Number(order.discount ?? 0);
   const line = (label: string, value: string, strong = false) => <div className={`flex justify-between gap-4 ${strong ? 'text-base font-bold' : ''}`}><span>{label}</span><span>{value}</span></div>;
   const width = printing?.paper === 'A4' ? '210mm' : printing?.paper === '58mm' ? '58mm' : printing?.paper === '55mm' ? '55mm' : '80mm';
   const fontSize = 8 + (printing?.fontSize ?? 5);
   const companyLines = printing?.companyHeader && company ? [company.tradeName || company.legalName, company.document, [company.address, company.number, company.district, company.city, company.state].filter(Boolean).join(', '), company.phone].filter(Boolean) : [];
   return <section aria-hidden="true" className="hidden bg-white p-2 font-mono leading-snug text-black print:mx-auto print:block" style={{ width, fontSize: `${fontSize}px` }}>
+    {logoUrl && <img src={logoUrl} alt="" className="mx-auto mb-2 max-h-20 max-w-[60%] object-contain" />}
     {companyLines.length > 0 && <div className="mb-2 text-center">{companyLines.map((value, index) => <p key={`${index}-${value}`}>{value}</p>)}</div>}
     <h2 className="text-center text-base font-bold">Comprovante do pedido {orderTitle(order)}</h2>
     <p className="text-center">{order.code} · {new Date(order.createdAt).toLocaleString('pt-BR')}</p>

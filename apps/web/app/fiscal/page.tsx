@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import Link from '../../components/nav-link';
 import { ApiError, api, errorMessage, FiscalDocument, formatDateTime, formatMoney, ListResponse, Order, saveText } from '../../lib/api';
 import { useCan } from '../../lib/use-access';
@@ -9,6 +9,8 @@ import { AppShell, buttonClass, Field, Notice, panelClass, secondaryButtonClass,
 import { Badge, DataTable, EmptyState, PageHeader, Tabs, dangerButtonClass, textareaClass } from '../../components/ui';
 import { BatchResponse, EnvironmentBanner, FiscalStatusBadges, makePeriod, Modal, modelLabel, Period, PeriodFilter, setPeriodParams, useFiscalSettings, XmlFile, XmlModal } from '../../components/fiscal-common';
 import { environmentLabel, eventTypeLabel, fiscalStatusLabel, fiscalStatusTone, kindLabel, type FiscalEnvironment, type FiscalEvent } from '../../lib/types-fiscal';
+import { brandLogoKind, brandPlacementOn } from '../../lib/settings-helpers';
+import type { SettingsResponse } from '../../lib/settings';
 
 type Kind = 'NFCE' | 'NFE';
 type TabKey = 'emit' | 'documents' | 'numbering';
@@ -48,6 +50,18 @@ const docNumber = (doc: { kind: string; number?: string | null; series?: string 
 
 export default function FiscalPage() {
   const { settings, error: settingsError } = useFiscalSettings();
+  const [fiscalLogoUrl, setFiscalLogoUrl] = useState<string | null>(null);
+  useEffect(() => {
+    let active = true;
+    api<SettingsResponse>('/settings').then(async result => {
+      if (!brandPlacementOn(result.settings.branding, 'FISCAL')) return;
+      const kind = brandLogoKind('FISCAL', result.storeImages);
+      if (!kind) return;
+      const image = await api<{ dataUrl: string }>(`/settings/store-image/${kind}`);
+      if (active) setFiscalLogoUrl(image.dataUrl);
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, []);
   const [tab, setTab] = useState<TabKey>('emit');
   const [notice, setNotice] = useState<NoticeState>(null);
   const fail = (e: unknown, fallback: string) => setNotice({ text: errorMessage(e, fallback), kind: 'error' });
@@ -370,7 +384,7 @@ export default function FiscalPage() {
       {!canEditNumbering && <p className="mt-3 text-sm text-slate-500">Seu perfil não pode alterar a numeração.</p>}
     </section>}
 
-    {preview && <DanfePreview preview={preview} onClose={() => setPreview(null)} onTransmit={() => void emit()} busy={busy} />}
+    {preview && <DanfePreview preview={preview} logoUrl={fiscalLogoUrl} onClose={() => setPreview(null)} onTransmit={() => void emit()} busy={busy} />}
     {xmlView && <XmlModal file={xmlView} onClose={() => setXmlView(null)} />}
   </AppShell>;
 }
@@ -393,7 +407,7 @@ function HistoryList({ state, onXml }: { state: FiscalEvent[] | 'loading' | stri
 const printCss = '@media print { body * { visibility: hidden !important; } [role="dialog"] { position: static !important; overflow: visible !important; background: none !important; padding: 0 !important; } #danfe-print, #danfe-print * { visibility: visible !important; } #danfe-print { position: absolute; left: 0; top: 0; width: 100%; margin: 0; box-shadow: none; } }';
 const money = (value?: string | number | null) => formatMoney(value ?? 0);
 
-function DanfePreview({ preview, onClose, onTransmit, busy }: { preview: Preview; onClose: () => void; onTransmit: () => void; busy: boolean }) {
+function DanfePreview({ preview, logoUrl, onClose, onTransmit, busy }: { preview: Preview; logoUrl?: string | null; onClose: () => void; onTransmit: () => void; busy: boolean }) {
   const { issuer, document: doc } = preview;
   const customer = doc.customer;
   const address = customer?.address;
@@ -404,7 +418,7 @@ function DanfePreview({ preview, onClose, onTransmit, busy }: { preview: Preview
     <div className="relative overflow-hidden text-xs text-slate-900">
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 flex items-center justify-center"><span className="-rotate-[30deg] select-none whitespace-nowrap text-4xl font-black uppercase tracking-widest text-red-500/20 sm:text-6xl">Sem valor fiscal — pré-visualização</span></div>
       <div className="grid grid-cols-3 border border-slate-400">
-        <div className="col-span-2 p-2"><p className="text-sm font-bold">{issuer.legalName || '—'}</p>{issuer.tradeName && <p>{issuer.tradeName}</p>}<p>{[issuer.street, issuer.number, issuer.district].filter(Boolean).join(', ')} — {issuer.city}/{issuer.uf} · CEP {issuer.cep}</p><p>CNPJ {issuer.cnpj || '—'} · IE {issuer.stateRegistration || '—'}</p></div>
+        <div className="col-span-2 p-2">{logoUrl && <img src={logoUrl} alt="" className="mb-1 max-h-16 max-w-[160px] object-contain" />}<p className="text-sm font-bold">{issuer.legalName || '—'}</p>{issuer.tradeName && <p>{issuer.tradeName}</p>}<p>{[issuer.street, issuer.number, issuer.district].filter(Boolean).join(', ')} — {issuer.city}/{issuer.uf} · CEP {issuer.cep}</p><p>CNPJ {issuer.cnpj || '—'} · IE {issuer.stateRegistration || '—'}</p></div>
         <div className="border-l border-slate-400 p-2 text-center"><p className="text-sm font-bold">DANFE{preview.kind === 'NFCE' ? ' NFC-e' : ''}</p><p>{kindLabel[preview.kind]}</p><p className="mt-1 font-semibold">Nº {doc.number} · Série {doc.series}</p><p>{environmentLabel[preview.environment]}</p></div>
       </div>
       <div className="grid grid-cols-2 border-x border-b border-slate-400"><p className="p-2"><span className="font-semibold">Natureza da operação:</span> {doc.nature || '—'}</p><p className="border-l border-slate-400 p-2"><span className="font-semibold">Finalidade:</span> {finalityLabel[doc.finality ?? '1'] ?? doc.finality}</p></div>

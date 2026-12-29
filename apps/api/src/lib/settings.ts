@@ -87,7 +87,14 @@ export const SETTINGS_SECTIONS = {
     // Order of the categories on the menu (category ids, first to last); categories not listed follow in alphabetical order.
     categoryOrder: z.array(z.string().uuid()).max(200).default([]),
   }),
+  // Where the restaurant logo shows up. Each placement can be turned off on its own; the PDV can also keep the RM robot mascot instead of the logo.
+  branding: z.object({
+    logoOnPdv: z.boolean().default(true), logoOnReceipt: z.boolean().default(true), logoOnFiscal: z.boolean().default(true),
+    logoOnStore: z.boolean().default(true), logoOnMenu: z.boolean().default(true), logoOnLink: z.boolean().default(true),
+  }),
   pdv: z.object({
+    // CLASSIC keeps the original PDV screen; PREMIUM loads the Black Gold layout. Both share the same sales engine and data.
+    model: z.enum(['CLASSIC', 'PREMIUM']).default('CLASSIC'), identity: z.enum(['ROBOT', 'LOGO']).default('ROBOT'),
     layout: z.enum(['FOOD', 'RETAIL']).default('FOOD'), side: z.enum(['LEFT', 'RIGHT']).default('LEFT'),
     orderMode: z.boolean().default(true), saleMode: z.boolean().default(true), whatsappNotify: z.boolean().default(true), autoRegisterCustomer: z.boolean().default(true),
     tableControl: z.enum(['TABLES', 'TABS', 'TABLES_AND_TABS', 'TABLES_AND_ORDERS']).default('TABLES_AND_TABS'),

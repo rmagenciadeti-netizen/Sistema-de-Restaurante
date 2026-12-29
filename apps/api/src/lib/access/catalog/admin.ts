@@ -38,8 +38,8 @@ export const admin = mod('admin', 'Administração', '⚙️', [
     feat('network', 'Rede de unidades e comparativos', { screens: ['/network'], description: 'Comparação e consolidado entre unidades.' }, {
       view: [FIN], query: { legacy: FIN, routes: ['GET /network/comparison', 'GET /units/compare'], label: 'Ver o consolidado de todas as unidades' },
     }),
-    feat('settings.company', 'Dados da empresa, horários e agendamento', { screens: ['/settings', '/settings?tab=company', '/settings?tab=hours', '/schedule-settings'] }, {
-      view: [ALL], configure: [MGMT, 'PUT /settings/company', 'PUT /settings/hours', 'PUT /settings/scheduling'],
+    feat('settings.company', 'Dados da empresa, horários, logotipos e agendamento', { screens: ['/settings', '/settings?tab=company', '/settings?tab=branding', '/settings?tab=hours', '/schedule-settings'] }, {
+      view: [ALL], configure: [MGMT, 'PUT /settings/company', 'PUT /settings/branding', 'PUT /settings/hours', 'PUT /settings/scheduling'],
     }),
     feat('settings.layout', 'Personalização do sistema (menus e aparência padrão)', { screens: ['/settings?tab=menuLayout'] }, {
       view: [ALL], configure: [MGMT, 'PUT /settings/menuLayout', 'PUT /settings/appearance'],

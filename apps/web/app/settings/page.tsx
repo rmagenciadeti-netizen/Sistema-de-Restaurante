@@ -3,7 +3,7 @@
 import { Suspense, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { AppShell, buttonClass, Notice, panelClass } from '../../components/app-shell';
-import { FinancialSection, FulfillmentSection, HoursSection, CompanySection, MenuLayoutSection, OrderStatusesSection, OrdersSection, PdvSection, PrintingSection, ProductsSection, ScaleSection, StoreSection, TicketSection } from '../../components/settings-sections';
+import { BrandingSection, FinancialSection, FulfillmentSection, HoursSection, CompanySection, MenuLayoutSection, OrderStatusesSection, OrdersSection, PdvSection, PrintingSection, ProductsSection, ScaleSection, StoreSection, TicketSection } from '../../components/settings-sections';
 import { AppearancePanel } from '../../components/appearance-panel';
 import { FiscalSettingsPanel } from '../../components/fiscal-settings-panel';
 import { PageHeader, SideTabs } from '../../components/ui';
@@ -23,6 +23,7 @@ const tabs: Tab[] = [
   { key: 'hours', label: 'Horário de funcionamento', icon: '🕒', title: 'Horário de funcionamento' },
   { key: 'fulfillment', label: 'Controle de entrega/retirada', icon: '🛵', title: 'Controle de entrega e retirada' },
   { key: 'store', label: 'Loja', icon: '🛍️', title: 'Loja virtual' },
+  { key: 'branding', label: 'Logotipos e identidade', icon: '🏷️', title: 'Logotipos e identidade visual' },
   { key: 'products', label: 'Produtos', icon: '🍔', title: 'Produtos' },
   { key: 'orders', label: 'Pré-venda', icon: '🧾', title: 'Pré-venda e numeração de pedidos' },
   { key: 'pdv', label: 'PDV', icon: '🖥️', title: 'PDV (ponto de venda)' },
@@ -92,6 +93,7 @@ function SettingsContent() {
       case 'hours': return <HoursSection value={draft.hours} disabled={disabled} onChange={change => patch('hours', change)} />;
       case 'fulfillment': return <FulfillmentSection value={draft.fulfillment} disabled={disabled} onChange={change => patch('fulfillment', change)} />;
       case 'store': return <StoreSection value={draft.store} disabled={disabled} onChange={change => patch('store', change)} />;
+      case 'branding': return <BrandingSection value={draft.branding} disabled={disabled} onChange={change => patch('branding', change)} />;
       case 'products': return <ProductsSection value={draft.products} disabled={disabled} onChange={change => patch('products', change)} />;
       case 'orders': return <OrdersSection value={draft.orders} disabled={disabled} onChange={change => patch('orders', change)} />;
       case 'pdv': return <PdvSection value={draft.pdv} disabled={disabled} onChange={change => patch('pdv', change)} orderStatuses={draft.orderStatuses} password={{ hasPassword: hasAdminPassword, canManage: can('settings.security:configure'), busy: passwordBusy, onSet: setAdminPassword }} />;

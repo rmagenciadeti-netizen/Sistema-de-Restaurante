@@ -77,6 +77,29 @@ export const replaceDaySlots = (slots: Slot[], day: number, next: Slot[]): Slot[
 export const invalidSlots = (slots: Slot[]) => slots.filter(slot => !slot.start || !slot.end || slot.start >= slot.end);
 export const slotSummary = (slots: Slot[]) => (slots.length === 0 ? 'Sem horários' : slots.map(slot => `${slot.start}–${slot.end}`).join(' · '));
 
+export type PdvModel = 'CLASSIC' | 'PREMIUM';
+export type BrandLogoRole = 'PDV' | 'RECEIPT' | 'FISCAL';
+export type BrandPlacement = 'PDV' | 'RECEIPT' | 'FISCAL' | 'STORE' | 'MENU' | 'LINK';
+
+// Which PDV screen the establishment loads. Anything other than PREMIUM keeps the original PDV (safe default for older settings).
+export function pdvModelOf(settings: { pdv?: { model?: string | null } | null } | null | undefined): PdvModel {
+  return settings?.pdv?.model === 'PREMIUM' ? 'PREMIUM' : 'CLASSIC';
+}
+
+// Image kind used for a logo slot: the slot's own image when uploaded, else the store logo, else none.
+export function brandLogoKind(role: BrandLogoRole, images: Partial<Record<string, number>> | null | undefined): string | null {
+  const specific = `${role}_LOGO`;
+  if (images?.[specific]) return specific;
+  return images?.LOGO ? 'LOGO' : null;
+}
+
+const PLACEMENT_KEYS: Record<BrandPlacement, 'logoOnPdv' | 'logoOnReceipt' | 'logoOnFiscal' | 'logoOnStore' | 'logoOnMenu' | 'logoOnLink'> = {
+  PDV: 'logoOnPdv', RECEIPT: 'logoOnReceipt', FISCAL: 'logoOnFiscal', STORE: 'logoOnStore', MENU: 'logoOnMenu', LINK: 'logoOnLink',
+};
+export function brandPlacementOn(branding: Partial<Record<string, boolean>> | null | undefined, placement: BrandPlacement): boolean {
+  return branding?.[PLACEMENT_KEYS[placement]] !== false;
+}
+
 export type MenuLayoutFile = { app: 'rm-restaurant'; kind: 'menu-layout'; version: 1; hidden: string[] };
 export const serializeMenuLayout = (hidden: string[]) => JSON.stringify({ app: 'rm-restaurant', kind: 'menu-layout', version: 1, hidden } satisfies MenuLayoutFile, null, 2);
 
