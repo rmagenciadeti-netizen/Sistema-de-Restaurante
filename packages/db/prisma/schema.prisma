@@ -3599,3 +3599,46 @@ model PermissionChangeLog {
   @@index([tenantId, permissionKey, createdAt])
   @@index([actorUserId, createdAt])
 }
+
+// Outbound webhooks for partners: each endpoint receives signed events (HMAC-SHA256) with idempotent event ids, retries and delivery history.
+model WebhookEndpoint {
+  id              String            @id @default(uuid())
+  tenantId        String
+  url             String
+  secretSealed    String
+  events          String[]          @default([])
+  description     String?
+  active          Boolean           @default(true)
+  failureCount    Int               @default(0)
+  lastDeliveryAt  DateTime?
+  lastStatusCode  Int?
+  createdByUserId String?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+  deliveries      WebhookDelivery[]
+
+  @@index([tenantId, active])
+}
+
+model WebhookDelivery {
+  id             String          @id @default(uuid())
+  tenantId       String
+  endpointId     String
+  endpoint       WebhookEndpoint @relation(fields: [endpointId], references: [id], onDelete: Cascade)
+  eventType      String
+  eventId        String
+  payload        Json
+  status         String          @default("PENDING")
+  attempts       Int             @default(0)
+  maxAttempts    Int             @default(6)
+  nextAttemptAt  DateTime        @default(now())
+  lastAttemptAt  DateTime?
+  lastStatusCode Int?
+  lastError      String?
+  deliveredAt    DateTime?
+  createdAt      DateTime        @default(now())
+
+  @@unique([endpointId, eventId])
+  @@index([tenantId, createdAt])
+  @@index([status, nextAttemptAt])
+}

@@ -9,6 +9,7 @@ import { serializable } from '../lib/serializable';
 import { emitForSellerOrderLater } from '../lib/seller-fiscal';
 import { requireAuth, requireTenant } from '../middleware/auth';
 import { CASH_ROLES, FINANCE_ROLES, requireRoles } from '../lib/permissions';
+import { notifyWebhookEvent } from './webhooks';
 
 export const cashRoutes = Router();
 cashRoutes.use(requireAuth, requireTenant, requireRoles(...CASH_ROLES));
@@ -91,6 +92,7 @@ cashRoutes.post('/payments', async (req, res, next) => {
     });
     if (result.error !== undefined) return res.status(result.status).json({ message: result.error });
     emitForSellerOrderLater(tenantId!, result.payment.orderId, userId);
+    notifyWebhookEvent(tenantId!, 'payment.confirmed', { paymentId: result.payment.id, orderId: result.payment.orderId, amount: Number(result.payment.amount), method: result.payment.method, methodLabel: result.payment.methodLabel, paidAt: result.payment.paidAt });
     return res.status(201).json(result);
   } catch (error) { return next(error); }
 });
@@ -109,13 +111,14 @@ cashRoutes.post('/payments/:id/refund', requireRoles(...FINANCE_ROLES), async (r
       if (!payment) return false;
       // A card/PIX payment taken through TEF is only reversed by the provider (POST /tef/transactions/:id/cancel); flipping the books alone would leave the money charged.
       if (await tx.tefTransaction.findFirst({ where: { paymentId: payment.id, status: 'APPROVED' }, select: { id: true } })) return 'tef' as const;
-      await tx.payment.update({ where: { id: payment.id }, data: { status: PaymentStatus.REFUNDED } });
+      const refundedPayment = await tx.payment.update({ where: { id: payment.id }, data: { status: PaymentStatus.REFUNDED } });
       if (payment.orderId) await syncPromissory(tx, tenantId!, payment.orderId, 'refund');
       await tx.auditLog.create({ data: { tenantId: tenantId!, actorUserId: userId, action: 'PAYMENT_REFUNDED', entityType: 'Payment', entityId: payment.id } });
-      return true;
+      return refundedPayment;
     });
     if (refunded === 'tef') return res.status(409).json({ message: 'Este pagamento foi feito por TEF: cancele a transação TEF para estornar no provedor.' });
     if (!refunded) return res.status(409).json({ message: 'Only confirmed payments of this tenant can be refunded' });
+    notifyWebhookEvent(tenantId!, 'payment.refunded', { paymentId: refunded.id, orderId: refunded.orderId, amount: Number(refunded.amount), method: refunded.method, methodLabel: refunded.methodLabel });
     return res.status(204).end();
   } catch (error) { return next(error); }
 });

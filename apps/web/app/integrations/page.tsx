@@ -16,6 +16,7 @@ import dynamic from 'next/dynamic';
 
 const TefPanel = dynamic(() => import('../../components/tef/tef-panel').then(module => module.TefPanel), { loading: () => <PanelSkeleton lines={5} /> });
 const MarketplaceCredentialsPanel = dynamic(() => import('../../components/integrations/marketplace-credentials').then(module => module.MarketplaceCredentialsPanel), { loading: () => <PanelSkeleton lines={5} /> });
+const WebhooksPanel = dynamic(() => import('../../components/integrations/webhooks-panel').then(module => module.WebhooksPanel), { loading: () => <PanelSkeleton lines={5} /> });
 const RmConnectPartnersPanel = dynamic(() => import('../../components/integrations/rm-connect-partners').then(module => module.RmConnectPartnersPanel), { loading: () => <PanelSkeleton lines={5} /> });
 const ChargesPanel = dynamic(() => import('../../components/integrations/charges-panel').then(module => module.ChargesPanel), { loading: () => <PanelSkeleton lines={5} /> });
 const IfoodPartnerPanel = dynamic(() => import('../../components/integrations/ifood-partner').then(module => module.IfoodPartnerPanel), { loading: () => <PanelSkeleton lines={5} /> });
@@ -498,6 +499,8 @@ function IntegrationsContent() {
             </form>
             <p className="mt-3 text-xs text-slate-400">A chave de entrada aparece uma única vez após a criação. Integrações de entrada são o canal dos ERPs/parceiros (RM Connect Bridge) — marketplaces com API oficial entram pelos adaptadores próprios.</p>
           </section>
+
+          <WebhooksPanel />
 
           <section className={`${panelClass} mb-6`}><h2 className="mb-4 text-lg font-semibold">Integrações ({items.length})</h2><div className="grid gap-3 md:grid-cols-2">{items.map(item => <article key={item.id} className="rounded-lg border border-white/10 bg-white/[0.03] p-4"><div className="flex items-start justify-between gap-3"><div><h3 className="font-semibold">{item.name} <span className="text-xs font-normal text-slate-400">({item.provider})</span> <span className={`text-xs ${item.active ? 'text-emerald-300' : 'text-red-300'}`}>{item.active ? 'ativa' : 'inativa'}</span></h3><p className="mt-1 text-sm text-slate-400">Unidade: {unitName(item.unitId)} · último uso: {formatDateTime(item.lastUsedAt)}</p><p className="mt-1 break-all text-xs text-slate-500">POST {inboundUrl(item.provider)}</p></div><button className={secondaryButtonClass} onClick={() => void toggle(item)}>{item.active ? 'Desativar' : 'Ativar'}</button></div></article>)}</div>{items.length === 0 && <p className="text-slate-400">Nenhuma integração cadastrada.</p>}
             {created && <div className="mt-4 rounded-xl border border-emerald-400/30 bg-emerald-400/10 p-3 text-sm text-emerald-200">Integração <b>{created.name}</b> ({created.provider}) criada. Chave de entrada: <code className="break-all">{created.key}</code> — copie agora, ela não é exibida novamente. <button type="button" className={secondaryButtonClass} onClick={() => void copy(created.key, 'Chave de entrada')}>Copiar chave</button></div>}

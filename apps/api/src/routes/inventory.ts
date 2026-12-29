@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { requireAuth, requireTenant } from '../middleware/auth';
 import { serializable } from '../lib/serializable';
+import { notifyWebhookEvent } from './webhooks';
 import { allowRead, MANAGEMENT_ROLES, PRODUCTION_ROLES, requireRoles } from '../lib/permissions';
 import { earliestExpiry, expiryState, suggestPurchase } from '../lib/stock-planning';
 
@@ -62,6 +63,7 @@ inventoryRoutes.post('/ingredients/:id/movements', async (req, res, next) => {
       const movement = await tx.stockMovement.create({ data: { tenantId, unitId: ingredient.unitId ?? req.auth!.unitId, ingredientId: ingredient.id, type: parsed.data.type as StockMovementType, quantity: signed, unitCost: parsed.data.unitCost, note: parsed.data.note, reason, actorUserId: req.auth!.userId } });
       return { ingredient: updatedIngredient, movement };
     });
+    notifyWebhookEvent(tenantId, 'stock.changed', { ingredientId: result.ingredient.id, movementId: result.movement.id, type: result.movement.type, quantity: Number(result.movement.quantity), currentStock: Number(result.ingredient.currentStock), unitId: result.movement.unitId });
     return res.status(201).json(result);
   } catch (error) { if (error instanceof Error && error.message === 'INSUFFICIENT_STOCK') return res.status(409).json({ message: 'Movement would make stock negative' }); return next(error); }
 });

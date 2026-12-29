@@ -310,6 +310,7 @@
   "fiscal.xmls:query": "XMLs fiscais — Consultar",
   "fiscal.xmls:view": "XMLs fiscais — Visualizar",
   "integrations.api:configure": "Marketplaces e API — Configurar",
+  "integrations.api:delete": "Marketplaces e API — Excluir",
   "integrations.api:edit": "Marketplaces e API — Editar",
   "integrations.api:query": "Marketplaces e API — Consultar",
   "integrations.api:register": "Marketplaces e API — Cadastrar",

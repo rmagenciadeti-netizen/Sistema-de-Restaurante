@@ -173,6 +173,9 @@
     },
     {
      "label": "Lançamentos sem extrato"
+    },
+    {
+     "label": "Divergências"
     }
    ],
    "buttons": []
@@ -3285,6 +3288,12 @@
      "label": "Inativo"
     },
     {
+     "label": "Modelo do PDV"
+    },
+    {
+     "label": "Identidade visual do PDV"
+    },
+    {
      "label": "Layout do PDV"
     },
     {
@@ -3391,6 +3400,30 @@
     },
     {
      "label": "Rodapé dos comprovantes"
+    },
+    {
+     "label": "PDV",
+     "hint": "Cabeçalho e área de identidade do novo PDV (quando a identidade for a logo)."
+    },
+    {
+     "label": "Nota fiscal",
+     "hint": "DANFE e representações impressas de NFC-e/NF-e."
+    },
+    {
+     "label": "Cupom",
+     "hint": "Cabeçalho do cupom não fiscal."
+    },
+    {
+     "label": "Loja virtual",
+     "hint": "Identificação da loja online."
+    },
+    {
+     "label": "Cardápio virtual",
+     "hint": "Cabeçalho do cardápio digital acessado pelo cliente."
+    },
+    {
+     "label": "Link virtual",
+     "hint": "Páginas públicas abertas pelos links da loja e do cardápio."
     }
    ],
    "buttons": [
@@ -3400,7 +3433,8 @@
     "Mostrar todos",
     "Remover",
     "Gerar outra",
-    "Remover senha"
+    "Remover senha",
+    "Tentar novamente"
    ]
   },
   {
@@ -3573,6 +3607,24 @@
    ],
    "fields": [
     {
+     "label": "Canal de venda"
+    },
+    {
+     "label": "Vendedor"
+    },
+    {
+     "label": "Forma de pagamento"
+    },
+    {
+     "label": "Formas de pagamento"
+    },
+    {
+     "label": "Valor recebido"
+    },
+    {
+     "label": "Cobrança PIX no terminal"
+    },
+    {
      "label": "Ações do PDV"
     },
     {
@@ -3606,9 +3658,6 @@
      "label": "Resumo do pedido"
     },
     {
-     "label": "Canal de venda"
-    },
-    {
      "label": "Unidade"
     },
     {
@@ -3622,9 +3671,6 @@
     },
     {
      "label": "Itens do carrinho"
-    },
-    {
-     "label": "Vendedor"
     },
     {
      "label": "Telefone ou nome"
@@ -3648,16 +3694,43 @@
      "label": "Data e hora"
     },
     {
-     "label": "Forma de pagamento"
+     "label": "Navegação do sistema"
     },
     {
-     "label": "Formas de pagamento"
+     "label": "Fechar menu"
     },
     {
-     "label": "Valor recebido"
+     "label": "Abrir menu"
     },
     {
-     "label": "Cobrança PIX no terminal"
+     "label": "Módulos"
+    },
+    {
+     "label": "Configurações do PDV"
+    },
+    {
+     "label": "Recarregar produtos e configurações"
+    },
+    {
+     "label": "Sair do sistema"
+    },
+    {
+     "label": "Identidade e status do PDV"
+    },
+    {
+     "label": "Filtros rápidos"
+    },
+    {
+     "label": "Carregando produtos"
+    },
+    {
+     "label": "Meu pedido"
+    },
+    {
+     "label": "Operações da venda"
+    },
+    {
+     "label": "Mascote RM Restaurant"
     },
     {
      "label": "Operação de balcão"
@@ -3685,17 +3758,22 @@
     }
    ],
    "buttons": [
+    "Adicionar ao carrinho",
     "🖨️",
     "Adicionar",
     "Imprimir ticket de retirada",
-    "Adicionar ao carrinho",
+    "Ticket de retirada",
+    "Tentar novamente",
     "Fechar",
     "Cancelar",
+    "Trocar",
+    "Voltar",
     "Limpar busca e filtros",
     "Limpar",
-    "Trocar",
     "Gerar venda",
-    "Voltar",
+    "Todos",
+    "Favoritos",
+    "Adicionar produtos",
     "Atualizar",
     "Cancelar cobrança",
     "Copiar código",
@@ -4969,6 +5047,12 @@
      "label": "Inativo"
     },
     {
+     "label": "Modelo do PDV"
+    },
+    {
+     "label": "Identidade visual do PDV"
+    },
+    {
      "label": "Layout do PDV"
     },
     {
@@ -5075,6 +5159,30 @@
     },
     {
      "label": "Rodapé dos comprovantes"
+    },
+    {
+     "label": "PDV",
+     "hint": "Cabeçalho e área de identidade do novo PDV (quando a identidade for a logo)."
+    },
+    {
+     "label": "Nota fiscal",
+     "hint": "DANFE e representações impressas de NFC-e/NF-e."
+    },
+    {
+     "label": "Cupom",
+     "hint": "Cabeçalho do cupom não fiscal."
+    },
+    {
+     "label": "Loja virtual",
+     "hint": "Identificação da loja online."
+    },
+    {
+     "label": "Cardápio virtual",
+     "hint": "Cabeçalho do cardápio digital acessado pelo cliente."
+    },
+    {
+     "label": "Link virtual",
+     "hint": "Páginas públicas abertas pelos links da loja e do cardápio."
     }
    ],
    "buttons": [
@@ -5084,7 +5192,8 @@
     "Mostrar todos",
     "Remover",
     "Gerar outra",
-    "Remover senha"
+    "Remover senha",
+    "Tentar novamente"
    ]
   },
   {
@@ -5165,6 +5274,7 @@
     "Horário de funcionamento",
     "Controle de entrega/retirada",
     "Loja",
+    "Logotipos e identidade",
     "Produtos",
     "Pré-venda",
     "PDV",
@@ -5286,6 +5396,12 @@
      "label": "Inativo"
     },
     {
+     "label": "Modelo do PDV"
+    },
+    {
+     "label": "Identidade visual do PDV"
+    },
+    {
      "label": "Layout do PDV"
     },
     {
@@ -5392,6 +5508,30 @@
     },
     {
      "label": "Rodapé dos comprovantes"
+    },
+    {
+     "label": "PDV",
+     "hint": "Cabeçalho e área de identidade do novo PDV (quando a identidade for a logo)."
+    },
+    {
+     "label": "Nota fiscal",
+     "hint": "DANFE e representações impressas de NFC-e/NF-e."
+    },
+    {
+     "label": "Cupom",
+     "hint": "Cabeçalho do cupom não fiscal."
+    },
+    {
+     "label": "Loja virtual",
+     "hint": "Identificação da loja online."
+    },
+    {
+     "label": "Cardápio virtual",
+     "hint": "Cabeçalho do cardápio digital acessado pelo cliente."
+    },
+    {
+     "label": "Link virtual",
+     "hint": "Páginas públicas abertas pelos links da loja e do cardápio."
     },
     {
      "label": "Pré-visualização"
@@ -5612,6 +5752,7 @@
     "Remover",
     "Gerar outra",
     "Remover senha",
+    "Tentar novamente",
     "Restaurar padrão original RM",
     "Usar o padrão do restaurante",
     "Adicionar",
