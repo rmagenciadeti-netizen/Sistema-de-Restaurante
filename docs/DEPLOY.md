@@ -89,3 +89,13 @@ Configuração aplicada em 02/12/2026 (Render › serviço › Settings; também
 
 ## 5. Rollback
 Render e Vercel: *Rollback* para o deploy anterior (código). Banco: as migrations são aditivas, então o código anterior continua compatível; para desfazer dados use o PITR do Supabase (restaurar para o horário anotado) ou o dump de `docs/BACKUP.md`.
+
+## 6. Incidente P3018 → login (resolução 29/12/2026)
+A migration `20261229123000_bank_credential_files` ficou registrada como **FAILED** no `_prisma_migrations` do Supabase de produção (erro `42P07`, "relation BankCredentialFile already exists"), bloqueando o `preDeployCommand` (`prisma migrate deploy`). Como o deploy da API na Render não concluía, a API continuava numa versão anterior (commit `1ee62e3`) que devolvia `tokenType: "Bearer"` no corpo, enquanto o frontend (Vercel) já estava na versão nova que espera sessão por cookie (`tokenType: "cookie"` + `rm_session`). Resultado: a API autenticava (200) mas o login no frontend falhava ("Resposta de autenticação inválida").
+
+**Correção aplicada (sem perda de dados):**
+1. A migration já é idempotente (`CREATE TABLE IF NOT EXISTS` + reconciliação de índice) e estava commitada no `main`.
+2. Recuperação do histórico no banco de produção: `prisma migrate resolve --rolled-back 20261229123000_bank_credential_files` seguido de `prisma migrate deploy` (re-executa a migration idempotente — renomeia o índice para `...service_environment_key`, adiciona `TaxRule.isCst`/`isClassTrib`), sem DROP/reset. `prisma migrate status` → "Database schema is up to date!".
+3. Teste real de autenticação confirmado: `POST /api/v1/auth/login` com credencial válida do ADMIN → `200` e usuário autenticado (sessão via cookie após o redeploy da API com o `main`).
+
+**Lições:** quando um deploy da Render falhar no `preDeployCommand`, a API fica numa versão defasada em relação ao frontend; conferir o commit em `/api/v1/health` vs o `HEAD` do `main` antes de culpar o código de login. O disparo do redeploy é feito com um push no `main` (autoDeploy) ou manualmente no painel da Render.
