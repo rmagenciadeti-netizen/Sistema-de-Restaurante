@@ -114,6 +114,9 @@ model Tenant {
   ddaBoletos            DdaBoleto[]
   partnerSetups         PartnerSetup[]
   bankConnections       BankConnection[]
+  bankProviderConfigs   BankProviderConfig[]
+  bankCredentialFiles   BankCredentialFile[]
+  bankOperationAccounts BankOperationAccount[]
   partnerSyncRuns       PartnerSyncRun[]
   profile               TenantProfile?
   commercialTerms       TenantCommercialTerms?
@@ -2945,9 +2948,87 @@ model BankConnection {
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
   tenant       Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  operationAccounts BankOperationAccount[]
 
   @@unique([tenantId, institution])
   @@index([tenantId, status])
+}
+
+// Central de Credenciamento Bancário — credenciais separadas por instituição, serviço e ambiente. Os valores são
+// selados (AES-256-GCM com propósito por instituição/serviço/ambiente) e nunca são devolvidos pela API.
+model BankProviderConfig {
+  id                   String    @id @default(uuid())
+  tenantId             String
+  institution          String
+  service              String
+  environment          String    // HOMOLOGATION | PRODUCTION
+  credentialsEnc       String?
+  credentialsUpdatedAt DateTime?
+  lastTestAt           DateTime?
+  lastTestOk           Boolean?
+  lastTestMessage      String?
+  lastTestLatencyMs    Int?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+  tenant               Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, institution, service, environment])
+  @@index([tenantId, institution])
+}
+
+// Arquivos de credenciamento bancário (certificados A1 .pfx/.p12 e afins) enviados pelo usuário.
+// O conteúdo binário fica selado (AES-256-GCM) e nunca é devolvido pela API; a API expõe só metadados e o status de validação.
+model BankCredentialFile {
+  id          String    @id @default(uuid())
+  tenantId    String
+  institution String
+  service     String
+  environment String    // HOMOLOGATION | PRODUCTION
+  fieldKey    String
+  fileName    String
+  extension   String
+  mimeType    String
+  sizeBytes   Int
+  sha256      String
+  contentEnc  String
+  status      String    // VALID | EXPIRING
+  validFrom   DateTime?
+  validTo     DateTime?
+  holder      String?
+  issuer      String?
+  serial      String?
+  cnpj        String?
+  icpBrasil   Boolean   @default(false)
+  keyMatches  Boolean   @default(false)
+  warnings    Json?
+  uploadedBy  String?
+  uploadedAt  DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  tenant      Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, institution, service, environment, fieldKey])
+  @@index([tenantId, institution])
+}
+
+// Conta escolhida para cada operação (extrato, extrato Pix, cobranças, pagamentos, boletos, conciliação...).
+// Cada operação usa UMA conta — movimentações de contas diferentes nunca são misturadas.
+model BankOperationAccount {
+  id                String         @id @default(uuid())
+  tenantId          String
+  operation         String
+  bankConnectionId  String
+  externalAccountId String
+  accountLabel      String?
+  agency            String?
+  accountNumber     String?
+  accountType       String?
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+  tenant            Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  bankConnection    BankConnection @relation(fields: [bankConnectionId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, operation])
+  @@index([tenantId, bankConnectionId])
 }
 
 // Cost and price-formation inputs per product. A null percentage/amount inherits the company default (Settings: products, profit and pricing sections).

@@ -134,7 +134,7 @@ export function AlertCenter() {
         </div>
       </div>)}
     </div>
-    <div className="fixed bottom-3 right-3 z-[60] print:hidden">
+    <div className="fixed bottom-3 right-3 z-[60] hidden print:hidden md:block">
       {(panelOpen || settingsOpen) && <div className="mb-2 w-[min(94vw,420px)] overflow-hidden rounded-2xl border border-brand-500/50 rm-chrome text-sm text-white shadow-2xl">
         {settingsOpen ? <div className="p-4">
           <div className="flex items-center justify-between"><strong className="text-brand-300">Sons dos alertas</strong><button type="button" aria-label="Fechar sons" className="rounded p-1 text-neutral-400 hover:bg-white/10 hover:text-white" onClick={() => setSettingsOpen(false)}>✕</button></div>

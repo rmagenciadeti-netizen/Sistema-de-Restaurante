@@ -6,5 +6,8 @@ const PUBLIC_PREFIXES = ['/login', '/forgot-password', '/reset-password', '/loja
 export const isPublicPath = (pathname: string) => PUBLIC_PREFIXES.some(prefix => pathname === prefix || pathname.startsWith(`${prefix}/`));
 
 // Screens that belong to the RM Painel Admin only: the restaurant app answers 404 for them (the API enforces MASTER_ADMIN regardless).
-const MASTER_ONLY_PREFIXES = ['/migrations', '/contracts', '/signatures'];
+const MASTER_ONLY_PREFIXES = [
+  '/migrations', '/contracts', '/signatures', '/platform-services', '/commercial', '/plans',
+  '/licenses', '/modules', '/homologations', '/companies', '/provisioning',
+];
 export const isMasterOnlyPath = (pathname: string) => MASTER_ONLY_PREFIXES.some(prefix => pathname === prefix || pathname.startsWith(`${prefix}/`));

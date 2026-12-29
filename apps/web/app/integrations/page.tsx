@@ -188,6 +188,16 @@ function IntegrationsContent() {
     return () => { stale = true; };
   }, []);
 
+  // Cada item do menu Conectividade aponta para /integrations?tab=… : navegar entre eles quando a página já
+  // está montada não recria o componente, então a aba precisa acompanhar a URL (o acesso direto por URL
+  // continua coberto pelo estado inicial). A área correspondente é levada à frente da tela.
+  useEffect(() => {
+    if (initialTab === 'api' || initialTab === 'payments' || initialTab === 'pos' || initialTab === 'tef') {
+      setTab(initialTab);
+      window.setTimeout(() => scrollTo('integrations-detail'), 80);
+    }
+  }, [initialTab]);
+
   async function load() {
     try {
       const [list, unitList] = await Promise.all([api<ListResponse<Integration>>('/integrations'), api<ListResponse<Unit>>('/units')]);
@@ -259,7 +269,7 @@ function IntegrationsContent() {
           <span aria-hidden="true" className="pointer-events-none absolute inset-x-4 bottom-0 h-px bg-gradient-to-r from-transparent via-amber-300/70 to-transparent" />
           <div className="relative z-10 min-w-0 text-right">
             <p className="whitespace-nowrap text-[26px] font-black italic leading-none tracking-tight lg:text-[30px]"><span className="text-amber-300">RM</span> <span className="text-white">Connect</span></p>
-            <p className="mt-1.5 whitespace-nowrap text-[9px] uppercase tracking-[0.14em] text-amber-100/55">Mais vendas. Mais agilidade. Mais resultado.</p>
+            <p className="mt-1.5 text-[9px] uppercase tracking-[0.14em] text-amber-100/55 sm:whitespace-nowrap">Mais vendas. Mais agilidade. Mais resultado.</p>
             <div className="mt-2 flex items-center justify-end gap-1.5 md:hidden">
               {['ifood', 'rappi', 'delivery-much', '99food'].map(slug => <BrandMark key={slug} provider={slug} size="sm" />)}
             </div>
@@ -377,11 +387,13 @@ function IntegrationsContent() {
           <GoldArrowCircle />
         </button>
       </section>
-      <div className="mb-6 flex flex-wrap items-center gap-2 text-[10px] uppercase tracking-wider text-amber-100/40">
-        <span className="font-bold">Também no RM Connect:</span>
-        <button type="button" onClick={() => openTab('payments')} className={rmLinkPill}>Adquirentes</button>
-        <button type="button" onClick={openHubs} className={rmLinkPill}>Hubs de entrega</button>
-        <span className="normal-case tracking-normal text-amber-100/35">Adquirentes (Stone, Cielo, Rede, Getnet, PagBank e afins) e hubs de entrega (Delivery Manager, Helpness, Primavera, MT, Nova e Happy) ficam nas abas e no catálogo completo.</span>
+      <div className="mb-6 space-y-1.5 text-[10px] uppercase tracking-wider text-amber-100/40">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="font-bold">Também no RM Connect:</span>
+          <button type="button" onClick={() => openTab('payments')} className={rmLinkPill}>Adquirentes</button>
+          <button type="button" onClick={openHubs} className={rmLinkPill}>Hubs de entrega</button>
+        </div>
+        <p className="max-w-3xl normal-case tracking-normal text-amber-100/35">Adquirentes (Stone, Cielo, Rede, Getnet, PagBank e afins) e hubs de entrega (Delivery Manager, Helpness, Primavera, MT, Nova e Happy) ficam nas abas e no catálogo completo.</p>
       </div>
       {/* Indicadores reais do RM Connect (origem: /rm-connect/overview) — preservados */}
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -440,7 +452,7 @@ function IntegrationsContent() {
                 return <div key={slug} className="flex min-w-0 items-center gap-2 rounded-xl bg-white/5 p-2 ring-1 ring-white/5">
                   <BrandMark provider={slug} size="sm" />
                   <div className="min-w-0">
-                    <p className="truncate text-[11px] font-bold text-white">{providerBrandFull(slug).label}</p>
+                    <p className="break-words text-[11px] font-bold leading-tight text-white">{providerBrandFull(slug).label}</p>
                     <p className={registered ? 'text-[10px] font-bold text-emerald-300' : 'text-[10px] text-amber-300'}>{registered ? 'Adaptador registrado' : 'A validar'}</p>
                   </div>
                 </div>;

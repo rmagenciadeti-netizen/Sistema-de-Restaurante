@@ -6,55 +6,47 @@
    "icon": "🏠"
   },
   {
-   "title": "Para seus clientes",
-   "icon": "🙂"
+   "title": "Central e Canais Digitais",
+   "icon": "🛰️"
   },
   {
-   "title": "Gerenciamento de produtos",
+   "title": "Operação",
+   "icon": "🍽️"
+  },
+  {
+   "title": "Produtos e Suprimentos",
    "icon": "📦"
   },
   {
-   "title": "Controle de entrega",
+   "title": "RM Delivery",
    "icon": "🛵"
   },
   {
-   "title": "Gerenciamento financeiro",
-   "icon": "💵"
+   "title": "Gestão Financeira",
+   "icon": "💰"
   },
   {
-   "title": "Integração",
-   "icon": "🔗"
+   "title": "Fiscal e Tributos",
+   "icon": "📄"
   },
   {
-   "title": "Comandas",
-   "icon": "🪑"
-  },
-  {
-   "title": "Movimento",
-   "icon": "🧾"
+   "title": "Relacionamento e Clientes",
+   "icon": "👑"
   },
   {
    "title": "RM INTELLIGENCE",
    "icon": "🧠"
   },
   {
-   "title": "Operação RM",
-   "icon": "🏁"
-  },
-  {
-   "title": "Relatórios",
+   "title": "Gestão e Resultados",
    "icon": "📊"
   },
   {
-   "title": "Cadastros",
-   "icon": "🗃️"
+   "title": "Conectividade",
+   "icon": "🔌"
   },
   {
-   "title": "Fiscal / Tributos",
-   "icon": "📄"
-  },
-  {
-   "title": "Configurações gerais",
+   "title": "Administração",
    "icon": "⚙️"
   }
  ],
@@ -125,7 +117,7 @@
    "menu": [
     {
      "label": "Auditoria",
-     "group": "Configurações gerais",
+     "group": "Administração",
      "href": "/audit"
     }
    ],
@@ -158,7 +150,7 @@
    "menu": [
     {
      "label": "Conciliação bancária",
-     "group": "Fiscal / Tributos",
+     "group": "Gestão Financeira",
      "href": "/bank-reconciliation"
     }
    ],
@@ -189,8 +181,8 @@
    "href": "/banking",
    "menu": [
     {
-     "label": "RM Conexão Bancária",
-     "group": "Gerenciamento financeiro",
+     "label": "RM Bancário",
+     "group": "Gestão Financeira",
      "href": "/banking"
     }
    ],
@@ -282,6 +274,15 @@
     },
     {
      "label": "Open Finance"
+    },
+    {
+     "label": "Credenciamento bancário por instituição"
+    },
+    {
+     "label": "Ambiente"
+    },
+    {
+     "label": "Serviços da instituição"
     }
    ],
    "buttons": [
@@ -289,6 +290,8 @@
     "Abrir extrato completo e importação →",
     "Ver contas",
     "Cadastrar conta",
+    "Configurar",
+    "Gerenciar credenciais / API",
     "Excluir",
     "Ir para o DDA ↓",
     "Ir para Open Finance ↓",
@@ -297,10 +300,47 @@
     "Confirmar pagamento",
     "Cancelar",
     "Revogar",
+    "Limpar credenciais",
+    "Gerenciar credenciais",
     "Salvando…",
     "Registrando…",
     "Registrar boleto no DDA",
-    "Iniciar fluxo de conexão"
+    "Iniciar fluxo de conexão",
+    "Salvar credenciais"
+   ]
+  },
+  {
+   "href": "/bi",
+   "menu": [
+    {
+     "label": "RM BI",
+     "group": "Gestão e Resultados",
+     "href": "/bi"
+    }
+   ],
+   "module": "reports",
+   "title": "RM BI",
+   "subtitle": null,
+   "tabs": [],
+   "fields": [
+    {
+     "label": "Vendas hoje"
+    },
+    {
+     "label": "Vendas no mês"
+    },
+    {
+     "label": "Ticket médio"
+    },
+    {
+     "label": "Clientes ativos"
+    },
+    {
+     "label": "Mascote RM Restaurant"
+    }
+   ],
+   "buttons": [
+    "Tentar novamente"
    ]
   },
   {
@@ -308,7 +348,7 @@
    "menu": [
     {
      "label": "Ajuste em massa",
-     "group": "Gerenciamento de produtos",
+     "group": "Produtos e Suprimentos",
      "href": "/bulk-adjust"
     }
    ],
@@ -351,7 +391,7 @@
    "menu": [
     {
      "label": "Transportadoras",
-     "group": "Cadastros",
+     "group": "RM Delivery",
      "href": "/carriers"
     }
    ],
@@ -391,7 +431,7 @@
    "menu": [
     {
      "label": "Caixa e pagamentos",
-     "group": "Gerenciamento financeiro",
+     "group": "Gestão Financeira",
      "href": "/cash"
     }
    ],
@@ -437,7 +477,7 @@
    "menu": [
     {
      "label": "Adicionais e combos",
-     "group": "Gerenciamento de produtos",
+     "group": "Produtos e Suprimentos",
      "href": "/catalog"
     }
    ],
@@ -523,7 +563,7 @@
    "menu": [
     {
      "label": "Categorias",
-     "group": "Gerenciamento de produtos",
+     "group": "Produtos e Suprimentos",
      "href": "/categories"
     }
    ],
@@ -548,7 +588,7 @@
    "menu": [
     {
      "label": "Exibição das categorias",
-     "group": "Gerenciamento de produtos",
+     "group": "Produtos e Suprimentos",
      "href": "/category-hours"
     }
    ],
@@ -591,8 +631,8 @@
    "href": "/comandas",
    "menu": [
     {
-     "label": "Controle de comandas",
-     "group": "Comandas",
+     "label": "Comandas",
+     "group": "Operação",
      "href": "/comandas"
     },
     {
@@ -636,15 +676,31 @@
    "href": "/command-center",
    "menu": [
     {
-     "label": "RM Central de Comando",
-     "group": "Início",
+     "label": "RM Central",
+     "group": "Central e Canais Digitais",
      "href": "/command-center"
+    },
+    {
+     "label": "Alertas e pendências",
+     "group": "Central e Canais Digitais",
+     "href": "/command-center?tab=alertas"
+    },
+    {
+     "label": "RM Autopilot",
+     "group": "Central e Canais Digitais",
+     "href": "/command-center?tab=autopilot"
     }
    ],
    "module": "command-center",
    "title": "RM Central de Comando",
    "subtitle": null,
    "tabs": [
+    "Todas",
+    "Críticas",
+    "Altas",
+    "Médias",
+    "Baixas",
+    "Informativas",
     "Hoje",
     "7 dias",
     "15 dias",
@@ -719,10 +775,37 @@
      "label": "Abrir Central"
     },
     {
+     "label": "Autopilot"
+    },
+    {
+     "label": "Regras ativas"
+    },
+    {
+     "label": "Alertas abertos"
+    },
+    {
+     "label": "Autopilot ligado",
+     "hint": "Ativa o monitoramento automático das regras selecionadas."
+    },
+    {
+     "label": "Serviços com atenção"
+    },
+    {
+     "label": "Última verificação"
+    },
+    {
+     "label": "Filtrar alertas por severidade"
+    },
+    {
+     "label": "Mascote RM Restaurant"
+    },
+    {
      "label": "Vendas dos últimos dias"
     }
    ],
-   "buttons": []
+   "buttons": [
+    "Tentar novamente"
+   ]
   },
   {
    "href": "/commercial",
@@ -943,7 +1026,7 @@
    "menu": [
     {
      "label": "Comissões",
-     "group": "Cadastros",
+     "group": "Gestão e Resultados",
      "href": "/commissions"
     }
    ],
@@ -1152,7 +1235,7 @@
    "menu": [
     {
      "label": "Contingências",
-     "group": "Fiscal / Tributos",
+     "group": "Fiscal e Tributos",
      "href": "/contingency"
     }
    ],
@@ -1367,7 +1450,7 @@
    "menu": [
     {
      "label": "Cupons de desconto",
-     "group": "Para seus clientes",
+     "group": "Relacionamento e Clientes",
      "href": "/coupons"
     }
    ],
@@ -1413,7 +1496,7 @@
    "menu": [
     {
      "label": "Entregadores",
-     "group": "Operação RM",
+     "group": "RM Delivery",
      "href": "/couriers"
     }
    ],
@@ -1458,8 +1541,8 @@
    "href": "/cover-events",
    "menu": [
     {
-     "label": "Couvert artístico",
-     "group": "Configurações gerais",
+     "label": "Eventos de couvert artístico",
+     "group": "Gestão e Resultados",
      "href": "/cover-events"
     }
    ],
@@ -1499,25 +1582,40 @@
    "href": "/crm",
    "menu": [
     {
-     "label": "Clientes VIP e fidelização",
-     "group": "Para seus clientes",
+     "label": "RM Experiência",
+     "group": "Relacionamento e Clientes",
      "href": "/crm"
     }
    ],
    "module": "marketing",
-   "title": "RM Cliente VIP",
-   "subtitle": "Segmentação automática pelo histórico real de pedidos concluídos, programa de fidelidade com extrato e resgate, e campanhas para quem autorizou comunicações.",
+   "title": "RM Experiência",
+   "subtitle": null,
    "tabs": [
-    "👑 Segmentos",
-    "🎁 Fidelidade",
-    "📣 Campanhas"
+    "Segmentos",
+    "Fidelidade",
+    "Campanhas"
    ],
    "fields": [
     {
-     "label": "RM Cliente VIP"
+     "label": "Clientes na base"
+    },
+    {
+     "label": "Gasto médio"
+    },
+    {
+     "label": "VIP"
+    },
+    {
+     "label": "Em risco"
+    },
+    {
+     "label": "RM Experiência"
     },
     {
      "label": "Buscar por nome ou telefone"
+    },
+    {
+     "label": "Mascote RM Restaurant"
     },
     {
      "label": "Programa de fidelidade ativo (pontos por compra concluída)"
@@ -1551,11 +1649,13 @@
     }
    ],
    "buttons": [
+    "Tentar novamente",
     "Salvar regras",
     "Buscar",
     "Gerar cupom",
     "Ajustar",
     "Voltar",
+    "Limpar filtros",
     "Exportar CSV",
     "Aguarde..."
    ]
@@ -1565,7 +1665,7 @@
    "menu": [
     {
      "label": "Correlação CST ICMS x Entrada",
-     "group": "Fiscal / Tributos",
+     "group": "Fiscal e Tributos",
      "href": "/cst-map"
     }
    ],
@@ -1602,7 +1702,7 @@
    "menu": [
     {
      "label": "Cadastro de clientes",
-     "group": "Para seus clientes",
+     "group": "Relacionamento e Clientes",
      "href": "/customers"
     }
    ],
@@ -1781,8 +1881,8 @@
    "href": "/delivery",
    "menu": [
     {
-     "label": "RM Delivery — Central de Delivery",
-     "group": "Operação RM",
+     "label": "RM Delivery",
+     "group": "RM Delivery",
      "href": "/delivery"
     }
    ],
@@ -1854,7 +1954,7 @@
    "menu": [
     {
      "label": "Downloads",
-     "group": "Configurações gerais",
+     "group": "Administração",
      "href": "/downloads"
     }
    ],
@@ -1882,16 +1982,31 @@
    "href": "/employees",
    "menu": [
     {
-     "label": "Funcionários",
-     "group": "Cadastros",
+     "label": "RM Pessoas",
+     "group": "Gestão e Resultados",
      "href": "/employees"
     }
    ],
    "module": "employees",
-   "title": "Funcionários",
+   "title": "RM Pessoas",
    "subtitle": null,
    "tabs": [],
    "fields": [
+    {
+     "label": "Colaboradores"
+    },
+    {
+     "label": "Ativos"
+    },
+    {
+     "label": "Escalas em aberto"
+    },
+    {
+     "label": "Unidades"
+    },
+    {
+     "label": "Buscar colaborador"
+    },
     {
      "label": "Nome completo"
     },
@@ -1903,29 +2018,38 @@
     },
     {
      "label": "E-mail"
+    },
+    {
+     "label": "Unidade"
+    },
+    {
+     "label": "Mascote RM Restaurant"
     }
    ],
    "buttons": [
-    "Cadastrar"
+    "Tentar novamente",
+    "Limpar busca",
+    "Cadastrando…",
+    "Cadastrar colaborador"
    ]
   },
   {
    "href": "/financial",
    "menu": [
     {
+     "label": "RM Financeiro",
+     "group": "Gestão Financeira",
+     "href": "/financial"
+    },
+    {
      "label": "Contas a pagar",
-     "group": "Gerenciamento financeiro",
+     "group": "Gestão Financeira",
      "href": "/financial?type=EXPENSE"
     },
     {
      "label": "Contas a receber",
-     "group": "Gerenciamento financeiro",
+     "group": "Gestão Financeira",
      "href": "/financial?type=INCOME"
-    },
-    {
-     "label": "Visão geral do financeiro",
-     "group": "Gerenciamento financeiro",
-     "href": "/financial"
     }
    ],
    "module": "financial",
@@ -1967,12 +2091,12 @@
    "menu": [
     {
      "label": "Categorias (Contas a pagar)",
-     "group": "Gerenciamento financeiro",
+     "group": "Gestão Financeira",
      "href": "/financial-categories?type=EXPENSE"
     },
     {
      "label": "Categorias (Contas a receber)",
-     "group": "Gerenciamento financeiro",
+     "group": "Gestão Financeira",
      "href": "/financial-categories?type=INCOME"
     }
    ],
@@ -2009,7 +2133,7 @@
    "menu": [
     {
      "label": "Documentos fiscais",
-     "group": "Fiscal / Tributos",
+     "group": "Fiscal e Tributos",
      "href": "/fiscal"
     }
    ],
@@ -2155,7 +2279,7 @@
    "menu": [
     {
      "label": "XMLs",
-     "group": "Fiscal / Tributos",
+     "group": "Fiscal e Tributos",
      "href": "/fiscal-xmls"
     }
    ],
@@ -2240,14 +2364,14 @@
    "href": "/history",
    "menu": [
     {
-     "label": "Histórico de comandas",
-     "group": "Comandas",
-     "href": "/history?channel=TABLE"
+     "label": "Histórico de vendas/pedidos",
+     "group": "Operação",
+     "href": "/history"
     },
     {
-     "label": "Histórico de vendas/pedidos",
-     "group": "Movimento",
-     "href": "/history"
+     "label": "Histórico de comandas",
+     "group": "Operação",
+     "href": "/history?channel=TABLE"
     }
    ],
    "module": "pos",
@@ -2327,19 +2451,19 @@
    "href": "/integrations",
    "menu": [
     {
+     "label": "RM Integrações",
+     "group": "Conectividade",
+     "href": "/integrations"
+    },
+    {
      "label": "Integração PIX",
-     "group": "Integração",
+     "group": "Conectividade",
      "href": "/integrations?tab=payments"
     },
     {
      "label": "Integração POS",
-     "group": "Integração",
+     "group": "Conectividade",
      "href": "/integrations?tab=pos"
-    },
-    {
-     "label": "Marketplaces e API",
-     "group": "Integração",
-     "href": "/integrations"
     }
    ],
    "module": "integrations",
@@ -2400,6 +2524,11 @@
   {
    "href": "/intelligence",
    "menu": [
+    {
+     "label": "RM Inteligência",
+     "group": "RM INTELLIGENCE",
+     "href": "/intelligence"
+    },
     {
      "label": "RM Assistente",
      "group": "RM INTELLIGENCE",
@@ -2530,7 +2659,7 @@
    "menu": [
     {
      "label": "Estoque e fichas",
-     "group": "Gerenciamento de produtos",
+     "group": "Produtos e Suprimentos",
      "href": "/inventory"
     }
    ],
@@ -2628,8 +2757,8 @@
    "href": "/kds",
    "menu": [
     {
-     "label": "RM KDS — Painel de Produção",
-     "group": "Operação RM",
+     "label": "RM Cozinha (Produção)",
+     "group": "Operação",
      "href": "/kds"
     }
    ],
@@ -2873,6 +3002,11 @@
    "href": "/monitor",
    "menu": [
     {
+     "label": "Pedidos em tempo real",
+     "group": "Operação",
+     "href": "/monitor"
+    },
+    {
      "label": "Pedidos",
      "group": "Acesso rápido",
      "href": "/monitor"
@@ -2944,7 +3078,7 @@
    "menu": [
     {
      "label": "Naturezas de operação",
-     "group": "Fiscal / Tributos",
+     "group": "Fiscal e Tributos",
      "href": "/natures"
     }
    ],
@@ -3006,7 +3140,7 @@
    "menu": [
     {
      "label": "Rede de unidades",
-     "group": "Cadastros",
+     "group": "Gestão e Resultados",
      "href": "/network"
     }
    ],
@@ -3047,7 +3181,7 @@
    "menu": [
     {
      "label": "Status dos pedidos",
-     "group": "Configurações gerais",
+     "group": "Administração",
      "href": "/order-statuses"
     }
    ],
@@ -3273,7 +3407,7 @@
    "menu": [
     {
      "label": "Lançamento manual de pedido",
-     "group": "Movimento",
+     "group": "Operação",
      "href": "/orders"
     }
    ],
@@ -3347,7 +3481,7 @@
    "menu": [
     {
      "label": "Formas de pagamento",
-     "group": "Gerenciamento financeiro",
+     "group": "Gestão Financeira",
      "href": "/payment-methods"
     }
    ],
@@ -3415,6 +3549,11 @@
   {
    "href": "/pdv",
    "menu": [
+    {
+     "label": "PDV",
+     "group": "Operação",
+     "href": "/pdv"
+    },
     {
      "label": "PDV",
      "group": "Acesso rápido",
@@ -3551,6 +3690,7 @@
     "Adicionar ao carrinho",
     "Fechar",
     "Cancelar",
+    "Limpar busca e filtros",
     "Limpar",
     "Trocar",
     "Gerar venda",
@@ -3763,12 +3903,7 @@
    "menu": [
     {
      "label": "Setores de produção",
-     "group": "Gerenciamento de produtos",
-     "href": "/production"
-    },
-    {
-     "label": "Gerenciadores de pedidos",
-     "group": "Configurações gerais",
+     "group": "Produtos e Suprimentos",
      "href": "/production"
     }
    ],
@@ -3865,7 +4000,7 @@
    "menu": [
     {
      "label": "Produtos",
-     "group": "Gerenciamento de produtos",
+     "group": "Produtos e Suprimentos",
      "href": "/products"
     }
    ],
@@ -4217,7 +4352,7 @@
    "menu": [
     {
      "label": "Promoções",
-     "group": "Gerenciamento de produtos",
+     "group": "Produtos e Suprimentos",
      "href": "/promotions"
     }
    ],
@@ -4294,8 +4429,8 @@
    "href": "/purchasing",
    "menu": [
     {
-     "label": "Fornecedores",
-     "group": "Cadastros",
+     "label": "RM Compras e fornecedores",
+     "group": "Produtos e Suprimentos",
      "href": "/purchasing"
     }
    ],
@@ -4364,17 +4499,12 @@
    "menu": [
     {
      "label": "NFC-es de recebimento",
-     "group": "Gerenciamento financeiro",
-     "href": "/received-invoices"
-    },
-    {
-     "label": "Notas recebidas",
-     "group": "Fiscal / Tributos",
+     "group": "Gestão Financeira",
      "href": "/received-invoices"
     },
     {
      "label": "Entrada de NF-e",
-     "group": "Fiscal / Tributos",
+     "group": "Fiscal e Tributos",
      "href": "/received-invoices?tab=entry"
     }
    ],
@@ -4435,7 +4565,7 @@
    "menu": [
     {
      "label": "Conciliação tributária",
-     "group": "Fiscal / Tributos",
+     "group": "Fiscal e Tributos",
      "href": "/reconciliation"
     }
    ],
@@ -4472,7 +4602,7 @@
    "menu": [
     {
      "label": "Liberações por senha",
-     "group": "Movimento",
+     "group": "Operação",
      "href": "/releases"
     }
    ],
@@ -4498,99 +4628,99 @@
    "href": "/reports",
    "menu": [
     {
-     "label": "Central de relatórios",
-     "group": "Relatórios",
-     "href": "/reports"
-    },
-    {
-     "label": "Vendas",
-     "group": "Relatórios",
-     "href": "/reports?r=sales"
-    },
-    {
-     "label": "Taxa de serviço",
-     "group": "Relatórios",
-     "href": "/reports?r=service-fee"
-    },
-    {
-     "label": "Couvert artístico",
-     "group": "Relatórios",
-     "href": "/reports?r=couvert"
-    },
-    {
-     "label": "DRE simplificado",
-     "group": "Relatórios",
-     "href": "/reports?r=dre"
-    },
-    {
-     "label": "Análise de cancelamentos",
-     "group": "Relatórios",
-     "href": "/reports?r=cancellations"
-    },
-    {
-     "label": "Classificação de produtos",
-     "group": "Relatórios",
-     "href": "/reports?r=product-classification"
-    },
-    {
-     "label": "Vendas agendadas",
-     "group": "Relatórios",
-     "href": "/reports?r=scheduled-sales"
-    },
-    {
-     "label": "Produtos vendidos",
-     "group": "Relatórios",
-     "href": "/reports?r=products-sold"
-    },
-    {
-     "label": "Margem de lucro dos produtos",
-     "group": "Relatórios",
-     "href": "/reports?r=profit-margin"
-    },
-    {
-     "label": "Vendas por forma de pagamento",
-     "group": "Relatórios",
-     "href": "/reports?r=sales-by-payment"
-    },
-    {
-     "label": "Relatório de contas a pagar",
-     "group": "Relatórios",
-     "href": "/reports?r=payables"
-    },
-    {
-     "label": "Relatório de contas a receber",
-     "group": "Relatórios",
-     "href": "/reports?r=receivables"
-    },
-    {
-     "label": "Conferência de fechamentos",
-     "group": "Relatórios",
-     "href": "/reports?r=cash-closings"
-    },
-    {
-     "label": "Zonas de entrega",
-     "group": "Relatórios",
-     "href": "/reports?r=delivery-zones"
-    },
-    {
-     "label": "Clientes fiéis",
-     "group": "Relatórios",
-     "href": "/reports?r=loyal-customers"
-    },
-    {
      "label": "Produtos em promoção",
-     "group": "Relatórios",
+     "group": "Produtos e Suprimentos",
      "href": "/reports?r=promoted-products"
     },
     {
      "label": "Controle de disponibilidade",
-     "group": "Relatórios",
+     "group": "Produtos e Suprimentos",
      "href": "/reports?r=availability"
     },
     {
+     "label": "Zonas de entrega",
+     "group": "RM Delivery",
+     "href": "/reports?r=delivery-zones"
+    },
+    {
+     "label": "Relatório de contas a pagar",
+     "group": "Gestão Financeira",
+     "href": "/reports?r=payables"
+    },
+    {
+     "label": "Relatório de contas a receber",
+     "group": "Gestão Financeira",
+     "href": "/reports?r=receivables"
+    },
+    {
+     "label": "Conferência de fechamentos",
+     "group": "Gestão Financeira",
+     "href": "/reports?r=cash-closings"
+    },
+    {
+     "label": "DRE simplificado",
+     "group": "Gestão Financeira",
+     "href": "/reports?r=dre"
+    },
+    {
+     "label": "Clientes fiéis",
+     "group": "Relacionamento e Clientes",
+     "href": "/reports?r=loyal-customers"
+    },
+    {
      "label": "Atendimentos via robô",
-     "group": "Relatórios",
+     "group": "Relacionamento e Clientes",
      "href": "/reports?r=bot-conversations"
+    },
+    {
+     "label": "Central de relatórios",
+     "group": "Gestão e Resultados",
+     "href": "/reports"
+    },
+    {
+     "label": "Vendas",
+     "group": "Gestão e Resultados",
+     "href": "/reports?r=sales"
+    },
+    {
+     "label": "Taxa de serviço",
+     "group": "Gestão e Resultados",
+     "href": "/reports?r=service-fee"
+    },
+    {
+     "label": "Couvert artístico",
+     "group": "Gestão e Resultados",
+     "href": "/reports?r=couvert"
+    },
+    {
+     "label": "Análise de cancelamentos",
+     "group": "Gestão e Resultados",
+     "href": "/reports?r=cancellations"
+    },
+    {
+     "label": "Classificação de produtos",
+     "group": "Gestão e Resultados",
+     "href": "/reports?r=product-classification"
+    },
+    {
+     "label": "Vendas agendadas",
+     "group": "Gestão e Resultados",
+     "href": "/reports?r=scheduled-sales"
+    },
+    {
+     "label": "Produtos vendidos",
+     "group": "Gestão e Resultados",
+     "href": "/reports?r=products-sold"
+    },
+    {
+     "label": "Margem de lucro dos produtos",
+     "group": "Gestão e Resultados",
+     "href": "/reports?r=profit-margin"
+    },
+    {
+     "label": "Vendas por forma de pagamento",
+     "group": "Gestão e Resultados",
+     "href": "/reports?r=sales-by-payment"
     }
    ],
    "module": "reports",
@@ -4628,7 +4758,7 @@
    "menu": [
     {
      "label": "Reservas",
-     "group": "Para seus clientes",
+     "group": "Operação",
      "href": "/reservations"
     }
    ],
@@ -4692,7 +4822,7 @@
    "menu": [
     {
      "label": "Arquivo para balança",
-     "group": "Gerenciamento de produtos",
+     "group": "Produtos e Suprimentos",
      "href": "/scale-file"
     }
    ],
@@ -4712,7 +4842,7 @@
    "menu": [
     {
      "label": "Agendamento de pedidos",
-     "group": "Configurações gerais",
+     "group": "Administração",
      "href": "/schedule-settings"
     }
    ],
@@ -4961,7 +5091,7 @@
    "menu": [
     {
      "label": "Vendas agendadas",
-     "group": "Movimento",
+     "group": "Operação",
      "href": "/scheduled"
     }
    ],
@@ -4999,28 +5129,28 @@
    "href": "/settings",
    "menu": [
     {
-     "label": "Zonas não mapeadas",
-     "group": "Controle de entrega",
-     "href": "/settings?tab=fulfillment"
-    },
-    {
      "label": "Integração Pixel",
-     "group": "Integração",
+     "group": "Central e Canais Digitais",
      "href": "/settings?tab=store"
     },
     {
+     "label": "Configurações e taxas de entrega · zonas não mapeadas",
+     "group": "RM Delivery",
+     "href": "/settings?tab=fulfillment"
+    },
+    {
      "label": "Configurações fiscais",
-     "group": "Fiscal / Tributos",
+     "group": "Fiscal e Tributos",
      "href": "/settings?tab=fiscal"
     },
     {
      "label": "Empresa",
-     "group": "Configurações gerais",
+     "group": "Administração",
      "href": "/settings"
     },
     {
      "label": "Aparência e personalização",
-     "group": "Configurações gerais",
+     "group": "Administração",
      "href": "/settings?tab=appearance"
     }
    ],
@@ -5494,7 +5624,7 @@
    "menu": [
     {
      "label": "Escalas",
-     "group": "Cadastros",
+     "group": "Gestão e Resultados",
      "href": "/shifts"
     }
    ],
@@ -5640,7 +5770,7 @@
    "menu": [
     {
      "label": "Link da loja virtual",
-     "group": "Para seus clientes",
+     "group": "Central e Canais Digitais",
      "href": "/store"
     }
    ],
@@ -5673,7 +5803,7 @@
    "menu": [
     {
      "label": "Suporte e chamados",
-     "group": "Configurações gerais",
+     "group": "Administração",
      "href": "/support"
     }
    ],
@@ -5735,13 +5865,8 @@
    "href": "/tables",
    "menu": [
     {
-     "label": "QR Code na mesa",
-     "group": "Para seus clientes",
-     "href": "/tables"
-    },
-    {
-     "label": "Mesas",
-     "group": "Comandas",
+     "label": "Mesas e QR Code",
+     "group": "Operação",
      "href": "/tables"
     }
    ],
@@ -5793,17 +5918,17 @@
    "menu": [
     {
      "label": "Correlação de tributos",
-     "group": "Fiscal / Tributos",
+     "group": "Fiscal e Tributos",
      "href": "/tax-rules"
     },
     {
      "label": "Alíquotas e redução de ICMS",
-     "group": "Fiscal / Tributos",
+     "group": "Fiscal e Tributos",
      "href": "/tax-rules?tab=icms"
     },
     {
      "label": "Percentual PIS/COFINS",
-     "group": "Fiscal / Tributos",
+     "group": "Fiscal e Tributos",
      "href": "/tax-rules?tab=pis"
     }
    ],
@@ -5902,16 +6027,28 @@
    "href": "/units",
    "menu": [
     {
-     "label": "Unidades",
-     "group": "Cadastros",
+     "label": "RM Multiunidades",
+     "group": "Gestão e Resultados",
      "href": "/units"
     }
    ],
    "module": null,
-   "title": "Unidades",
+   "title": "RM Multiunidades",
    "subtitle": null,
    "tabs": [],
    "fields": [
+    {
+     "label": "Unidades ativas"
+    },
+    {
+     "label": "Faturamento total"
+    },
+    {
+     "label": "Pedidos totais"
+    },
+    {
+     "label": "Ticket médio"
+    },
     {
      "label": "Nome"
     },
@@ -5922,29 +6059,14 @@
      "label": "Endereço"
     },
     {
-     "label": "De"
-    },
-    {
-     "label": "Até"
-    },
-    {
-     "label": "Faturamento consolidado"
-    },
-    {
-     "label": "Ticket médio da rede"
-    },
-    {
-     "label": "Despesas baixadas"
-    },
-    {
-     "label": "Resultado consolidado",
-     "hint": "Vendas concluídas menos despesas baixadas"
+     "label": "Mascote RM Restaurant"
     }
    ],
    "buttons": [
-    "Adicionar unidade",
+    "Tentar novamente",
     "Salvar taxas",
-    "Atualizar"
+    "Cadastrando…",
+    "Adicionar unidade"
    ]
   },
   {
@@ -5952,12 +6074,7 @@
    "menu": [
     {
      "label": "Usuários e permissões",
-     "group": "Cadastros",
-     "href": "/users"
-    },
-    {
-     "label": "Cadastros de usuários",
-     "group": "Configurações gerais",
+     "group": "Administração",
      "href": "/users"
     }
    ],
@@ -6121,8 +6238,8 @@
    "href": "/whatsapp",
    "menu": [
     {
-     "label": "Integração WhatsApp Business",
-     "group": "Integração",
+     "label": "RM Vendedor IA (WhatsApp)",
+     "group": "Relacionamento e Clientes",
      "href": "/whatsapp"
     }
    ],
@@ -6168,6 +6285,37 @@
     }
    ],
    "buttons": []
+  },
+  {
+   "href": "/zero-falhas",
+   "menu": [
+    {
+     "label": "RM Zero Falhas",
+     "group": "Central e Canais Digitais",
+     "href": "/zero-falhas"
+    }
+   ],
+   "module": "command-center",
+   "title": "RM Zero Falhas",
+   "subtitle": null,
+   "tabs": [],
+   "fields": [
+    {
+     "label": "Serviços operacionais"
+    },
+    {
+     "label": "Aguardando configuração"
+    },
+    {
+     "label": "Alertas inteligentes"
+    },
+    {
+     "label": "Mascote RM Restaurant"
+    }
+   ],
+   "buttons": [
+    "Tentar novamente"
+   ]
   }
  ],
  "reports": [

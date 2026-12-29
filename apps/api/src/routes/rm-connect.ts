@@ -10,6 +10,17 @@ import { establishmentComplete, derivePartnerStatus, homologationProtocol, type 
 import { DDA_STATUS_LABEL, boletoToInput, dedupeKeyOf, duplicateProblem, payableAlreadyExists, payableDraft, rankSuppliers, settledValue, type DdaBoletoInput } from '../lib/dda';
 import { runIfoodPollCycle } from '../lib/ifood-poll';
 import { safeSection, type DegradedSection } from '../lib/command-center';
+import {
+  BANK_CREDENTIAL_INSTITUTIONS, BANK_ENVIRONMENTS, BANK_OPERATION_KEYS, BANK_OPERATION_LABELS,
+  clearBankCredentials, environmentStatus, findBankCredentialInstitution, findBankServiceDef, missingRequiredKeys, probeBankService,
+  publicServiceDef, readRowCredentials, saveBankCredentials, validateBankCredentialValues,
+  type BankEnvironment, type BankOperationKey,
+} from '../lib/bank-credentials';
+import {
+  CredentialFileError, assertCredentialFilePassword, credentialsWithCredentialFiles, listInstitutionCredentialFiles,
+  publicCredentialFile, refreshCredentialFileWithPassword, removeBankCredentialFile, removeCredentialFilesForService,
+  saveBankCredentialFile, type PublicCredentialFile,
+} from '../lib/bank-credential-files';
 
 // RM Connect — the single management surface of every partner: catalog, per-partner credentials (in
 // integrations.ts), connection tests, the establishment setup + homologation flow and the DDA of the banking
@@ -663,7 +674,10 @@ rmConnectRoutes.patch('/bank-connections/:id', async (req, res, next) => {
     const parsed = z.object({
       status: z.enum(['AWAITING_DIRECTORY', 'CONSENT_PENDING', 'ACTIVE', 'EXPIRED', 'REVOKED']),
       consentId: z.string().trim().max(200).nullish(), expiresAt: z.string().datetime().nullish(),
-      accounts: z.array(z.object({ id: z.string().trim().max(120), name: z.string().trim().max(120), number: z.string().trim().max(40).nullish() })).max(20).nullish(),
+      accounts: z.array(z.object({
+        id: z.string().trim().max(120), name: z.string().trim().max(120), number: z.string().trim().max(40).nullish(),
+        agency: z.string().trim().max(20).nullish(), type: z.enum(['CHECKING', 'SAVINGS', 'PAYMENT']).nullish(), holderName: z.string().trim().max(120).nullish(),
+      })).max(20).nullish(),
       notes: z.string().trim().max(1000).nullish(),
     }).safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ message: 'Validation failed', errors: parsed.error.flatten() });
@@ -678,6 +692,10 @@ rmConnectRoutes.patch('/bank-connections/:id', async (req, res, next) => {
         lastSyncAt: parsed.data.status === 'ACTIVE' ? new Date() : current.lastSyncAt,
       },
     });
+    // Consentimento encerrado (expirado/revogado) não mantém conta selecionada para nenhuma operação.
+    if (parsed.data.status !== 'ACTIVE') {
+      await prisma.bankOperationAccount.deleteMany({ where: { tenantId: req.auth!.tenantId!, bankConnectionId: current.id } });
+    }
     await prisma.auditLog.create({ data: { tenantId: req.auth!.tenantId!, actorUserId: req.auth!.userId, action: 'BANK_CONNECTION_UPDATED', entityType: 'BankConnection', entityId: current.id, metadata: { institution: current.institution, status: parsed.data.status } } });
     return res.json(updated);
   } catch (error) { return next(error); }
@@ -689,7 +707,289 @@ rmConnectRoutes.delete('/bank-connections/:id', async (req, res, next) => {
     const current = await prisma.bankConnection.findFirst({ where: { id: req.params.id, tenantId: req.auth!.tenantId! } });
     if (!current) return res.status(404).json({ message: 'Conexão não encontrada.' });
     await prisma.bankConnection.update({ where: { id: current.id }, data: { status: 'REVOKED', consentId: null, accounts: Prisma.DbNull } });
+    await prisma.bankOperationAccount.deleteMany({ where: { tenantId: req.auth!.tenantId!, bankConnectionId: current.id } });
     await prisma.auditLog.create({ data: { tenantId: req.auth!.tenantId!, actorUserId: req.auth!.userId, action: 'BANK_CONNECTION_REVOKED', entityType: 'BankConnection', entityId: current.id, metadata: { institution: current.institution } } });
     return res.json({ revoked: true });
+  } catch (error) { return next(error); }
+});
+
+// ---- Central de Credenciamento Bancário ----
+// Credenciais por instituição + serviço + ambiente (homologação/produção). Valores selados, nunca devolvidos:
+// a API expõe apenas chaves configuradas, campos obrigatórios pendentes, estado e resultado do último teste real.
+
+type ConnectionAccount = { id: string; name: string; number?: string | null; agency?: string | null; type?: string | null; holderName?: string | null };
+
+const connectionAccounts = (connection: { accounts: Prisma.JsonValue | null }): ConnectionAccount[] =>
+  Array.isArray(connection.accounts) ? (connection.accounts as unknown as ConnectionAccount[]).filter(account => account && typeof account.id === 'string') : [];
+
+async function institutionView(tenantId: string, slug: string) {
+  const definition = findBankCredentialInstitution(slug);
+  if (!definition) return null;
+  const [rows, connection, selections, fileRows] = await Promise.all([
+    prisma.bankProviderConfig.findMany({ where: { tenantId, institution: slug } }),
+    prisma.bankConnection.findUnique({ where: { tenantId_institution: { tenantId, institution: slug } } }),
+    prisma.bankOperationAccount.findMany({ where: { tenantId } }),
+    listInstitutionCredentialFiles(tenantId, slug),
+  ]);
+  const selectedByOperation = new Map(selections.map(selection => [selection.operation, selection]));
+  const accounts = connection ? connectionAccounts(connection) : [];
+  const filesByServiceEnv = new Map<string, PublicCredentialFile[]>();
+  for (const file of fileRows) {
+    const mapKey = `${file.service}:${file.environment}`;
+    const list = filesByServiceEnv.get(mapKey) ?? [];
+    list.push(publicCredentialFile(file));
+    filesByServiceEnv.set(mapKey, list);
+  }
+  return {
+    institution: definition.slug,
+    label: definition.label,
+    documentation: definition.documentation,
+    officialSite: definition.officialSite,
+    research: definition.research,
+    services: definition.services.map(service => {
+      const byEnvironment = Object.fromEntries(BANK_ENVIRONMENTS.map(environment => {
+        const row = rows.find(item => item.service === service.key && item.environment === environment);
+        const serviceFiles = fileRows.filter(file => file.service === service.key && file.environment === environment);
+        return [environment, {
+          ...environmentStatus(tenantId, service, environment as BankEnvironment, row, serviceFiles),
+          files: filesByServiceEnv.get(`${service.key}:${environment}`) ?? [],
+        }];
+      })) as Record<BankEnvironment, ReturnType<typeof environmentStatus> & { files: PublicCredentialFile[] }>;
+      const selected = selectedByOperation.get(service.key);
+      return {
+        ...publicServiceDef(service),
+        environments: byEnvironment,
+        selectedAccount: selected ? { bankConnectionId: selected.bankConnectionId, externalAccountId: selected.externalAccountId, accountLabel: selected.accountLabel, agency: selected.agency, accountNumber: selected.accountNumber, accountType: selected.accountType } : null,
+      };
+    }),
+    openFinance: connection ? {
+      connectionId: connection.id, status: connection.status, consentId: connection.consentId,
+      expiresAt: connection.expiresAt?.toISOString() ?? null, lastSyncAt: connection.lastSyncAt?.toISOString() ?? null,
+      notes: connection.notes, accounts,
+    } : null,
+  };
+}
+
+rmConnectRoutes.get('/bank-credentials', async (req, res, next) => {
+  try {
+    if (!can(req, 'banking.connections:query')) return res.status(403).json({ message: 'Perfil sem permissão para consultar credenciamento bancário.' });
+    const tenantId = req.auth!.tenantId!;
+    const items = await Promise.all(BANK_CREDENTIAL_INSTITUTIONS.map(definition => institutionView(tenantId, definition.slug)));
+    return res.json({ items, environments: BANK_ENVIRONMENTS, operations: BANK_OPERATION_KEYS.map(key => ({ key, label: BANK_OPERATION_LABELS[key] })) });
+  } catch (error) { return next(error); }
+});
+
+rmConnectRoutes.get('/bank-credentials/:institution', async (req, res, next) => {
+  try {
+    if (!can(req, 'banking.connections:query')) return res.status(403).json({ message: 'Perfil sem permissão para consultar credenciamento bancário.' });
+    const view = await institutionView(req.auth!.tenantId!, req.params.institution);
+    if (!view) return res.status(404).json({ message: 'Instituição não encontrada no catálogo de credenciamento bancário.' });
+    return res.json(view);
+  } catch (error) { return next(error); }
+});
+
+const bankEnvironmentSchema = z.enum(['HOMOLOGATION', 'PRODUCTION']);
+
+rmConnectRoutes.put('/bank-credentials/:institution/:service', async (req, res, next) => {
+  try {
+    if (!can(req, 'banking.connections:query')) return res.status(403).json({ message: 'Perfil sem permissão para gerenciar credenciamento bancário.' });
+    const def = findBankServiceDef(req.params.institution, req.params.service);
+    if (!def) return res.status(404).json({ message: 'Serviço não existe para esta instituição no catálogo de credenciamento.' });
+    const parsed = z.object({
+      environment: bankEnvironmentSchema,
+      credentials: z.record(z.string(), z.string().max(20000)).default({}),
+      clearCredentials: z.array(z.string().max(100)).default([]),
+    }).safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ message: 'Validation failed', errors: parsed.error.flatten() });
+    const validKeys = new Set(def.fields.map(field => field.key));
+    const unknown = [...Object.keys(parsed.data.credentials), ...parsed.data.clearCredentials].filter(key => !validKeys.has(key));
+    if (unknown.length > 0) return res.status(400).json({ message: 'Campos que não se aplicam a este serviço foram recusados.', unknown });
+    const validation = validateBankCredentialValues(def, parsed.data.credentials, parsed.data.environment);
+    if (!validation.ok) return res.status(400).json({ message: 'Validation failed', errors: validation.errors });
+    if (Object.keys(validation.cleaned).length === 0 && parsed.data.clearCredentials.length === 0) {
+      return res.status(400).json({ message: 'Informe ao menos um campo de credencial para salvar.' });
+    }
+    const tenantId = req.auth!.tenantId!;
+    const fileFields = def.fields.filter(field => field.type === 'file');
+    const serviceFiles = fileFields.length > 0
+      ? await prisma.bankCredentialFile.findMany({ where: { tenantId, institution: req.params.institution, service: def.key, environment: parsed.data.environment } })
+      : [];
+    const hasCertificatePassword = def.fields.some(field => field.key === 'certificatePassword') && validation.cleaned.certificatePassword !== undefined;
+    if (hasCertificatePassword && serviceFiles.length > 0) {
+      // A senha salva precisa abrir o certificado já enviado; senha errada é recusada antes de gravar.
+      await assertCredentialFilePassword(tenantId, req.params.institution, def.key, parsed.data.environment, validation.cleaned.certificatePassword);
+    }
+    const { stored, missingRequired } = await saveBankCredentials(tenantId, def, req.params.institution, parsed.data.environment, validation.cleaned, parsed.data.clearCredentials, serviceFiles);
+    const removedFileKeys: string[] = [];
+    for (const clearKey of parsed.data.clearCredentials) {
+      const field = def.fields.find(item => item.key === clearKey);
+      if (field?.type !== 'file') continue;
+      if (await removeBankCredentialFile(tenantId, req.params.institution, def.key, parsed.data.environment, clearKey)) removedFileKeys.push(clearKey);
+    }
+    const refreshedFileKeys: string[] = [];
+    if (hasCertificatePassword) {
+      for (const file of serviceFiles) {
+        if (parsed.data.clearCredentials.includes(file.fieldKey)) continue;
+        const refreshed = await refreshCredentialFileWithPassword(tenantId, req.params.institution, def.key, parsed.data.environment, file.fieldKey, validation.cleaned.certificatePassword);
+        if (refreshed) refreshedFileKeys.push(file.fieldKey);
+      }
+    }
+    await prisma.auditLog.create({ data: { tenantId, actorUserId: req.auth!.userId, action: 'BANK_CREDENTIALS_UPDATED', entityType: 'BankProviderConfig', entityId: `${req.params.institution}:${def.key}:${parsed.data.environment}`, metadata: { institution: req.params.institution, service: def.key, environment: parsed.data.environment, changed: Object.keys(validation.cleaned), cleared: parsed.data.clearCredentials, removedFileKeys, refreshedFileKeys } } });
+    const configuredKeys = [...new Set([...Object.keys(stored), ...serviceFiles.map(file => file.fieldKey)])].filter(fieldKey => !parsed.data.clearCredentials.includes(fieldKey)).sort();
+    return res.json({ institution: req.params.institution, service: def.key, environment: parsed.data.environment, configuredKeys, missingRequired });
+  } catch (error) {
+    if (error instanceof CredentialFileError) return res.status(error.status).json({ message: error.message });
+    return next(error);
+  }
+});
+
+const bankCredentialFileUploadSchema = z.object({
+  environment: bankEnvironmentSchema,
+  fieldKey: z.string().min(1).max(100).optional(),
+  fileName: z.string().min(1).max(300),
+  contentBase64: z.string().min(1),
+  password: z.string().max(500).optional(),
+  replace: z.boolean().optional(),
+});
+
+rmConnectRoutes.post('/bank-credentials/:institution/:service/files/:fieldKey', async (req, res, next) => {
+  try {
+    if (!can(req, 'banking.connections:query')) return res.status(403).json({ message: 'Perfil sem permissão para enviar arquivos de credenciamento bancário.' });
+    const def = findBankServiceDef(req.params.institution, req.params.service);
+    if (!def) return res.status(404).json({ message: 'Serviço não existe para esta instituição no catálogo de credenciamento.' });
+    const field = def.fields.find(item => item.key === req.params.fieldKey);
+    if (!field) return res.status(404).json({ message: 'Campo não existe para este serviço no catálogo de credenciamento.' });
+    if (field.type !== 'file') return res.status(400).json({ message: 'Este campo aceita texto ou senha, não arquivo. Preencha e salve o campo diretamente.' });
+    const parsed = bankCredentialFileUploadSchema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ message: 'Validation failed', errors: parsed.error.flatten() });
+    const tenantId = req.auth!.tenantId!;
+    const saved = await saveBankCredentialFile({
+      tenantId, institution: req.params.institution, service: def.key, environment: parsed.data.environment, fieldKey: field.key, field,
+      fileName: parsed.data.fileName, contentBase64: parsed.data.contentBase64, password: parsed.data.password ?? null,
+      replace: parsed.data.replace === true, uploadedBy: req.auth!.userId,
+    });
+    await prisma.auditLog.create({ data: { tenantId, actorUserId: req.auth!.userId, action: 'BANK_CREDENTIAL_FILE_UPLOADED', entityType: 'BankCredentialFile', entityId: `${req.params.institution}:${def.key}:${parsed.data.environment}:${field.key}`, metadata: { institution: req.params.institution, service: def.key, environment: parsed.data.environment, fieldKey: field.key, fileName: saved.fileName, extension: saved.extension, sizeBytes: saved.sizeBytes, sha256: saved.sha256, status: saved.status, validTo: saved.validTo, replaced: parsed.data.replace === true } } });
+    return res.status(201).json({ file: saved });
+  } catch (error) {
+    if (error instanceof CredentialFileError) return res.status(error.status).json({ message: error.message });
+    return next(error);
+  }
+});
+
+rmConnectRoutes.delete('/bank-credentials/:institution/:service/files/:fieldKey', async (req, res, next) => {
+  try {
+    if (!can(req, 'banking.connections:query')) return res.status(403).json({ message: 'Perfil sem permissão para remover arquivos de credenciamento bancário.' });
+    const def = findBankServiceDef(req.params.institution, req.params.service);
+    if (!def) return res.status(404).json({ message: 'Serviço não existe para esta instituição no catálogo de credenciamento.' });
+    const field = def.fields.find(item => item.key === req.params.fieldKey);
+    if (!field) return res.status(404).json({ message: 'Campo não existe para este serviço no catálogo de credenciamento.' });
+    const environment = bankEnvironmentSchema.safeParse(req.query.environment);
+    if (!environment.success) return res.status(400).json({ message: 'Ambiente inválido: use HOMOLOGATION ou PRODUCTION.' });
+    const tenantId = req.auth!.tenantId!;
+    const removed = await removeBankCredentialFile(tenantId, req.params.institution, def.key, environment.data, field.key);
+    if (!removed) return res.status(404).json({ message: 'Nenhum arquivo enviado neste campo e ambiente.' });
+    await prisma.auditLog.create({ data: { tenantId, actorUserId: req.auth!.userId, action: 'BANK_CREDENTIAL_FILE_REMOVED', entityType: 'BankCredentialFile', entityId: `${req.params.institution}:${def.key}:${environment.data}:${field.key}`, metadata: { institution: req.params.institution, service: def.key, environment: environment.data, fieldKey: field.key } } });
+    return res.json({ institution: req.params.institution, service: def.key, environment: environment.data, fieldKey: field.key, removed: true });
+  } catch (error) { return next(error); }
+});
+
+rmConnectRoutes.delete('/bank-credentials/:institution/:service', async (req, res, next) => {
+  try {
+    if (!can(req, 'banking.connections:query')) return res.status(403).json({ message: 'Perfil sem permissão para gerenciar credenciamento bancário.' });
+    const def = findBankServiceDef(req.params.institution, req.params.service);
+    if (!def) return res.status(404).json({ message: 'Serviço não existe para esta instituição no catálogo de credenciamento.' });
+    const environment = req.query.environment === undefined ? undefined : bankEnvironmentSchema.safeParse(req.query.environment);
+    if (environment && !environment.success) return res.status(400).json({ message: 'Ambiente inválido: use HOMOLOGATION ou PRODUCTION.' });
+    const tenantId = req.auth!.tenantId!;
+    await clearBankCredentials(tenantId, req.params.institution, def.key, environment?.data);
+    await removeCredentialFilesForService(tenantId, req.params.institution, def.key, environment?.data);
+    await prisma.auditLog.create({ data: { tenantId, actorUserId: req.auth!.userId, action: 'BANK_CREDENTIALS_CLEARED', entityType: 'BankProviderConfig', entityId: `${req.params.institution}:${def.key}`, metadata: { institution: req.params.institution, service: def.key, environment: environment?.data ?? 'ALL' } } });
+    return res.json({ institution: req.params.institution, service: def.key, cleared: true, environment: environment?.data ?? 'ALL' });
+  } catch (error) { return next(error); }
+});
+
+rmConnectRoutes.post('/bank-credentials/:institution/:service/test', async (req, res, next) => {
+  try {
+    if (!can(req, 'banking.connections:query')) return res.status(403).json({ message: 'Perfil sem permissão para testar credenciamento bancário.' });
+    const def = findBankServiceDef(req.params.institution, req.params.service);
+    if (!def) return res.status(404).json({ message: 'Serviço não existe para esta instituição no catálogo de credenciamento.' });
+    const parsed = z.object({ environment: bankEnvironmentSchema }).safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ message: 'Validation failed', errors: parsed.error.flatten() });
+    const tenantId = req.auth!.tenantId!;
+    const key = { tenantId_institution_service_environment: { tenantId, institution: req.params.institution, service: def.key, environment: parsed.data.environment } };
+    const row = await prisma.bankProviderConfig.findUnique({ where: key });
+    const stored = row ? readRowCredentials(tenantId, row) ?? {} : {};
+    const fileRows = await prisma.bankCredentialFile.findMany({ where: { tenantId, institution: req.params.institution, service: def.key, environment: parsed.data.environment } });
+    const credentials = await credentialsWithCredentialFiles(tenantId, req.params.institution, def.key, parsed.data.environment, stored, fileRows);
+    if (Object.keys(credentials).length === 0) {
+      return res.status(409).json({ message: 'Salve as credenciais deste serviço antes de testar a conexão.' });
+    }
+    const missing = missingRequiredKeys(def, credentials, parsed.data.environment);
+    if (missing.length > 0) return res.status(409).json({ message: `Credenciais incompletas: ${missing.join(', ')}.`, missingRequired: missing });
+    const result = await probeBankService(def, credentials, parsed.data.environment);
+    const testedAt = new Date();
+    await prisma.bankProviderConfig.update({ where: key, data: { lastTestAt: testedAt, lastTestOk: result.ok, lastTestMessage: result.message, lastTestLatencyMs: result.latencyMs } });
+    await prisma.auditLog.create({ data: { tenantId, actorUserId: req.auth!.userId, action: 'BANK_CREDENTIALS_TESTED', entityType: 'BankProviderConfig', entityId: `${req.params.institution}:${def.key}:${parsed.data.environment}`, metadata: { institution: req.params.institution, service: def.key, environment: parsed.data.environment, ok: result.ok, httpStatus: result.httpStatus, latencyMs: result.latencyMs } } });
+    return res.json({ ...result, testedAt: testedAt.toISOString(), environment: parsed.data.environment, status: result.ok ? 'TEST_OK' : 'TEST_FAILED' });
+  } catch (error) { return next(error); }
+});
+
+// ---- Conta selecionada por operação (Open Finance) ----
+// Cada operação usa UMA conta. A seleção só aceita conta que existe no consentimento ATIVO da empresa.
+
+rmConnectRoutes.get('/bank-connections/selection', async (req, res, next) => {
+  try {
+    if (!can(req, 'banking.connections:query')) return res.status(403).json({ message: 'Perfil sem permissão para consultar contas bancárias.' });
+    const tenantId = req.auth!.tenantId!;
+    const [connections, selections] = await Promise.all([
+      prisma.bankConnection.findMany({ where: { tenantId }, orderBy: { updatedAt: 'desc' } }),
+      prisma.bankOperationAccount.findMany({ where: { tenantId } }),
+    ]);
+    const byId = new Map(connections.map(connection => [connection.id, connection]));
+    const available = connections.flatMap(connection => connectionAccounts(connection).map(account => ({
+      bankConnectionId: connection.id, institution: connection.institution, connectionStatus: connection.status,
+      externalAccountId: account.id, accountLabel: account.name, agency: account.agency ?? null, accountNumber: account.number ?? null,
+      accountType: account.type ?? null, holderName: account.holderName ?? null,
+    })));
+    return res.json({
+      available,
+      operations: BANK_OPERATION_KEYS.map(key => {
+        const selection = selections.find(item => item.operation === key);
+        const connection = selection ? byId.get(selection.bankConnectionId) : undefined;
+        return {
+          operation: key, label: BANK_OPERATION_LABELS[key],
+          selected: selection && connection ? {
+            bankConnectionId: selection.bankConnectionId, institution: connection.institution, connectionStatus: connection.status,
+            externalAccountId: selection.externalAccountId, accountLabel: selection.accountLabel, agency: selection.agency,
+            accountNumber: selection.accountNumber, accountType: selection.accountType,
+          } : null,
+        };
+      }),
+    });
+  } catch (error) { return next(error); }
+});
+
+rmConnectRoutes.put('/bank-connections/selection', async (req, res, next) => {
+  try {
+    if (!can(req, 'banking.connections:query')) return res.status(403).json({ message: 'Perfil sem permissão para selecionar contas bancárias.' });
+    const parsed = z.object({
+      operation: z.enum(BANK_OPERATION_KEYS),
+      bankConnectionId: z.string().uuid(),
+      externalAccountId: z.string().trim().min(1).max(120),
+    }).safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ message: 'Validation failed', errors: parsed.error.flatten() });
+    const tenantId = req.auth!.tenantId!;
+    const connection = await prisma.bankConnection.findFirst({ where: { id: parsed.data.bankConnectionId, tenantId } });
+    if (!connection) return res.status(404).json({ message: 'Conexão bancária não encontrada.' });
+    if (connection.status !== 'ACTIVE') return res.status(409).json({ message: 'Somente conexão Open Finance ativa permite selecionar conta para operações.' });
+    const account = connectionAccounts(connection).find(item => item.id === parsed.data.externalAccountId);
+    if (!account) return res.status(400).json({ message: 'Conta não pertence ao consentimento desta conexão.' });
+    const selection = await prisma.bankOperationAccount.upsert({
+      where: { tenantId_operation: { tenantId, operation: parsed.data.operation } },
+      create: { tenantId, operation: parsed.data.operation, bankConnectionId: connection.id, externalAccountId: account.id, accountLabel: account.name, agency: account.agency ?? null, accountNumber: account.number ?? null, accountType: account.type ?? null },
+      update: { bankConnectionId: connection.id, externalAccountId: account.id, accountLabel: account.name, agency: account.agency ?? null, accountNumber: account.number ?? null, accountType: account.type ?? null },
+    });
+    await prisma.auditLog.create({ data: { tenantId, actorUserId: req.auth!.userId, action: 'BANK_OPERATION_ACCOUNT_SELECTED', entityType: 'BankOperationAccount', entityId: selection.id, metadata: { operation: parsed.data.operation, institution: connection.institution, bankConnectionId: connection.id, externalAccountId: account.id } } });
+    return res.json({ operation: selection.operation, label: BANK_OPERATION_LABELS[parsed.data.operation as BankOperationKey], bankConnectionId: selection.bankConnectionId, institution: connection.institution, externalAccountId: selection.externalAccountId, accountLabel: selection.accountLabel, agency: selection.agency, accountNumber: selection.accountNumber, accountType: selection.accountType });
   } catch (error) { return next(error); }
 });

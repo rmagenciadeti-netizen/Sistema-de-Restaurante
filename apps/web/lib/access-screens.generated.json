@@ -15,6 +15,7 @@
   "/audit": "audit:view",
   "/bank-reconciliation": "bank-reconciliation:view",
   "/banking": "banking.connections:view",
+  "/bi": "reports.central:view",
   "/bulk-adjust": "bulk-adjust:view",
   "/carriers": "carriers:view",
   "/cash": "cash:view",
@@ -23,6 +24,8 @@
   "/category-hours": "category-schedules:view",
   "/comandas": "comandas:view",
   "/command-center": "command-center:view",
+  "/command-center?tab=alertas": "command-center:view",
+  "/command-center?tab=autopilot": "command-center:view",
   "/commissions": "commissions:view",
   "/contingency": "fiscal.contingency:view",
   "/coupons": "coupons:view",
@@ -120,7 +123,8 @@
   "/users": "users:view",
   "/users?tab=groups": "access.groups:view",
   "/users?tab=history": "access.history:view",
-  "/whatsapp": "whatsapp:view"
+  "/whatsapp": "whatsapp:view",
+  "/zero-falhas": "command-center:view"
  },
  "settingsSections": {
   "ai": "settings.intelligence:configure",

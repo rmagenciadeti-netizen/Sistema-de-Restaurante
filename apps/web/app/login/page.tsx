@@ -134,8 +134,8 @@ export default function LoginPage() {
             {phase === 'login' ? 'Entre com seu e-mail ou nome de usuário.' : phase === 'setup' ? 'Configure um aplicativo autenticador para proteger a conta Master.' : phase === 'recovery' ? 'Guarde estes códigos. Cada código pode ser usado uma única vez.' : 'Digite o código do aplicativo autenticador ou um código de recuperação.'}
           </p>
           {message && <Notice message={message} />}
-          {phase === 'login' && <form onSubmit={submit} className="space-y-5">
-              <Field label="E-mail ou nome de usuário" type="text" autoComplete="username" required value={identifier} onChange={event => setIdentifier(event.target.value)} />
+          {phase === 'login' && <form onSubmit={submit} noValidate className="space-y-5">
+              <Field label="E-mail ou nome de usuário" type="email" inputMode="email" autoComplete="username" required value={identifier} onChange={event => setIdentifier(event.target.value)} />
               <Field label="Senha" type="password" autoComplete="current-password" required maxLength={200} value={password} onChange={event => setPassword(event.target.value)} />
               <button type="submit" className={`${buttonClass} w-full`} disabled={loading}>{loading ? 'Entrando...' : 'Entrar'}</button>
               <a className="block text-center text-sm text-brand-700 underline" href="/forgot-password">Esqueci minha senha</a>

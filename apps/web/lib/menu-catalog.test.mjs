@@ -62,7 +62,7 @@ test('menus follow the permissions of the group, screen by screen, and wait for 
   const context = (access) => ({ enabledModules: null, access, aiDomains: specialists });
   const visible = access => menuGroups.flatMap(group => group.items).filter(item => !item.masterOnly && hrefVisible(item.href, context(access))).map(item => item.href);
   assert.deepEqual(visible(null), ['/dashboard', '/settings?tab=appearance', '/downloads'], 'before the permissions are known only the screens open to everyone show');
-  assert.deepEqual(visible(grant('pdv:view')), ['/dashboard', '/settings?tab=appearance', '/downloads'], 'a cash-desk permission opens no menu entry besides the common ones');
+  assert.deepEqual(visible(grant('pdv:view')), ['/dashboard', '/pdv', '/settings?tab=appearance', '/downloads'], 'a cash-desk permission opens the PDV entry in Operação besides the common ones');
   assert.ok(visible(grant('products:view')).includes('/products'));
   assert.ok(!visible(grant('products:view')).includes('/categories'), 'only the screens the group holds');
   assert.ok(visible(grant('financial.payables:view')).includes('/financial?type=EXPENSE'), 'payables and receivables are separate screens');
@@ -82,4 +82,29 @@ test('the RM Central de Comando entry follows the module visibility of the menu'
   assert.equal(hrefVisible('/command-center', context(undefined, ADMIN)), false, 'while the licence loads nothing flashes');
   // A company without a licence row (null) keeps the legacy unrestricted menu; the API still gates the grant.
   assert.equal(hrefVisible('/command-center', context(null, ADMIN)), true, 'legacy company: menu shows, the API enforces the provisioning');
+});
+
+test('sidebar areas group every module by business purpose without duplicates', () => {
+  const groupOf = href => menuGroups.find(group => group.items.some(item => item.href === href))?.title;
+  const hrefs = menuGroups.flatMap(group => group.items.map(item => item.href));
+  assert.equal(new Set(hrefs).size, hrefs.length, 'no link appears in two groups');
+  assert.equal(groupOf('/pdv'), 'Operação');
+  assert.equal(groupOf('/command-center'), 'Central e Canais Digitais');
+  assert.equal(groupOf('/store'), 'Central e Canais Digitais');
+  assert.equal(groupOf('/delivery'), 'RM Delivery');
+  assert.equal(groupOf('/couriers'), 'RM Delivery');
+  assert.equal(groupOf('/carriers'), 'RM Delivery');
+  assert.equal(groupOf('/reports?r=delivery-zones'), 'RM Delivery');
+  assert.equal(groupOf('/settings?tab=fulfillment'), 'RM Delivery');
+  assert.equal(groupOf('/financial?type=EXPENSE'), 'Gestão Financeira');
+  assert.equal(groupOf('/reports?r=payables'), 'Gestão Financeira');
+  assert.equal(groupOf('/reports?r=dre'), 'Gestão Financeira');
+  assert.equal(groupOf('/customers'), 'Relacionamento e Clientes');
+  assert.equal(groupOf('/reports?r=loyal-customers'), 'Relacionamento e Clientes');
+  assert.equal(groupOf('/employees'), 'Gestão e Resultados');
+  assert.equal(groupOf('/products'), 'Produtos e Suprimentos');
+  const products = menuGroups.find(group => group.title === 'Produtos e Suprimentos').items.map(item => item.href);
+  assert.ok(!products.includes('/store') && !products.includes('/carriers') && !products.includes('/settings?tab=fulfillment'), 'no storefront or delivery entries in Produtos e Suprimentos');
+  const finance = menuGroups.find(group => group.title === 'Gestão Financeira').items.map(item => item.href);
+  assert.ok(finance.every(href => !['/delivery', '/couriers', '/customers', '/employees', '/shifts', '/commissions'].includes(href)), 'Financeiro holds only financial screens');
 });

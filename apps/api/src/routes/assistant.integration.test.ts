@@ -78,7 +78,7 @@ test('RM Assistente conversation: classified before any query, real data only wh
     const thanks = await chat(adminC.token, 'Obrigado pela ajuda.', context); context = thanks.body.context;
     assert.equal(thanks.body.topic, 'THANKS');
     const product = await chat(adminC.token, 'Como cadastro um produto?', context); context = product.body.context;
-    assert.equal(product.body.intent, 'TRAINING'); assert.match(product.body.reply, /Menu lateral › Gerenciamento de produtos › Produtos/); assert.deepEqual(product.body.links.map((link: { href: string }) => link.href), ['/products']);
+    assert.equal(product.body.intent, 'TRAINING'); assert.match(product.body.reply, /Menu lateral › Produtos e Suprimentos › Produtos/); assert.deepEqual(product.body.links.map((link: { href: string }) => link.href), ['/products']);
     const sale = await chat(adminC.token, 'Como faço uma venda?', context); context = sale.body.context;
     assert.equal(sale.body.intent, 'TRAINING'); assert.match(sale.body.reply, /Gerar venda/);
     for (const reply of [greeting, morning, how, thanks, product, sale]) { assert.doesNotMatch(reply.body.reply, /ainda não há vendas concluídas/i); assert.equal(reply.body.usedData, false); }

@@ -129,7 +129,7 @@ test('"Como cadastro um produto?" teaches the real lesson (menu path, steps, lin
   const chat = session();
   const reply = await chat.say('Como cadastro um produto?');
   assert.equal(reply.intent, 'TRAINING'); assert.equal(reply.topic, 'LESSON');
-  assert.match(reply.reply, /Menu lateral › Gerenciamento de produtos › Produtos/); assert.match(reply.reply, /Passo a passo:/); assert.match(reply.reply, /Preço de venda \(R\$\)/);
+  assert.match(reply.reply, /Menu lateral › Produtos e Suprimentos › Produtos/); assert.match(reply.reply, /Passo a passo:/); assert.match(reply.reply, /Preço de venda \(R\$\)/);
   assert.deepEqual(reply.links.map(link => link.href), ['/products']); assert.ok(reply.suggestions.includes('Explicar os campos'));
   assert.equal(chat.context.last?.ref, 'produto-cadastrar'); assert.equal(chat.calls.insights, 0); assert.equal(reply.usedData, false);
 });
@@ -464,7 +464,7 @@ test('lessons carry the role and the plan: a profile that cannot open a screen i
 test('screens that have no lesson are found by name, and a lesson that does not talk about the subject is never taught instead', async () => {
   const chat = session();
   const carriers = await chat.say('como cadastro uma transportadora?');
-  assert.equal(carriers.topic, 'SCREEN_TOPIC'); assert.deepEqual(carriers.links.map(link => link.href), ['/carriers']); assert.match(carriers.reply, /Cadastros › Transportadoras/); assert.doesNotMatch(carriers.reply, /formas de pagamento/i);
+  assert.equal(carriers.topic, 'SCREEN_TOPIC'); assert.deepEqual(carriers.links.map(link => link.href), ['/carriers']); assert.match(carriers.reply, /RM Delivery › Transportadoras/); assert.doesNotMatch(carriers.reply, /formas de pagamento/i);
   assert.deepEqual((await chat.say('como cadastro uma categoria de contas?')).links.map(link => link.href), ['/financial-categories']);
   assert.deepEqual((await chat.say('tem como agendar pedidos?')).links.map(link => link.href), ['/schedule-settings']);
   assert.deepEqual((await chat.say('onde fica o link da loja virtual')).links.map(link => link.href), ['/store']);

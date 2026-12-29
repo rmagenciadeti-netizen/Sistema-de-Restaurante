@@ -20,6 +20,8 @@ type Boleto = {
 };
 type Summary = { received: number; pending: number; overdue: number; dueSoon: number; reconciled: number; unidentified: number; duplicates: number; totalPayable: number; totalOverdue: number; totalForecast: number };
 type Connection = { id: string; institution: string; status: string; consentId: string | null; expiresAt: string | null; notes: string | null };
+type AvailableAccount = { bankConnectionId: string; institution: string; connectionStatus: string; externalAccountId: string; accountLabel: string | null; agency: string | null; accountNumber: string | null; accountType: string | null; holderName: string | null };
+type OperationSelection = { operation: string; label: string; selected: { bankConnectionId: string; institution: string; externalAccountId: string; accountLabel: string | null; agency: string | null; accountNumber: string | null } | null };
 
 const STATUS_TONE: Record<string, string> = {
   PENDING: 'bg-slate-500/20 text-slate-200', IDENTIFIED: 'bg-sky-500/20 text-sky-200', LINKED: 'bg-indigo-500/20 text-indigo-200',
@@ -178,16 +180,34 @@ export function OpenFinancePanel() {
   const [institution, setInstitution] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ text: string; kind: 'success' | 'error' } | null>(null);
+  const [selection, setSelection] = useState<{ available: AvailableAccount[]; operations: OperationSelection[] } | null>(null);
+  const [savingOperation, setSavingOperation] = useState('');
 
   const load = useCallback(async () => {
     try {
       // Round 15 §4.1: the institution options come from the ONE catalog (apps/web/lib/banking.ts) — the same
       // list the institutions grid and the manual account form use. The API no longer serves a second list.
-      const list = await api<{ items: Connection[] }>('/rm-connect/bank-connections');
+      const [list, chosen] = await Promise.all([
+        api<{ items: Connection[] }>('/rm-connect/bank-connections'),
+        api<{ available: AvailableAccount[]; operations: OperationSelection[] }>('/rm-connect/bank-connections/selection'),
+      ]);
       setItems(list.items);
+      setSelection(chosen);
     } catch (error) { setNotice({ text: errorMessage(error, 'Erro ao carregar as conexões Open Finance'), kind: 'error' }); }
   }, []);
   useAutoLoad(load);
+
+  async function chooseAccount(operation: string, value: string) {
+    const [bankConnectionId, externalAccountId] = value.split('::');
+    if (!bankConnectionId || !externalAccountId) return;
+    setSavingOperation(operation); setNotice(null);
+    try {
+      await api('/rm-connect/bank-connections/selection', { method: 'PUT', body: JSON.stringify({ operation, bankConnectionId, externalAccountId }) });
+      await load();
+      setNotice({ text: 'Conta selecionada para a operação. Cada operação usa uma única conta — movimentações de contas diferentes não são misturadas.', kind: 'success' });
+    } catch (error) { setNotice({ text: errorMessage(error, 'Erro ao selecionar a conta da operação'), kind: 'error' }); }
+    finally { setSavingOperation(''); }
+  }
 
   async function add(event: React.FormEvent) {
     event.preventDefault(); setBusy(true); setNotice(null);
@@ -221,6 +241,22 @@ export function OpenFinancePanel() {
         <button className="rounded-lg border border-red-400/30 bg-red-400/10 px-3 py-2 text-xs font-bold text-red-300 hover:bg-red-400/20" disabled={busy} onClick={() => void revoke(connection.id)}>Revogar</button>
       </div>)}
       {items && items.length === 0 && <p className="text-xs text-amber-100/50">Nenhuma conexão registrada ainda.</p>}
+    </div>
+    <div className="mt-4 rounded-xl bg-black/40 p-4 ring-1 ring-white/5">
+      <h3 className="text-xs font-bold uppercase tracking-wider text-amber-300">Conta por operação</h3>
+      <p className="mt-1 text-[11px] text-amber-100/50">Escolha, para cada operação, uma única conta do consentimento ativo (ex.: extrato da conta corrente e extrato Pix de outra conta). Operações sem conta selecionada não sincronizam. A seleção é apagada se o consentimento for revogado ou expirar.</p>
+      {selection && selection.available.length === 0 && <p className="mt-2 text-[11px] text-amber-100/50">Nenhuma conta disponível: registre a conexão, aguarde o consentimento ativo com as contas cadastradas para poder selecioná-las.</p>}
+      {selection && selection.available.length > 0 && <div className="mt-3 grid gap-2 sm:grid-cols-2">
+        {selection.operations.map(item => {
+          const value = item.selected ? `${item.selected.bankConnectionId}::${item.selected.externalAccountId}` : '';
+          return <label key={item.operation} className="text-[11px] font-bold text-amber-100/70">{item.label}
+            <select value={value} disabled={savingOperation === item.operation} onChange={event => void chooseAccount(item.operation, event.target.value)} className={`${inputClass} mt-1`}>
+              <option value="">Sem conta selecionada</option>
+              {selection.available.map(account => <option key={`${account.bankConnectionId}::${account.externalAccountId}`} value={`${account.bankConnectionId}::${account.externalAccountId}`}>{account.institution} · {account.accountLabel ?? account.externalAccountId}{account.agency ? ` · ag. ${account.agency}` : ''}{account.accountNumber ? ` · cc ${account.accountNumber}` : ''}</option>)}
+            </select>
+          </label>;
+        })}
+      </div>}
     </div>
     <form onSubmit={add} className="mt-4 flex flex-wrap items-end gap-3 rounded-xl bg-black/40 p-4 ring-1 ring-white/5">
       <label className="min-w-56 flex-1 text-[11px] font-bold text-amber-100/70">Instituição (catálogo único)<select required value={institution} onChange={event => setInstitution(event.target.value)} className={`${inputClass} mt-1`}><option value="">Selecione</option>{BANK_INSTITUTIONS.map(institutionItem => <option key={institutionItem.slug} value={institutionItem.label}>{institutionItem.label}</option>)}</select></label>

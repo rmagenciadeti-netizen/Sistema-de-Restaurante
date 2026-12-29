@@ -156,8 +156,8 @@ export const operation = mod('operation', 'Operação', '🧾', [
   ]),
   menu('operation.command', 'RM Central de Comando', [
     feat('command-center', 'RM Central de Comando', {
-      screens: ['/command-center'],
-      description: 'Painel executivo que consolida vendas, financeiro, bancário, fiscal, estoque, integrações, IA e monitoramento. Cada seção respeita a permissão do módulo correspondente (ex.: sem financial:query os blocos financeiros aparecem bloqueados).',
+      screens: ['/command-center', '/command-center?tab=alertas', '/command-center?tab=autopilot', '/zero-falhas'],
+      description: 'Painel executivo que consolida vendas, financeiro, bancário, fiscal, estoque, integrações, IA e monitoramento; reúne os alertas, o RM Autopilot e o RM Zero Falhas como áreas próprias. Cada seção respeita a permissão do módulo correspondente (ex.: sem financial:query os blocos financeiros aparecem bloqueados).',
       requires: ['orders:query', 'financial:query', 'inventory:query'],
     }, {
       view: [ALL],

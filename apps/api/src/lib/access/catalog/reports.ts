@@ -22,7 +22,7 @@ const ofGroup = (group: string) => REPORT_KINDS.filter(kind => kind[2] === group
 
 export const reports = mod('reports', 'Relatórios', '📊', [
   menu('reports.central', 'Central de relatórios', [
-    feat('reports.central', 'Central de relatórios', { screens: ['/reports'], description: 'Abre a central e permite exportar/imprimir a tabela exibida na tela.', requires: ['reports.overview:query'] }, {
+    feat('reports.central', 'Central de relatórios', { screens: ['/reports', '/bi'], description: 'Abre a central, o painel RM BI e permite exportar/imprimir a tabela exibida na tela.', requires: ['reports.overview:query'] }, {
       view: [FIN],
       query: [FIN, 'GET /reports/x'],
       export: { legacy: FIN, routes: ['POST /reports/render'], label: 'Exportar a tabela exibida (CSV/Excel)' },

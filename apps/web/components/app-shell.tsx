@@ -3,7 +3,7 @@
 import Link from './nav-link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
-import { api, clearSessionCookie, isAdminApp, tokenStorageKey, unitStorageKey, userStorageKey } from '../lib/api';
+import { api, clearSessionCookie, isAdminApp, selectedUnit, tokenStorageKey, unitStorageKey, userStorageKey, type ListResponse, type Unit } from '../lib/api';
 import { alwaysVisibleHrefs, flows, hrefAllowed, hrefVisible, menuGroups, moduleIcon, moduleLabel, pathOf, topTabs, type MenuGroup } from '../lib/menu-catalog';
 import { RmLogo } from './rm-logo';
 import { headerBrand } from '../lib/tenant-display';
@@ -35,6 +35,28 @@ function licenseNote(license?: { status: string; validUntil: string | null } | n
   const date = new Date(license.validUntil);
   const days = Math.ceil((date.getTime() - Date.now()) / 86_400_000);
   return { text: `Licença expira em ${date.toLocaleDateString('pt-BR')}`, tone: days <= 15 ? 'text-amber-300' : 'text-emerald-300' };
+}
+
+// Nome e endereço da unidade exibidos no cabeçalho (como nas referências visuais), silencioso quando o perfil não lista unidades.
+function HeaderUnitMeta() {
+  const [unit, setUnit] = useState<Unit | null>(null);
+  useEffect(() => {
+    let alive = true;
+    api<ListResponse<Unit>>('/units').then(result => {
+      if (!alive) return;
+      const chosen = selectedUnit();
+      const list = result.items ?? [];
+      setUnit(list.find(item => item.id === chosen) ?? list[0] ?? null);
+    }).catch(() => undefined);
+    return () => { alive = false; };
+  }, []);
+  if (!unit) return null;
+  return (
+    <div className="hidden min-w-0 xl:block" data-testid="header-unit">
+      <p className="max-w-44 truncate text-[13px] font-semibold text-white">{unit.name}</p>
+      {unit.address && <p className="max-w-56 truncate text-[10px] text-brand-300/80">📍 {unit.address}</p>}
+    </div>
+  );
 }
 
 export function AppShell({ title, children }: { title: string; children: React.ReactNode }) {
@@ -109,7 +131,6 @@ export function AppShell({ title, children }: { title: string; children: React.R
   // Cabeçalho: "RM + nome fantasia" do próprio estabelecimento (nunca CNPJ/razão social) — ver lib/tenant-display.ts.
   const brand = headerBrand({ master: masterMode, tradeName: profile.tradeName, tenantName: profile.tenant?.name, legalName: profile.legalName });
   const license = licenseNote(profile.tenant?.license);
-  const sidebarVisible = mobileOpen ? 'block' : 'hidden';
 
   return (
     <div className="rm-canvas min-h-screen print:bg-white print:text-black">
@@ -118,9 +139,10 @@ export function AppShell({ title, children }: { title: string; children: React.R
         <button type="button" className="hidden h-10 w-10 shrink-0 place-items-center rounded-lg border border-white/15 text-brand-300 hover:bg-white/10 md:grid" onClick={() => setCollapsed(value => !value)} aria-label={collapsed ? 'Expandir menu' : 'Recolher menu'} aria-expanded={!collapsed}><MenuIcon /></button>
         <Link href="/dashboard" className="flex min-w-0 shrink-0 items-center gap-2.5 font-semibold" title={brand}>
           <RmLogo variant="mark" className="h-10 w-11 shrink-0" />
-          <span className="max-w-36 truncate text-sm sm:max-w-56 lg:max-w-64" data-testid="header-brand">{brand}</span>
+          <span className="hidden max-w-36 truncate text-sm min-[420px]:inline sm:max-w-56 lg:max-w-64" data-testid="header-brand">{brand}</span>
         </Link>
-        {!masterMode && <nav aria-label="Acesso rápido" className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
+        {!masterMode && <HeaderUnitMeta />}
+        {!masterMode && <nav aria-label="Acesso rápido" className="hidden min-w-0 flex-1 items-center gap-1 overflow-x-auto sm:flex">
           {!menuReady && [0, 1, 2].map(index => <span key={index} aria-hidden="true" className="rm-skeleton h-11 w-16 shrink-0 sm:w-20" />)}
           {menuReady && topTabs.filter(item => hrefVisible(item.href, { enabledModules: profile.enabledModules, access, aiDomains })).map(item => <Link key={item.href} href={item.href} aria-current={pathname === item.href ? 'page' : undefined} className={`flex shrink-0 flex-col items-center gap-0.5 rounded-lg border px-3 py-1.5 text-[11px] font-semibold leading-tight transition sm:px-4 ${pathname === item.href ? 'rm-nav-active border-brand-400 text-brand-300' : 'border-transparent text-neutral-200 hover:border-brand-500/40 hover:bg-white/10'}`}>
             <span aria-hidden="true" className="text-lg leading-none">{item.icon}</span>{item.label}
@@ -152,8 +174,9 @@ export function AppShell({ title, children }: { title: string; children: React.R
           </div>
         </div>
       </header>
-      <div className="md:flex">
-        <aside className={`${sidebarVisible} print:hidden w-full shrink-0 overflow-y-auto border-b border-brand-500/30 rm-chrome p-3 text-neutral-200 md:sticky md:top-16 md:block md:h-[calc(100vh-4rem)] md:border-b-0 md:border-r md:border-brand-500/30 ${collapsed ? 'md:w-[72px] md:px-2' : 'md:w-[264px]'}`}>
+      {mobileOpen && <button type="button" aria-label="Fechar menu" onClick={() => setMobileOpen(false)} className="fixed inset-0 top-16 z-30 bg-black/60 md:hidden" />}
+      <div className="flex flex-col md:flex-row">
+        <aside className={`${mobileOpen ? 'block' : 'hidden'} print:hidden fixed bottom-0 left-0 top-16 z-40 w-[min(320px,88vw)] shrink-0 overflow-y-auto border-r border-brand-500/30 rm-chrome p-3 text-neutral-200 shadow-2xl md:sticky md:top-16 md:z-auto md:block md:h-[calc(100vh-4rem)] md:w-[268px] md:shadow-none ${collapsed ? 'md:w-[72px] md:px-2' : ''}`}>
           {!collapsed && <label className="sr-only" htmlFor="menu-search">Buscar no menu</label>}
           {!collapsed && <input id="menu-search" type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Buscar no menu…" className="mb-3 w-full rounded-lg border border-white/10 bg-black/20 px-3 py-2 text-xs text-white outline-none placeholder:text-neutral-500 focus:border-brand-500" />}
           <nav aria-label="Menu principal" className="space-y-1">
@@ -183,7 +206,7 @@ export function AppShell({ title, children }: { title: string; children: React.R
             {license && <p className={`mt-3 text-xs ${license.tone}`}>{license.text}</p>}
           </div>}
         </aside>
-        <main className={`min-w-0 flex-1 p-3 sm:p-5 md:p-6 print:p-0 ${pathname === '/pdv' ? 'rm-lite' : ''}`}>
+        <main aria-hidden={mobileOpen ? true : undefined} className={`min-w-0 flex-1 p-3 sm:p-5 md:p-6 print:p-0 ${mobileOpen ? 'max-md:invisible' : ''} ${pathname === '/pdv' ? 'rm-lite' : ''}`}>
           <div className="mb-4 flex flex-wrap items-center gap-2 text-xs text-slate-500 print:hidden">
             <Link href="/dashboard" className="font-semibold text-brand-700 hover:text-brand-500">🏠 Início</Link><span aria-hidden="true">/</span>
             <span className="text-base font-bold tracking-tight rm-title">{title}</span>

@@ -1,12 +1,16 @@
 # E2E do PWA (Playwright/Chromium) recuperado do trabalho de outro agente (a cópia temporária apps/web-e2e foi removida; este script é o único artefato exclusivo dela).
-# Pré-requisitos: web em produção (next start) em localhost:3100, API em localhost:4010 e um restaurante com o usuário admin@e2e.test (senha de teste abaixo).
+# Pré-requisitos: web em produção (next start) em localhost:3100, API em localhost:4010 e um restaurante com o usuário admin@e2e.test (senha via variável de ambiente E2E_ADMIN_PASSWORD, definida no .env).
 #
-import json, re, sys, time, urllib.request
+import json, os, re, sys, time, urllib.request
 from playwright.sync_api import sync_playwright
 
 BASE = 'http://localhost:3100'
 API = 'http://localhost:4010/api/v1'
 results = []
+
+E2E_ADMIN_PASSWORD = os.environ.get('E2E_ADMIN_PASSWORD', '')
+if not E2E_ADMIN_PASSWORD:
+    sys.exit('E2E_ADMIN_PASSWORD não definida: informe a senha de admin@e2e.test no .env (E2E_ADMIN_PASSWORD=...) ou no ambiente.')
 
 def check(name, ok, detail=''):
     results.append((name, bool(ok), detail))
@@ -18,7 +22,7 @@ def api(method, path, token=None, body=None):
     with urllib.request.urlopen(req) as res:
         return json.loads(res.read() or 'null')
 
-token = api('POST', '/auth/login', body={'email': 'admin@e2e.test', 'password': 'E2e-Pass-12345!'})['accessToken']
+token = api('POST', '/auth/login', body={'email': 'admin@e2e.test', 'password': E2E_ADMIN_PASSWORD})['accessToken']
 before = len(api('GET', '/orders?pageSize=100', token)['items'])
 
 with sync_playwright() as p:
@@ -29,7 +33,7 @@ with sync_playwright() as p:
 
     page.goto(BASE + '/login')
     page.locator('input[type=email], input[name=email], input[autocomplete=username]').first.fill('admin@e2e.test')
-    page.locator('input[type=password]').first.fill('E2e-Pass-12345!')
+    page.locator('input[type=password]').first.fill(E2E_ADMIN_PASSWORD)
     page.locator('button[type=submit]').first.click()
     page.wait_for_url(re.compile(r'/(dashboard|change-password)'), timeout=60000)
     check('login in production build', '/dashboard' in page.url, page.url)

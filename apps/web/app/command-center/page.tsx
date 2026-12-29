@@ -1,6 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { AlertsPanel, AutopilotPanel } from '../../components/command-center/focus-panels';
 import { api, errorMessage } from '../../lib/api';
 import { useAutoLoad } from '../../lib/use-auto-load';
 import { AppShell } from '../../components/app-shell';
@@ -28,7 +30,7 @@ type PeriodKey = (typeof PERIODS)[number]['key'];
 type SourceState = 'OK' | 'PERMISSION' | 'DEGRADED';
 type CatalogPartner = { provider: string; label: string; category: 'MARKETPLACE' | 'DELIVERY_HUB'; status: string; statusLabel: string };
 
-export default function CommandCenterPage() {
+function CommandCenterPage() {
   const [overview, setOverview] = useState<Overview | null>(null);
   const [alertsData, setAlertsData] = useState<AlertsResponse | null>(null);
   const [services, setServices] = useState<ServicesResponse | null>(null);
@@ -445,3 +447,14 @@ export default function CommandCenterPage() {
   </AppShell>;
 }
 
+
+function CommandCenterSwitch() {
+  const tab = useSearchParams().get('tab');
+  if (tab === 'autopilot') return <AutopilotPanel />;
+  if (tab === 'alertas') return <AlertsPanel />;
+  return <CommandCenterPage />;
+}
+
+export default function CommandCenterRoute() {
+  return <Suspense fallback={<div className="min-h-screen bg-[#0b0a08]" />}><CommandCenterSwitch /></Suspense>;
+}
