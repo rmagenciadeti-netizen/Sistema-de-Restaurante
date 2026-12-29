@@ -6,8 +6,8 @@ import { guardSession, isMasterOnlyPath, isPublicPath, tokenExpired } from './se
 const jwt = (exp) => `h.${Buffer.from(JSON.stringify({ exp })).toString('base64url')}.s`;
 const now = 1_800_000_000_000;
 const valid = jwt(now / 1000 + 3600);
-const request = (path, token) => new NextRequest(`http://localhost:3000${path}`, token ? { headers: { cookie: `rm_restaurant_token=${token}` } } : {});
-const opts = (fetchImpl) => ({ cookieName: 'rm_restaurant_token', apiUrl: 'http://api/api/v1', fetchImpl, now });
+const request = (path, token) => new NextRequest(`http://localhost:3000${path}`, token ? { headers: { cookie: `rm_session=${token}` } } : {});
+const opts = (fetchImpl) => ({ cookieName: 'rm_session', apiUrl: 'http://api/api/v1', fetchImpl, now });
 
 test('public paths pass; protected pages without a session get a 307 to /login and the cookie is cleared', async () => {
   for (const path of ['/login', '/forgot-password', '/reset-password/abc', '/loja/meu-restaurante', '/m/token', '/assinar/aB3_-token']) assert.equal(await guardSession(request(path), opts(async () => { throw new Error('no call'); })), null);
@@ -17,7 +17,7 @@ test('public paths pass; protected pages without a session get a 307 to /login a
   assert.equal(response.headers.get('location'), 'http://localhost:3000/login');
   const forwarded = await guardSession(new NextRequest('http://localhost:3000/downloads', { headers: { host: 'localhost:3000', 'x-forwarded-host': 'app-3000.app.github.dev', 'x-forwarded-proto': 'https' } }), opts(async () => { throw new Error('no call'); }));
   assert.equal(forwarded.headers.get('location'), 'https://app-3000.app.github.dev/login');
-  assert.match(response.headers.get('set-cookie'), /rm_restaurant_token=;.*Max-Age=0/i);
+  assert.match(response.headers.get('set-cookie'), /rm_session=;.*Max-Age=0/i);
 });
 
 test('expired or malformed tokens are redirected without calling the API', async () => {
@@ -32,7 +32,7 @@ test('the API decides revoked sessions (401 -> redirect), valid ones continue an
   const token = jwt(now / 1000 + 7200);
   assert.equal((await guardSession(request('/dashboard', token), opts(async () => new Response('{}', { status: 401 })))).status, 307);
   let calls = 0;
-  const ok = async (url, init) => { calls += 1; assert.equal(url, 'http://api/api/v1/auth/me'); assert.equal(init.headers.authorization, `Bearer ${valid}`); return new Response('{}', { status: 200 }); };
+  const ok = async (url, init) => { calls += 1; assert.equal(url, 'http://api/api/v1/auth/me'); assert.equal(init.headers.cookie, `rm_session=${encodeURIComponent(valid)}`); return new Response('{}', { status: 200 }); };
   assert.equal(await guardSession(request('/dashboard', valid), opts(ok)), null);
   assert.equal(await guardSession(request('/orders', valid), opts(ok)), null);
   assert.equal(calls, 1);
@@ -75,7 +75,7 @@ test('the full-access group, the Master user and the admin app are not judged by
   const plain = jwt(now / 1000 + 14_000);
   assert.equal(await guardSession(request('/users', plain), opts(me(grant()))), null, 'screens off (admin panel): same as before');
   const cashier = jwt(now / 1000 + 15_000);
-  const prefetch = new NextRequest('http://localhost:3000/users', { headers: { cookie: `rm_restaurant_token=${cashier}`, 'next-router-prefetch': '1' } });
+  const prefetch = new NextRequest('http://localhost:3000/users', { headers: { cookie: `rm_session=${cashier}`, 'next-router-prefetch': '1' } });
   assert.equal(await guardSession(prefetch, screens(me(grant('pdv:view')))), null);
 });
 

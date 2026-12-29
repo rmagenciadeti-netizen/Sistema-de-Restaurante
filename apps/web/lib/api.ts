@@ -1,10 +1,28 @@
 import { permissionLabel } from './access';
+import { resetFetchCache } from './fetch-cache';
 
 export const API_BASE = '/api-proxy';
 export const isAdminApp = process.env.NEXT_PUBLIC_RM_APP === 'admin';
 export const userStorageKey = isAdminApp ? 'rm_admin_user' : 'rm_restaurant_user';
-export const tokenStorageKey = isAdminApp ? 'rm_admin_token' : 'rm_restaurant_token';
 export const unitStorageKey = isAdminApp ? 'rm_admin_unit' : 'rm_restaurant_unit';
+// Only the signed-in profile is kept in localStorage. The session itself lives in an HttpOnly cookie set by the API, never readable by page scripts.
+const LEGACY_TOKEN_KEYS = ['rm_restaurant_token', 'rm_admin_token'];
+const CSRF_COOKIE = 'rm_csrf';
+const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+
+function readCookie(name: string): string | null {
+  if (typeof document === 'undefined' || typeof document.cookie !== 'string') return null;
+  for (const entry of document.cookie.split('; ')) {
+    const index = entry.indexOf('=');
+    if (index > 0 && entry.slice(0, index) === name) { try { return decodeURIComponent(entry.slice(index + 1)); } catch { return entry.slice(index + 1); } }
+  }
+  return null;
+}
+export function csrfHeaders(method: string): Record<string, string> {
+  if (!MUTATING_METHODS.has(method.toUpperCase())) return {};
+  const csrf = readCookie(CSRF_COOKIE);
+  return csrf ? { 'X-CSRF-Token': csrf } : {};
+}
 
 export class ApiError extends Error {
   status: number;
@@ -42,38 +60,72 @@ function deniedMessage(payload: ApiError['payload']): string | null {
   return label && label !== payload.permission ? `${FORBIDDEN_MESSAGE.slice(0, -1)} (${label}).` : FORBIDDEN_MESSAGE;
 }
 
-// The cookie mirrors the token so the Next proxy (lib/session-guard.ts) can redirect unauthenticated page requests on the server.
-export function setSessionCookie(token: string) {
-  document.cookie = `${tokenStorageKey}=${encodeURIComponent(token)}; Path=/; Max-Age=28800; SameSite=Lax${window.location.protocol === 'https:' ? '; Secure' : ''}`;
-}
-export function clearSessionCookie() { document.cookie = `${tokenStorageKey}=; Path=/; Max-Age=0; SameSite=Lax`; }
-export const hasSessionCookie = () => document.cookie.split('; ').some(entry => entry.startsWith(`${tokenStorageKey}=`) && entry.length > tokenStorageKey.length + 1);
-// A token in localStorage without the cookie is a leftover (the server already rejected it): forget it so /login does not loop.
+// Removes tokens left by older builds (localStorage and the script-written cookie). The HttpOnly session cookie cannot be read or forged by scripts.
 export function dropStaleSession() {
-  if (localStorage.getItem(tokenStorageKey) && !hasSessionCookie()) { localStorage.removeItem(tokenStorageKey); localStorage.removeItem(userStorageKey); localStorage.removeItem(unitStorageKey); }
+  if (typeof window === 'undefined') return;
+  try {
+    for (const key of LEGACY_TOKEN_KEYS) {
+      localStorage.removeItem(key);
+      document.cookie = `${key}=; Path=/; Max-Age=0; SameSite=Lax`;
+    }
+  } catch { /* storage unavailable */ }
+}
+
+async function clearSessionCaches() {
+  try { navigator.serviceWorker?.controller?.postMessage({ type: 'CLEAR_SESSION_CACHES' }); } catch { /* service worker unavailable */ }
+  try { if ('caches' in window) for (const key of await caches.keys()) if (!key.startsWith('rm-static-')) await caches.delete(key); } catch { /* cache storage unavailable */ }
+}
+
+export async function logout() {
+  if (typeof window === 'undefined') return;
+  try { await fetch(`${API_BASE}/auth/logout`, { method: 'POST', headers: csrfHeaders('POST'), cache: 'no-store', keepalive: true }); } catch { /* the server clears the cookies on the next expired request */ }
+  endSession();
 }
 
 export function endSession() {
   if (typeof window === 'undefined') return;
-  localStorage.removeItem(tokenStorageKey);
   localStorage.removeItem(userStorageKey);
   localStorage.removeItem(unitStorageKey);
-  clearSessionCookie();
+  dropStaleSession();
+  resetFetchCache();
+  void clearSessionCaches();
   if (redirecting || PUBLIC_PATHS.some(path => window.location.pathname.startsWith(path))) return;
   redirecting = true;
   window.location.replace('/login');
 }
 
+// Continuity for sessions opened by older builds: the token they kept in localStorage is exchanged for the HttpOnly cookie and the legacy copy is erased.
+function readLegacyToken(): string | null {
+  try { for (const key of LEGACY_TOKEN_KEYS) { const legacy = localStorage.getItem(key); if (legacy) return legacy; } } catch { /* storage unavailable */ }
+  return null;
+}
+async function exchangeLegacyToken(legacy: string): Promise<boolean> {
+  let ok = false;
+  try {
+    const response = await fetch(`${API_BASE}/auth/refresh`, { method: 'POST', credentials: 'same-origin', cache: 'no-store', headers: { Authorization: `Bearer ${legacy}` } });
+    ok = response.ok;
+  } catch { return false; }
+  dropStaleSession();
+  return ok;
+}
+export async function migrateLegacySession(): Promise<boolean> {
+  if (typeof window === 'undefined') return false;
+  const legacy = readLegacyToken();
+  return legacy ? exchangeLegacyToken(legacy) : false;
+}
+
 async function request<T>(path: string, options: RequestInit, withToken: boolean): Promise<T> {
-  const token = withToken && typeof window !== 'undefined' ? localStorage.getItem(tokenStorageKey) : null;
-  const unit = token ? selectedUnit() : null;
+  if (withToken && typeof window !== 'undefined') { const legacy = readLegacyToken(); if (legacy) await exchangeLegacyToken(legacy); }
+  const unit = withToken && typeof window !== 'undefined' ? selectedUnit() : null;
+  const method = (options.method ?? 'GET').toString();
   let response: Response;
   try {
     response = await fetch(`${API_BASE}${path}`, {
       ...options,
+      credentials: 'same-origin',
       headers: {
         ...(options.body ? { 'Content-Type': 'application/json' } : {}),
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(withToken ? csrfHeaders(method) : {}),
         ...(unit ? { 'X-Unit-Id': unit } : {}),
         ...options.headers,
       },
@@ -84,7 +136,7 @@ async function request<T>(path: string, options: RequestInit, withToken: boolean
     // the browser's raw "Failed to fetch". The session is kept — the server did not reject it — and the next call retries.
     throw new ApiError('Não foi possível conectar ao servidor do RM. Verifique sua conexão e tente novamente.', 0);
   }
-  if (token) noteAccessVersion(response);
+  if (withToken) noteAccessVersion(response);
   if (response.status === 204) return undefined as T;
   // A 401 on an authenticated call means the session is missing, expired or revoked: drop it and send the user to the login screen.
   if (response.status === 401 && withToken) endSession();
@@ -106,15 +158,14 @@ async function request<T>(path: string, options: RequestInit, withToken: boolean
 }
 
 export function api<T>(path: string, options: RequestInit = {}): Promise<T> { return request<T>(path, options, true); }
-// Public endpoints (customer QR menu) must never carry the staff token.
+// Public endpoints (customer QR menu) never depend on the staff session cookie.
 export function publicApi<T>(path: string, options: RequestInit = {}): Promise<T> { return request<T>(path, options, false); }
 
 // Authenticated call for the binary helpers below: same token, unit choice and permission-version tracking as api().
 async function authorizedFetch(path: string, init: RequestInit = {}): Promise<Response> {
-  const token = localStorage.getItem(tokenStorageKey);
-  const unit = token ? selectedUnit() : null;
-  const response = await fetch(`${API_BASE}${path}`, { ...init, headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(unit ? { 'X-Unit-Id': unit } : {}), ...init.headers }, cache: 'no-store' });
-  if (token) noteAccessVersion(response);
+  const unit = selectedUnit();
+  const response = await fetch(`${API_BASE}${path}`, { ...init, credentials: 'same-origin', headers: { ...csrfHeaders(init.method ?? 'GET'), ...(unit ? { 'X-Unit-Id': unit } : {}), ...init.headers }, cache: 'no-store' });
+  noteAccessVersion(response);
   return response;
 }
 // Authenticated binary download (e.g. XML ZIP export); saves the file with the server-provided name.
@@ -198,7 +249,7 @@ export type AppUser = { id: string; name: string; username?: string | null; emai
 export type Shift = { id: string; employeeId: string; unitId: string; startsAt: string; endsAt: string; position?: string | null; notes?: string | null; employee?: { id: string; fullName: string; position?: string | null } };
 export type PaymentCharge = { id: string; orderId: string; provider: string; method: string; amount: string | number; status: 'PENDING' | 'PAID' | 'FAILED' | 'EXPIRED' | 'REFUNDED'; qrPayload?: string | null; error?: string | null; createdAt: string; paidAt?: string | null };
 export type FiscalDocument = { id: string; orderId: string; provider: string; kind: 'NFCE' | 'NFE'; status: FiscalStatus; series?: string | null; number?: string | null; accessKey?: string | null; documentUrl?: string | null; error?: string | null; createdAt: string; order?: { code: string; total: string | number; customerName?: string | null; customer?: { name: string; document?: string | null } | null };
-  environment: 'HOMOLOGATION' | 'PRODUCTION'; protocol?: string | null; statusCode?: string | null; contingency: boolean; attempts: number; lastAttemptAt?: string | null; hasXml?: boolean };
+  environment: 'HOMOLOGATION' | 'PRODUCTION'; protocol?: string | null; statusCode?: string | null; contingency: boolean; attempts: number; lastAttemptAt?: string | null; hasXml?: boolean; qrVersion?: number | null; receipt?: string | null };
 export type FiscalStatus = 'PENDING' | 'AUTHORIZED' | 'REJECTED' | 'CANCELLED' | 'PROCESSING' | 'CONTINGENCY' | 'DENIED';
 export type Integration = { id: string; provider: string; name: string; unitId?: string | null; active: boolean; lastUsedAt?: string | null; createdAt: string };
 export type ReportOverview = { period: { from: string; to: string }; orders: number; totals: { subtotal: string | null; serviceFee: string | null; deliveryFee: string | null; discount: string | null; total: string | null }; paidExpenses: string | number; paymentsByMethod: { method: string; _count: number; _sum: { amount: string | null } }[]; bestSellers: { productId: string; name: string; quantity: number | null; sales: string | null }[] };

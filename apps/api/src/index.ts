@@ -7,7 +7,9 @@ import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import { rateLimit } from 'express-rate-limit';
-import { sessionRateKey } from './middleware/auth';
+import { requireAuth, sessionRateKey } from './middleware/auth';
+import { timingSafeEqual } from 'node:crypto';
+import { UserRole } from '@prisma/client';
 import { authRoutes } from './routes/auth';
 import { prisma } from './lib/prisma';
 import { WhatsappSessionManager, runsInApi } from './lib/whatsapp-sessions';
@@ -109,9 +111,17 @@ export function parseAllowedOrigins(config: string | undefined): string[] {
 // The Next apps proxy browser calls with their own Origin, so the configured app URLs are always allowed.
 const appOrigins = [process.env.RM_RESTAURANT_URL, process.env.RM_ADMIN_URL].flatMap(value => { try { return value ? [new URL(value).origin] : []; } catch { return []; } });
 const allowedOrigins = [...new Set([...parseAllowedOrigins(process.env.CORS_ORIGIN), ...appOrigins])];
-// Development only: Codespaces/proxied hosts send arbitrary public Origins, so any origin is reflected outside production.
-const allowAnyOrigin = () => process.env.NODE_ENV !== 'production';
-app.use(cors({ origin: (origin, callback) => { if (!origin || allowAnyOrigin() || allowedOrigins.includes(origin)) return callback(null, true); return callback(new OriginNotAllowedError()); } }));
+// Outside production, local dev servers and the cloud preview hosts the app is served from are allowed; an arbitrary origin is never reflected.
+const localDevOrigin = /^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i;
+const previewOrigin = /^https:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:vercel\.run|p3\.mlaiworld\.com|p6\.mlaiworld\.com)$/i;
+export const originAllowed = (origin: string) => allowedOrigins.includes(origin) || (process.env.NODE_ENV !== 'production' && (localDevOrigin.test(origin) || previewOrigin.test(origin)));
+app.use(cors({
+  origin: (origin, callback) => { if (!origin || originAllowed(origin)) return callback(null, true); return callback(new OriginNotAllowedError()); },
+  credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Unit-Id', 'X-CSRF-Token'],
+  maxAge: 600,
+}));
 const productImagePath = new RegExp(`^/store/[^/]+/(?:products/[^/]+/image|image/(?:${STORE_IMAGE_KINDS.join('|')}))$`);
 const limiterMessage = { message: 'Too many requests. Try again later.' };
 const printAgentPaths = '/print-agent';
@@ -159,7 +169,7 @@ registerProviders();
 const healthBase = () => ({ service: 'rm-restaurant-api', version: '1.0.0', commit: process.env.RENDER_GIT_COMMIT?.slice(0, 7) ?? null, uptimeSeconds: Math.round(process.uptime()), unhandledRejections: processGuardCounts().unhandledRejections });
 // Liveness: the process is answering. Never touches the database, so a dependency hiccup does not make the host kill a
 // server that is running fine.
-app.get('/api/v1/health/live', (_req, res) => res.json({ status: 'ok', ...healthBase() }));
+app.get('/api/v1/health/live', (_req, res) => res.json({ status: 'ok' }));
 // Readiness — also the host health check (/api/v1/health): 200 only when the database accepts a trivial query; 503 with
 // database.ok=false otherwise (never a healthy 200 for an instance that cannot serve its users). The probe has a short
 // timeout, cannot crash the process, and repeated failures are logged once a minute.
@@ -171,11 +181,30 @@ app.get('/api/v1/health', async (_req, res) => {
     lastReadinessFailureLogAt = Date.now();
     console.error(`[api] readiness check failed: database unreachable${report.database.code ? ` (${report.database.code})` : ''}`);
   }
-  return res.status(report.ready ? 200 : 503).json({ ...healthBase(), status: report.ready ? 'ok' : 'unavailable', database: report.database, checkedAt: report.checkedAt });
+  // Public readiness answers with a single status: version, commit, uptime and database details stay in the protected diagnostic route.
+  return res.status(report.ready ? 200 : 503).json({ status: report.ready ? 'ok' : 'unavailable' });
+});
+// Detailed diagnostics (release commit, uptime, database report, worker heartbeat) are only for the platform master session or a monitoring call carrying HEALTH_CHECK_TOKEN.
+const healthDetailAuth = (req: express.Request, res: express.Response, next: express.NextFunction) => {
+  const expected = process.env.HEALTH_CHECK_TOKEN;
+  const provided = req.headers['x-health-token'];
+  if (expected && typeof provided === 'string' && provided.length === expected.length && timingSafeEqual(Buffer.from(provided), Buffer.from(expected))) return next();
+  return requireAuth(req, res, error => {
+    if (error) return next(error);
+    if (req.auth?.role !== UserRole.MASTER_ADMIN) return res.status(403).json({ message: 'Forbidden' });
+    return next();
+  });
+};
+app.get('/api/v1/health/detail', healthDetailAuth, async (_req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const report = await readiness(prisma);
+  let worker: unknown = null;
+  try { worker = await readWorkerHealth(prisma); } catch (error) { console.error('worker health could not be read:', error instanceof Error ? error.message : error); worker = { status: 'unknown', service: 'rm-restaurant-worker' }; }
+  return res.status(report.ready ? 200 : 503).json({ ...healthBase(), status: report.ready ? 'ok' : 'unavailable', database: report.database, checkedAt: report.checkedAt, worker });
 });
 // Tells a worker that is really processing (fresh heartbeat, every task succeeding) from one that is merely "Live" on the host: 200 only when it is up.
-// Kept apart from the health check above, which the host uses to restart the API and must not depend on the worker or the database.
-app.get('/api/v1/health/worker', async (_req, res) => {
+// Kept apart from the health check above, which the host uses to restart the API and must not depend on the worker or the database. Protected like /health/detail.
+app.get('/api/v1/health/worker', healthDetailAuth, async (_req, res) => {
   res.set('Cache-Control', 'no-store');
   try {
     const health = await readWorkerHealth(prisma);

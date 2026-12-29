@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-function session(token = 'tok-1') {
-  const store = new Map(token ? [['rm_restaurant_token', token]] : []);
+function session(userId = 'user-1') {
+  const store = new Map(userId ? [['rm_restaurant_user', JSON.stringify({ id: userId })]] : []);
   globalThis.window = { location: { pathname: '/dashboard', replace() {} } };
   globalThis.localStorage = { getItem: key => store.get(key) ?? null, removeItem: key => store.delete(key), setItem: (key, value) => store.set(key, value) };
-  globalThis.document = { cookie: 'rm_restaurant_token=tok' };
+  globalThis.document = { cookie: 'rm_csrf=csrf-token' };
   return store;
 }
 const reply = (extra = {}) => ({ reply: 'Olá! 😊', intent: 'SOCIAL', topic: 'GREETING', notes: [], links: [], suggestions: ['Como faço uma venda?'], related: [], needsClarification: false, denied: null, usedData: false, context: { turn: 1, greeted: true }, ...extra });
@@ -67,13 +67,13 @@ test('only one message is in flight and a page that is not an in-app path is nev
 
 test('another sign-in starts a new conversation and the late reply of the previous one is discarded', async () => {
   const { sendToAssistant, assistantSnapshot, resetAssistant } = await import('./assistant.ts');
-  const store = session('tok-A'); resetAssistant();
+  const store = session('user-A'); resetAssistant();
   const { gate } = hold();
   const pending = sendToAssistant('oi');
-  store.set('rm_restaurant_token', 'tok-B');
+  store.set('rm_restaurant_user', JSON.stringify({ id: 'user-B' }));
   gate.release(); await pending;
   const current = assistantSnapshot();
-  assert.equal(current.owner, 'tok-B');
+  assert.equal(current.owner, 'user-B');
   assert.deepEqual(current.messages, []);
   assert.equal(current.busy, false);
 });

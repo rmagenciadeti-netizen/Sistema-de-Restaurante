@@ -3,7 +3,7 @@
 import { Suspense, useSyncExternalStore, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { isAdminApp, storedUser, tokenStorageKey } from '../lib/api';
+import { isAdminApp, storedUser } from '../lib/api';
 import { canOpen, screenPermissionOfHref } from '../lib/access';
 import { isMasterOnlyPath, isPublicPath } from '../lib/route-kinds';
 import { useShellProfile } from '../lib/shell-profile';
@@ -15,7 +15,7 @@ const DeniedScreen = dynamic(() => import('./access/denied-screen').then(module 
 const never = () => () => undefined;
 // false while the server renders and while the browser hydrates, true afterwards: the guard shows the same placeholder on both sides, then decides.
 const useMounted = () => useSyncExternalStore(never, () => true, () => false);
-const useHasToken = () => useSyncExternalStore(never, () => Boolean(localStorage.getItem(tokenStorageKey)), () => false);
+const useHasToken = () => useSyncExternalStore(never, () => Boolean(storedUser().id), () => false);
 
 function GuardSkeleton() {
   return <div className="p-6"><PanelSkeleton lines={6} label="Verificando permissões…" /></div>;

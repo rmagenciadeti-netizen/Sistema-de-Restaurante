@@ -1,0 +1,2 @@
+ALTER TABLE "FiscalDocument" ADD COLUMN IF NOT EXISTS "qrVersion" INTEGER;
+ALTER TABLE "FiscalDocument" ADD COLUMN IF NOT EXISTS "receipt" TEXT;

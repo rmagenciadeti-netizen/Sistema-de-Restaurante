@@ -1,31 +1,29 @@
 import { createHash } from 'node:crypto';
 import { request } from 'node:https';
+import { gunzipSync } from 'node:zlib';
 import { FiscalConfigError } from './fiscal-config';
 import { parsePfx, type ParsedCertificate } from './fiscal-certificate';
 import { ICP_BRASIL_ROOTS } from './icp-brasil-roots';
 import { buildNFe, localDateTime, UF_CODE } from './nfe-builder';
-import { FiscalTransportError, type FiscalContext, type FiscalDocumentRef, type FiscalEmission, type FiscalEventResult, type FiscalInutilization, type FiscalOrder, type FiscalProvider } from './providers';
+import { FiscalTransportError, type FiscalContext, type FiscalDistribution, type FiscalDistributionDocument, type FiscalDocumentRef, type FiscalEmission, type FiscalEventResult, type FiscalInutilization, type FiscalOrder, type FiscalProvider, type FiscalRegistration, type FiscalRegistrationItem } from './providers';
 import { block, g, NFE_NS, rsaSha1, signXml, soapBody, t, value } from './xml-signature';
+import { NATIONAL_AN_ENDPOINTS, SVC_BY_UF, SVC_ENDPOINTS, UF_FISCAL_ENDPOINTS } from './fiscal-uf-table';
 
 /**
  * Direct SEFAZ connector (NF-e 55 / NFC-e 65, layout 4.00): builds and signs the XML with the company's A1 certificate and talks to the
  * official web services over mutual TLS. The SEFAZ server is authenticated against the ICP-Brasil roots (never with verification off).
- * Endpoints: official MT services (same table maintained by the nfephp-org/sped-nfe project); other UFs can be added to ENDPOINTS.
+ * Endpoints cover all 27 UFs and both models from the official table maintained by nfephp-org/sped-nfe (see fiscal-uf-table.ts):
+ * states that delegate a service (SVRS/SVAN/AN) are already resolved to the authorizer that answers for them.
  */
-type Service = 'status' | 'authorize' | 'consult' | 'inutilize' | 'event';
+export type Service = 'status' | 'authorize' | 'retAuthorize' | 'consult' | 'inutilize' | 'event' | 'registration' | 'distribute';
 type Env = 'HOMOLOGATION' | 'PRODUCTION';
-type ModelEndpoints = Record<Env, Record<Service, string>>;
-const mt = (host: string, path: string): Record<Service, string> => ({ status: `${host}${path}/NfeStatusServico4`, authorize: `${host}${path}/NfeAutorizacao4`, consult: `${host}${path}/NfeConsulta4`, inutilize: `${host}${path}/NfeInutilizacao4`, event: `${host}${path}/RecepcaoEvento4` });
-export const ENDPOINTS: Record<string, { NFE: ModelEndpoints; NFCE: ModelEndpoints; qr: Record<Env, { url: string; version: 2 | 3 }> }> = {
-  MT: {
-    NFE: { HOMOLOGATION: mt('https://homologacao.sefaz.mt.gov.br', '/nfews/v2/services'), PRODUCTION: mt('https://nfe.sefaz.mt.gov.br', '/nfews/v2/services') },
-    NFCE: { HOMOLOGATION: mt('https://homologacao.sefaz.mt.gov.br', '/nfcews/services'), PRODUCTION: mt('https://nfce.sefaz.mt.gov.br', '/nfcews/services') },
-    qr: { HOMOLOGATION: { url: 'http://homologacao.sefaz.mt.gov.br/nfce/consultanfce', version: 3 }, PRODUCTION: { url: 'http://www.sefaz.mt.gov.br/nfce/consultanfce', version: 2 } },
-  },
-};
+export type QrVersion = 2 | 3;
+export const ENDPOINTS = UF_FISCAL_ENDPOINTS;
 const WSDL: Record<Service, { ns: string; action: string }> = {
-  status: { ns: 'NFeStatusServico4', action: 'nfeStatusServicoNF' }, authorize: { ns: 'NFeAutorizacao4', action: 'nfeAutorizacaoLote' }, consult: { ns: 'NFeConsultaProtocolo4', action: 'nfeConsultaNF' },
+  status: { ns: 'NFeStatusServico4', action: 'nfeStatusServicoNF' }, authorize: { ns: 'NFeAutorizacao4', action: 'nfeAutorizacaoLote' }, retAuthorize: { ns: 'NFeRetAutorizacao4', action: 'nfeRetAutorizacaoLote' },
+  consult: { ns: 'NFeConsultaProtocolo4', action: 'nfeConsultaNF' },
   inutilize: { ns: 'NFeInutilizacao4', action: 'nfeInutilizacaoNF' }, event: { ns: 'NFeRecepcaoEvento4', action: 'nfeRecepcaoEvento' },
+  registration: { ns: 'CadConsultaCadastro4', action: 'consultaCadastro' }, distribute: { ns: 'NFeDistribuicaoDFe', action: 'nfeDistDFeInteresse' },
 };
 const AUTHORIZED = ['100', '150']; const DENIED = ['110', '301', '302', '303']; const CANCELLED = ['101', '151', '155'];
 const EVENT_OK = ['135', '136', '155'];
@@ -70,59 +68,79 @@ function signer(context: FiscalContext): ParsedCertificate & { pfx: Buffer; pass
   if (parsed.validTo < new Date()) throw new FiscalConfigError('O certificado digital está vencido.');
   return { ...parsed, pfx, password: context.certificate.password };
 }
-function endpoints(context: FiscalContext, kind: 'NFE' | 'NFCE') {
-  const uf = context.issuer.uf; const table = ENDPOINTS[uf];
-  if (!table) throw new FiscalConfigError(`O conector SEFAZ direto atende ${Object.keys(ENDPOINTS).join(', ')}; para a UF ${uf || '(não informada)'} use o provedor Focus NFe.`);
-  return { services: table[kind][context.environment], qr: table.qr[context.environment] };
+function endpoints(context: FiscalContext, kind: 'NFE' | 'NFCE', useSvc = false) {
+  const uf = context.issuer.uf?.toUpperCase() ?? ''; const table = ENDPOINTS[uf];
+  if (!table) throw new FiscalConfigError(`UF ${uf || '(não informada)'} não está na tabela de serviços da SEFAZ do conector direto.`);
+  if (useSvc && kind === 'NFE') {
+    const svc = SVC_BY_UF[uf];
+    if (!svc) throw new FiscalConfigError(`UF ${uf} não possui Sefaz Virtual de Contingência configurada.`);
+    return { services: SVC_ENDPOINTS[svc][context.environment] as Partial<Record<Service, string>>, qr: table.qr[context.environment] };
+  }
+  return { services: table[kind][context.environment] as Partial<Record<Service, string>>, qr: table.qr[context.environment] };
 }
 const tpAmb = (context: FiscalContext) => (context.environment === 'PRODUCTION' ? '1' : '2');
 const lotId = () => String(Date.now()).padStart(15, '0').slice(-15);
 const kindOfKey = (key: string): 'NFE' | 'NFCE' => (key.slice(20, 22) === '65' ? 'NFCE' : 'NFE');
+// Access key digit 35 (index 34) is tpEmis: 5 (SVC-AN) and 6 (SVC-RS) identify an NF-e issued in SVC contingency.
+const isSvcKey = (key: string) => key.length === 44 && (key[34] === '5' || key[34] === '6');
+const svcFor = (kind: 'NFE' | 'NFCE', key: string) => kind === 'NFE' && isSvcKey(key);
 const hex = (text: string) => Buffer.from(text, 'utf8').toString('hex');
 
 export class SefazProvider implements FiscalProvider {
   readonly name = 'sefaz';
   constructor(private readonly transport: SoapTransport = httpsTransport) {}
 
-  private async call(context: FiscalContext, kind: 'NFE' | 'NFCE', service: Service, xml: string): Promise<string> {
-    const { services } = endpoints(context, kind); const cert = signer(context); const wsdl = WSDL[service];
+  private async call(context: FiscalContext, kind: 'NFE' | 'NFCE', service: Service, xml: string, useSvc = false): Promise<string> {
+    const { services } = endpoints(context, kind, useSvc); const cert = signer(context); const wsdl = WSDL[service];
+    // Services a state does not offer itself (e.g. NF-e events) are answered by the Ambiente Nacional when it provides them.
+    const url = services[service] ?? (!useSvc && kind === 'NFE' ? NATIONAL_AN_ENDPOINTS[context.environment][service] : undefined);
+    if (!url) throw new FiscalConfigError(`O serviço ${service} não está disponível para ${kind} na UF ${context.issuer.uf}.`);
     const envelope = `<?xml version="1.0" encoding="utf-8"?><soap12:Envelope xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:soap12="http://www.w3.org/2003/05/soap-envelope"><soap12:Body><nfeDadosMsg xmlns="http://www.portalfiscal.inf.br/nfe/wsdl/${wsdl.ns}">${xml}</nfeDadosMsg></soap12:Body></soap12:Envelope>`;
-    return soapBody(await this.transport(services[service], `http://www.portalfiscal.inf.br/nfe/wsdl/${wsdl.ns}/${wsdl.action}`, envelope, { pfx: cert.pfx, passphrase: cert.password }));
+    return soapBody(await this.transport(url, `http://www.portalfiscal.inf.br/nfe/wsdl/${wsdl.ns}/${wsdl.action}`, envelope, { pfx: cert.pfx, passphrase: cert.password }));
   }
 
   // Signs the NF-e/NFC-e and, for NFC-e, appends infNFeSupl (QR Code + URL de consulta) between infNFe and Signature.
-  signDocument(order: FiscalOrder, kind: 'NFE' | 'NFCE', context: FiscalContext, contingency?: { at: Date; reason: string }) {
+  signDocument(order: FiscalOrder, kind: 'NFE' | 'NFCE', context: FiscalContext, contingency?: { at: Date; reason: string }): ReturnType<typeof buildNFe> & { qrVersion?: QrVersion } {
     const built = buildNFe(order, kind, context, contingency); const cert = signer(context);
     const signed = signXml(built.xml, 'infNFe', cert);
     if (kind === 'NFE') return { ...built, xml: signed.xml };
     const { qr } = endpoints(context, kind); const offline = built.tpEmis === '9'; const env = tpAmb(context);
+    if (!/^https?:\/\/[a-z0-9.-]+/i.test(qr.url)) throw new FiscalConfigError(`URL de consulta do QR Code inválida para a UF ${context.issuer.uf}.`);
+    const requested = context.qrVersion ?? 'AUTO';
+    if (!['AUTO', '2', '3'].includes(requested)) throw new FiscalConfigError('Versão do QR Code inválida: use AUTO, 2 ou 3.');
+    const version: QrVersion = requested === 'AUTO' ? qr.version : (Number(requested) === 2 ? 2 : 3);
     const base = `${qr.url}?p=`; let payload: string;
-    if (qr.version === 3) {
+    if (version === 3) {
+      // QR 3.0 signs the offline payload with the A1 private key; online only carries the key and environment.
       payload = offline ? (() => { const text = `${built.key}|3|${env}|${built.dhEmi.slice(8, 10)}|${(built.vNF / 100).toFixed(2)}|${built.destIdType}|${built.destIdType === '3' ? '' : built.destDoc}`; return `${text}|${rsaSha1(text, cert.keyPem)}`; })() : `${built.key}|3|${env}`;
     } else {
-      if (!context.csc) throw new FiscalConfigError('Informe o CSC (ID e código) para gerar o QR Code da NFC-e.');
+      if (!context.csc) throw new FiscalConfigError('QR Code 2.0 exige o CSC (ID e código) da SEFAZ; informe o CSC ou selecione o QR Code 3.0.');
+      if (!/^\d{1,6}$/.test(context.csc.id) || Number(context.csc.id) < 1) throw new FiscalConfigError('O ID do CSC deve ser um número de 1 a 6 dígitos para o QR Code 2.0.');
       const cscId = String(Number(context.csc.id));
       const seq = offline ? `${built.key}|2|${env}|${built.dhEmi.slice(8, 10)}|${(built.vNF / 100).toFixed(2)}|${hex(signed.digest)}|${cscId}` : `${built.key}|2|${env}|${cscId}`;
       payload = `${seq}|${createHash('sha1').update(seq + context.csc.token).digest('hex').toUpperCase()}`;
     }
     const supl = g('infNFeSupl', [t('qrCode', `${base}${payload}`), t('urlChave', qr.url)]);
-    return { ...built, xml: signed.xml.replace('<Signature ', `${supl}<Signature `) };
+    return { ...built, xml: signed.xml.replace('<Signature ', `${supl}<Signature `), qrVersion: version };
   }
 
   async emit(order: FiscalOrder, kind: 'NFCE' | 'NFE', context?: FiscalContext): Promise<FiscalEmission> {
     if (!context) throw new FiscalConfigError('Configurações fiscais ausentes.');
     // An off-line NFC-e already printed is transmitted exactly as signed.
-    let signedXml = order.signedXml; let key = signedXml ? /Id="NFe(\d{44})"/.exec(signedXml)?.[1] ?? '' : '';
+    let signedXml = order.signedXml; let key = signedXml ? /Id="NFe(\d{44})"/.exec(signedXml)?.[1] ?? '' : ''; let qrVersion: QrVersion | undefined;
+    const useSvc = Boolean(context.contingency) && kind === 'NFE';
     if (!signedXml) {
-      if (context.contingency && kind === 'NFE') throw new FiscalConfigError('Contingência de NF-e (SVC/EPEC) não está disponível no conector direto: aguarde o restabelecimento da SEFAZ ou use o provedor Focus NFe.');
-      const built = this.signDocument(order, kind, context, context.contingency ? { at: order.issuedAt, reason: 'SEFAZ indisponivel - emissao em contingencia off-line' } : undefined);
-      signedXml = built.xml; key = built.key;
+      const reason = kind === 'NFE' ? `SEFAZ indisponivel - emissao em contingencia ${SVC_BY_UF[context.issuer.uf?.toUpperCase() ?? ''] ?? 'SVC'}` : 'SEFAZ indisponivel - emissao em contingencia off-line';
+      const built = this.signDocument(order, kind, context, context.contingency ? { at: order.issuedAt, reason } : undefined);
+      signedXml = built.xml; key = built.key; qrVersion = 'qrVersion' in built ? built.qrVersion : undefined;
       // NFC-e off-line: valid for printing now, transmitted later (POST /fiscal/documents/transmit).
-      if (built.tpEmis === '9') return { status: 'PROCESSING', contingency: true, accessKey: key, number: order.number, xml: signedXml, error: 'NFC-e emitida em contingência off-line: transmita assim que a SEFAZ voltar.', documentUrl: `/fiscal/danfe?id=${encodeURIComponent(order.ref ?? order.orderId)}` };
+      if (built.tpEmis === '9') return { status: 'PROCESSING', contingency: true, accessKey: key, number: order.number, xml: signedXml, ...(qrVersion ? { qrVersion } : {}), error: 'NFC-e emitida em contingência off-line: transmita assim que a SEFAZ voltar.', documentUrl: `/fiscal/danfe?id=${encodeURIComponent(order.ref ?? order.orderId)}` };
     }
+    // A document already signed (offline contingency) carries the QR version inside its QR Code payload.
+    if (!qrVersion && kind === 'NFCE') { const m = /\|([23])\|/.exec(value(signedXml, 'qrCode') ?? ''); if (m) qrVersion = Number(m[1]) as QrVersion; }
     const nfe = signedXml.replace(/^<\?xml[^>]*>/, '');
     let answer: string;
-    try { answer = await this.call(context, kind, 'authorize', g('enviNFe', [t('idLote', lotId()), t('indSinc', '1'), nfe], { xmlns: NFE_NS, versao: '4.00' })); }
+    try { answer = await this.call(context, kind, 'authorize', g('enviNFe', [t('idLote', lotId()), t('indSinc', '1'), nfe], { xmlns: NFE_NS, versao: '4.00' }), useSvc); }
     catch (error) {
       if (error instanceof FiscalConfigError) throw error;
       throw new FiscalTransportError(`Sem resposta da SEFAZ: ${transportMessage(error)}`, key, signedXml);
@@ -130,10 +148,26 @@ export class SefazProvider implements FiscalProvider {
     const lot = value(answer, 'cStat');
     const documentUrl = `/fiscal/danfe?id=${encodeURIComponent(order.ref ?? order.orderId)}`;
     // Duplicity / async batch: the real situation comes from the consultation by access key.
-    if (lot === '204' || lot === '103' || lot === '105') return { ...(await this.consult({ ref: order.ref ?? order.orderId, kind, number: order.number, series: order.series, accessKey: key, xml: signedXml }, context)), documentUrl };
+    // Async batch: the receipt number (nRec) is kept so the operator can check it later (POST /fiscal/documents/:id/receipt).
+    if (lot === '204' || lot === '103' || lot === '105') {
+      const receipt = value(answer, 'nRec') || undefined;
+      return { ...(await this.consult({ ref: order.ref ?? order.orderId, kind, number: order.number, series: order.series, accessKey: key, xml: signedXml }, context)), documentUrl, ...(receipt ? { receipt } : {}), ...(qrVersion ? { qrVersion } : {}), ...(useSvc ? { contingency: true } : {}) };
+    }
     const prot = block(answer, 'protNFe');
-    if (!prot) return { status: 'REJECTED', accessKey: key, statusCode: lot ?? undefined, error: `SEFAZ ${lot}: ${value(answer, 'xMotivo') ?? 'lote rejeitado'}` };
-    return { ...this.fromProtocol(prot, nfe, key), number: order.number, documentUrl };
+    if (!prot) return { status: 'REJECTED', accessKey: key, statusCode: lot ?? undefined, error: `SEFAZ ${lot}: ${value(answer, 'xMotivo') ?? 'lote rejeitado'}`, ...(qrVersion ? { qrVersion } : {}), ...(useSvc ? { contingency: true } : {}) };
+    return { ...this.fromProtocol(prot, nfe, key), number: order.number, documentUrl, ...(qrVersion ? { qrVersion } : {}), ...(useSvc ? { contingency: true } : {}) };
+  }
+
+  // Consulta de recibo (NFeRetAutorizacao4): asks the result of an asynchronous batch by its 15-digit receipt number.
+  async consultReceipt(kind: 'NFCE' | 'NFE', receipt: string, context: FiscalContext): Promise<FiscalEmission> {
+    if (!/^\d{15}$/.test(receipt)) throw new FiscalConfigError('Número do recibo inválido: informe os 15 dígitos retornados pela SEFAZ.');
+    const answer = await this.call(context, kind, 'retAuthorize', g('consReciNFe', [t('tpAmb', tpAmb(context)), t('nRec', receipt)], { xmlns: NFE_NS, versao: '4.00' }), Boolean(context.contingency) && kind === 'NFE');
+    const code = value(answer, 'cStat') ?? ''; const reason = value(answer, 'xMotivo') ?? '';
+    const prot = block(answer, 'protNFe');
+    if (prot) return this.fromProtocol(prot, null, value(prot, 'chNFe') ?? '');
+    if (['105', '106'].includes(code)) return { status: 'PROCESSING', statusCode: code, error: `SEFAZ ${code}: ${reason}` };
+    if (code === '217') return { status: 'NOT_FOUND', statusCode: code, error: `SEFAZ ${code}: ${reason}` };
+    return { status: 'REJECTED', statusCode: code || undefined, error: `SEFAZ ${code}: ${reason}` };
   }
 
   private fromProtocol(prot: string, nfe: string | null, key: string): FiscalEmission {
@@ -150,7 +184,7 @@ export class SefazProvider implements FiscalProvider {
     let nfe = document.xml && document.xml.startsWith('<NFe') ? document.xml : document.xml ? block(document.xml, 'NFe') : null;
     if (!key && document.order) { const rebuilt = this.signDocument(document.order, document.kind, context); key = rebuilt.key; nfe = rebuilt.xml; }
     if (!key) return { status: 'NOT_FOUND', error: 'Documento sem chave de acesso: ainda não foi transmitido.' };
-    const answer = await this.call(context, kindOfKey(key), 'consult', g('consSitNFe', [t('tpAmb', tpAmb(context)), t('xServ', 'CONSULTAR'), t('chNFe', key)], { xmlns: NFE_NS, versao: '4.00' }));
+    const answer = await this.call(context, kindOfKey(key), 'consult', g('consSitNFe', [t('tpAmb', tpAmb(context)), t('xServ', 'CONSULTAR'), t('chNFe', key)], { xmlns: NFE_NS, versao: '4.00' }), svcFor(kindOfKey(key), key));
     const code = value(answer, 'cStat') ?? ''; const reason = value(answer, 'xMotivo') ?? '';
     if (code === '217') return { status: 'NOT_FOUND', accessKey: key, statusCode: code, error: `SEFAZ ${code}: ${reason}` };
     const prot = block(answer, 'protNFe');
@@ -166,7 +200,7 @@ export class SefazProvider implements FiscalProvider {
     const info = g('infEvento', [t('cOrgao', UF_CODE[uf]), t('tpAmb', tpAmb(context)), t('CNPJ', context.issuer.cnpj), t('chNFe', key), t('dhEvento', localDateTime(new Date(), uf)), t('tpEvento', type), t('nSeqEvento', String(sequence)), t('verEvento', '1.00'), g('detEvento', [t('descEvento', description), ...detail], { versao: '1.00' })], { Id: id });
     const evento = signXml(g('evento', [info], { xmlns: NFE_NS, versao: '1.00' }), 'infEvento', cert).xml;
     let answer: string;
-    try { answer = await this.call(context, kindOfKey(key), 'event', g('envEvento', [t('idLote', lotId()), evento], { xmlns: NFE_NS, versao: '1.00' })); }
+    try { answer = await this.call(context, kindOfKey(key), 'event', g('envEvento', [t('idLote', lotId()), evento], { xmlns: NFE_NS, versao: '1.00' }), svcFor(kindOfKey(key), key)); }
     catch (error) { if (error instanceof FiscalConfigError) throw error; return { status: 'REJECTED', error: `Sem resposta da SEFAZ: ${transportMessage(error)}. Consulte o documento antes de repetir.` }; }
     const ret = block(answer, 'retEvento'); const code = value(ret ?? answer, 'cStat') ?? ''; const reason = value(ret ?? answer, 'xMotivo') ?? '';
     if (!ret || !EVENT_OK.includes(code)) return { status: 'REJECTED', error: `SEFAZ ${code}: ${reason}` };
@@ -196,6 +230,74 @@ export class SefazProvider implements FiscalProvider {
     const ret = block(answer, 'retInutNFe'); const code = value(answer, 'cStat') ?? ''; const reason = value(answer, 'xMotivo') ?? '';
     if (code !== '102' || !ret) return { status: 'REJECTED', error: `SEFAZ ${code}: ${reason}` };
     return { status: 'REGISTERED', protocol: value(ret, 'nProt') ?? undefined, xml: g('procInutNFe', [signed, ret], { xmlns: NFE_NS, versao: '4.00' }) };
+  }
+
+  // CadConsultaCadastro4: tax registration (IE/CNPJ) of a contributor in the issuer's UF. The answer may list more than one registration.
+  async consultRegistration(query: { cnpj?: string; ie?: string }, context: FiscalContext): Promise<FiscalRegistration> {
+    const uf = context.issuer.uf?.toUpperCase() ?? '';
+    if (!UF_CODE[uf]) throw new FiscalConfigError('UF do emitente inválida para consulta de cadastro.');
+    const cnpj = (query.cnpj ?? '').replace(/\D/g, ''); const ie = (query.ie ?? '').replace(/\D/g, '');
+    let identifier: string;
+    if (cnpj) { if (!/^\d{14}$/.test(cnpj)) throw new FiscalConfigError('CNPJ inválido: informe os 14 dígitos.'); identifier = t('CNPJ', cnpj); }
+    else if (ie) { if (ie.length < 2 || ie.length > 14) throw new FiscalConfigError('Inscrição estadual inválida.'); identifier = t('IE', ie); }
+    else throw new FiscalConfigError('Informe o CNPJ ou a inscrição estadual para consultar o cadastro.');
+    const answer = await this.call(context, 'NFE', 'registration', g('ConsCad', [g('infCons', [t('xServ', 'CONSULTAR'), t('UF', uf), identifier])], { xmlns: NFE_NS, versao: '2.00' }));
+    const info = block(answer, 'infCons') ?? answer;
+    const code = value(info, 'cStat') ?? ''; const reason = value(info, 'xMotivo') ?? '';
+    const registrations: FiscalRegistrationItem[] = [];
+    for (const match of info.matchAll(/<infCad[\s>][\s\S]*?<\/infCad>/g)) {
+      const item = match[0]; const ender = block(item, 'ender');
+      const address = ender ? {
+        street: value(ender, 'xLgr') ?? undefined, number: value(ender, 'nro') ?? undefined, complement: value(ender, 'xCpl') ?? undefined, district: value(ender, 'xBairro') ?? undefined,
+        city: value(ender, 'xMun') ?? undefined, cityIbge: value(ender, 'cMun') ?? undefined, zip: value(ender, 'CEP') ?? undefined,
+      } : undefined;
+      registrations.push({
+        ie: value(item, 'IE') ?? '', cnpj: value(item, 'CNPJ') ?? undefined, cpf: value(item, 'CPF') ?? undefined, uf: value(item, 'UF') ?? uf,
+        situation: value(item, 'cSit') ?? undefined, name: value(item, 'xNome') ?? undefined, tradeName: value(item, 'xFant') ?? undefined,
+        cnae: value(item, 'CNAE') ?? undefined, startDate: value(item, 'dIniAtiv') ?? undefined, situationDate: value(item, 'dUltSit') ?? undefined,
+        credNFe: value(item, 'indCredNFe') ?? undefined, credCTe: value(item, 'indCredCTe') ?? undefined, ...(address ? { address } : {}),
+      });
+    }
+    const found = ['111', '112'].includes(code) || registrations.length > 0;
+    const message = `${code ? `SEFAZ ${code}: ` : ''}${reason}`.trim();
+    return { found, ...(code ? { statusCode: code } : {}), ...(message ? { message } : {}), registrations };
+  }
+
+  // NFeDistribuicaoDFe (Ambiente Nacional): fetches documents and events addressed to the CNPJ by last NSU, a specific NSU or access key.
+  async distribute(query: { lastNsu?: string; nsu?: string; accessKey?: string }, context: FiscalContext): Promise<FiscalDistribution> {
+    const cUFAutor = UF_CODE[context.issuer.uf?.toUpperCase() ?? ''];
+    if (!cUFAutor) throw new FiscalConfigError('UF do emitente inválida para distribuição de documentos.');
+    let target: string;
+    if (query.accessKey) {
+      const key = query.accessKey.replace(/\D/g, '');
+      if (!/^\d{44}$/.test(key)) throw new FiscalConfigError('Chave de acesso inválida: informe os 44 dígitos.');
+      target = g('consChNFe', [t('chNFe', key)]);
+    } else if (query.nsu) {
+      const nsu = query.nsu.replace(/\D/g, '');
+      if (!nsu || nsu.length > 15) throw new FiscalConfigError('NSU inválido: informe até 15 dígitos.');
+      target = g('consNSU', [t('NSU', nsu.padStart(15, '0'))]);
+    } else {
+      const last = (query.lastNsu ?? '').replace(/\D/g, '');
+      if (last.length > 15) throw new FiscalConfigError('Último NSU inválido: informe até 15 dígitos.');
+      target = g('distNSU', [t('ultNSU', (last || '0').padStart(15, '0'))]);
+    }
+    const request = g('distDFeInt', [t('tpAmb', tpAmb(context)), t('cUFAutor', cUFAutor), t('CNPJ', context.issuer.cnpj), target], { xmlns: NFE_NS, versao: '1.01' });
+    const answer = await this.call(context, 'NFE', 'distribute', request);
+    const code = value(answer, 'cStat') ?? ''; const reason = value(answer, 'xMotivo') ?? '';
+    const documents: FiscalDistributionDocument[] = [];
+    for (const match of answer.matchAll(/<docZip[\s>][\s\S]*?<\/docZip>/g)) {
+      const doc = match[0];
+      const nsu = /\bNSU="(\d+)"/.exec(doc)?.[1] ?? ''; const schema = /\bschema="([^"]+)"/.exec(doc)?.[1] ?? '';
+      const content = doc.slice(doc.indexOf('>') + 1, doc.lastIndexOf('</docZip>')).trim();
+      try { documents.push({ nsu, schema, xml: gunzipSync(Buffer.from(content, 'base64')).toString('utf8') }); }
+      catch { documents.push({ nsu, schema, xml: '', error: 'Documento distribuído não pôde ser descompactado.' }); }
+      if (documents.length >= 50) break;
+    }
+    const message = `${code ? `SEFAZ ${code}: ` : ''}${reason}`.trim();
+    return {
+      found: code === '138', ...(code ? { statusCode: code } : {}), ...(message ? { message } : {}),
+      lastNsu: value(answer, 'ultNSU') ?? undefined, maxNsu: value(answer, 'maxNSU') ?? undefined, documents,
+    };
   }
 
   // Real round trip with SEFAZ (mutual TLS + NfeStatusServico4) for both models.

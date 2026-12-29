@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { buildAlerts, completeTrend, pendingGroups, percentChange, severityRank, sortAlerts, type AlertSource, type CCAlert } from './command-center';
+import { buildAlerts, certificateAlerts, classifyFiscalFailures, completeTrend, fiscalConfigAlerts, numberingAlerts, pendingGroups, percentChange, severityRank, sortAlerts, type AlertSource, type CCAlert } from './command-center';
 
 const emptySource: AlertSource = {
   accountsOverdue: { count: 0, total: 0, nearestDueAt: null },
@@ -10,6 +10,12 @@ const emptySource: AlertSource = {
   fiscalRejected: { count: 0, items: [] },
   fiscalPending: { count: 0 },
   fiscalContingency: { count: 0 },
+  fiscalCertificate: { expired: [], expiring: [], nearestValidTo: null },
+  fiscalCommunication: { count: 0, lastError: null },
+  fiscalSignature: { count: 0, lastError: null },
+  fiscalNumbering: { duplicates: 0, mismatches: 0, items: [] },
+  fiscalConfig: { issues: [] },
+  fiscalQr: { incompatible: [] },
   worker: { status: 'up', reason: null },
   whatsappLive: 1,
   ifoodFailing: null,
@@ -119,4 +125,48 @@ test('sortAlerts orders by severity rank (critical first, informational last)', 
   const sorted = sortAlerts([make('INFO'), make('CRITICAL'), make('MEDIUM')]);
   assert.deepEqual(sorted.map(alert => alert.severity), ['CRITICAL', 'MEDIUM', 'INFO']);
   assert.ok(severityRank.CRITICAL < severityRank.INFO);
+});
+
+test('fiscal health sources feed the Central: certificate, signature, communication, numbering, QR and config', () => {
+  const now = new Date('2026-12-29T12:00:00.000Z');
+  const certificate = certificateAlerts([
+    { label: 'Conta', certPfxEnc: 'pfx', certValidTo: new Date('2026-12-01T00:00:00.000Z') },
+    { label: 'Matriz', certPfxEnc: 'pfx', certValidTo: new Date('2027-01-10T00:00:00.000Z') },
+    { label: 'Filial', certPfxEnc: null, certValidTo: null },
+  ], now);
+  assert.equal(certificate.expired.length, 1); assert.equal(certificate.expiring.length, 1);
+  assert.match(certificate.expiring[0], /Matriz/);
+  const failures = classifyFiscalFailures(
+    [{ status: 'COMMUNICATION_FAILURE', message: 'SEFAZ indisponível' }, { status: 'REJECTED', message: 'Rejeição: Assinatura difere do calculado' }],
+    [{ status: 'REJECTED', error: 'O certificado digital está vencido.' }, { status: 'AUTHORIZED', error: null }],
+  );
+  assert.equal(failures.communication.count, 1); assert.equal(failures.signature.count, 2);
+  const numbering = numberingAlerts([
+    { kind: 'NFCE', series: '1', number: '10', accessKey: '35261212345678000195650010000000101123456780' },
+    { kind: 'NFCE', series: '1', number: '10', accessKey: '35261212345678000195650010000000101123456781' },
+    { kind: 'NFE', series: '1', number: '5', accessKey: '35261212345678000195550010000000091123456780' },
+  ]);
+  assert.equal(numbering.duplicates, 1); assert.equal(numbering.mismatches, 1);
+  const config = fiscalConfigAlerts({ provider: 'sefaz', settings: { issuer: {}, nfce: { qrVersion: '2' }, cscId: null, cscTokenEnc: null, certPfxEnc: null }, units: [] });
+  assert.ok(config.issues.some(issue => /Certificado digital A1/.test(issue)));
+  assert.ok(config.issues.some(issue => /CNPJ ou UF/.test(issue)));
+  assert.equal(config.qrIncompatible.length, 1);
+  assert.deepEqual(fiscalConfigAlerts({ provider: 'focusnfe', settings: { issuer: {}, nfce: { qrVersion: '3' }, cscId: null, cscTokenEnc: null, certPfxEnc: null }, units: [] }).issues, []);
+  const alerts = buildAlerts({
+    ...emptySource,
+    fiscalCertificate: certificate,
+    fiscalSignature: failures.signature,
+    fiscalCommunication: failures.communication,
+    fiscalNumbering: numbering,
+    fiscalConfig: { issues: config.issues },
+    fiscalQr: { incompatible: config.qrIncompatible },
+  });
+  const byKey = new Map(alerts.map(alert => [alert.key, alert]));
+  assert.equal(byKey.get('fiscal.certificate.expired')?.severity, 'CRITICAL');
+  assert.equal(byKey.get('fiscal.certificate.expiring')?.severity, 'HIGH');
+  assert.equal(byKey.get('fiscal.signature')?.severity, 'CRITICAL');
+  assert.equal(byKey.get('fiscal.communication')?.severity, 'HIGH');
+  assert.equal(byKey.get('fiscal.numbering')?.severity, 'HIGH');
+  assert.equal(byKey.get('fiscal.qr')?.severity, 'MEDIUM');
+  assert.equal(byKey.get('fiscal.config')?.href, '/fiscal');
 });

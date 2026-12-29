@@ -3,7 +3,7 @@
 import Link from '../../components/nav-link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useRef, useState } from 'react';
-import { api, API_BASE, errorMessage, formatMoney, ListResponse, ReportOverview, ServiceFeeDistribution, tokenStorageKey, WaiterReportRow } from '../../lib/api';
+import { api, API_BASE, errorMessage, formatMoney, csrfHeaders, ListResponse, ReportOverview, ServiceFeeDistribution, WaiterReportRow } from '../../lib/api';
 import { useAutoLoad } from '../../lib/use-auto-load';
 import { REPORT_CATALOG, REPORT_OPTIONS, ReportTable } from '../../lib/types-reports';
 import { AppShell, buttonClass, Field, Notice, panelClass, secondaryButtonClass, Select } from '../../components/app-shell';
@@ -93,12 +93,11 @@ function ReportView({ kind, period, onPeriod }: { kind: string; period: Period; 
     setExporting(true); setMessage('');
     try {
       let blob: Blob;
-      const token = localStorage.getItem(tokenStorageKey);
-      const auth: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
+      const auth: Record<string, string> = {};
       if (loaded.table && kind === 'service-fee-distribution' && format === 'csv') blob = new Blob([tableToCsv(loaded.table)], { type: 'text/csv;charset=utf-8' });
       else if (loaded.table && kind === 'service-fee-distribution') {
         const { columns, rows, totals } = loaded.table;
-        const response = await fetch(`${API_BASE}/reports/render`, { method: 'POST', headers: { ...auth, 'Content-Type': 'application/json' }, cache: 'no-store', body: JSON.stringify({ format, title: item.title, period: { from: `${from}T00:00:00`, to: `${to}T23:59:59` }, columns, rows, ...(totals ? { totals } : {}) }) });
+        const response = await fetch(`${API_BASE}/reports/render`, { method: 'POST', headers: { ...auth, ...csrfHeaders('POST'), 'Content-Type': 'application/json' }, cache: 'no-store', body: JSON.stringify({ format, title: item.title, period: { from: `${from}T00:00:00`, to: `${to}T23:59:59` }, columns, rows, ...(totals ? { totals } : {}) }) });
         if (!response.ok) throw new Error('Não foi possível exportar o relatório');
         blob = await response.blob();
       }

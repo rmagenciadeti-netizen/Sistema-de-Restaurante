@@ -3,7 +3,7 @@
 import Link from './nav-link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
-import { api, clearSessionCookie, isAdminApp, selectedUnit, tokenStorageKey, unitStorageKey, userStorageKey, type ListResponse, type Unit } from '../lib/api';
+import { api, isAdminApp, logout, selectedUnit, unitStorageKey, userStorageKey, type ListResponse, type Unit } from '../lib/api';
 import { alwaysVisibleHrefs, flows, hrefAllowed, hrefVisible, menuGroups, moduleIcon, moduleLabel, pathOf, topTabs, type MenuGroup } from '../lib/menu-catalog';
 import { RmLogo } from './rm-logo';
 import { headerBrand } from '../lib/tenant-display';
@@ -19,7 +19,7 @@ import type { AccessSummary } from '../lib/types-access';
 
 export { flows, moduleIcon, moduleLabel };
 
-type Me = { name?: string; role?: string; unitId?: string | null; enabledModules?: string[] | null; tenant?: { name?: string; slug?: string; license?: { status: string; validUntil: string | null } | null } | null };
+type Me = { id?: string; name?: string; role?: string; unitId?: string | null; enabledModules?: string[] | null; tenant?: { name?: string; slug?: string; license?: { status: string; validUntil: string | null } | null } | null };
 // Paths that appear in the menu both with and without a query string (e.g. /reports, /history) highlight only the matching entry.
 const groupsWithQuery = new Set(menuGroups.flatMap(group => group.items).filter(item => item.href.includes('?')).map(item => pathOf(item.href)));
 
@@ -82,14 +82,16 @@ export function AppShell({ title, children }: { title: string; children: React.R
   useEffect(() => { setSearch(window.location.search); }, [pathname]);
 
   useLayoutEffect(() => {
-    const token = localStorage.getItem(tokenStorageKey);
-    if (!token) { clearSessionCookie(); router.replace('/login'); return; }
     let stored: Me = {};
     try { stored = JSON.parse(localStorage.getItem(userStorageKey) ?? '{}'); } catch { /* keep empty */ }
-    if (isAdminApp && stored.role !== 'MASTER_ADMIN') { router.replace('/login'); return; }
+    if (isAdminApp && stored.role && stored.role !== 'MASTER_ADMIN') { router.replace('/login'); return; }
     setUser(stored);
-    // Validates the stored session on every protected screen; an expired/invalid token (HTTP 401) is handled by api() and redirects to /login.
-    if (isAdminApp || stored.role === 'MASTER_ADMIN') void api('/auth/me').catch(() => undefined);
+    // The session lives in an HttpOnly cookie: the API is the only authority on whether it is still valid (401 -> /login).
+    void api<Me>('/auth/me').then(me => {
+      if (!me?.id) return;
+      setUser(me);
+      try { localStorage.setItem(userStorageKey, JSON.stringify(me)); } catch { /* storage unavailable */ }
+    }).catch(() => undefined);
   }, [router]);
 
   useLayoutEffect(() => { if (profile.sidebarLayout === 'COMPACT') setCollapsed(true); }, [profile.sidebarLayout]);
@@ -106,12 +108,8 @@ export function AppShell({ title, children }: { title: string; children: React.R
   const toggleGroup = (title: string) => setOpenGroups(current => current.includes(title) ? current.filter(item => item !== title) : [...current, title]);
 
   function signOut() {
-    localStorage.removeItem(tokenStorageKey);
-    localStorage.removeItem(userStorageKey);
-    localStorage.removeItem(unitStorageKey);
-    clearSessionCookie();
     resetShellProfile();
-    router.replace('/login');
+    void logout();
   }
 
   const open = profile.hours ? isStoreOpen(profile.hours) : null;

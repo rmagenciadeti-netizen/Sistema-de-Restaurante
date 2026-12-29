@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { API_BASE, api, errorMessage, tokenStorageKey } from '../../lib/api';
+import { API_BASE, api, errorMessage } from '../../lib/api';
 import { Field, Notice, secondaryButtonClass, Select } from '../app-shell';
 import { ReportTableView } from '../report-table';
 import type { ReportTable } from '../../lib/types-reports';
@@ -31,8 +31,7 @@ export function CommercialReports() {
   async function download(format: 'csv' | 'xlsx' | 'pdf') {
     setBusy(true); setError('');
     try {
-      const token = localStorage.getItem(tokenStorageKey);
-      const response = await fetch(`${API_BASE}/commercial/reports/${kind}?${query}&format=${format}`, { headers: token ? { Authorization: `Bearer ${token}` } : {}, cache: 'no-store' });
+      const response = await fetch(`${API_BASE}/commercial/reports/${kind}?${query}&format=${format}`, { credentials: 'same-origin', cache: 'no-store' });
       if (!response.ok) throw new Error('Não foi possível exportar o relatório');
       const link = document.createElement('a');
       link.href = URL.createObjectURL(await response.blob()); link.download = `comercial-${kind}-${from}_${to}.${format}`; link.click();

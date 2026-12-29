@@ -5,7 +5,7 @@ import { requireAuth, requireTenant } from '../middleware/auth';
 import { can } from '../lib/access/can';
 import { readWorkerHealth } from '../lib/worker-health';
 import { DOMAINS, domainPermission } from '../lib/ai/domains';
-import { buildAlerts, completeTrend, pendingGroups, percentChange, sortAlerts, safeSection, type DegradedSection, type CCAlert } from '../lib/command-center';
+import { buildAlerts, certificateAlerts, classifyFiscalFailures, completeTrend, fiscalConfigAlerts, numberingAlerts, pendingGroups, percentChange, sortAlerts, safeSection, type DegradedSection, type CCAlert } from '../lib/command-center';
 import { RM_CONNECT_PARTNERS } from '../lib/marketplace-provider-config';
 
 // RM Central de Comando — the consolidation endpoints of the mega dashboard. Every number comes from the module
@@ -40,7 +40,7 @@ export async function collectAlerts(req: { auth?: { tenantId?: string | null; un
   const blocked = [!mayFinance && 'FINANCE', !mayBanking && 'BANKING', !mayStock && 'STOCK', !mayFiscal && 'FISCAL', !mayIntegrations && 'INTEGRATIONS'].filter(Boolean) as string[];
 
   const degraded: DegradedSection[] = [];
-  const [overdue, overdueNearest, dueSoon, worker, ifoodRun, bankAccounts, unreconciled, products, rejected, fiscalByStatus, contingency, stalledCount, stalledOldest, ddaGroups, partnerState] = await Promise.all([
+  const [overdue, overdueNearest, dueSoon, worker, ifoodRun, bankAccounts, unreconciled, products, rejected, fiscalByStatus, contingency, stalledCount, stalledOldest, ddaGroups, partnerState, fiscalSettingsRow, fiscalUnitRows, fiscalFailureEvents, fiscalAlertDocs] = await Promise.all([
     mayFinance ? safeSection('Financeiro · contas vencidas', () => prisma.financialEntry.aggregate({ where: { ...ctx.scope, type: FinancialEntryType.EXPENSE, status: FinancialEntryStatus.OPEN, dueAt: { lt: now } }, _sum: { amount: true }, _count: { _all: true } }), null, degraded) : null,
     mayFinance ? safeSection('Financeiro · vencimento mais próximo', () => prisma.financialEntry.findFirst({ where: { ...ctx.scope, type: FinancialEntryType.EXPENSE, status: FinancialEntryStatus.OPEN, dueAt: { lt: now } }, orderBy: { dueAt: 'asc' }, select: { dueAt: true } }), null, degraded) : null,
     mayFinance ? safeSection('Financeiro · contas a vencer', () => prisma.financialEntry.aggregate({ where: { ...ctx.scope, type: FinancialEntryType.EXPENSE, status: FinancialEntryStatus.OPEN, dueAt: { gte: now, lte: weekAhead } }, _sum: { amount: true }, _count: { _all: true } }), null, degraded) : null,
@@ -59,6 +59,10 @@ export async function collectAlerts(req: { auth?: { tenantId?: string | null; un
       configs: await prisma.marketplaceProviderConfig.findMany({ where: { tenantId: ctx.tenantId }, select: { provider: true, credentialsUpdatedAt: true, lastTestOk: true } }),
       setups: await prisma.partnerSetup.findMany({ where: { tenantId: ctx.tenantId }, select: { provider: true, protocol: true, externalStatus: true } }),
     }), null, degraded) : null,
+    mayFiscal ? safeSection('Fiscal · configurações', () => prisma.fiscalSettings.findUnique({ where: { tenantId: ctx.tenantId } }), null, degraded) : null,
+    mayFiscal ? safeSection('Fiscal · estabelecimentos', () => prisma.fiscalUnitConfig.findMany({ where: { tenantId: ctx.tenantId }, select: { issuer: true, certPfxEnc: true, certValidTo: true, unit: { select: { name: true } } } }), [] as Array<{ issuer: Prisma.JsonValue; certPfxEnc: string | null; certValidTo: Date | null; unit: { name: string } | null }>, degraded) : [],
+    mayFiscal ? safeSection('Fiscal · eventos', () => prisma.fiscalEvent.findMany({ where: { tenantId: ctx.tenantId, createdAt: { gte: monthAgo }, status: { in: ['COMMUNICATION_FAILURE', 'REJECTED'] } }, select: { status: true, message: true }, orderBy: { createdAt: 'desc' }, take: 200 }), [], degraded) : [],
+    mayFiscal ? safeSection('Fiscal · documentos', () => prisma.fiscalDocument.findMany({ where: { tenantId: ctx.tenantId, createdAt: { gte: monthAgo }, status: { in: ['AUTHORIZED', 'REJECTED'] } }, select: { kind: true, series: true, number: true, accessKey: true, status: true, error: true, qrVersion: true }, orderBy: { createdAt: 'desc' }, take: 2000 }), [] as Array<{ kind: string; series: string | null; number: string | null; accessKey: string | null; status: string; error: string | null; qrVersion: number | null }>, degraded) : [],
   ]);
 
   const stockLowItems = products
@@ -77,6 +81,18 @@ export async function collectAlerts(req: { auth?: { tenantId?: string | null; un
   const partnersAwaitingCredentials = (partnerState?.setups ?? []).filter(setup => !partnersConfigured.has(setup.provider)).map(setup => ({ slug: setup.provider, label: partnerLabel(setup.provider) }));
   const partnersAwaitingHomologation = (partnerState?.setups ?? []).filter(setup => setup.protocol !== null && (setup.externalStatus === null || setup.externalStatus === 'AWAITING_PARTNER' || setup.externalStatus === 'IN_ANALYSIS')).map(setup => ({ slug: setup.provider, label: partnerLabel(setup.provider) }));
 
+  const authorizedDocs = fiscalAlertDocs.filter(doc => doc.status === 'AUTHORIZED');
+  const certificate = certificateAlerts([
+    ...(fiscalSettingsRow ? [{ label: 'Conta', certPfxEnc: fiscalSettingsRow.certPfxEnc, certValidTo: fiscalSettingsRow.certValidTo }] : []),
+    ...fiscalUnitRows.filter(row => row.certPfxEnc && row.certValidTo).map(row => ({ label: row.unit?.name ?? 'Estabelecimento', certPfxEnc: row.certPfxEnc, certValidTo: row.certValidTo })),
+  ], now);
+  const failures = classifyFiscalFailures(fiscalFailureEvents, fiscalAlertDocs);
+  const configAlerts = fiscalConfigAlerts({
+    provider: fiscalSettingsRow?.provider ?? null,
+    settings: fiscalSettingsRow,
+    units: fiscalUnitRows.map(row => ({ label: row.unit?.name ?? 'Estabelecimento', issuer: row.issuer })),
+  });
+
   const source = {
     accountsOverdue: { count: overdue?._count._all ?? 0, total: Number(overdue?._sum.amount ?? 0), nearestDueAt: overdueNearest?.dueAt?.toISOString() ?? null },
     accountsDueSoon: { count: dueSoon?._count._all ?? 0, total: Number(dueSoon?._sum.amount ?? 0) },
@@ -85,6 +101,12 @@ export async function collectAlerts(req: { auth?: { tenantId?: string | null; un
     fiscalRejected: { count: statusCount('REJECTED'), items: rejected.map(item => ({ number: item.number, kind: item.kind, error: item.error, createdAt: item.createdAt.toISOString() })) },
     fiscalPending: { count: statusCount('PENDING') + statusCount('PROCESSING') },
     fiscalContingency: { count: contingency },
+    fiscalCertificate: certificate,
+    fiscalCommunication: failures.communication,
+    fiscalSignature: failures.signature,
+    fiscalNumbering: numberingAlerts(authorizedDocs),
+    fiscalConfig: { issues: configAlerts.issues },
+    fiscalQr: { incompatible: [...configAlerts.qrIncompatible, ...authorizedDocs.filter(doc => doc.kind === 'NFCE' && doc.qrVersion === null && doc.number).slice(0, 5).map(doc => `NFC-e nº ${doc.number} sem versão de QR registrada`)] },
     worker: worker ? { status: worker.status, reason: worker.reason } : null,
     whatsappLive,
     ifoodFailing: ifoodRun && ifoodRun.consecutiveFailures > 0 ? { consecutiveFailures: ifoodRun.consecutiveFailures, lastError: null } : null,

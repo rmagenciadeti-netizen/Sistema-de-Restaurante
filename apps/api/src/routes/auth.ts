@@ -14,8 +14,11 @@ import { clientKindOf } from '../lib/client-kind';
 import { signAccessToken, signScopedToken, verifyScopedToken, requireAuth, devMfaDisabled } from '../middleware/auth';
 import { accessSummary } from '../lib/access/summary';
 import { groupOfUser, snapshotOf } from '../lib/access/resolve';
+import { clearSessionCookies, SESSION_MAX_AGE_SECONDS, setSessionCookies } from '../lib/session-cookie';
 
 export const authRoutes = Router();
+// The session token goes only into an HttpOnly cookie; responses never expose it to page scripts.
+const startSession = (req: Request, res: Response, accessToken: string) => { setSessionCookies(req, res, accessToken); return { tokenType: 'cookie', expiresIn: SESSION_MAX_AGE_SECONDS }; };
 const loginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: 'draft-7', legacyHeaders: false, message: { message: 'Too many login attempts. Try again later.' } });
 const mfaLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: 'draft-7', legacyHeaders: false, message: { message: 'Too many MFA attempts. Try again later.' } });
 const passwordRecoveryLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 5, standardHeaders: 'draft-7', legacyHeaders: false, message: { message: 'Too many password recovery attempts. Try again later.' } });
@@ -40,7 +43,7 @@ const login = (masterOnly = false) => async (req: Request, res: Response, next: 
     void prisma.$executeRaw`UPDATE "User" SET "lastAccessAt" = NOW() WHERE "id" = ${user.id}`.catch(() => undefined);
     if (user.role === UserRole.MASTER_ADMIN && devMfaDisabled()) {
       const accessToken = signAccessToken({ userId: user.id, tenantId: null, unitId: null, role: UserRole.MASTER_ADMIN, authVersion: user.authVersion, mfaAuthenticated: true });
-      return res.json({ accessToken, tokenType: 'Bearer', expiresIn: 28800, mustChangePassword: user.mustChangePassword, user: publicUser });
+      return res.json({ ...startSession(req, res, accessToken), mustChangePassword: user.mustChangePassword, user: publicUser });
     }
     if (user.role === UserRole.MASTER_ADMIN) {
       return res.json({
@@ -52,7 +55,7 @@ const login = (masterOnly = false) => async (req: Request, res: Response, next: 
       });
     }
     const accessToken = signAccessToken({ userId: user.id, tenantId: user.tenantId, unitId: user.unitId, role: user.role, authVersion: user.authVersion, client: clientKindOf(req.headers['user-agent']) });
-    return res.json({ accessToken, tokenType: 'Bearer', expiresIn: 28800, mustChangePassword: user.mustChangePassword, user: publicUser });
+    return res.json({ ...startSession(req, res, accessToken), mustChangePassword: user.mustChangePassword, user: publicUser });
   } catch (error) { return next(error); }
 };
 authRoutes.post('/login', loginLimiter, login());
@@ -194,7 +197,7 @@ authRoutes.post('/master/mfa/confirm', mfaLimiter, async (req, res, next) => {
     });
     if (!enabled) return res.status(409).json({ message: 'MFA setup changed or was already completed; start again' });
     const accessToken = signAccessToken({ userId: user.id, tenantId: null, unitId: null, role: UserRole.MASTER_ADMIN, authVersion: user.authVersion, mfaAuthenticated: true });
-    return res.json({ accessToken, tokenType: 'Bearer', expiresIn: 28800, mustChangePassword: user.mustChangePassword, user: { id: user.id, role: user.role }, recoveryCodes });
+    return res.json({ ...startSession(req, res, accessToken), mustChangePassword: user.mustChangePassword, user: { id: user.id, role: user.role }, recoveryCodes });
   } catch (error) { return next(error); }
 });
 authRoutes.post('/master/mfa/verify', mfaLimiter, async (req, res, next) => {
@@ -234,7 +237,7 @@ authRoutes.post('/master/mfa/verify', mfaLimiter, async (req, res, next) => {
     if (!authorized) return res.status(401).json({ message: 'Authenticator or recovery code is invalid or already used' });
     await prisma.auditLog.create({ data: { actorUserId: user.id, action: 'MASTER_MFA_LOGIN', entityType: 'User', entityId: user.id } });
     const accessToken = signAccessToken({ userId: user.id, tenantId: null, unitId: null, role: UserRole.MASTER_ADMIN, authVersion: user.authVersion, mfaAuthenticated: true });
-    return res.json({ accessToken, tokenType: 'Bearer', expiresIn: 28800, mustChangePassword: user.mustChangePassword, user: { id: user.id, name: user.name, email: user.email, role: user.role, tenantId: null, unitId: null, mustChangePassword: user.mustChangePassword } });
+    return res.json({ ...startSession(req, res, accessToken), mustChangePassword: user.mustChangePassword, user: { id: user.id, name: user.name, email: user.email, role: user.role, tenantId: null, unitId: null, mustChangePassword: user.mustChangePassword } });
   } catch (error) { return next(error); }
 });
 authRoutes.post('/change-password', requireAuth, async (req, res, next) => {
@@ -269,4 +272,24 @@ authRoutes.get('/me', requireAuth, async (req, res, next) => {
     return res.json({ user: user && { ...visible, enabledModules, access } });
   }
   catch (error) { return next(error); }
+});
+
+// Revokes the session immediately (authVersion bump invalidates every token issued before) and clears the cookies.
+authRoutes.post('/logout', requireAuth, async (req, res, next) => {
+  try {
+    await prisma.user.update({ where: { id: req.auth!.userId }, data: { authVersion: { increment: 1 } }, select: { id: true } });
+    await prisma.auditLog.create({ data: { tenantId: req.auth!.tenantId, actorUserId: req.auth!.userId, action: 'LOGOUT', entityType: 'User', entityId: req.auth!.userId } }).catch(() => undefined);
+    clearSessionCookies(req, res);
+    return res.status(204).end();
+  } catch (error) { return next(error); }
+});
+// Explicit renewal for a valid session: re-issues the HttpOnly token and rotates the CSRF cookie.
+authRoutes.post('/refresh', requireAuth, (req, res) => {
+  const auth = req.auth!;
+  const accessToken = signAccessToken({
+    userId: auth.userId, tenantId: auth.tenantId, unitId: auth.unitId, role: auth.role, authVersion: auth.authVersion,
+    ...(auth.mfaAuthenticated === true ? { mfaAuthenticated: true } : {}), ...(auth.client ? { client: auth.client } : {}),
+  });
+  setSessionCookies(req, res, accessToken);
+  return res.json({ tokenType: 'cookie', expiresIn: SESSION_MAX_AGE_SECONDS });
 });

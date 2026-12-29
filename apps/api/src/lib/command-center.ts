@@ -48,6 +48,12 @@ export type AlertSource = {
   fiscalRejected: { count: number; items: { number: string | null; kind: string; error: string | null; createdAt: string }[] };
   fiscalPending: { count: number };
   fiscalContingency: { count: number };
+  fiscalCertificate: { expired: string[]; expiring: string[]; nearestValidTo: string | null };
+  fiscalCommunication: { count: number; lastError: string | null };
+  fiscalSignature: { count: number; lastError: string | null };
+  fiscalNumbering: { duplicates: number; mismatches: number; items: string[] };
+  fiscalConfig: { issues: string[] };
+  fiscalQr: { incompatible: string[] };
   worker: { status: string; reason: string | null } | null;
   whatsappLive: number | null;
   ifoodFailing: { consecutiveFailures: number; lastError: string | null } | null;
@@ -101,6 +107,41 @@ export function buildAlerts(source: AlertSource): CCAlert[] {
     title: `Documentos pendentes de autorização: ${source.fiscalPending.count}`,
     description: `${source.fiscalPending.count} documento(s) continuam PENDING no provedor.`,
     impact: 'Confirmação de emissão pendente.', recommendation: 'Consulte o status junto ao provedor fiscal.',
+    href: '/fiscal', actionLabel: 'Abrir Fiscal', createdAt: null });
+  if (source.fiscalCertificate.expired.length > 0) push({ key: 'fiscal.certificate.expired', severity: 'CRITICAL', category: 'FISCAL', origin: 'Fiscal',
+    title: 'Certificado digital vencido',
+    description: `Certificado A1 vencido: ${source.fiscalCertificate.expired.join(' · ')}.`,
+    impact: 'A emissão de NF-e/NFC-e fica bloqueada até a troca do certificado.', recommendation: 'Envie um novo certificado A1 em Fiscal › Configurações.',
+    href: '/fiscal', actionLabel: 'Abrir Fiscal', createdAt: source.fiscalCertificate.nearestValidTo });
+  if (source.fiscalCertificate.expiring.length > 0) push({ key: 'fiscal.certificate.expiring', severity: 'HIGH', category: 'FISCAL', origin: 'Fiscal',
+    title: `Certificado digital vencendo: ${source.fiscalCertificate.expiring.length}`,
+    description: `${source.fiscalCertificate.expiring.join(' · ')}.`,
+    impact: 'Sem renovação a emissão fiscal para quando o certificado vencer.', recommendation: 'Providencie e envie o novo certificado A1 antes do vencimento.',
+    href: '/fiscal', actionLabel: 'Abrir Fiscal', createdAt: source.fiscalCertificate.nearestValidTo });
+  if (source.fiscalSignature.count > 0) push({ key: 'fiscal.signature', severity: 'CRITICAL', category: 'FISCAL', origin: 'Fiscal',
+    title: `Falhas de assinatura fiscal: ${source.fiscalSignature.count}`,
+    description: source.fiscalSignature.lastError ?? 'A assinatura digital dos documentos foi recusada.',
+    impact: 'Documentos não podem ser autorizados sem assinatura válida.', recommendation: 'Confira o certificado A1 e o emitente em Fiscal › Configurações e reenvie o documento.',
+    href: '/fiscal', actionLabel: 'Abrir Fiscal', createdAt: null });
+  if (source.fiscalCommunication.count > 0) push({ key: 'fiscal.communication', severity: 'HIGH', category: 'FISCAL', origin: 'Fiscal',
+    title: `Falhas de comunicação com a SEFAZ: ${source.fiscalCommunication.count}`,
+    description: source.fiscalCommunication.lastError ?? 'A SEFAZ não respondeu às últimas transmissões.',
+    impact: 'Documentos ficam sem protocolo até a comunicação ser restabelecida.', recommendation: 'Consulte a situação e reenvie os documentos pendentes em Fiscal.',
+    href: '/fiscal', actionLabel: 'Abrir Fiscal', createdAt: null });
+  if (source.fiscalNumbering.duplicates + source.fiscalNumbering.mismatches > 0) push({ key: 'fiscal.numbering', severity: 'HIGH', category: 'FISCAL', origin: 'Fiscal',
+    title: 'Numeração fiscal irregular',
+    description: source.fiscalNumbering.items.join(' · ') || 'Há números repetidos ou divergentes da chave de acesso.',
+    impact: 'Risco de rejeição e de duplicidade fiscal.', recommendation: 'Revise a sequência de numeração e os documentos listados em Fiscal.',
+    href: '/fiscal', actionLabel: 'Abrir Fiscal', createdAt: null });
+  if (source.fiscalQr.incompatible.length > 0) push({ key: 'fiscal.qr', severity: 'MEDIUM', category: 'FISCAL', origin: 'Fiscal',
+    title: 'QR Code da NFC-e incompatível',
+    description: source.fiscalQr.incompatible.join(' · '),
+    impact: 'NFC-e pode ser rejeitada ou ficar sem consulta pública válida.', recommendation: 'Ajuste a versão do QR Code e o CSC em Fiscal › Configurações.',
+    href: '/fiscal', actionLabel: 'Abrir Fiscal', createdAt: null });
+  if (source.fiscalConfig.issues.length > 0) push({ key: 'fiscal.config', severity: 'HIGH', category: 'FISCAL', origin: 'Fiscal',
+    title: `Configuração fiscal incompleta: ${source.fiscalConfig.issues.length} pendência(s)`,
+    description: source.fiscalConfig.issues.join(' · '),
+    impact: 'A emissão pode falhar na validação da SEFAZ.', recommendation: 'Complete os dados em Fiscal › Configurações.',
     href: '/fiscal', actionLabel: 'Abrir Fiscal', createdAt: null });
   if (source.worker && (source.worker.status === 'down' || source.worker.status === 'absent')) push({ key: 'monitor.worker-down', severity: 'CRITICAL', category: 'MONITORING', origin: 'Monitoramento',
     title: `Worker ${source.worker.status === 'absent' ? 'sem registro de execução' : 'parado'}`,
@@ -209,3 +250,80 @@ export async function safeSection<T>(section: string, fn: () => Promise<T>, fall
   }
 }
 
+
+// ---- Fiscal health helpers of the Central (item 14 of the fiscal scope) ----
+// Certificado A1 vencido ou vencendo em até 30 dias, por conta ou estabelecimento com certificado próprio.
+export function certificateAlerts(rows: { label: string; certPfxEnc: string | null; certValidTo: Date | null }[], now = new Date()): AlertSource['fiscalCertificate'] {
+  const expired: string[] = []; const expiring: string[] = []; let nearest: number | null = null;
+  for (const row of rows) {
+    if (!row.certPfxEnc || !row.certValidTo) continue;
+    const days = Math.ceil((row.certValidTo.getTime() - now.getTime()) / 86_400_000);
+    if (days < 0) expired.push(`${row.label} (venceu em ${row.certValidTo.toISOString().slice(0, 10)})`);
+    else if (days <= 30) expiring.push(`${row.label} (${days} dia(s) restantes)`);
+    if (nearest === null || row.certValidTo.getTime() < nearest) nearest = row.certValidTo.getTime();
+  }
+  return { expired, expiring, nearestValidTo: nearest === null ? null : new Date(nearest).toISOString() };
+}
+
+// Falhas de assinatura (rejeições por assinatura/certificado) e de comunicação (eventos COMMUNICATION_FAILURE) no período.
+export function classifyFiscalFailures(events: { status: string; message: string | null }[], docs: { status: string; error: string | null }[]) {
+  const signature: string[] = []; const communication: string[] = [];
+  const signaturePattern = /assinatura|xmlsec|certificado/i;
+  for (const event of events) {
+    const text = event.message ?? '';
+    if (event.status === 'COMMUNICATION_FAILURE') communication.push(text || 'Falha de comunicação com a SEFAZ');
+    else if (event.status === 'REJECTED' && signaturePattern.test(text)) signature.push(text);
+  }
+  for (const doc of docs) if (doc.status === 'REJECTED' && doc.error && signaturePattern.test(doc.error)) signature.push(doc.error);
+  return {
+    signature: { count: signature.length, lastError: signature.at(-1) ?? null },
+    communication: { count: communication.length, lastError: communication.at(-1) ?? null },
+  };
+}
+
+// Chave de acesso da NF-e/NFC-e: 44 dígitos; nNF ocupa as posições 26 a 34 (índice 25 a 34).
+const NFE_ACCESS_KEY_PATTERN = /^\d{44}$/;
+const NFE_ACCESS_KEY_NUMBER_START = 25;
+const NFE_ACCESS_KEY_NUMBER_END = 34;
+
+// Numeração irregular: mesmo número autorizado mais de uma vez ou número do documento diferente do número dentro da chave de acesso.
+export function numberingAlerts(docs: { kind: string; series: string | null; number: string | null; accessKey: string | null }[]): AlertSource['fiscalNumbering'] {
+  const seen = new Map<string, number>(); const items: string[] = []; let duplicates = 0; let mismatches = 0;
+  for (const doc of docs) {
+    if (!doc.number) continue;
+    const group = `${doc.kind}-${doc.series ?? ''}-${doc.number}`;
+    const count = (seen.get(group) ?? 0) + 1; seen.set(group, count);
+    if (count === 2) { duplicates += 1; items.push(`${doc.kind} série ${doc.series ?? '-'} nº ${doc.number} repetido`); }
+    if (doc.accessKey && NFE_ACCESS_KEY_PATTERN.test(doc.accessKey)) {
+      const keyNumber = doc.accessKey.slice(NFE_ACCESS_KEY_NUMBER_START, NFE_ACCESS_KEY_NUMBER_END);
+      if (Number(doc.number) !== Number(keyNumber)) {
+        mismatches += 1; items.push(`${doc.kind} nº ${doc.number} diverge da chave ${doc.accessKey}`);
+      }
+    }
+  }
+  return { duplicates, mismatches, items: items.slice(0, 5) };
+}
+
+// Configuração fiscal incompleta e incompatibilidade de QR Code (versão 2.0 sem CSC ou ID do CSC inválido).
+export function fiscalConfigAlerts(input: {
+  provider: string | null; settings: { issuer: unknown; nfce: unknown; cscId: string | null; cscTokenEnc: string | null; certPfxEnc: string | null } | null;
+  units: { label: string; issuer: unknown }[];
+}): { issues: string[]; qrIncompatible: string[] } {
+  const issues: string[] = []; const qrIncompatible: string[] = [];
+  if (!input.settings) return { issues: ['Configuração fiscal ainda não cadastrada.'], qrIncompatible };
+  if (input.provider === null || input.provider === 'sefaz') {
+    const issuer = (input.settings.issuer ?? {}) as Record<string, unknown>;
+    if (!issuer.cnpj || !issuer.uf) issues.push('Emitente da conta sem CNPJ ou UF.');
+    if (!input.settings.certPfxEnc) issues.push('Certificado digital A1 não cadastrado.');
+    for (const unit of input.units) { const data = (unit.issuer ?? {}) as Record<string, unknown>; if (Object.keys(data).length > 0 && (!data.cnpj || !data.uf)) issues.push(`Estabelecimento ${unit.label} sem CNPJ ou UF.`); }
+  }
+  const nfce = (input.settings.nfce ?? {}) as Record<string, unknown>;
+  const qrVersion = typeof nfce.qrVersion === 'string' && nfce.qrVersion ? nfce.qrVersion : 'AUTO';
+  if (qrVersion !== '3' && (!input.settings.cscId || !input.settings.cscTokenEnc)) {
+    const message = 'NFC-e configurada com QR Code 2.0 sem CSC (ID e código).'; issues.push(message); qrIncompatible.push(message);
+  }
+  if (qrVersion === '2' && input.settings.cscId && !/^\d{1,6}$/.test(input.settings.cscId)) {
+    const message = 'ID do CSC inválido para QR Code 2.0 (use de 1 a 6 dígitos).'; issues.push(message); qrIncompatible.push(message);
+  }
+  return { issues: [...new Set(issues)], qrIncompatible: [...new Set(qrIncompatible)] };
+}

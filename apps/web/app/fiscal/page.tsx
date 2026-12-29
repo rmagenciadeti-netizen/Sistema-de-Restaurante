@@ -189,6 +189,10 @@ export default function FiscalPage() {
     const result = await api<FiscalDocument>(`/fiscal/documents/${doc.id}/consult`, { method: 'POST' });
     return `${docNumber(doc)}: ${fiscalStatusLabel[result.status] ?? result.status}${result.protocol ? ` — protocolo ${result.protocol}` : ''}.`;
   });
+  const consultReceipt = (doc: FiscalDocument) => rowAction(doc.id, async () => {
+    const result = await api<FiscalDocument>(`/fiscal/documents/${doc.id}/receipt`, { method: 'POST' });
+    return `${docNumber(doc)} (recibo): ${fiscalStatusLabel[result.status] ?? result.status}${result.protocol ? ` — protocolo ${result.protocol}` : ''}.`;
+  });
   const resend = (doc: FiscalDocument) => rowAction(doc.id, async () => {
     const result = (await api<BatchResponse>('/fiscal/documents/transmit', { method: 'POST', body: JSON.stringify({ ids: [doc.id] }) })).results[0];
     if (!result) return 'Documento não elegível para reenvio.';
@@ -328,6 +332,7 @@ export default function FiscalPage() {
               <td className="max-w-56 text-xs text-slate-600">{doc.error ?? '—'}</td>
               <td><div className="flex min-w-48 flex-wrap gap-1">
                 {consultable.includes(doc.status) && <button type="button" className={smallButton} disabled={rowBusy === doc.id} onClick={() => void consult(doc)}>Consultar SEFAZ</button>}
+                {doc.receipt && <button type="button" className={smallButton} disabled={rowBusy === doc.id} onClick={() => void consultReceipt(doc)}>Consultar recibo</button>}
                 {resendable.includes(doc.status) && <button type="button" className={smallButton} disabled={rowBusy === doc.id} onClick={() => void resend(doc)}>Reenviar</button>}
                 {doc.status === 'AUTHORIZED' && <button type="button" className={smallButton} onClick={() => { setAction(action?.id === doc.id && action.type === 'cancel' ? null : { id: doc.id, type: 'cancel' }); setActionText(''); }}>Cancelar</button>}
                 {doc.status === 'AUTHORIZED' && doc.kind === 'NFE' && <button type="button" className={smallButton} onClick={() => { setAction(action?.id === doc.id && action.type === 'correction' ? null : { id: doc.id, type: 'correction' }); setActionText(''); }}>Carta de correção</button>}

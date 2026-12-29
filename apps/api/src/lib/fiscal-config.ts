@@ -57,6 +57,8 @@ export const crtOf = (regime: FiscalIssuer['taxRegime']) => ({ SIMPLES_NACIONAL:
 export const modelSchema = z.object({
   nature: z.string().trim().min(2).max(60).default('Venda de mercadoria'), emissionType: z.enum(['NORMAL', 'CONTINGENCY_OFFLINE', 'EPEC', 'FS_DA']).default('NORMAL'),
   finality: z.enum(['1', '2', '3', '4']).default('1'), defaultCfop: z.string().trim().regex(/^(\d{4})?$/, 'CFOP deve ter 4 dígitos').default(''), additionalInfo: z.string().trim().max(2000).default(''),
+  // Manual QR Code version for NFC-e: AUTO follows the UF default table (2.0 or 3.0); '2' requires CSC, '3' signs with the A1 certificate.
+  qrVersion: z.enum(['AUTO', '2', '3']).default('AUTO'),
 });
 export type FiscalModelConfig = z.infer<typeof modelSchema>;
 export const PDV_MODES = ['FISCAL', 'NON_FISCAL', 'ASK'] as const;
@@ -91,7 +93,9 @@ export function readinessProblems(settings: FiscalSettings | null, kind: 'NFE' |
   const cert = certificateStatus(settings);
   if (cert.state === 'MISSING') problems.push('Cadastre o certificado digital A1.');
   if (cert.state === 'EXPIRED') problems.push('O certificado digital está vencido.');
-  if (kind === 'NFCE' && (!settings.cscId || !settings.cscTokenEnc)) problems.push('Informe o CSC (ID e código) para NFC-e.');
+  const qrVersion = modelOf(settings, kind).qrVersion;
+  if (kind === 'NFCE' && qrVersion !== '3' && (!settings.cscId || !settings.cscTokenEnc)) problems.push('Informe o CSC (ID e código) para NFC-e com QR Code 2.0.');
+  if (kind === 'NFCE' && qrVersion === '2' && settings.cscId && !/^\d{1,6}$/.test(settings.cscId)) problems.push('O ID do CSC deve ter de 1 a 6 dígitos para o QR Code 2.0.');
   return problems;
 }
 
@@ -103,7 +107,7 @@ export function fiscalContext(settings: FiscalSettings | null, extra: Partial<Fi
     token: settings?.providerTokenEnc ? reveal(settings.providerTokenEnc) : null,
     csc: settings?.cscId && settings.cscTokenEnc ? { id: settings.cscId, token: reveal(settings.cscTokenEnc)! } : null,
     certificate: settings?.certPfxEnc && settings.certPasswordEnc ? { pfxBase64: openSecret(settings.certPfxEnc).toString('base64'), password: reveal(settings.certPasswordEnc)! } : null,
-    contingency: false, ...extra,
+    contingency: false, qrVersion: modelOf(settings, 'NFCE').qrVersion, ...extra,
   };
 }
 

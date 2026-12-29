@@ -41,6 +41,7 @@ const baseSchema = z.object({
   ipiCst: cst('CST do IPI'), ipiEnquadramento: digits(3, 'Código de enquadramento do IPI'), ipiRate: rate,
   ibsCbsCst: z.string().trim().regex(/^\d{3}$/, 'CST IBS/CBS deve ter 3 dígitos').nullish().transform(value => value || null), cClassTrib: digits(6, 'cClassTrib'),
   ibsUfRate: rate, ibsMunRate: rate, cbsRate: rate, isRate: rate,
+  isCst: z.string().trim().regex(/^\d{3}$/, 'CST do Imposto Seletivo deve ter 3 dígitos').nullish().transform(value => value || null), isClassTrib: digits(6, 'cClassTribIS'),
   validFrom: z.coerce.date().nullish(), validTo: z.coerce.date().nullish(),
   active: z.boolean().default(true),
 });

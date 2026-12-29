@@ -35,7 +35,7 @@ export const eventTypeLabel: Record<string, string> = { EMISSION: 'Emissão', CO
 export type Inutilization = { id: string; environment: FiscalEnvironment; status: 'REGISTERED' | 'REJECTED'; kind: 'NFCE' | 'NFE'; series: string; numberFrom: number; numberTo: number; justification: string; protocol?: string | null; message?: string | null; createdAt: string };
 export type PdvMode = 'FISCAL' | 'NON_FISCAL' | 'ASK';
 export type FiscalIssuer = { legalName: string; tradeName: string; cnpj: string; stateRegistration: string; municipalRegistration: string; cnae: string; taxRegime: 'SIMPLES_NACIONAL' | 'SIMPLES_EXCESSO' | 'NORMAL' | 'MEI'; street: string; number: string; complement: string; district: string; city: string; cityIbge: string; uf: string; cep: string; country: string; countryCode: string; phone: string; contributorIndicator: '1' | '2' | '9' };
-export type FiscalModelConfig = { nature: string; emissionType: 'NORMAL' | 'CONTINGENCY_OFFLINE' | 'EPEC' | 'FS_DA'; finality: '1' | '2' | '3' | '4'; defaultCfop: string; additionalInfo: string };
+export type FiscalModelConfig = { nature: string; emissionType: 'NORMAL' | 'CONTINGENCY_OFFLINE' | 'EPEC' | 'FS_DA'; finality: '1' | '2' | '3' | '4'; defaultCfop: string; additionalInfo: string; qrVersion?: 'AUTO' | '2' | '3' };
 export type FiscalSettingsView = {
   configured: boolean; environment: FiscalEnvironment; provider: string | null; providers: string[]; hasProviderToken: boolean; cscId: string; hasCscToken: boolean;
   issuer: FiscalIssuer; crt: number; cfop: CfopDefaults; nfe: FiscalModelConfig; nfce: FiscalModelConfig; pdvMode: PdvMode; defaultTaxRuleId: string | null;

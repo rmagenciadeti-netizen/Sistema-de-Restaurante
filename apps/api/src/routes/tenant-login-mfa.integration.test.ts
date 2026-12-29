@@ -18,8 +18,11 @@ test('login: MFA is enforced only for MASTER_ADMIN, never for restaurant users',
   await new Promise<void>(resolve => server.once('listening', resolve));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/v1`;
   const call = async (method: string, path: string, token?: string, body?: unknown) => {
-    const response = await fetch(base + path, { method, headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
-    return { status: response.status, body: (await response.json().catch(() => null)) as any };
+    const session = token?.startsWith('rm_session=') ? token : undefined;
+    const csrf = session ? /(?:^|;\s*)rm_csrf=([^;]+)/.exec(session)?.[1] : undefined;
+    const response = await fetch(base + path, { method, headers: { ...(session ? { cookie: session } : token ? { authorization: `Bearer ${token}` } : {}), ...(session && csrf && method !== 'GET' ? { 'x-csrf-token': decodeURIComponent(csrf) } : {}), ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    const setCookie = response.headers.getSetCookie();
+    return { status: response.status, body: (await response.json().catch(() => null)) as any, setCookie, cookie: setCookie.filter(value => value.startsWith('rm_session=') || value.startsWith('rm_csrf=')).map(value => value.split(';')[0]).join('; ') };
   };
 
   const suffix = randomBytes(4).toString('hex');
@@ -38,9 +41,11 @@ test('login: MFA is enforced only for MASTER_ADMIN, never for restaurant users',
 
   const staffLogin = await call('POST', '/auth/login', undefined, { identifier: staff.email, password });
   assert.equal(staffLogin.status, 200);
-  assert.equal(typeof staffLogin.body.accessToken, 'string');
+  assert.equal('accessToken' in staffLogin.body, false, 'the session token is not exposed in the response body');
+  assert.match(staffLogin.setCookie.join('\n'), /rm_session=.*HttpOnly/i);
+  assert.ok(staffLogin.cookie.startsWith('rm_session='));
   for (const key of ['mfaRequired', 'mfaSetupRequired', 'mfaChallenge', 'mfaSetupToken']) assert.equal(key in staffLogin.body, false, key);
-  assert.equal((await call('GET', '/auth/me', staffLogin.body.accessToken)).status, 200, 'restaurant sessions work without MFA verification');
+  assert.equal((await call('GET', '/auth/me', staffLogin.cookie)).status, 200, 'restaurant sessions work without MFA verification');
 
   const masterLogin = await call('POST', '/auth/login', undefined, { identifier: master.email, password });
   assert.equal(masterLogin.status, 200);

@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import Link from '../../components/nav-link';
-import { API_BASE, api, errorMessage, formatMoney, ListResponse, tokenStorageKey } from '../../lib/api';
+import { API_BASE, api, errorMessage, formatMoney, ListResponse } from '../../lib/api';
 import { useAutoLoad } from '../../lib/use-auto-load';
 import { SCALE_BRAND_OPTIONS, type ScaleBrandValue, type ScaleProduct } from '../../lib/types-catalog';
 import { AppShell, buttonClass, Notice, panelClass, Select } from '../../components/app-shell';
@@ -24,8 +24,7 @@ export default function ScaleFilePage() {
   async function generate() {
     setNotice(null); setGenerating(true);
     try {
-      const token = localStorage.getItem(tokenStorageKey);
-      const response = await fetch(`${API_BASE}/scale/export?brand=${brand}`, { headers: token ? { Authorization: `Bearer ${token}` } : {}, cache: 'no-store' });
+      const response = await fetch(`${API_BASE}/scale/export?brand=${brand}`, { credentials: 'same-origin', cache: 'no-store' });
       if (!response.ok) {
         const payload = await response.json().catch(() => ({} as { message?: string }));
         throw new Error(payload.message ?? 'Não foi possível gerar o arquivo');

@@ -5,13 +5,14 @@ import type { AccessSummary } from './types-access';
 
 export { isMasterOnlyPath, isPublicPath };
 
-// Server-side guard for page navigations. The session token lives in localStorage for the app code and is mirrored into a cookie
-// (see setSessionCookie in lib/api.ts) so the server can see it: a missing, expired or API-rejected session is answered with a redirect
-// to /login (and the cookie is cleared) instead of rendering the page or leaking a bare HTTP 401. The API still enforces authentication.
+// Server-side guard for page navigations. The session token lives only in an HttpOnly cookie set by the API (never readable by page scripts),
+// so the server can see it: a missing, expired or API-rejected session is answered with a redirect to /login (and the cookie is cleared)
+// instead of rendering the page or leaking a bare HTTP 401. The API still enforces authentication.
 // With `screens` on (restaurant app) a signed-in user who opens the address of a screen their group does not allow is sent to /acesso-negado; the API enforces the same permissions on every request.
 const CHECK_TTL_MS = 15_000;
 // A denial is double-checked against fresh permissions (an administrator may have just granted the access), at most this often per session.
 const RECHECK_MS = 2_000;
+const SESSION_COOKIE = 'rm_session';
 type Verified = { at: number; access: AccessSummary | null };
 const verified = new Map<string, Verified>();
 
@@ -36,7 +37,8 @@ export const loginUrl = (request: NextRequest): string => siteUrl(request, '/log
 export function redirectToLogin(request: NextRequest, cookieName: string): NextResponse {
   const response = NextResponse.redirect(loginUrl(request), 307);
   response.headers.set('cache-control', 'no-store');
-  response.cookies.set({ name: cookieName, value: '', path: '/', maxAge: 0 });
+  response.cookies.set({ name: cookieName, value: '', path: '/', maxAge: 0, httpOnly: true });
+  response.cookies.set({ name: 'rm_csrf', value: '', path: '/', maxAge: 0 });
   return response;
 }
 
@@ -45,7 +47,7 @@ type GuardOptions = { cookieName: string; apiUrl: string; fetchImpl?: typeof fet
 // Asks the API who the token belongs to. 'rejected' = the session is gone (401); null = no answer (outage, 403): fail open, every API call is authenticated anyway.
 async function lookup(token: string, apiUrl: string, fetchImpl: typeof fetch, now: number): Promise<Verified | 'rejected' | null> {
   try {
-    const response = await fetchImpl(`${apiUrl.replace(/\/$/, '')}/auth/me`, { headers: { authorization: `Bearer ${token}` }, cache: 'no-store', signal: AbortSignal.timeout(3000) });
+    const response = await fetchImpl(`${apiUrl.replace(/\/$/, '')}/auth/me`, { headers: { cookie: `${SESSION_COOKIE}=${encodeURIComponent(token)}` }, cache: 'no-store', signal: AbortSignal.timeout(3000) });
     if (response.status === 401) return 'rejected';
     if (!response.ok) return null;
     const body = await response.json().catch(() => null) as { user?: { access?: AccessSummary | null } } | null;

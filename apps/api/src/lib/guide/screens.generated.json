@@ -2259,6 +2259,7 @@
     "Cadastrar e usar",
     "Pré-visualizar DANFE",
     "Consultar SEFAZ",
+    "Consultar recibo",
     "Reenviar",
     "Cancelar",
     "Carta de correção",
@@ -5490,6 +5491,9 @@
     },
     {
      "label": "CSC (código de segurança do contribuinte)"
+    },
+    {
+     "label": "Versão do QR Code da NFC-e"
     },
     {
      "label": "Regra tributária padrão"

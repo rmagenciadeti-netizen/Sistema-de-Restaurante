@@ -8,7 +8,7 @@ import { fiscalProviders } from '../lib/providers';
 import { cfopSettingsSchema } from '../lib/fiscal-cfop';
 import { fiscalUnitKey, independentFiscalUnitIds, loadFiscalNumbering } from '../lib/fiscal-numbering';
 import { certificateStatus, environmentOf, fiscalContext, fiscalContextForUnit, FiscalConfigError, inspectCertificate, issuerSchema, loadFiscalSettings, modelSchema, PDV_MODES, publicSettings, readinessProblems, sealSecret } from '../lib/fiscal-config';
-import { buildFiscalOrder, consultDocument, emitForOrder, fiscalScope, inutilize, recordEvent, retransmit, type Actor, type EmissionOptions } from '../lib/fiscal-service';
+import { buildFiscalOrder, consultDocument, consultReceipt, consultRegistration, distribute, emitForOrder, fiscalScope, inutilize, recordEvent, retransmit, type Actor, type EmissionOptions } from '../lib/fiscal-service';
 import { createZip } from '../lib/zip';
 
 export const fiscalRoutes = Router();
@@ -339,6 +339,15 @@ fiscalRoutes.post('/documents/:id/consult', finance, async (req, res, next) => {
     return 'failure' in result ? res.status(422).json({ message: result.failure }) : res.json(result);
   } catch (error) { return next(error); }
 });
+// Consulta de recibo (NFeRetAutorizacao): resolves an asynchronous batch by its stored receipt number.
+fiscalRoutes.post('/documents/:id/receipt', finance, async (req, res, next) => {
+  try {
+    const document = await prisma.fiscalDocument.findFirst({ where: { id: req.params.id, tenantId: req.auth!.tenantId!, ...unitScope(req) } });
+    if (!document) return res.status(404).json({ message: 'Documento não encontrado.' });
+    const result = await consultReceipt(actorOf(req), document);
+    return 'failure' in result ? res.status(422).json({ message: result.failure }) : res.json(result);
+  } catch (error) { return next(error); }
+});
 // Batch consultation (selected or every pending document of the current environment), sequential to respect the provider's limits.
 fiscalRoutes.post('/documents/consult', finance, async (req, res, next) => {
   try {
@@ -406,6 +415,28 @@ fiscalRoutes.post('/inutilizations', issuers, async (req, res, next) => {
       .refine(value => value.numberTo >= value.numberFrom, 'O número final deve ser maior ou igual ao inicial').refine(value => value.numberTo - value.numberFrom < 10_000, 'Inutilize no máximo 10.000 números por pedido').safeParse(req.body);
     if (!parsed.success) return res.status(400).json(invalid(parsed.error));
     const result = await inutilize(actorOf(req), parsed.data);
+    return res.status(result.status).json(result.body);
+  } catch (error) { return next(error); }
+});
+
+// ---------------- Consulta cadastro (CadConsultaCadastro4) e distribuição (NFeDistribuicaoDFe) ----------------
+fiscalRoutes.get('/registration/:document', finance, async (req, res, next) => {
+  try {
+    const document = String(req.params.document ?? '').replace(/\D/g, '');
+    if (!document || document.length > 14 || (document.length !== 14 && document.length < 2)) return res.status(400).json({ message: 'Informe um CNPJ (14 dígitos) ou uma inscrição estadual (2 a 14 dígitos).' });
+    const result = await consultRegistration(actorOf(req), document.length === 14 ? { cnpj: document } : { ie: document });
+    return res.status(result.status).json(result.body);
+  } catch (error) { return next(error); }
+});
+fiscalRoutes.post('/distribute', finance, async (req, res, next) => {
+  try {
+    const parsed = z.object({
+      lastNsu: z.string().trim().regex(/^\d{1,15}$/, 'Último NSU deve ter até 15 dígitos').optional(),
+      nsu: z.string().trim().regex(/^\d{1,15}$/, 'NSU deve ter até 15 dígitos').optional(),
+      accessKey: z.string().trim().regex(/^\d{44}$/, 'Chave de acesso deve ter 44 dígitos').optional(),
+    }).safeParse(req.body ?? {});
+    if (!parsed.success) return res.status(400).json(invalid(parsed.error));
+    const result = await distribute(actorOf(req), parsed.data);
     return res.status(result.status).json(result.body);
   } catch (error) { return next(error); }
 });

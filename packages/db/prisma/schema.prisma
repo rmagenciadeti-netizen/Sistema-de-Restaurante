@@ -1278,6 +1278,10 @@ model FiscalDocument {
   environment   FiscalEnvironment @default(PRODUCTION)
   protocol      String?
   statusCode    String?
+  // QR Code version used on the NFC-e (2 or 3); null on NF-e or documents issued before this field existed.
+  qrVersion     Int?
+  // Receipt number (nRec) of an asynchronous batch, needed for the receipt consultation.
+  receipt       String?
   // XML exactly as returned by the provider/SEFAZ; exports never rebuild it.
   xml           String?
   // Snapshot of the data sent to the provider (items, taxes, overrides) for audit.
@@ -2020,6 +2024,8 @@ model TaxRule {
   ibsMunRate       Decimal?          @db.Decimal(6, 3)
   cbsRate          Decimal?          @db.Decimal(6, 3)
   isRate           Decimal?          @db.Decimal(6, 3)
+  isCst            String?
+  isClassTrib      String?
   validFrom        DateTime?
   validTo          DateTime?
   active           Boolean           @default(true)

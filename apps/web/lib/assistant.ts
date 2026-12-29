@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { api, ApiError, tokenStorageKey } from './api';
+import { api, ApiError, storedUser } from './api';
 
 // RM Assistente — the conversation shared by every place that talks to it (top-bar help, dashboard widget and the RM Inteligência tab), so a question asked in one
 // continues in the other. The browser keeps the conversation and the small "memory" the server returns (what the last answer was about); the server decides everything
@@ -22,7 +22,7 @@ const emit = () => listeners.forEach(listener => listener());
 const update = (next: Partial<State>) => { state = { ...state, ...next }; emit(); };
 
 // A different sign-in (another user, another restaurant) never sees the previous conversation.
-function ownerOfSession(): string | null { try { return typeof window === 'undefined' ? null : localStorage.getItem(tokenStorageKey); } catch { return null; } }
+function ownerOfSession(): string | null { try { return typeof window === 'undefined' ? null : storedUser().id ?? null; } catch { return null; } }
 export function assistantSnapshot(): State {
   const owner = ownerOfSession();
   if (owner !== state.owner) state = { ...EMPTY, owner };

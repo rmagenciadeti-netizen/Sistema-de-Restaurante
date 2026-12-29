@@ -1,12 +1,10 @@
 'use client';
 
 import { useState } from 'react';
-import { useRouter } from 'next/navigation';
-import { api, clearSessionCookie, errorMessage, isAdminApp, tokenStorageKey, userStorageKey } from '../../lib/api';
+import { api, endSession, errorMessage, isAdminApp } from '../../lib/api';
 import { buttonClass, Field, Notice } from '../../components/app-shell';
 
 export default function ChangePasswordPage() {
-  const router = useRouter();
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -20,10 +18,7 @@ export default function ChangePasswordPage() {
     setBusy(true);
     try {
       await api('/auth/change-password', { method: 'POST', body: JSON.stringify({ currentPassword, newPassword }) });
-      clearSessionCookie();
-      localStorage.removeItem(tokenStorageKey);
-      localStorage.removeItem(userStorageKey);
-      router.replace('/login');
+      endSession();
     } catch (error) { setMessage(errorMessage(error, 'Não foi possível alterar a senha.')); }
     finally { setBusy(false); }
   }

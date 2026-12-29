@@ -2,13 +2,13 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ApiError, dropStaleSession, isAdminApp, publicApi, setSessionCookie, tokenStorageKey, userStorageKey } from '../../lib/api';
+import { ApiError, api, dropStaleSession, isAdminApp, migrateLegacySession, publicApi, userStorageKey } from '../../lib/api';
 import { buttonClass, Field, Notice } from '../../components/app-shell';
 import { RmLogo } from '../../components/rm-logo';
 
 type LoginUser = { id: string; name: string; email: string; role: string; tenantId: string | null; unitId: string | null; mustChangePassword: boolean };
 type LoginResponse = {
-  accessToken?: string;
+  tokenType?: string;
   mfaRequired?: boolean;
   mfaSetupRequired?: boolean;
   mfaChallenge?: string;
@@ -27,17 +27,27 @@ export default function LoginPage() {
   const [secret, setSecret] = useState('');
   const [otpauthUri, setOtpauthUri] = useState('');
   const [recoveryCodes, setRecoveryCodes] = useState<string[]>([]);
-  const [pendingToken, setPendingToken] = useState('');
   const [pendingUser, setPendingUser] = useState<LoginUser | null>(null);
   const [pendingPasswordChange, setPendingPasswordChange] = useState(false);
   const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(false);
-  useEffect(() => { dropStaleSession(); }, []);
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      const migrated = await migrateLegacySession();
+      if (!migrated || !active) return;
+      try {
+        const result = await api<{ user: LoginUser }>('/auth/me');
+        if (!active || !result.user) return;
+        localStorage.setItem(userStorageKey, JSON.stringify(result.user));
+        router.replace(result.user.mustChangePassword ? '/change-password' : '/dashboard');
+      } catch { dropStaleSession(); }
+    })();
+    return () => { active = false; };
+  }, [router]);
 
-  function finishLogin(accessToken: string, user: LoginUser, mustChangePassword: boolean) {
+  function finishLogin(user: LoginUser, mustChangePassword: boolean) {
     localStorage.setItem(userStorageKey, JSON.stringify(user));
-    localStorage.setItem(tokenStorageKey, accessToken);
-    setSessionCookie(accessToken);
     router.replace(mustChangePassword ? '/change-password' : '/dashboard');
   }
 
@@ -67,8 +77,8 @@ export default function LoginPage() {
         setPendingUser(result.user);
         setPendingPasswordChange(result.mustChangePassword);
         setPhase('verify');
-      } else if (result.accessToken) {
-        finishLogin(result.accessToken, result.user, result.mustChangePassword);
+      } else if (result.tokenType === 'cookie' && result.user) {
+        finishLogin(result.user, result.mustChangePassword);
       } else {
         throw new ApiError('Resposta de autenticação inválida.', 500);
       }
@@ -88,22 +98,21 @@ export default function LoginPage() {
     setLoading(true);
     try {
       if (phase === 'verify') {
-        const result = await publicApi<{ accessToken: string; mustChangePassword: boolean; user: LoginUser }>('/auth/master/mfa/verify', {
+        const result = await publicApi<{ tokenType: string; mustChangePassword: boolean; user: LoginUser }>('/auth/master/mfa/verify', {
           method: 'POST',
           headers: { Authorization: `Bearer ${scopedToken}` },
           body: JSON.stringify({ code }),
         });
         if (!pendingUser) throw new ApiError('Sessão de autenticação inválida.', 401);
-        finishLogin(result.accessToken, pendingUser, result.mustChangePassword);
+        finishLogin(pendingUser, result.mustChangePassword);
       } else if (phase === 'setup') {
-        const result = await publicApi<{ accessToken: string; mustChangePassword: boolean; user: LoginUser; recoveryCodes: string[] }>('/auth/master/mfa/confirm', {
+        const result = await publicApi<{ mustChangePassword: boolean; user: LoginUser; recoveryCodes: string[] }>('/auth/master/mfa/confirm', {
           method: 'POST',
           headers: { Authorization: `Bearer ${scopedToken}` },
           body: JSON.stringify({ code }),
         });
         if (!pendingUser) throw new ApiError('Sessão de autenticação inválida.', 401);
         setRecoveryCodes(result.recoveryCodes);
-        setPendingToken(result.accessToken);
         setPendingPasswordChange(result.mustChangePassword);
         setPhase('recovery');
       }
@@ -158,7 +167,7 @@ export default function LoginPage() {
                 {recoveryCodes.map(recoveryCode => <li key={recoveryCode}>{recoveryCode}</li>)}
               </ul>
               <p className="text-xs text-slate-600">Os códigos não serão exibidos novamente. Armazene-os em um local seguro.</p>
-              <button type="button" className={`${buttonClass} w-full`} onClick={() => pendingUser && finishLogin(pendingToken, pendingUser, pendingPasswordChange)}>Salvei os códigos e continuar</button>
+              <button type="button" className={`${buttonClass} w-full`} onClick={() => pendingUser && finishLogin(pendingUser, pendingPasswordChange)}>Salvei os códigos e continuar</button>
             </div>}
         </div>
       </section>

@@ -27,7 +27,7 @@ export function taxOf(rule: TaxRule, product: { ncm: string | null; cest: string
   // Extended groups (ST, FCP, IPI, IBS/CBS) are only present when the rule defines them.
   const extra: Partial<FiscalItemTax> = {
     icmsStMva: decimalText(rule.icmsStMva), icmsStRate: decimalText(rule.icmsStRate), icmsStReduction: decimalText(rule.icmsStReduction), fcpRate: decimalText(rule.fcpRate), fcpStRate: decimalText(rule.fcpStRate), cBenef: rule.cBenef,
-    ipiCst: rule.ipiCst, ipiEnquadramento: rule.ipiEnquadramento, ipiRate: decimalText(rule.ipiRate), ibsCbsCst: rule.ibsCbsCst, cClassTrib: rule.cClassTrib, ibsUfRate: decimalText(rule.ibsUfRate), ibsMunRate: decimalText(rule.ibsMunRate), cbsRate: decimalText(rule.cbsRate), isRate: decimalText(rule.isRate),
+    ipiCst: rule.ipiCst, ipiEnquadramento: rule.ipiEnquadramento, ipiRate: decimalText(rule.ipiRate), ibsCbsCst: rule.ibsCbsCst, cClassTrib: rule.cClassTrib, ibsUfRate: decimalText(rule.ibsUfRate), ibsMunRate: decimalText(rule.ibsMunRate), cbsRate: decimalText(rule.cbsRate), isRate: decimalText(rule.isRate), isCst: rule.isCst, isClassTrib: rule.isClassTrib,
   };
   for (const [key, value] of Object.entries(extra)) if (value !== null && value !== undefined) (tax as Record<string, unknown>)[key] = value;
   return tax;
@@ -168,6 +168,7 @@ async function applyResult(document: FiscalDocument, result: FiscalEmission, act
     data: {
       status, number: result.number ?? document.number, accessKey: result.accessKey ?? document.accessKey, documentUrl: result.documentUrl ?? document.documentUrl,
       protocol: result.protocol ?? document.protocol, statusCode: result.statusCode ?? document.statusCode, xml: result.xml ?? document.xml,
+      qrVersion: result.qrVersion ?? document.qrVersion, receipt: result.receipt ?? document.receipt,
       error: status === FiscalStatus.AUTHORIZED ? null : (result.error ?? (status === FiscalStatus.PROCESSING ? 'Aguardando retorno da SEFAZ' : document.error)),
       ...(result.contingency ? { contingency: true, contingencyAt: document.contingencyAt ?? new Date() } : {}),
       ...(type === 'EMISSION' ? { attempts: { increment: 1 }, lastAttemptAt: new Date() } : {}),
@@ -202,7 +203,7 @@ export async function transmit(document: FiscalDocument, provider: FiscalProvide
 
 // The request may have reached SEFAZ: the document stays "sem protocolo" (or in NFC-e contingency) and must be consulted before any retry.
 async function markCommunicationFailure(document: FiscalDocument, actor: Actor, context: FiscalContext, message: string) {
-  const contingency = context.contingency && document.kind === FiscalKind.NFCE;
+  const contingency = Boolean(context.contingency);
   const saved = await prisma.fiscalDocument.update({ where: { id: document.id }, data: { status: contingency ? FiscalStatus.CONTINGENCY : FiscalStatus.PROCESSING, error: message, attempts: { increment: 1 }, lastAttemptAt: new Date(), ...(contingency ? { contingency: true, contingencyAt: document.contingencyAt ?? new Date() } : {}) } });
   await recordEvent({ tenantId: actor.tenantId, unitId: document.unitId, documentId: document.id, environment: document.environment, type: contingency ? 'CONTINGENCY' : 'EMISSION', status: 'COMMUNICATION_FAILURE', kind: document.kind, message, actorUserId: actor.userId });
   return saved;
@@ -226,9 +227,10 @@ export async function emitForOrder(actor: Actor, orderId: string, options: Emiss
   const environment = environmentOf(settings);
   const unitKey = await fiscalUnitKey(prisma, actor.tenantId, order.unitId);
   let context: FiscalContext;
-  try { context = await fiscalContextForUnit(prisma, settings, actor.tenantId, order.unitId, { contingency: await contingencyActive(actor.tenantId) }); } catch (error) { if (error instanceof FiscalConfigError) return { status: error.status, body: { message: error.message } }; throw error; }
-
   const existing = await prisma.fiscalDocument.findUnique({ where: { orderId_kind: { orderId: order.id, kind: options.kind } } });
+  // A document already emitted in contingency keeps its contingency mode on retry so its access key never changes.
+  const contingency = (await contingencyActive(actor.tenantId)) || Boolean(existing?.contingency) || existing?.status === FiscalStatus.CONTINGENCY;
+  try { context = await fiscalContextForUnit(prisma, settings, actor.tenantId, order.unitId, { contingency }); } catch (error) { if (error instanceof FiscalConfigError) return { status: error.status, body: { message: error.message } }; throw error; }
   if (existing && existing.environment !== environment) return { status: 409, body: { message: `Este pedido já possui ${options.kind === 'NFE' ? 'NF-e' : 'NFC-e'} em ${existing.environment === 'PRODUCTION' ? 'produção' : 'homologação'}; não é possível emitir outra no ambiente atual.` } };
   const stale = new Date(Date.now() - STALE_MS);
   const retryable = (doc: FiscalDocument) => RETRYABLE.includes(doc.status) || (doc.status === FiscalStatus.PENDING && doc.updatedAt < stale);
@@ -268,7 +270,8 @@ export async function retransmit(actor: Actor, document: FiscalDocument): Promis
   const locked = await prisma.fiscalDocument.updateMany({ where: { id: document.id, updatedAt: document.updatedAt }, data: { status: FiscalStatus.PENDING } });
   if (locked.count !== 1) return { failure: 'Documento em processamento por outra operação.' };
   const payload = document.payload as unknown as FiscalOrder;
-  return transmit(document, provider, { ...payload, issuedAt: new Date(payload.issuedAt) }, actor, await fiscalContextForUnit(prisma, settings, actor.tenantId, document.unitId, { contingency: await contingencyActive(actor.tenantId) }), document.status);
+  const contingency = (await contingencyActive(actor.tenantId)) || Boolean(document.contingency) || document.status === FiscalStatus.CONTINGENCY;
+  return transmit(document, provider, { ...payload, issuedAt: new Date(payload.issuedAt) }, actor, await fiscalContextForUnit(prisma, settings, actor.tenantId, document.unitId, { contingency }), document.status);
 }
 
 // Asks the provider/SEFAZ for the real state of a document (lost return, async batch, contingency).
@@ -288,6 +291,24 @@ export async function consultDocument(actor: Actor, document: FiscalDocument): P
     if (error instanceof FiscalConfigError) return { failure: error.message };
     await recordEvent({ tenantId: actor.tenantId, unitId: document.unitId, documentId: document.id, environment: document.environment, type: 'CONSULT', status: 'COMMUNICATION_FAILURE', kind: document.kind, message: 'Falha de comunicação na consulta', actorUserId: actor.userId });
     return { failure: 'Falha de comunicação ao consultar a SEFAZ; tente novamente.' };
+  }
+}
+
+// Consulta de recibo: asks the provider/SEFAZ for the result of an asynchronous batch using the stored receipt number (nRec).
+export async function consultReceipt(actor: Actor, document: FiscalDocument): Promise<FiscalDocument | { failure: string }> {
+  const provider = fiscalProviders.get(document.provider);
+  if (!provider?.consultReceipt) return { failure: 'O provedor fiscal configurado não oferece consulta de recibo.' };
+  if (!document.receipt) return { failure: 'Documento sem número de recibo: consulte a situação pela chave de acesso.' };
+  const settings = await loadFiscalSettings(prisma, actor.tenantId);
+  if (environmentOf(settings) !== document.environment) return { failure: 'O ambiente fiscal atual é diferente do ambiente do documento.' };
+  try {
+    const found = await provider.consultReceipt(document.kind, document.receipt, await fiscalContextForUnit(prisma, settings, actor.tenantId, document.unitId));
+    if (found.status === 'NOT_FOUND') return { failure: found.error ?? 'Recibo não localizado na SEFAZ.' };
+    return applyResult(document, found, actor, 'CONSULT', document.status);
+  } catch (error) {
+    if (error instanceof FiscalConfigError) return { failure: error.message };
+    await recordEvent({ tenantId: actor.tenantId, unitId: document.unitId, documentId: document.id, environment: document.environment, type: 'CONSULT', status: 'COMMUNICATION_FAILURE', kind: document.kind, message: 'Falha de comunicação na consulta de recibo', actorUserId: actor.userId });
+    return { failure: 'Falha de comunicação ao consultar o recibo na SEFAZ; tente novamente.' };
   }
 }
 
@@ -319,6 +340,41 @@ export async function inutilize(actor: Actor, request: InutilizationRequest): Pr
   const event = await recordEvent({ tenantId: actor.tenantId, unitId: actor.unitId, environment, type: 'INUTILIZATION', status: result.status, kind, series, numberFrom, numberTo, justification, protocol: result.protocol, message: result.error ?? null, xml: result.xml, actorUserId: actor.userId });
   await prisma.auditLog.create({ data: { tenantId: actor.tenantId, actorUserId: actor.userId, action: 'FISCAL_INUTILIZATION', entityType: 'FiscalEvent', entityId: event.id, metadata: { kind, series, numberFrom, numberTo, status: result.status } } });
   return { status: result.status === 'REGISTERED' ? 201 : 422, body: { ...event, xml: undefined, hasXml: Boolean(event.xml) } };
+}
+
+// Consulta cadastro de contribuinte (CadConsultaCadastro4) and distribution of fiscal documents (NFeDistribuicaoDFe).
+async function directProvider(actor: Actor, method: 'consultRegistration' | 'distribute') {
+  const settings = await loadFiscalSettings(prisma, actor.tenantId);
+  const provider = settings?.provider ? fiscalProviders.get(settings.provider) : fiscalProviders.get(fiscalProviders.names()[0] ?? '');
+  if (!provider?.[method]) return { failure: `O provedor fiscal configurado não oferece ${method === 'consultRegistration' ? 'consulta de cadastro de contribuinte' : 'distribuição de documentos fiscais'}.` } as const;
+  try { return { provider, context: await fiscalContextForUnit(prisma, settings, actor.tenantId, actor.unitId), settings }; }
+  catch (error) { if (error instanceof FiscalConfigError) return { failure: error.message } as const; throw error; }
+}
+
+export async function consultRegistration(actor: Actor, query: { cnpj?: string; ie?: string }): Promise<ServiceResult> {
+  const resolved = await directProvider(actor, 'consultRegistration');
+  if ('failure' in resolved) return { status: 422, body: { message: resolved.failure } };
+  try {
+    const result = await resolved.provider.consultRegistration!(query, resolved.context);
+    await prisma.auditLog.create({ data: { tenantId: actor.tenantId, actorUserId: actor.userId, action: 'FISCAL_REGISTRATION_CONSULTED', entityType: 'FiscalSettings', entityId: resolved.settings?.id ?? actor.tenantId, metadata: { uf: resolved.context.issuer.uf, found: result.found, registrations: result.registrations.length, statusCode: result.statusCode ?? null } } });
+    return { status: 200, body: result };
+  } catch (error) {
+    if (error instanceof FiscalConfigError) return { status: error.status, body: { message: error.message } };
+    return { status: 502, body: { message: 'Falha de comunicação ao consultar o cadastro na SEFAZ; tente novamente.' } };
+  }
+}
+
+export async function distribute(actor: Actor, query: { lastNsu?: string; nsu?: string; accessKey?: string }): Promise<ServiceResult> {
+  const resolved = await directProvider(actor, 'distribute');
+  if ('failure' in resolved) return { status: 422, body: { message: resolved.failure } };
+  try {
+    const result = await resolved.provider.distribute!(query, resolved.context);
+    await prisma.auditLog.create({ data: { tenantId: actor.tenantId, actorUserId: actor.userId, action: 'FISCAL_DISTRIBUTION_CONSULTED', entityType: 'FiscalSettings', entityId: resolved.settings?.id ?? actor.tenantId, metadata: { uf: resolved.context.issuer.uf, lastNsu: result.lastNsu ?? null, maxNsu: result.maxNsu ?? null, documents: result.documents.length, statusCode: result.statusCode ?? null } } });
+    return { status: 200, body: result };
+  } catch (error) {
+    if (error instanceof FiscalConfigError) return { status: error.status, body: { message: error.message } };
+    return { status: 502, body: { message: 'Falha de comunicação ao consultar a distribuição na SEFAZ; tente novamente.' } };
+  }
 }
 
 export { FiscalEnvironment };

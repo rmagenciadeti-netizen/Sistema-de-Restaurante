@@ -38,9 +38,21 @@ test('database-backed API behaviour', { skip: !enabled }, async t => {
   const server = app.listen(0, '127.0.0.1');
   await new Promise<void>(resolve => server.once('listening', resolve));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/v1`;
+  const cookieHeader = (setCookies: string[]) => setCookies.filter(value => value.startsWith('rm_session=') || value.startsWith('rm_csrf=')).map(value => value.split(';')[0]).join('; ');
   const call = async (method: string, path: string, token?: string, body?: unknown, extraHeaders: Record<string, string> = {}) => {
-    const response = await fetch(base + path, { method, headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), ...(body ? { 'content-type': 'application/json' } : {}), ...extraHeaders }, body: body ? JSON.stringify(body) : undefined });
-    return { status: response.status, body: (response.status === 204 ? null : await response.json().catch(() => null)) as any };
+    const session = token?.startsWith('rm_session=') ? token : undefined;
+    const csrf = session ? /(?:^|;\s*)rm_csrf=([^;]+)/.exec(session)?.[1] : undefined;
+    const response = await fetch(base + path, {
+      method,
+      headers: {
+        ...(session ? { cookie: session } : token ? { authorization: `Bearer ${token}` } : {}),
+        ...(session && csrf && method !== 'GET' ? { 'x-csrf-token': decodeURIComponent(csrf) } : {}),
+        ...(body ? { 'content-type': 'application/json' } : {}),
+        ...extraHeaders,
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    return { status: response.status, body: (response.status === 204 ? null : await response.json().catch(() => null)) as any, setCookie: response.headers.getSetCookie(), cookie: cookieHeader(response.headers.getSetCookie()) };
   };
   const A = await createTenant();
   const B = await createTenant();
@@ -80,7 +92,8 @@ test('database-backed API behaviour', { skip: !enabled }, async t => {
     const enabledMfa = await call('POST', '/auth/master/mfa/confirm', masterLogin.body.mfaSetupToken, { code: totpCode(enrollment.body.secret) });
     assert.equal(enabledMfa.status, 200);
     assert.equal(enabledMfa.body.recoveryCodes.length, 10);
-    let master = enabledMfa.body.accessToken as string;
+    let master = enabledMfa.cookie as string;
+    assert.match(enabledMfa.setCookie.join('\n'), /rm_session=.*HttpOnly/i, 'MFA confirmation issues the HttpOnly session cookie');
     assert.equal((await call('GET', '/plans', legacyMaster)).status, 403, 'sessions created before MFA cannot access Master routes');
     assert.equal((await call('GET', '/plans', master)).status, 200);
     const mfaLogin = await call('POST', '/auth/master-login', undefined, { identifier: masterUser.email, password: masterPassword });
@@ -90,7 +103,7 @@ test('database-backed API behaviour', { skip: !enabled }, async t => {
     const loginCode = totpCode(enrollment.body.secret, Date.now() + 30000);
     const verifiedLogin = await call('POST', '/auth/master/mfa/verify', mfaLogin.body.mfaChallenge, { code: loginCode });
     assert.equal(verifiedLogin.status, 200);
-    master = verifiedLogin.body.accessToken;
+    master = verifiedLogin.cookie;
     assert.equal((await call('POST', '/auth/master/mfa/verify', mfaLogin.body.mfaChallenge, { code: loginCode })).status, 401, 'TOTP steps cannot be replayed');
     const recoveryLogin = await call('POST', '/auth/master-login', undefined, { identifier: masterUser.email, password: masterPassword });
     const recovery = enabledMfa.body.recoveryCodes[0] as string;
@@ -854,7 +867,7 @@ test('database-backed API behaviour', { skip: !enabled }, async t => {
     const first = await login('ADMIN-INICIAL', temporaryPassword);
     assert.equal(first.status, 200);
     assert.equal(first.body.mustChangePassword, true);
-    const token = first.body.accessToken as string;
+    const token = first.cookie as string;
     assert.equal((await call('GET', '/units', token)).status, 403);
     assert.equal((await call('GET', '/auth/me', token)).status, 403);
     assert.equal((await call('POST', '/auth/change-password', token, { currentPassword: 'wrong-password', newPassword: 'strong-new-password-123' })).status, 400);

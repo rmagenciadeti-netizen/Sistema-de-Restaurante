@@ -15,6 +15,7 @@ type TaxRule = BaseTaxRule & {
   icmsStMva?: Rate; icmsStRate?: Rate; icmsStReduction?: Rate; fcpRate?: Rate; fcpStRate?: Rate; cBenef?: string | null;
   ipiCst?: string | null; ipiEnquadramento?: string | null; ipiRate?: Rate;
   ibsCbsCst?: string | null; cClassTrib?: string | null; ibsUfRate?: Rate; ibsMunRate?: Rate; cbsRate?: Rate; isRate?: Rate;
+  isCst?: string | null; isClassTrib?: string | null;
   validFrom?: string | null; validTo?: string | null;
 };
 
@@ -23,9 +24,9 @@ const tabs: { key: TabKey; label: string }[] = [{ key: 'rules', label: 'Regras' 
 const originLabels = ['0 — Nacional', '1 — Estrangeira (importação direta)', '2 — Estrangeira (mercado interno)', '3 — Nacional (importação entre 40% e 70%)', '4 — Nacional (processos produtivos básicos)', '5 — Nacional (importação até 40%)', '6 — Estrangeira (importação direta, sem similar)', '7 — Estrangeira (mercado interno, sem similar)', '8 — Nacional (importação acima de 70%)'];
 const emptyForm = { name: '', ncm: '', cest: '', origin: '0', cfop: '', cfopInterstate: '', icmsCst: '', icmsRate: '', icmsReduction: '', pisCst: '', pisRate: '', cofinsCst: '', cofinsRate: '', active: true,
   icmsStMva: '', icmsStRate: '', icmsStReduction: '', fcpRate: '', fcpStRate: '', cBenef: '', ipiCst: '', ipiEnquadramento: '', ipiRate: '',
-  ibsCbsCst: '', cClassTrib: '', ibsUfRate: '', ibsMunRate: '', cbsRate: '', isRate: '', validFrom: '', validTo: '' };
+  ibsCbsCst: '', cClassTrib: '', ibsUfRate: '', ibsMunRate: '', cbsRate: '', isRate: '', isCst: '', isClassTrib: '', validFrom: '', validTo: '' };
 const rateKeys = ['icmsStMva', 'icmsStRate', 'icmsStReduction', 'fcpRate', 'fcpStRate', 'ipiRate', 'ibsUfRate', 'ibsMunRate', 'cbsRate', 'isRate'] as const;
-const codeKeys = ['cBenef', 'ipiCst', 'ipiEnquadramento', 'ibsCbsCst', 'cClassTrib'] as const;
+const codeKeys = ['cBenef', 'ipiCst', 'ipiEnquadramento', 'ibsCbsCst', 'cClassTrib', 'isCst', 'isClassTrib'] as const;
 type CatalogProduct = Product & { taxRuleId?: string | null };
 
 const text = (value?: string | number | null) => (value === null || value === undefined ? '' : String(value));
@@ -91,7 +92,7 @@ export function TaxRulesManager({ embedded = false }: { embedded?: boolean }) {
     setForm(rule === 'new' ? emptyForm : { name: rule.name, ncm: text(rule.ncm), cest: text(rule.cest), origin: String(rule.origin), cfop: text(rule.cfop), cfopInterstate: text(rule.cfopInterstate), icmsCst: text(rule.icmsCst), icmsRate: text(rule.icmsRate), icmsReduction: text(rule.icmsReduction), pisCst: text(rule.pisCst), pisRate: text(rule.pisRate), cofinsCst: text(rule.cofinsCst), cofinsRate: text(rule.cofinsRate), active: rule.active,
       icmsStMva: text(rule.icmsStMva), icmsStRate: text(rule.icmsStRate), icmsStReduction: text(rule.icmsStReduction), fcpRate: text(rule.fcpRate), fcpStRate: text(rule.fcpStRate), cBenef: text(rule.cBenef),
       ipiCst: text(rule.ipiCst), ipiEnquadramento: text(rule.ipiEnquadramento), ipiRate: text(rule.ipiRate), ibsCbsCst: text(rule.ibsCbsCst), cClassTrib: text(rule.cClassTrib),
-      ibsUfRate: text(rule.ibsUfRate), ibsMunRate: text(rule.ibsMunRate), cbsRate: text(rule.cbsRate), isRate: text(rule.isRate), validFrom: dateOnly(rule.validFrom), validTo: dateOnly(rule.validTo) });
+      ibsUfRate: text(rule.ibsUfRate), ibsMunRate: text(rule.ibsMunRate), cbsRate: text(rule.cbsRate), isRate: text(rule.isRate), isCst: text(rule.isCst), isClassTrib: text(rule.isClassTrib), validFrom: dateOnly(rule.validFrom), validTo: dateOnly(rule.validTo) });
   }
   async function save(event: React.FormEvent) {
     event.preventDefault(); setNotice(null);
@@ -126,7 +127,7 @@ export function TaxRulesManager({ embedded = false }: { embedded?: boolean }) {
   }
 
   const rateField = (label: string, key: typeof rateKeys[number]) => <Field label={label} type="number" min="0" max="100" step="0.001" value={form[key]} onChange={e => setForm({ ...form, [key]: e.target.value })} />;
-  const codeField = (label: string, key: 'ipiCst' | 'ipiEnquadramento' | 'ibsCbsCst' | 'cClassTrib', max: number, placeholder?: string) => <Field label={label} inputMode="numeric" maxLength={max} placeholder={placeholder} value={form[key]} onChange={e => setForm({ ...form, [key]: e.target.value.replace(/\D/g, '') })} />;
+  const codeField = (label: string, key: 'ipiCst' | 'ipiEnquadramento' | 'ibsCbsCst' | 'cClassTrib' | 'isCst' | 'isClassTrib', max: number, placeholder?: string) => <Field label={label} inputMode="numeric" maxLength={max} placeholder={placeholder} value={form[key]} onChange={e => setForm({ ...form, [key]: e.target.value.replace(/\D/g, '') })} />;
   const rowActions = (rule: TaxRule) => <td><div className="flex flex-wrap justify-end gap-2"><button className={secondaryButtonClass} onClick={() => open(rule)}>Editar</button>{tab === 'rules' && <><button className={secondaryButtonClass} onClick={() => void toggle(rule)}>{rule.active ? 'Desativar' : 'Ativar'}</button><button className={secondaryButtonClass} onClick={() => void remove(rule)}>Excluir</button></>}</div></td>;
   const empty = <EmptyState icon="🧾" title="Não há registros" hint="Cadastre uma regra tributária para vinculá-la aos produtos." />;
   const needle = productQ.trim().toLowerCase();
@@ -177,6 +178,8 @@ export function TaxRulesManager({ embedded = false }: { embedded?: boolean }) {
       <div className="grid gap-4 md:grid-cols-3">
         {codeField('CST do IBS/CBS (3 dígitos)', 'ibsCbsCst', 3, '000')}
         {codeField('cClassTrib (6 dígitos)', 'cClassTrib', 6, '000001')}
+        {codeField('CST do Imposto Seletivo — IS (3 dígitos)', 'isCst', 3, '000')}
+        {codeField('cClassTrib do IS (6 dígitos)', 'isClassTrib', 6, '000001')}
         {rateField('IBS estadual — UF (%)', 'ibsUfRate')}
         {rateField('IBS municipal (%)', 'ibsMunRate')}
         {rateField('CBS (%)', 'cbsRate')}
@@ -206,8 +209,8 @@ export function TaxRulesManager({ embedded = false }: { embedded?: boolean }) {
       </DataTable>)}
 
     {tab === 'ibs' && (loaded && items.length === 0 ? empty :
-      <DataTable columns={[{ label: 'Regra' }, { label: 'CST IBS/CBS' }, { label: 'cClassTrib' }, { label: 'IBS UF' }, { label: 'IBS Mun.' }, { label: 'CBS' }, { label: 'IS' }, { label: 'Vigência' }, { label: 'Ações', className: 'text-right' }]}>
-        {items.map(rule => <tr key={rule.id}><td className="font-medium text-slate-900">{rule.name}</td><td>{rule.ibsCbsCst || '—'}</td><td>{rule.cClassTrib || '—'}</td><td>{percent(rule.ibsUfRate)}</td><td>{percent(rule.ibsMunRate)}</td><td>{percent(rule.cbsRate)}</td><td>{percent(rule.isRate)}</td><td>{validity(rule)}</td>{rowActions(rule)}</tr>)}
+      <DataTable columns={[{ label: 'Regra' }, { label: 'CST IBS/CBS' }, { label: 'cClassTrib' }, { label: 'IBS UF' }, { label: 'IBS Mun.' }, { label: 'CBS' }, { label: 'IS' }, { label: 'CST IS' }, { label: 'cClassTrib IS' }, { label: 'Vigência' }, { label: 'Ações', className: 'text-right' }]}>
+        {items.map(rule => <tr key={rule.id}><td className="font-medium text-slate-900">{rule.name}</td><td>{rule.ibsCbsCst || '—'}</td><td>{rule.cClassTrib || '—'}</td><td>{percent(rule.ibsUfRate)}</td><td>{percent(rule.ibsMunRate)}</td><td>{percent(rule.cbsRate)}</td><td>{percent(rule.isRate)}</td><td>{rule.isCst || '—'}</td><td>{rule.isClassTrib || '—'}</td><td>{validity(rule)}</td>{rowActions(rule)}</tr>)}
       </DataTable>)}
 
     {tab === 'products' && <div className="grid gap-4">

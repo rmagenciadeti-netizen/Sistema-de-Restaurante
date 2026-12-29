@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { FiscalConfigError, type FiscalIssuer } from './fiscal-config';
+import { SVC_BY_UF } from './fiscal-uf-table';
 import { brandCode } from './card-brands';
 import { spread } from './fiscal-focus';
 import type { FiscalContext, FiscalItemTax, FiscalOrder } from './providers';
@@ -52,7 +53,7 @@ export function accessKey(parts: { uf: string; issuedAt: Date; cnpj: string; mod
 }
 
 type ItemValues = { vProd: number; vDesc: number; vFrete: number; vOutro: number };
-type Totals = { vBC: number; vICMS: number; vFCP: number; vIPI: number; vPIS: number; vCOFINS: number };
+type Totals = { vBC: number; vICMS: number; vFCP: number; vIPI: number; vPIS: number; vCOFINS: number; vBCIBSCBS: number; vIBSUF: number; vIBSMun: number; vIBS: number; vCBS: number; vIS: number };
 
 function icmsXml(tax: FiscalItemTax, crt: number, values: ItemValues, totals: Totals): string {
   const code = (tax.icmsCst ?? '').trim(); const orig = String(tax.origin ?? 0);
@@ -80,6 +81,32 @@ function icmsXml(tax: FiscalItemTax, crt: number, values: ItemValues, totals: To
   if (code === '60') return g('ICMS', [g('ICMS60', [t('orig', orig), t('CST', code)])]);
   if (code === '90') return g('ICMS', [g('ICMS90', [t('orig', orig), t('CST', code), ...(rate > 0 ? taxed(reduction > 0, false) : [])])]);
   throw new FiscalConfigError(`CST ICMS ${code || '(vazio)'} não suportado pelo conector direto (use 00, 20, 40, 41, 50, 60 ou 90).`);
+}
+
+// Reforma Tributária (NT 2025.002-RTC, layout PL_010): Imposto Seletivo and IBS/CBS groups, emitted only when the rule defines them.
+function isXml(tax: FiscalItemTax, base: number, totals: Totals): string {
+  const cst = (tax.isCst ?? '').trim(); const classTrib = (tax.isClassTrib ?? '').trim(); const rate = rateOf(tax.isRate);
+  if (!cst && !classTrib && rate === null) return '';
+  if (!/^\d{3}$/.test(cst)) throw new FiscalConfigError('Imposto Seletivo (IS): informe o CST do IS com 3 dígitos.');
+  if (!/^\d{6}$/.test(classTrib)) throw new FiscalConfigError('Imposto Seletivo (IS): informe o cClassTrib do IS com 6 dígitos.');
+  const value = taxOn(base, rate ?? 0); totals.vIS += value;
+  return g('IS', [t('CSTIS', cst), t('cClassTribIS', classTrib), t('vBCIS', money(base)), t('pIS', pct(rate ?? 0, 4)), t('vIS', money(value))]);
+}
+function ibsCbsXml(tax: FiscalItemTax, base: number, totals: Totals): string {
+  const cst = (tax.ibsCbsCst ?? '').trim(); if (!cst) return '';
+  if (!/^\d{3}$/.test(cst)) throw new FiscalConfigError(`CST IBS/CBS inválido: ${cst}`);
+  const classTrib = (tax.cClassTrib ?? '').trim();
+  if (!/^\d{6}$/.test(classTrib)) throw new FiscalConfigError('cClassTrib do IBS/CBS deve ter 6 dígitos.');
+  const pUf = rateOf(tax.ibsUfRate) ?? 0; const pMun = rateOf(tax.ibsMunRate) ?? 0; const pCbs = rateOf(tax.cbsRate) ?? 0;
+  const vUf = taxOn(base, pUf); const vMun = taxOn(base, pMun); const vCbs = taxOn(base, pCbs); const vIbs = vUf + vMun;
+  totals.vBCIBSCBS += base; totals.vIBSUF += vUf; totals.vIBSMun += vMun; totals.vIBS += vIbs; totals.vCBS += vCbs;
+  return g('IBSCBS', [t('CST', cst), t('cClassTrib', classTrib), g('gIBSCBS', [
+    t('vBC', money(base)),
+    g('gIBSUF', [t('pIBSUF', pct(pUf, 4)), t('vIBSUF', money(vUf))]),
+    g('gIBSMun', [t('pIBSMun', pct(pMun, 4)), t('vIBSMun', money(vMun))]),
+    t('vIBS', money(vIbs)),
+    g('gCBS', [t('pCBS', pct(pCbs, 4)), t('vCBS', money(vCbs))]),
+  ])]);
 }
 
 function contribXml(kind: 'PIS' | 'COFINS', cst: string | null, rateText: string | null, base: number, totals: Totals): string {
@@ -117,7 +144,8 @@ export function buildNFe(order: FiscalOrder, kind: 'NFCE' | 'NFE', ctx: FiscalCo
   if (missing.length) throw new FiscalConfigError(`Complete os dados do emitente: ${missing.join(', ')}.`);
   if (!UF_CODE[issuer.uf]) throw new FiscalConfigError('UF do emitente inválida.');
   const tpAmb = ctx.environment === 'PRODUCTION' ? '1' : '2';
-  const tpEmis = contingency ? (kind === 'NFCE' ? '9' : '6') : '1';
+  // NFC-e contingency is off-line (tpEmis 9); NF-e contingency goes to the UF's Sefaz Virtual (SVC-AN = 5, SVC-RS = 6).
+  const tpEmis = contingency ? (kind === 'NFCE' ? '9' : (SVC_BY_UF[issuer.uf] === 'SVCAN' ? '5' : '6')) : '1';
   const { key, cNF, cDV } = accessKey({ uf: issuer.uf, issuedAt: order.issuedAt, cnpj: issuer.cnpj, model, series: order.series, number: order.number, tpEmis, ref: order.ref ?? order.orderId });
   const dhEmi = localDateTime(order.issuedAt, issuer.uf);
   const destination = kind === 'NFCE' ? '1' : order.destination ?? '1';
@@ -130,8 +158,8 @@ export function buildNFe(order: FiscalOrder, kind: 'NFCE' | 'NFE', ctx: FiscalCo
   // Document-level amounts spread over the items in cents (remainder on the last item).
   const weights = order.items.map(item => cents(item.total));
   const discounts = spread(cents(order.discount), weights); const freights = spread(cents(order.freight), weights); const others = spread(cents(order.otherExpenses), weights);
-  const totals: Totals = { vBC: 0, vICMS: 0, vFCP: 0, vIPI: 0, vPIS: 0, vCOFINS: 0 };
-  let vProd = 0; let vDesc = 0; let vFrete = 0; let vOutro = 0;
+  const totals: Totals = { vBC: 0, vICMS: 0, vFCP: 0, vIPI: 0, vPIS: 0, vCOFINS: 0, vBCIBSCBS: 0, vIBSUF: 0, vIBSMun: 0, vIBS: 0, vCBS: 0, vIS: 0 };
+  let vProd = 0; let vDesc = 0; let vFrete = 0; let vOutro = 0; let hasIbsCbs = false; let hasIs = false;
   const det = order.items.map((item, index) => {
     const values = { vProd: cents(item.total), vDesc: discounts[index], vFrete: freights[index], vOutro: others[index] };
     vProd += values.vProd; vDesc += values.vDesc; vFrete += values.vFrete; vOutro += values.vOutro;
@@ -148,7 +176,9 @@ export function buildNFe(order: FiscalOrder, kind: 'NFCE' | 'NFE', ctx: FiscalCo
       t('uCom', unit), t('qCom', quantity.toFixed(4)), t('vUnCom', unitValue), t('vProd', money(values.vProd)), t('cEANTrib', gtin), t('uTrib', unit), t('qTrib', quantity.toFixed(4)), t('vUnTrib', unitValue),
       values.vFrete ? t('vFrete', money(values.vFrete)) : '', values.vDesc ? t('vDesc', money(values.vDesc)) : '', values.vOutro ? t('vOutro', money(values.vOutro)) : '', t('indTot', '1'),
     ]);
-    const imposto = g('imposto', [icmsXml(tax, ctx.crt, values, totals), kind === 'NFE' ? ipiXml(tax, contribBase, totals) : '', contribXml('PIS', tax.pisCst, tax.pisRate, contribBase, totals), contribXml('COFINS', tax.cofinsCst, tax.cofinsRate, contribBase, totals)]);
+    const isGroup = isXml(tax, contribBase, totals); if (isGroup) hasIs = true;
+    const ibsGroup = ibsCbsXml(tax, contribBase, totals); if (ibsGroup) hasIbsCbs = true;
+    const imposto = g('imposto', [icmsXml(tax, ctx.crt, values, totals), kind === 'NFE' ? ipiXml(tax, contribBase, totals) : '', contribXml('PIS', tax.pisCst, tax.pisRate, contribBase, totals), contribXml('COFINS', tax.cofinsCst, tax.cofinsRate, contribBase, totals), isGroup, ibsGroup]);
     return g('det', [prod, imposto], { nItem: String(index + 1) });
   });
   const vNF = vProd - vDesc + vFrete + vOutro + totals.vIPI;
@@ -176,7 +206,18 @@ export function buildNFe(order: FiscalOrder, kind: 'NFCE' | 'NFE', ctx: FiscalCo
   const total = g('total', [g('ICMSTot', [
     t('vBC', money(totals.vBC)), t('vICMS', money(totals.vICMS)), t('vICMSDeson', '0.00'), t('vFCP', money(totals.vFCP)), t('vBCST', '0.00'), t('vST', '0.00'), t('vFCPST', '0.00'), t('vFCPSTRet', '0.00'),
     t('vProd', money(vProd)), t('vFrete', money(vFrete)), t('vSeg', '0.00'), t('vDesc', money(vDesc)), t('vII', '0.00'), t('vIPI', money(totals.vIPI)), t('vIPIDevol', '0.00'), t('vPIS', money(totals.vPIS)), t('vCOFINS', money(totals.vCOFINS)), t('vOutro', money(vOutro)), t('vNF', money(vNF)),
-  ])]);
+  ]),
+  hasIs ? g('ISTot', [t('vIS', money(totals.vIS))]) : '',
+  hasIbsCbs ? g('IBSCBSTot', [
+    t('vBCIBSCBS', money(totals.vBCIBSCBS)),
+    g('gIBS', [
+      g('gIBSUF', [t('vDif', '0.00'), t('vDevTrib', '0.00'), t('vIBSUF', money(totals.vIBSUF))]),
+      g('gIBSMun', [t('vDif', '0.00'), t('vDevTrib', '0.00'), t('vIBSMun', money(totals.vIBSMun))]),
+      t('vIBS', money(totals.vIBS)), t('vCredPres', '0.00'), t('vCredPresCondSus', '0.00'),
+    ]),
+    g('gCBS', [t('vDif', '0.00'), t('vDevTrib', '0.00'), t('vCBS', money(totals.vCBS)), t('vCredPres', '0.00'), t('vCredPresCondSus', '0.00')]),
+  ]) : '',
+  ]);
   const transp = g('transp', [t('modFrete', kind === 'NFE' && vFrete > 0 ? '0' : '9')]);
   const infAdic = order.additionalInfo ? g('infAdic', [t('infCpl', clean(order.additionalInfo, 5000))]) : '';
   const tech = issuer as FiscalIssuer & Partial<Record<'respTecCnpj' | 'respTecContact' | 'respTecEmail' | 'respTecPhone', string>>;

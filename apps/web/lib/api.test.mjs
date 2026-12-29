@@ -2,13 +2,14 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 function setup(pathname, token = 'tok') {
-  const store = new Map(token ? [['rm_restaurant_token', token], ['rm_restaurant_user', '{}']] : []);
+  const store = new Map(token ? [['rm_restaurant_user', '{}']] : []);
   const replaced = [];
+  const cookies = token ? [`rm_csrf=csrf-test-token`] : [];
   globalThis.window = { location: { pathname, replace: url => replaced.push(url) } };
   globalThis.localStorage = { getItem: key => store.get(key) ?? null, removeItem: key => store.delete(key), setItem: (key, value) => store.set(key, value) };
-  globalThis.document = { cookie: 'rm_restaurant_token=tok' };
+  globalThis.document = { get cookie() { return cookies.join('; '); }, set cookie(value) { cookies.push(String(value)); } };
   globalThis.fetch = async () => new Response(JSON.stringify({ message: 'Invalid or expired token' }), { status: 401 });
-  return { store, replaced, document: globalThis.document };
+  return { store, replaced, document: globalThis.document, cookies };
 }
 
 test('401 on the login screen or on public calls never redirects', async () => {
@@ -19,7 +20,7 @@ test('401 on the login screen or on public calls never redirects', async () => {
   const page = setup('/downloads');
   await assert.rejects(publicApi('/auth/login', { method: 'POST', body: '{}' }), { status: 401 });
   assert.deepEqual(page.replaced, []);
-  assert.equal(page.store.get('rm_restaurant_token'), 'tok');
+  assert.equal(page.store.has('rm_restaurant_token'), false, 'the session token is never kept in localStorage');
 });
 
 test('401 on an authenticated call clears the session and redirects to /login once', async () => {
@@ -29,7 +30,8 @@ test('401 on an authenticated call clears the session and redirects to /login on
   await assert.rejects(api('/settings'), { status: 401 });
   assert.deepEqual(replaced, ['/login']);
   assert.equal(store.size, 0);
-  assert.match(document.cookie, /rm_restaurant_token=;.*Max-Age=0/);
+  assert.match(document.cookie, /Max-Age=0/);
+  assert.equal(document.cookie.includes('rm_csrf=tok'), false, 'no token is ever written to a script-readable cookie');
 });
 
 function answerWith(status, body, headers = {}) {
@@ -62,6 +64,7 @@ test('the unit chosen by a roaming user travels in every authenticated call, nev
   let calls = answerWith(200, { items: [] });
   await api('/orders'); await publicApi('/store/menu');
   assert.equal(calls[0].headers['X-Unit-Id'], '11111111-1111-4111-8111-111111111111');
+  assert.equal(calls[0].headers.Authorization, undefined, 'the session travels only in the HttpOnly cookie');
   assert.equal(calls[1].headers['X-Unit-Id'], undefined, 'public calls never carry the unit or the token');
   store.set('rm_restaurant_user', JSON.stringify({ id: 'u1', unitId: null, role: 'MANAGER' }));
   assert.equal(storedUser().unitId, '11111111-1111-4111-8111-111111111111', 'screens work in the chosen unit');
@@ -81,19 +84,40 @@ test('API unreachable (network failure) gives a readable message, keeps the sess
   const { store, replaced } = setup('/command-center');
   globalThis.fetch = async () => { throw new TypeError('Failed to fetch'); };
   await assert.rejects(api('/command-center/overview'), error => error.status === 0 && error.message === 'Não foi possível conectar ao servidor do RM. Verifique sua conexão e tente novamente.');
-  assert.equal(store.get('rm_restaurant_token'), 'tok', 'an unreachable API does not end the session');
+  assert.equal(store.has('rm_restaurant_user'), true, 'an unreachable API does not end the session');
   assert.deepEqual(replaced, [], 'no redirect on a network failure');
   await assert.rejects(publicApi('/auth/login', { method: 'POST', body: '{}' }), { status: 0, message: 'Não foi possível conectar ao servidor do RM. Verifique sua conexão e tente novamente.' });
   // 503 from the gateway/proxy with an empty (non-JSON) body: no session drop, message names the outage and the status.
   globalThis.fetch = async () => new Response('<html>Service Unavailable</html>', { status: 503, headers: { 'content-type': 'text/html' } });
   await assert.rejects(api('/command-center/overview'), error => error.status === 503 && error.message === 'O serviço está temporariamente indisponível (HTTP 503). Tente novamente em instantes.');
-  assert.equal(store.get('rm_restaurant_token'), 'tok', 'a 503 does not end the session');
+  assert.equal(store.has('rm_restaurant_user'), true, 'a 503 does not end the session');
   assert.deepEqual(replaced, []);
   // A 502 with no body behaves the same; a plain 500 without message keeps the generic text (never a false "unavailable").
   globalThis.fetch = async () => new Response('', { status: 502 });
   await assert.rejects(api('/x'), { status: 502, message: 'O serviço está temporariamente indisponível (HTTP 502). Tente novamente em instantes.' });
   globalThis.fetch = async () => new Response('{}', { status: 500, headers: { 'content-type': 'application/json' } });
   await assert.rejects(api('/x'), { status: 500, message: 'Falha ao comunicar com a API' });
+});
+
+test('a token left in localStorage by an older build is exchanged for the cookie session and erased', async () => {
+  const { migrateLegacySession } = await import('./api.ts');
+  const { store } = setup('/login');
+  store.set('rm_restaurant_token', 'legacy-token');
+  const calls = [];
+  globalThis.fetch = async (url, init = {}) => { calls.push({ url: String(url), init }); return new Response(null, { status: 204 }); };
+  assert.equal(await migrateLegacySession(), true);
+  assert.equal(calls[0].url, '/api-proxy/auth/refresh');
+  assert.equal(calls[0].init.method, 'POST');
+  assert.equal(calls[0].init.credentials, 'same-origin');
+  assert.equal(calls[0].init.headers.Authorization, 'Bearer legacy-token');
+  assert.equal(store.has('rm_restaurant_token'), false, 'the legacy token is erased after the exchange');
+  store.set('rm_admin_token', 'expired');
+  globalThis.fetch = async () => new Response('{}', { status: 401 });
+  assert.equal(await migrateLegacySession(), false);
+  assert.equal(store.has('rm_admin_token'), false, 'a rejected legacy token is erased too');
+  const before = calls.length;
+  assert.equal(await migrateLegacySession(), false);
+  assert.equal(calls.length, before, 'without a legacy token there is no extra network call');
 });
 
 test('the permission version of every answer reaches the listener, even a refusal; answers without it are ignored', async () => {

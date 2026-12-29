@@ -304,6 +304,14 @@ function FiscalSettingsForm({ canEdit }: { canEdit: boolean }) {
           <Field label="CSC (código de segurança do contribuinte)" type="password" autoComplete="new-password" placeholder={view.hasCscToken ? '•••• (mantido)' : 'Informe o CSC'} value={draft.cscToken} disabled={disabled} onChange={e => set({ cscToken: e.target.value })} />
         </div>
         {modelFields('nfce', ['NORMAL', 'CONTINGENCY_OFFLINE'])}
+        <div className="grid gap-4 md:grid-cols-2">
+          <Select label="Versão do QR Code da NFC-e" value={draft.nfce.qrVersion ?? 'AUTO'} disabled={disabled} onChange={e => setModel('nfce', { qrVersion: e.target.value as FiscalModelConfig['qrVersion'] })}>
+            <option value="AUTO">Automática (padrão oficial da UF)</option>
+            <option value="2">2.0 — usa o CSC e o hash SHA-1</option>
+            <option value="3">3.0 — assinado com o certificado A1</option>
+          </Select>
+          <p className="self-end text-xs text-slate-500">O QR Code 2.0 exige CSC ID e CSC válidos; o 3.0 funciona sem CSC e assina o conteúdo off-line com o certificado digital. A versão usada fica registrada em cada nota emitida.</p>
+        </div>
         {numberingInfo('NFCE')}
       </div>;
       case 'nfe': return <div className="grid gap-4">

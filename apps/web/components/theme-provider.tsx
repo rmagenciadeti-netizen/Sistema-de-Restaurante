@@ -2,7 +2,7 @@
 
 import { useEffect } from 'react';
 import { usePathname } from 'next/navigation';
-import { api, tokenStorageKey } from '../lib/api';
+import { api, storedUser } from '../lib/api';
 import { applyTheme, cachedTheme, cacheTheme, isThemedPath, liteWanted, THEME_EVENT, type AppearanceResponse } from '../lib/theme';
 import { installFetchCache } from '../lib/fetch-cache';
 
@@ -30,11 +30,11 @@ export function ThemeProvider() {
     applyTheme(cachedTheme());
     let cancelled = false;
     async function sync(force = false) {
-      const token = localStorage.getItem(tokenStorageKey);
-      if (!token) return;
+      const owner = storedUser().id;
+      if (!owner) return;
       // A different session (new login) always syncs; the same session reuses the answer for a while.
-      if (!force && token === lastAppearanceToken && Date.now() - lastAppearanceSync < APPEARANCE_TTL_MS) return;
-      lastAppearanceSync = Date.now(); lastAppearanceToken = token;
+      if (!force && owner === lastAppearanceToken && Date.now() - lastAppearanceSync < APPEARANCE_TTL_MS) return;
+      lastAppearanceSync = Date.now(); lastAppearanceToken = owner;
       try {
         const result = await api<AppearanceResponse>('/appearance');
         if (cancelled) return;

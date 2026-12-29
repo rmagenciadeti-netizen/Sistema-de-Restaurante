@@ -24,14 +24,23 @@ test('official cash closing: only from the computer, never twice, with concurren
   const { app } = await import('../index');
   const server = app.listen(0, '127.0.0.1'); await new Promise<void>(resolve => server.once('listening', resolve));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/v1`;
-  const send = async (method: string, path: string, token: string | null, body?: unknown, ua = DESKTOP_UA) => { const r = await fetch(base + path, { method, headers: { 'user-agent': ua, ...(token ? { authorization: `Bearer ${token}` } : {}), ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined }); return { status: r.status, body: await r.json().catch(() => null) as any }; };
+  const send = async (method: string, path: string, token: string | null, body?: unknown, ua = DESKTOP_UA) => {
+    const session = token?.startsWith('rm_session=') ? token : undefined;
+    const csrf = session ? /(?:^|;\s*)rm_csrf=([^;]+)/.exec(session)?.[1] : undefined;
+    const r = await fetch(base + path, { method, headers: { 'user-agent': ua, ...(session ? { cookie: session } : token ? { authorization: `Bearer ${token}` } : {}), ...(session && csrf && method !== 'GET' ? { 'x-csrf-token': decodeURIComponent(csrf) } : {}), ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    return { status: r.status, body: await r.json().catch(() => null) as any };
+  };
   const sfx = randomBytes(4).toString('hex');
   const tenant = await prisma.tenant.create({ data: { name: 'Caixa ' + sfx, slug: 'caixa-' + sfx, status: 'ACTIVE' } });
   const unit = await prisma.unit.create({ data: { tenantId: tenant.id, name: 'Matriz' } });
   const hash = await bcrypt.hash('Senha-123456', 4);
   const cashier = await prisma.user.create({ data: { tenantId: tenant.id, name: 'Caixa', email: `cx-${sfx}@t.local`, passwordHash: hash, role: UserRole.CASHIER, unitId: unit.id } });
   t.after(async () => { await new Promise<void>(resolve => server.close(() => resolve())); await prisma.auditLog.deleteMany({ where: { tenantId: tenant.id } }); await prisma.order.deleteMany({ where: { tenantId: tenant.id } }); await prisma.tenant.deleteMany({ where: { id: tenant.id } }); await prisma.$disconnect(); });
-  const login = async (ua: string) => (await send('POST', '/auth/login', null, { email: cashier.email, password: 'Senha-123456' }, ua)).body.accessToken as string;
+  const login = async (ua: string) => {
+    const r = await fetch(base + '/auth/login', { method: 'POST', headers: { 'user-agent': ua, 'content-type': 'application/json' }, body: JSON.stringify({ email: cashier.email, password: 'Senha-123456' }) });
+    assert.equal(r.status, 200);
+    return r.headers.getSetCookie().filter(value => value.startsWith('rm_session=') || value.startsWith('rm_csrf=')).map(value => value.split(';')[0]).join('; ');
+  };
   const [desktop, device, script] = [await login(DESKTOP_UA), await login(ANDROID_UA), await login('curl/8.4.0')];
   const opened = await send('POST', '/cash/sessions', device, { openingAmount: 100 }, ANDROID_UA);
   assert.equal(opened.status, 201, 'opening stays available to the permitted profile on any client');

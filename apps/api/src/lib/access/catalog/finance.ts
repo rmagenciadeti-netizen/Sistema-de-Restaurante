@@ -78,7 +78,7 @@ export const fiscal = mod('fiscal', 'Fiscal e tributos', '📄', [
   menu('fiscal.documents', 'Documentos fiscais', [
     feat('fiscal.documents', 'Documentos fiscais (NFC-e/NF-e)', { screens: ['/fiscal', '/fiscal/danfe'] }, {
       view: [FIN],
-      query: [FIN, 'GET /fiscal/documents', 'GET /fiscal/documents/:id', 'GET /fiscal/events/:id/xml', 'POST /fiscal/documents/consult', 'POST /fiscal/documents/:id/consult'],
+      query: [FIN, 'GET /fiscal/documents', 'GET /fiscal/documents/:id', 'GET /fiscal/events/:id/xml', 'GET /fiscal/registration/:document', 'POST /fiscal/documents/consult', 'POST /fiscal/documents/:id/consult', 'POST /fiscal/documents/:id/receipt', 'POST /fiscal/distribute'],
       create: { legacy: FIN, routes: ['POST /fiscal/documents/transmit'], label: 'Transmitir documento fiscal' },
       edit: { legacy: FIN, routes: ['POST /fiscal/documents/:id/correction'], label: 'Emitir carta de correção' },
       cancel: [FIN, 'POST /fiscal/documents/:id/cancel'],
