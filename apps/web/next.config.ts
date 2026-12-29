@@ -18,6 +18,7 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   allowedDevOrigins: ["*.p6.mlaiworld.com", "*.vercel.run", "*.p3.mlaiworld.com"],
   reactStrictMode: true,
+  devIndicators: false,
   poweredByHeader: false,
   compress: true,
   async headers() {

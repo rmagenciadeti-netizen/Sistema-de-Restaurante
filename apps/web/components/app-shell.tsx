@@ -204,7 +204,7 @@ export function AppShell({ title, children }: { title: string; children: React.R
             {license && <p className={`mt-3 text-xs ${license.tone}`}>{license.text}</p>}
           </div>}
         </aside>
-        <main aria-hidden={mobileOpen ? true : undefined} className={`min-w-0 flex-1 p-3 sm:p-5 md:p-6 print:p-0 ${mobileOpen ? 'max-md:invisible' : ''} ${pathname === '/pdv' ? 'rm-lite' : ''}`}>
+        <main aria-hidden={mobileOpen ? true : undefined} className={`min-w-0 flex-1 p-3 sm:p-5 md:p-6 md:pr-48 print:p-0 print:pr-0 ${mobileOpen ? 'max-md:invisible' : ''} ${pathname === '/pdv' ? 'rm-lite' : ''}`}>
           <div className="mb-4 flex flex-wrap items-center gap-2 text-xs text-slate-500 print:hidden">
             <Link href="/dashboard" className="font-semibold text-brand-700 hover:text-brand-500">🏠 Início</Link><span aria-hidden="true">/</span>
             <span className="text-base font-bold tracking-tight rm-title">{title}</span>

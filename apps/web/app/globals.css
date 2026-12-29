@@ -277,16 +277,17 @@ aside.rm-chrome { background-color: rgb(var(--sb) / 88%); scrollbar-width: thin;
 .rm-nav-active::before { content: ''; position: absolute; left: -2px; top: 18%; bottom: 18%; width: 3px; border-radius: 3px; background: linear-gradient(180deg, rgb(var(--b-300)), rgb(var(--b-500))); box-shadow: 0 0 10px rgb(var(--b-400) / 80%); }
 
 /* ---------- Buttons ---------- */
-.rm-btn { position: relative; overflow: hidden; transition: transform 0.18s var(--rm-ease), box-shadow 0.25s var(--rm-ease), border-color 0.2s, background-color 0.2s, filter 0.2s; }
+.rm-btn { position: relative; transition: transform 0.18s var(--rm-ease), box-shadow 0.25s var(--rm-ease), border-color 0.2s, background-color 0.2s, filter 0.2s; }
 .rm-btn:active { transform: translateY(1px) scale(0.99); }
 .rm-btn-gold {
-  background-image: linear-gradient(180deg, rgb(var(--b-300)) 0%, rgb(var(--b-400)) 55%, rgb(var(--b-500)) 100%);
+  background-image: linear-gradient(100deg, transparent 42%, rgb(255 255 255 / 35%) 50%, transparent 58%), linear-gradient(180deg, rgb(var(--b-300)) 0%, rgb(var(--b-400)) 55%, rgb(var(--b-500)) 100%);
+  background-size: 250% 100%, 100% 100%; background-position: 150% 0, 0 0; background-repeat: no-repeat;
   color: #14110a; border: 1px solid rgb(var(--b-300) / 60%);
   box-shadow: 0 6px 18px rgb(var(--b-500) / 28%), inset 0 1px 0 rgb(255 255 255 / 45%);
 }
 .rm-btn-gold:hover:not(:disabled) { filter: brightness(1.07); box-shadow: 0 8px 26px rgb(var(--b-500) / 45%), inset 0 1px 0 rgb(255 255 255 / 55%); transform: translateY(-1px); }
-.rm-btn.rm-btn-gold::after { content: ''; position: absolute; top: 0; bottom: 0; width: 40%; left: -60%; pointer-events: none; background: linear-gradient(100deg, transparent, rgb(255 255 255 / 35%), transparent); transform: skewX(-18deg); }
-.rm-btn.rm-btn-gold:hover:not(:disabled)::after { left: 130%; transition: left 0.7s var(--rm-ease); }
+.rm-btn.rm-btn-gold:hover:not(:disabled) { animation: rm-btn-sheen 0.7s var(--rm-ease); }
+@keyframes rm-btn-sheen { from { background-position: 150% 0, 0 0; } to { background-position: -50% 0, 0 0; } }
 .rm-btn-ghost { background-image: linear-gradient(180deg, rgb(255 255 255 / 6%), rgb(255 255 255 / 1%)); }
 [data-theme='dark'] .rm-btn-ghost { border-color: rgb(var(--b-400) / 30%); color: #e8e5dd; background-color: rgb(255 255 255 / 3%); }
 [data-theme='dark'] .rm-btn-ghost:hover:not(:disabled) { border-color: rgb(var(--b-400) / 65%); background-color: rgb(var(--b-500) / 12%); color: rgb(var(--b-300)); box-shadow: 0 0 18px rgb(var(--b-500) / 18%); }
