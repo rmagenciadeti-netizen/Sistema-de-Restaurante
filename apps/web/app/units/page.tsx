@@ -1,23 +1,159 @@
 'use client';
 
-import { useState } from 'react';
-import { api, ListResponse, Unit } from '../../lib/api';
-import { useAutoLoad } from '../../lib/use-auto-load';
-import { AppShell, buttonClass, Field, Notice, panelClass } from '../../components/app-shell';
-import { UnitCompare } from '../../components/unit-compare';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { api, errorMessage, formatMoney, ListResponse, Unit } from '../../lib/api';
+import { AppShell } from '../../components/app-shell';
+import { rmGhostButton, rmPanel, rmPanelInset, rmPrimaryButton } from '../../components/rm-central';
+import { RmEmptyState, RmFormInput, RmInlineError, RmKpiCard, RmSectionCard, RmSkeleton } from '../../components/rm-ui';
+
+type CompareRow = { id: string; name: string; status: string; revenue: number; orders: number; averageTicket: number; cancelledOrders: number; expenses: number; result: number; employees: number; tables: number };
+type Compare = { items: CompareRow[]; totals: { revenue: number; orders: number; expenses: number; averageTicket: number; result: number } };
 
 export default function UnitsPage() {
-  const [items, setItems] = useState<Unit[]>([]); const [form, setForm] = useState({ name: '', code: '', address: '' }); const [message, setMessage] = useState('');
-  async function load() { try { const data = await api<ListResponse<Unit>>('/units'); setItems(data.items); } catch (e) { setMessage(e instanceof Error ? e.message : 'Não foi possível carregar as unidades'); } }
-  useAutoLoad(load);
+  const [items, setItems] = useState<Unit[]>([]);
+  const [compare, setCompare] = useState<Compare | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [form, setForm] = useState({ name: '', code: '', address: '' });
+  const [formErrors, setFormErrors] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState<{ text: string; kind: 'success' | 'error' } | null>(null);
   const [drafts, setDrafts] = useState<Record<string, { fee: string; share: string }>>({});
+
+  const load = useCallback(async () => {
+    setLoading(true); setError('');
+    const from = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 1)).toISOString();
+    const to = new Date().toISOString();
+    const [unitsRes, compareRes] = await Promise.allSettled([
+      api<ListResponse<Unit>>('/units'),
+      api<Compare>(`/units/compare?${new URLSearchParams({ from, to })}`),
+    ]);
+    if (unitsRes.status === 'fulfilled') setItems(unitsRes.value.items ?? []);
+    else setError(errorMessage(unitsRes.reason, 'Não foi possível carregar as unidades.'));
+    if (compareRes.status === 'fulfilled') setCompare(compareRes.value);
+    setLoading(false);
+  }, []);
+
+  useEffect(() => { void load(); }, [load]);
+
   const draftOf = (unit: Unit) => drafts[unit.id] ?? { fee: String(Number(unit.serviceFeePercent ?? 0)), share: String(Number(unit.waiterSharePercent ?? 100)) };
-  async function saveRates(unit: Unit) { const draft = draftOf(unit); setMessage(''); try { await api(`/units/${unit.id}`, { method: 'PATCH', body: JSON.stringify({ serviceFeePercent: Number(draft.fee), waiterSharePercent: Number(draft.share) }) }); setDrafts(current => { const next = { ...current }; delete next[unit.id]; return next; }); setMessage(`Taxas da unidade ${unit.name} atualizadas.`); await load(); } catch (e) { setMessage(e instanceof Error ? e.message : 'Erro ao atualizar taxas'); } }
-  async function submit(event: React.FormEvent) { event.preventDefault(); setMessage(''); try { await api('/units', { method: 'POST', body: JSON.stringify(form) }); setForm({ name: '', code: '', address: '' }); setMessage('Unidade cadastrada.'); await load(); } catch (e) { setMessage(e instanceof Error ? e.message : 'Erro ao cadastrar unidade'); } }
-  return <AppShell title="Unidades">
-    {message && <Notice message={message} kind={message.includes('cadastrada') || message.includes('atualizadas') ? 'success' : 'error'} />}
-    <section className={`${panelClass} mb-6`}><h2 className="mb-4 text-lg font-semibold">Nova unidade</h2><form onSubmit={submit} className="grid gap-4 md:grid-cols-3"><Field label="Nome" required value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} /><Field label="Código" value={form.code} onChange={e => setForm({ ...form, code: e.target.value })} /><Field label="Endereço" value={form.address} onChange={e => setForm({ ...form, address: e.target.value })} /><div><button className={buttonClass}>Adicionar unidade</button></div></form></section>
-    <section className={panelClass}><h2 className="mb-4 text-lg font-semibold">Unidades da empresa</h2><div className="grid gap-3 md:grid-cols-2">{items.map(item => <article key={item.id} className="rounded-lg border border-slate-800 p-4"><h3 className="font-semibold">{item.name}</h3><p className="mt-1 text-sm text-slate-400">{item.code || 'Sem código'} · {item.status}</p><p className="mt-2 text-sm text-slate-300">{item.address || 'Endereço não informado'}</p><p className="mt-2 text-xs text-slate-400">Taxa de serviço: {Number(item.serviceFeePercent ?? 0)}% · parte do garçom: {Number(item.waiterSharePercent ?? 100)}%</p><div className="mt-3 flex flex-wrap items-end gap-3"><label className="text-xs text-slate-300">Taxa de serviço (%)<input type="number" min="0" max="30" step="0.01" className="mt-1 block w-28 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-sm text-white" value={draftOf(item).fee} onChange={e => setDrafts({ ...drafts, [item.id]: { ...draftOf(item), fee: e.target.value } })} /></label><label className="text-xs text-slate-300">Parte do garçom (%)<input type="number" min="0" max="100" step="0.01" className="mt-1 block w-28 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-sm text-white" value={draftOf(item).share} onChange={e => setDrafts({ ...drafts, [item.id]: { ...draftOf(item), share: e.target.value } })} /></label><button className={buttonClass} onClick={() => void saveRates(item)}>Salvar taxas</button></div></article>)}</div>{items.length === 0 && <p className="text-slate-400">Nenhuma unidade encontrada.</p>}</section>
-    <UnitCompare />
+  const rows = useMemo(() => new Map((compare?.items ?? []).map(row => [row.id, row])), [compare]);
+  const activeUnits = items.filter(unit => String(unit.status ?? '').toUpperCase() !== 'INACTIVE').length;
+
+  async function saveRates(unit: Unit) {
+    const draft = draftOf(unit);
+    setMessage(null);
+    try {
+      await api(`/units/${unit.id}`, { method: 'PATCH', body: JSON.stringify({ serviceFeePercent: Number(draft.fee), waiterSharePercent: Number(draft.share) }) });
+      setDrafts(current => { const next = { ...current }; delete next[unit.id]; return next; });
+      setMessage({ text: `Taxas da unidade ${unit.name} atualizadas.`, kind: 'success' });
+      await load();
+    } catch (cause) {
+      setMessage({ text: errorMessage(cause, 'Erro ao atualizar taxas.'), kind: 'error' });
+    }
+  }
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    setMessage(null);
+    const errors: Record<string, string> = {};
+    if (form.name.trim().length < 2) errors.name = 'Informe o nome da unidade.';
+    setFormErrors(errors);
+    if (Object.keys(errors).length > 0) return;
+    setSaving(true);
+    try {
+      await api('/units', { method: 'POST', body: JSON.stringify(form) });
+      setForm({ name: '', code: '', address: '' });
+      setMessage({ text: 'Unidade cadastrada com sucesso.', kind: 'success' });
+      await load();
+    } catch (cause) {
+      setMessage({ text: errorMessage(cause, 'Erro ao cadastrar unidade.'), kind: 'error' });
+    } finally { setSaving(false); }
+  }
+
+  return <AppShell title="RM Multiunidades">
+    <div className="min-h-screen bg-[#0b0a08] p-4 text-amber-50 lg:p-6" style={{ backgroundImage: 'radial-gradient(1200px 500px at 15% -10%, rgba(217,164,65,0.14), transparent 60%), radial-gradient(900px 400px at 90% 0%, rgba(217,164,65,0.07), transparent 55%)' }}>
+      <header className="mb-5 flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-amber-300/80">Controle total de todas as suas lojas e filiais</p>
+          <h1 className="mt-1 text-2xl font-black tracking-tight text-white sm:text-3xl"><span className="text-amber-300">RM</span> Multiunidades</h1>
+          <p className="mt-1 max-w-xl text-sm text-amber-100/60">Unidades ativas, faturamento consolidado do mês e desempenho comparado entre lojas.</p>
+        </div>
+        <button type="button" onClick={() => void load()} disabled={loading} className={rmGhostButton}><span aria-hidden="true">↻</span> {loading ? 'Atualizando…' : 'Atualizar'}</button>
+      </header>
+
+      {error && <div className="mb-4"><RmInlineError message={error} onRetry={() => void load()} /></div>}
+
+      <div className="mb-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {loading && items.length === 0 ? [0, 1, 2, 3].map(i => <div key={i} className={rmPanel}><RmSkeleton rows={2} /></div>) : <>
+          <RmKpiCard icon="bag" label="Unidades ativas" value={`${activeUnits}/${items.length}`} delta="Lojas e filiais cadastradas" deltaTone="up" tone="emerald" />
+          <RmKpiCard icon="moneybag" label="Faturamento total" value={formatMoney(compare?.totals.revenue ?? 0)} delta="Mês corrente" deltaTone="up" />
+          <RmKpiCard icon="cart" label="Pedidos totais" value={compare?.totals.orders ?? 0} delta="Mês corrente" deltaTone="flat" tone="sky" />
+          <RmKpiCard icon="chart" label="Ticket médio" value={formatMoney(compare?.totals.averageTicket ?? 0)} delta={`Resultado ${formatMoney(compare?.totals.result ?? 0)}`} deltaTone={(compare?.totals.result ?? 0) >= 0 ? 'up' : 'down'} tone="amber" />
+        </>}
+      </div>
+
+      {message && <div role="status" className={`mb-4 rounded-xl border px-4 py-3 text-sm ${message.kind === 'success' ? 'border-emerald-400/40 bg-emerald-500/10 text-emerald-200' : 'border-rose-400/40 bg-rose-500/10 text-rose-200'}`}>{message.text}</div>}
+
+      <div className="grid gap-4 lg:grid-cols-3">
+        <div className="lg:col-span-2">
+          <RmSectionCard title={`Desempenho por unidade (${items.length})`} icon="columns" action={<span className="text-[11px] text-amber-100/50">Mês corrente · dados reais</span>}>
+            {loading && items.length === 0 ? <RmSkeleton rows={4} /> : items.length === 0 ? <RmEmptyState title="Nenhuma unidade cadastrada" hint="Cadastre a primeira unidade ao lado para começar a acompanhar a rede." /> : <div className="overflow-x-auto">
+              <table className="w-full min-w-[560px] text-left text-sm">
+                <thead className="text-[11px] uppercase tracking-wide text-amber-100/45"><tr><th className="px-3 py-2">Unidade</th><th className="px-3 py-2 text-right">Faturamento</th><th className="px-3 py-2 text-right">Pedidos</th><th className="px-3 py-2 text-right">Ticket</th><th className="px-3 py-2 text-right">Resultado</th></tr></thead>
+                <tbody>{items.map(unit => {
+                  const row = rows.get(unit.id);
+                  return <tr key={unit.id} className="border-t border-amber-400/10 hover:bg-amber-400/5">
+                    <td className="px-3 py-2.5"><p className="font-semibold text-white">{unit.name}</p><p className="text-[11px] text-amber-100/50">{unit.code || 'Sem código'} · {unit.status}</p></td>
+                    <td className="px-3 py-2.5 text-right font-bold tabular-nums text-amber-100">{formatMoney(row?.revenue ?? 0)}</td>
+                    <td className="px-3 py-2.5 text-right tabular-nums text-amber-100/75">{row?.orders ?? 0}</td>
+                    <td className="px-3 py-2.5 text-right tabular-nums text-amber-100/75">{formatMoney(row?.averageTicket ?? 0)}</td>
+                    <td className={`px-3 py-2.5 text-right font-bold tabular-nums ${(row?.result ?? 0) >= 0 ? 'text-emerald-300' : 'text-rose-300'}`}>{formatMoney(row?.result ?? 0)}</td>
+                  </tr>;
+                })}</tbody>
+              </table>
+              <p className="mt-2 text-[11px] text-amber-100/40">Despesas no mês: {formatMoney(compare?.totals.expenses ?? 0)}</p>
+            </div>}
+          </RmSectionCard>
+        </div>
+
+        <div className="space-y-4">
+          <RmSectionCard title="Nova unidade" icon="plus">
+            <form onSubmit={submit} noValidate className="space-y-3">
+              <div><RmFormInput label="Nome" required aria-invalid={Boolean(formErrors.name)} value={form.name} onChange={event => setForm({ ...form, name: event.target.value })} />{formErrors.name && <p className="mt-1 text-[11px] font-semibold text-rose-300">{formErrors.name}</p>}</div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <RmFormInput label="Código" value={form.code} onChange={event => setForm({ ...form, code: event.target.value })} />
+                <RmFormInput label="Endereço" value={form.address} onChange={event => setForm({ ...form, address: event.target.value })} />
+              </div>
+              <button type="submit" className={`${rmPrimaryButton} w-full justify-center`} disabled={saving}>{saving ? 'Cadastrando…' : 'Adicionar unidade'}</button>
+            </form>
+          </RmSectionCard>
+          <div className={`${rmPanel} p-4 text-xs text-amber-100/60`}>
+            <p className="font-bold text-amber-200">Como funciona</p>
+            <p className="mt-1">Cada unidade mantém seus próprios produtos, pedidos, caixa e equipe. Os indicadores acima consolidam apenas os dados que o seu perfil pode acessar.</p>
+          </div>
+        </div>
+
+        <div className="lg:col-span-3">
+          <RmSectionCard title="Unidades da empresa" icon="bag" action={<span className="text-[11px] text-amber-100/50">Taxa de serviço e parte do garçom por unidade</span>}>
+            {items.length === 0 ? <p className="text-xs text-amber-100/50">Nenhuma unidade para configurar.</p> : <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+              {items.map(unit => <article key={unit.id} className={`${rmPanelInset} p-4`}>
+                <div className="flex items-start justify-between gap-2">
+                  <div><h3 className="font-bold text-white">{unit.name}</h3><p className="mt-0.5 text-xs text-amber-100/50">{unit.code || 'Sem código'} · {unit.status}</p></div>
+                  <span className="rounded-full border border-amber-400/30 bg-amber-400/10 px-2 py-0.5 text-[10px] font-bold uppercase text-amber-200">{rows.get(unit.id)?.employees ?? 0} pessoas</span>
+                </div>
+                <p className="mt-2 text-xs text-amber-100/65">{unit.address || 'Endereço não informado'}</p>
+                <p className="mt-1 text-[11px] text-amber-100/45">Taxa de serviço {Number(unit.serviceFeePercent ?? 0)}% · parte do garçom {Number(unit.waiterSharePercent ?? 100)}%</p>
+                <div className="mt-3 flex flex-wrap items-end gap-2">
+                  <label className="text-[11px] font-semibold text-amber-100/70">Taxa (%)<input type="number" min="0" max="30" step="0.01" aria-label={`Taxa de serviço de ${unit.name}`} className="mt-1 block min-h-10 w-24 rounded-lg border border-amber-400/20 bg-black/50 px-2.5 py-1.5 text-sm text-amber-50 focus:border-amber-400 focus:outline-none" value={draftOf(unit).fee} onChange={event => setDrafts({ ...drafts, [unit.id]: { ...draftOf(unit), fee: event.target.value } })} /></label>
+                  <label className="text-[11px] font-semibold text-amber-100/70">Garçom (%)<input type="number" min="0" max="100" step="0.01" aria-label={`Parte do garçom de ${unit.name}`} className="mt-1 block min-h-10 w-24 rounded-lg border border-amber-400/20 bg-black/50 px-2.5 py-1.5 text-sm text-amber-50 focus:border-amber-400 focus:outline-none" value={draftOf(unit).share} onChange={event => setDrafts({ ...drafts, [unit.id]: { ...draftOf(unit), share: event.target.value } })} /></label>
+                  <button type="button" className={rmPrimaryButton} onClick={() => void saveRates(unit)} disabled={!drafts[unit.id]}>Salvar taxas</button>
+                </div>
+              </article>)}
+            </div>}
+          </RmSectionCard>
+        </div>
+      </div>
+    </div>
   </AppShell>;
 }

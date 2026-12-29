@@ -69,6 +69,14 @@ test('every screen is classified: public, master-only, open to everyone or mappe
   for (const domain of ['finance', 'stock', 'profit', 'sales', 'purchasing', 'customers', 'delivery', 'production', 'waste', 'management']) assert.ok(screenPermission(`/ai/${domain}`), `/ai/${domain}`);
 });
 
+test('master-only menu screens are blocked in the restaurant app, except support shared with tenants', () => {
+  for (const item of menuGroups.flatMap(group => group.items).filter(entry => entry.masterOnly)) {
+    const path = item.href.split('?')[0];
+    if (path === '/support') continue;
+    assert.equal(isMasterOnlyPath(path), true, `${path} must be master-only`);
+  }
+});
+
 test('every entry of the menu, the shortcuts and the settings tabs resolves to a permission', () => {
   for (const item of [...menuGroups.flatMap(group => group.items).filter(entry => !entry.masterOnly), ...topTabs]) assert.notEqual(screenPermissionOfHref(item.href), undefined, `${item.label} (${item.href}) has no permission`);
   const tabs = ['company', 'appearance', 'menuLayout', 'hours', 'fulfillment', 'store', 'products', 'orders', 'pdv', 'scale', 'printing', 'ticket', 'orderStatuses', 'financial', 'fiscal'];

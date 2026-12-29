@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { api, formatDateTime } from '../../lib/api';
+import NavLink from '../nav-link';
 import { BrandMark } from './brand-mark';
 import { PartnerDetail, type PartnerCatalogItem } from './partner-detail';
 import { Badge } from '../ui';
@@ -78,7 +79,7 @@ export function RmConnectPartnersPanel() {
       </div>
       <div className="mt-4 rounded-2xl border border-white/10 bg-white/5 p-4 text-xs text-slate-400">
         <p className="font-bold text-slate-300">Outras categorias centralizadas no RM Connect (sem duplicar telas):</p>
-        <p className="mt-1">Adquirentes e TEF (Stone, Cielo, Getnet, Rede, PagBank, InfinitePay, SumUp) → aba <a href="/integrations?tab=tef" className="font-bold text-brand-300 hover:underline">TEF</a>, com credenciais, teste e homologação próprios. Bancos e Open Finance → <a href="/banking" className="font-bold text-brand-300 hover:underline">RM Conexão Bancária</a>. Pagamentos/PIX → aba <a href="/integrations?tab=payments" className="font-bold text-brand-300 hover:underline">Integração PIX</a>.</p>
+        <p className="mt-1">Adquirentes e TEF (Stone, Cielo, Getnet, Rede, PagBank, InfinitePay, SumUp) → aba <NavLink href="/integrations?tab=tef" className="font-bold text-brand-300 hover:underline">TEF</NavLink>, com credenciais, teste e homologação próprios. Bancos e Open Finance → <NavLink href="/banking" className="font-bold text-brand-300 hover:underline">RM Conexão Bancária</NavLink>. Pagamentos/PIX → aba <NavLink href="/integrations?tab=payments" className="font-bold text-brand-300 hover:underline">Integração PIX</NavLink>.</p>
       </div>
     </>}
   </section>;
@@ -91,8 +92,8 @@ function PartnerCard({ item, open, onToggle, onDone, overview }: { item: Catalog
   const orders = overview?.ordersBySource.find(row => row.source === item.provider)?.orders ?? 0;
   const isLastSyncSource = overview?.lastSync?.provider === item.provider;
   return <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
-    <div className="flex items-start justify-between gap-2">
-      <div className="flex items-center gap-3">
+    <div className="flex flex-wrap items-start justify-between gap-2">
+      <div className="flex min-w-0 items-center gap-3">
         <BrandMark provider={item.provider} size="md" />
         <div className="min-w-0">
           <h3 className="truncate font-bold text-white">{item.label}</h3>

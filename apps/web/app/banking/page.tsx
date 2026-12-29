@@ -6,7 +6,9 @@ import { useAutoLoad } from '../../lib/use-auto-load';
 import { AppShell } from '../../components/app-shell';
 import { bankInstitution, BANK_INSTITUTIONS, connectionState, matchBankInstitution, pjServiceLabels, PJ_STATUS } from '../../lib/banking';
 import { DdaPanel, OpenFinancePanel } from '../../components/banking/dda-panel';
+import { BankCredentialingPanel } from '../../components/banking/bank-credentialing';
 import { InstitutionMark } from '../../components/banking/institution-mark';
+import NavLink from '../../components/nav-link';
 import {
   CentralHeader, IconTile, money, RmIcon, rmGhostButton, rmGoldPillButton, rmInput, rmLinkPill, rmPanel, rmPanelInset,
   rmPanelTitle, rmPrimaryButton, SystemStatusPill,
@@ -139,6 +141,10 @@ export default function BankingPage() {
   const [aiText, setAiText] = useState<string | null>(null);
   const [aiGenerative, setAiGenerative] = useState(false);
   const [clock, setClock] = useState('');
+  const [credentialFocus, setCredentialFocus] = useState<{ slug: string | null; environment: 'HOMOLOGATION' | 'PRODUCTION'; nonce: number } | null>(null);
+  const focusCredentials = (slug: string | null, environment: 'HOMOLOGATION' | 'PRODUCTION' = 'PRODUCTION') => {
+    setCredentialFocus(current => ({ slug, environment, nonce: (current?.nonce ?? 0) + 1 }));
+  };
   const ok = (text: string) => setNotice({ text, kind: 'success' });
   const fail = (error: unknown, fallback: string) => setNotice({ text: errorMessage(error, fallback), kind: 'error' });
   const days = PERIODS.find(item => item.key === period)?.days ?? 30;
@@ -269,7 +275,7 @@ export default function BankingPage() {
 
   return <AppShell title="RM Conexão Bancária">
     <div className="min-h-screen bg-[#0b0a08] p-4 text-amber-50 lg:p-6" style={{ backgroundImage: 'radial-gradient(ellipse at top, rgba(217,164,65,0.10), transparent 55%)' }}>
-      <CentralHeader icon="bank" title={<><span className="text-amber-300">RM</span> <span className="text-white">Conexão Bancária</span></>} subtitle="Conecte seu restaurante aos bancos e gerencie suas movimentações">
+      <CentralHeader icon="bank" title={<span className="flex flex-wrap items-baseline gap-x-2"><span className="text-amber-300">RM</span><span className="text-white">Conexão Bancária</span></span>} subtitle="Conecte seu restaurante aos bancos e gerencie suas movimentações">
         <SystemStatusPill online={overview ? true : null} clock={clock} />
         {overview?.lastUpdatedAt && <span className="text-[10px] text-amber-100/45">Última movimentação registrada: {formatDate(overview.lastUpdatedAt)}</span>}
       </CentralHeader>
@@ -292,7 +298,7 @@ export default function BankingPage() {
             className={`${panel} group relative flex min-h-[150px] flex-col items-center justify-center gap-1.5 overflow-hidden p-3.5 text-center transition-all duration-200 hover:-translate-y-0.5 hover:border-amber-400/60 hover:shadow-[0_0_26px_rgba(245,158,11,0.14)]`}>
             <span aria-hidden="true" className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-amber-300/50 to-transparent" />
             <InstitutionMark label={institution.label} accent={institution.accent} logo={institution.logo} bg={institution.markBg} size="lg" />
-            <span className="mt-1 block max-w-full truncate text-sm font-bold leading-tight text-white">{institution.label}</span>
+            <span className="mt-1 block max-w-full break-words text-sm font-bold leading-tight text-white">{institution.label}</span>
             <span className={`flex items-center gap-1.5 text-[11px] font-bold ${state.tone === 'green' ? 'text-emerald-300' : 'text-amber-100/55'}`}>
               <span className={`h-1.5 w-1.5 rounded-full ${state.tone === 'green' ? 'bg-emerald-400' : 'bg-amber-100/40'}`} aria-hidden="true" />
               {state.label}
@@ -356,7 +362,7 @@ export default function BankingPage() {
         </div>
         <div className={`${panel} flex flex-col p-4`}>
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <h2 className={rmPanelTitle}><span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-[#32bcad] text-[11px] font-black lowercase leading-none tracking-tight text-white shadow-[0_0_16px_rgba(50,188,173,0.35)]" aria-hidden="true">pix</span> PIX e Movimentações</h2>
+            <h2 className={rmPanelTitle}><span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-[#32bcad] text-[11px] font-black lowercase leading-none tracking-tight text-[#04231f] shadow-[0_0_16px_rgba(50,188,173,0.35)]" aria-hidden="true">pix</span> PIX e Movimentações</h2>
             <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-black uppercase tracking-wider ${pixConfigured ? 'border-emerald-400/45 bg-emerald-400/10 text-emerald-300' : 'border-amber-500/25 bg-black/40 text-amber-100/55'}`}>
               <span className={`h-1.5 w-1.5 rounded-full ${pixConfigured ? 'bg-emerald-400' : 'bg-amber-100/40'}`} aria-hidden="true" />
               {pixConfigured === null ? 'Verificando…' : pixConfigured ? 'PIX configurado' : 'PIX não conectado'}
@@ -368,7 +374,7 @@ export default function BankingPage() {
             <p className="mt-1 text-[10px] text-amber-100/40">{today ? `Entradas pagas registradas nas últimas 24 horas · ${today.period.movements ?? 0} movimentação(ões)` : 'Indicador indisponível neste momento.'}</p>
           </div>
           <p className="mt-2 text-[10px] leading-snug text-amber-100/35">Soma os lançamentos de entrada pagos no RM nas últimas 24 horas (todos os meios registrados, não apenas PIX). Cobranças PIX por adquirente ficam em Integrações › PIX e fiscal.</p>
-          <a href="/integrations?tab=payments" className={`${rmGoldPillButton} mt-3 w-full`}>Ver Detalhes <RmIcon name="arrow-right" className="h-3.5 w-4" /></a>
+          <NavLink href="/integrations?tab=payments" className={`${rmGoldPillButton} mt-3 w-full`}>Ver Detalhes <RmIcon name="arrow-right" className="h-3.5 w-4" /></NavLink>
         </div>
       </section>
       {/* LINHA INFERIOR — Conciliação Bancária · Ações Rápidas · Status das Conexões (referência nº 2) */}
@@ -387,7 +393,7 @@ export default function BankingPage() {
               <div><dt className="inline text-amber-100/45">Última conciliação: </dt><dd className="inline font-black text-white">{history?.lastReconciledAt ? formatDate(history.lastReconciledAt) : '—'}</dd></div>
             </dl>
           </div>
-          <a href="/bank-reconciliation" className={`${rmGoldPillButton} mt-3 w-full`}>Iniciar Conciliação <RmIcon name="arrow-right" className="h-3.5 w-4" /></a>
+          <NavLink href="/bank-reconciliation" className={`${rmGoldPillButton} mt-3 w-full`}>Iniciar Conciliação <RmIcon name="arrow-right" className="h-3.5 w-4" /></NavLink>
           <p className="mt-2 text-[10px] leading-snug text-amber-100/35">A importação OFX/CSV e a baixa manual auditada ficam na tela de conciliação bancária.</p>
         </div>
 
@@ -397,7 +403,8 @@ export default function BankingPage() {
             <button type="button" onClick={openExtrato} className={quickAction}><IconTile name="document" size="sm" tone="dark" /><span>Consultar Extrato</span></button>
             <button type="button" onClick={openAccounts} className={quickAction}><IconTile name="columns" size="sm" tone="dark" /><span>Saldo das Contas</span></button>
             <button type="button" onClick={() => openNewAccount()} className={quickAction}><IconTile name="gear" size="sm" tone="dark" /><span>Configurar Bancos</span></button>
-            <a href="/audit" className={quickAction}><IconTile name="table" size="sm" tone="dark" /><span>Ver Logs</span></a>
+            <button type="button" onClick={() => focusCredentials(null)} className={quickAction}><IconTile name="gear" size="sm" tone="dark" /><span>Gerenciar Credenciais / API</span></button>
+            <NavLink href="/audit" className={quickAction}><IconTile name="table" size="sm" tone="dark" /><span>Ver Logs</span></NavLink>
           </div>
         </div>
 
@@ -430,7 +437,7 @@ export default function BankingPage() {
             return <div key={institution.slug} className="group relative flex min-h-[178px] flex-col items-center gap-1.5 overflow-hidden rounded-2xl border border-amber-500/20 bg-gradient-to-b from-[#16130d] via-[#100e09] to-[#0a0906] p-4 text-center shadow-[0_18px_40px_-24px_rgba(0,0,0,0.95)] transition-all duration-200 hover:-translate-y-0.5 hover:border-amber-400/50 hover:shadow-[0_0_28px_rgba(245,158,11,0.16)]">
               <span aria-hidden="true" className="pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-amber-300/55 to-transparent" />
               <InstitutionMark label={institution.label} accent={institution.accent} logo={institution.logo} bg={institution.markBg} size="lg" className="mt-1" />
-              <p className="mt-1 max-w-full truncate text-[13px] font-bold leading-tight text-white">{institution.label}</p>
+              <p className="mt-1 max-w-full break-words text-[13px] font-bold leading-tight text-white">{institution.label}</p>
               <p className="text-[9px] font-bold uppercase tracking-wider text-amber-100/35">{institution.category === 'banco' ? 'Banco' : institution.category === 'fintech' ? 'Fintech' : 'Meios de pagamento'} · PJ</p>
               <div className="flex justify-center"><Tag tone={state.tone} label={state.label} /></div>
               <p className="text-[10px] leading-snug text-amber-100/50">{own.length > 0 ? `${own.length} conta(s) · saldo ${money(own.reduce((sum, account) => sum + account.balance, 0))}` : state.hint}</p>
@@ -464,8 +471,8 @@ export default function BankingPage() {
             return <article key={institution.slug} aria-label={`Homologação PJ — ${institution.label}`} className="group flex gap-3 rounded-2xl border border-amber-500/15 bg-gradient-to-b from-[#14110c] to-[#0b0a07] p-3.5 shadow-[0_16px_36px_-26px_rgba(0,0,0,0.95)] transition-colors hover:border-amber-400/40">
               <InstitutionMark label={institution.label} accent={institution.accent} logo={institution.logo} bg={institution.markBg} size="md" />
               <div className="min-w-0 flex-1">
-                <div className="flex items-start justify-between gap-2">
-                  <p className="truncate text-sm font-bold leading-tight text-white">{institution.label}</p>
+                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                  <p className="min-w-0 break-words text-sm font-bold leading-tight text-white">{institution.label}</p>
                   <Tag tone={pjStatus.tone} label={pjStatus.label} />
                 </div>
                 <p className="mt-0.5 text-[9px] font-black uppercase tracking-wider text-amber-300/70">Modalidade {pj.modality} · {institution.category === 'banco' ? 'Banco' : institution.category === 'fintech' ? 'Fintech' : 'Meios de pagamento'}</p>
@@ -477,7 +484,11 @@ export default function BankingPage() {
                 </div>
                 {pj.limitation && <p className="mt-1.5 text-[10px] leading-snug text-red-200/70">{pj.limitation}</p>}
                 <p className="mt-1.5 text-[10px] leading-snug text-amber-100/40">{pj.requirement}</p>
-                {pj.documentation && <p className="mt-1 truncate text-[10px] text-amber-200/60">Documentação oficial PJ: {pj.documentation.replace(/^https:\/\//, '')}</p>}
+                {pj.documentation && <p className="mt-1 break-all text-[10px] text-amber-200/60">Documentação oficial PJ: {pj.documentation.replace(/^https:\/\//, '')}</p>}
+                {pj.services.length > 0 && <div className="mt-2 flex flex-wrap gap-1.5">
+                  <button type="button" onClick={() => focusCredentials(institution.slug, 'HOMOLOGATION')} className="rounded-lg border border-amber-500/30 bg-black/40 px-2 py-1 text-[10px] font-black uppercase tracking-wider text-amber-200 hover:bg-amber-500/15" aria-label={`Configurar credenciamento PJ de ${institution.label}`}>Configurar</button>
+                  <button type="button" onClick={() => focusCredentials(institution.slug, 'PRODUCTION')} className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-2 py-1 text-[10px] font-black uppercase tracking-wider text-amber-200 hover:bg-amber-500/20" aria-label={`Gerenciar credenciais e API de ${institution.label}`}>Gerenciar credenciais / API</button>
+                </div>}
               </div>
             </article>;
           })}
@@ -576,7 +587,7 @@ export default function BankingPage() {
             {label}
           </button>
         ))}
-        <a href="/audit" className="ml-auto rounded-lg border border-amber-500/25 bg-black/40 px-3 py-1.5 text-xs font-bold text-amber-200 hover:bg-amber-500/10">📋 Log de auditoria</a>
+        <NavLink href="/audit" className="ml-auto rounded-lg border border-amber-500/25 bg-black/40 px-3 py-1.5 text-xs font-bold text-amber-200 hover:bg-amber-500/10">📋 Log de auditoria</NavLink>
       </nav>
 
       {tab === 'extrato' && <>
@@ -608,7 +619,7 @@ export default function BankingPage() {
         <section aria-label="Importar extrato" className={`${panel} mb-4 p-5`}>
           <h2 className={sectionTitle}>Importar extrato (OFX / CSV)</h2>
           <p className="mt-2 text-[11px] text-amber-100/60">O importador compara o arquivo com os lançamentos pagos e sugere as correspondências — nada é alterado sem confirmação.</p>
-          <a href="/bank-reconciliation" className={`${primaryButton} mt-3 inline-block text-center`}>Abrir importação de extrato →</a>
+          <NavLink href="/bank-reconciliation" className={`${primaryButton} mt-3 inline-block text-center`}>Abrir importação de extrato →</NavLink>
         </section>
       </>}
       {tab === 'conciliacao' && <>
@@ -621,7 +632,7 @@ export default function BankingPage() {
               <input type="checkbox" checked={aiGenerative} onChange={event => setAiGenerative(event.target.checked)} className="h-4 w-4 accent-amber-500" />
               usar IA generativa (respeita o consentimento externo da empresa)
             </label>
-            <a href="/bank-reconciliation" className={ghostButton}>Abrir tela de conciliação →</a>
+            <NavLink href="/bank-reconciliation" className={ghostButton}>Abrir tela de conciliação →</NavLink>
           </div>
           {aiText && <div className="mt-3 whitespace-pre-line rounded-xl border border-amber-500/25 bg-black/50 p-3 text-[12px] leading-snug text-amber-100/90" role="status">{aiText}</div>}
           <dl className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -664,10 +675,11 @@ export default function BankingPage() {
           <li className="rounded-xl bg-black/40 p-3"><b className="text-white">Previsão bancária (semanal)</b><p className="text-amber-100/60">Saldo atual + a receber/a pagar vencendo em 30 dias (dos lançamentos em aberto).</p></li>
         </ul>
         <p className="mt-3 text-[10px] text-amber-100/40">O resultado e os erros de cada execução ficam no histórico de notificações e no log do worker; a leitura é sempre dos dados reais.</p>
-        <a href="/settings?tab=automations" className={`${primaryButton} mt-3 inline-block text-center`}>Configurar automações →</a>
+        <NavLink href="/settings?tab=automations" className={`${primaryButton} mt-3 inline-block text-center`}>Configurar automações →</NavLink>
       </section>}
 
       {tab !== 'conciliacao' && <DdaPanel />}
+      <BankCredentialingPanel initialInstitution={credentialFocus?.slug ?? null} initialEnvironment={credentialFocus?.environment ?? 'HOMOLOGATION'} focusNonce={credentialFocus?.nonce ?? 0} />
       <OpenFinancePanel />
     </div>
   </AppShell>;

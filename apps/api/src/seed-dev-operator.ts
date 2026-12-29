@@ -8,7 +8,8 @@ import { prisma } from './lib/prisma';
 export async function seedDevOperator() {
   if (process.env.NODE_ENV === 'production') throw new Error('seed:dev-operator must not run in production');
   const email = (process.env.DEV_OPERATOR_EMAIL?.trim() || 'operador@example.com').toLowerCase();
-  const password = process.env.DEV_OPERATOR_PASSWORD || 'Operador@Dev2026';
+  const password = process.env.DEV_OPERATOR_PASSWORD;
+  if (!password) throw new Error('Set DEV_OPERATOR_PASSWORD in the .env (12+ characters with at least three character types)');
   if (!isStrongPassword(password)) throw new Error('DEV_OPERATOR_PASSWORD must be 12+ characters with at least three character types');
   const tenant = await prisma.tenant.upsert({
     where: { slug: 'dev-restaurante' },

@@ -272,7 +272,7 @@ header.rm-chrome { background-color: rgb(var(--sb) / 82%); -webkit-backdrop-filt
 header.rm-chrome::after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; pointer-events: none; background: linear-gradient(90deg, transparent, rgb(var(--b-300) / 90%) 30%, rgb(var(--b-500)) 50%, rgb(var(--b-300) / 90%) 70%, transparent); background-size: 200% 100%; animation: rm-sheen 7s linear infinite; }
 aside.rm-chrome { background-color: rgb(var(--sb) / 88%); scrollbar-width: thin; scrollbar-color: rgb(var(--b-500) / 45%) transparent; }
 [data-theme='light'] header.rm-chrome, [data-theme='light'] aside.rm-chrome { background-color: rgb(var(--sb)); }
-@media (hover: none), (max-width: 767px) { .rm-chrome { -webkit-backdrop-filter: none; backdrop-filter: none; } header.rm-chrome { background-color: rgb(var(--sb)); } }
+@media (hover: none), (max-width: 767px) { .rm-chrome { -webkit-backdrop-filter: none; backdrop-filter: none; } header.rm-chrome { background-color: rgb(var(--sb)); } aside.rm-chrome.fixed { background-color: rgb(var(--sb)); } }
 .rm-nav-active { position: relative; background: linear-gradient(90deg, rgb(var(--b-500) / 26%), rgb(var(--b-500) / 6%)) !important; box-shadow: inset 0 0 0 1px rgb(var(--b-400) / 30%), 0 0 16px rgb(var(--b-500) / 14%); }
 .rm-nav-active::before { content: ''; position: absolute; left: -2px; top: 18%; bottom: 18%; width: 3px; border-radius: 3px; background: linear-gradient(180deg, rgb(var(--b-300)), rgb(var(--b-500))); box-shadow: 0 0 10px rgb(var(--b-400) / 80%); }
 

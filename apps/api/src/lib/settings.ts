@@ -88,7 +88,7 @@ export const SETTINGS_SECTIONS = {
     categoryOrder: z.array(z.string().uuid()).max(200).default([]),
   }),
   pdv: z.object({
-    layout: z.enum(['FOOD', 'RETAIL']).default('FOOD'), side: z.enum(['LEFT', 'RIGHT']).default('RIGHT'),
+    layout: z.enum(['FOOD', 'RETAIL']).default('FOOD'), side: z.enum(['LEFT', 'RIGHT']).default('LEFT'),
     orderMode: z.boolean().default(true), saleMode: z.boolean().default(true), whatsappNotify: z.boolean().default(true), autoRegisterCustomer: z.boolean().default(true),
     tableControl: z.enum(['TABLES', 'TABS', 'TABLES_AND_TABS', 'TABLES_AND_ORDERS']).default('TABLES_AND_TABS'),
     askSeller: z.boolean().default(false), serviceFeeName: z.string().max(40).default('Taxa de serviço'),

@@ -1,8 +1,8 @@
 'use client';
 
 import Link from '../../components/nav-link';
-import { useEffect, useRef, useState } from 'react';
-import { api, ApiError, errorMessage, formatMoney, ListResponse, ModifierGroup, ModifierGroupView, ProductComposition, storedUser, toIso, Unit } from '../../lib/api';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { api, ApiError, errorMessage, formatMoney, ListResponse, ModifierGroup, ModifierGroupView, ProductComposition, storedUser, toIso, Unit, userStorageKey } from '../../lib/api';
 import { can } from '../../lib/use-access';
 import { useAutoLoad } from '../../lib/use-auto-load';
 import { OfflineSyncBar } from '../../components/offline-sync';
@@ -32,7 +32,7 @@ type CartLine = { key: string; product: OpsProduct; quantity: number | string; w
 type ChannelKey = 'POS' | 'TAKEAWAY' | 'DELIVERY' | 'TABLE' | 'TAB';
 type Config = { product: OpsProduct; groups: ModifierGroupView[]; weight: string; unitPrice: string; sel: ModifierSelection; withPackaging: boolean; notes: string; error: string };
 
-const DEFAULT_PDV: TenantSettings['pdv'] = { layout: 'FOOD', side: 'RIGHT', orderMode: true, saleMode: true, whatsappNotify: true, autoRegisterCustomer: true, tableControl: 'TABLES_AND_TABS', askSeller: false, serviceFeeName: 'Taxa de serviço', defaultOrderStatus: 'OPEN', requireAdminPasswordOnline: false, showPixOnTerminal: false, usdRate: 0, pesoRate: 0 };
+const DEFAULT_PDV: TenantSettings['pdv'] = { layout: 'FOOD', side: 'LEFT', orderMode: true, saleMode: true, whatsappNotify: true, autoRegisterCustomer: true, tableControl: 'TABLES_AND_TABS', askSeller: false, serviceFeeName: 'Taxa de serviço', defaultOrderStatus: 'OPEN', requireAdminPasswordOnline: false, showPixOnTerminal: false, usdRate: 0, pesoRate: 0 };
 const channelOptions: { key: ChannelKey; label: string }[] = [{ key: 'POS', label: 'Balcão' }, { key: 'TAKEAWAY', label: 'Retirada' }, { key: 'DELIVERY', label: 'Entrega' }, { key: 'TABLE', label: 'Mesa' }, { key: 'TAB', label: 'Comanda' }];
 const round2 = (value: number) => Math.round(value * 100) / 100;
 const normalize = (value: string) => value.toLocaleLowerCase('pt-BR').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
@@ -57,6 +57,29 @@ export default function PdvPage() {
   const pendingSubmit = useRef<'order' | 'sale'>('order');
   const pendingRelease = useRef<'DISCOUNT' | 'ONLINE_ORDER'>('DISCOUNT');
   const fiscalResolver = useRef<((emit: boolean) => void) | null>(null);
+  const operatorName = useSyncExternalStore(
+    () => () => undefined,
+    () => {
+      try {
+        const stored = JSON.parse(localStorage.getItem(userStorageKey) ?? '{}') as { name?: string };
+        return stored.name ?? '';
+      } catch { return ''; }
+    },
+    () => '',
+  );
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      const node = event.target as HTMLElement | null;
+      const typing = Boolean(node && (node.tagName === 'INPUT' || node.tagName === 'TEXTAREA' || node.tagName === 'SELECT' || node.isContentEditable));
+      if (event.key === 'F2' || (event.key === '/' && !typing)) {
+        event.preventDefault();
+        searchRef.current?.focus();
+        searchRef.current?.select();
+      }
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   const [products, setProducts] = useState<OpsProduct[]>([]);
   const [promotions, setPromotions] = useState<OpsPromotion[]>([]);
@@ -408,7 +431,7 @@ export default function PdvPage() {
         if (!result.paid) { setTefPending({ transaction: result.transaction, orderLabel: orderTitle(order) }); setPayOpen(false); resetCart(); return; }
         tefPayment = { payment: { id: result.transaction.paymentId!, amount: result.transaction.amount, method: method.equivalent } };
       }
-      const paid = tefPayment ?? await api<{ payment: { id: string; amount: string | number; method: string } }>('/cash/payments', { method: 'POST', body: JSON.stringify({ orderId: order.id, method: method.equivalent, methodId: method.id, amount: Number(order.total).toFixed(2), cashSessionId: openSession.id, reference: DEFAULT_PAYMENT_METHODS.some(item => item.id === method.id) ? undefined : method.name }) });
+      const paid = tefPayment ?? await api<{ payment: { id: string; amount: string | number; method: string } }>('/cash/payments', { method: 'POST', body: JSON.stringify({ orderId: order.id, method: method.equivalent, methodId: method.id, amount: Math.round(Number(order.total) * 100) / 100, cashSessionId: openSession.id, reference: DEFAULT_PAYMENT_METHODS.some(item => item.id === method.id) ? undefined : method.name }) });
       const settled = { ...order, payments: [{ id: paid.payment.id, amount: paid.payment.amount, method: paid.payment.method }] };
       setLastOrder(settled);
       const change = method.allowChange && receivedValue > Number(order.total) ? ` Troco: ${formatMoney(receivedValue - Number(order.total))}.` : '';
@@ -453,52 +476,82 @@ export default function PdvPage() {
     <div className="print:hidden">
       <OpsNav />
       <div ref={shell} className={fullscreen ? 'h-screen overflow-auto bg-[var(--canvas)] p-3' : ''}>
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-neutral-950 px-3 py-2 text-white shadow-md">
-          <div className="min-w-0"><p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-brand-300">Ponto de venda</p><p className="truncate text-sm text-neutral-300">{isTable ? (channel === 'TABLE' ? `Mesa ${table?.label ?? '—'}` : `Comanda ${tabLabel || '—'}`) : channelOptions.find(option => option.key === channel)?.label}{unit ? ` · ${unit.name}` : ''}</p></div>
-          <div className="flex items-center gap-2" role="toolbar" aria-label="Ações do PDV">
-            <Link href="/cash" title="Caixa e pagamentos" aria-label="Caixa e pagamentos" className={actionButton}>💳</Link>
-            <button type="button" title="Imprimir último pedido" aria-label="Imprimir último pedido" onClick={printLast} className={actionButton}>🖨️</button>
-            <button type="button" title="Inutilizar numeração" aria-label="Inutilizar numeração" onClick={() => setInutilOpen(true)} className={actionButton}>🚫</button>
-            <button type="button" title="Recarregar produtos e configurações" aria-label="Recarregar" onClick={() => void load()} className={actionButton}>↻</button>
-            <button type="button" title={fullscreen ? 'Sair da tela cheia' : 'Tela cheia'} aria-label={fullscreen ? 'Sair da tela cheia' : 'Tela cheia'} aria-pressed={fullscreen} onClick={toggleFullscreen} className={actionButton}>⛶</button>
+        <header className="mb-3 overflow-hidden rounded-2xl bg-neutral-950 text-white shadow-lg ring-1 ring-brand-500/25">
+          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+            <div className="flex min-w-0 items-center gap-3">
+              <span aria-hidden="true" className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-brand-500 text-sm font-black tracking-tight text-neutral-950">RM</span>
+              <div className="min-w-0">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-brand-300">RM PDV · Ponto de venda</p>
+                <p className="text-base font-bold leading-snug">{unit ? unit.name : (units.length === 0 ? 'RM Restaurant' : 'Unidade não selecionada')}</p>
+                <p className="truncate text-xs text-neutral-400">Operador: {operatorName || '—'} · {isTable ? (channel === 'TABLE' ? `Mesa ${table?.label ?? '—'}` : `Comanda ${tabLabel || '—'}`) : channelOptions.find(option => option.key === channel)?.label}</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2" role="toolbar" aria-label="Ações do PDV">
+              <Link href="/cash" title="Caixa e pagamentos" aria-label="Caixa e pagamentos" className={actionButton}>💳</Link>
+              <button type="button" title="Imprimir último pedido" aria-label="Imprimir último pedido" onClick={printLast} className={actionButton}>🖨️</button>
+              <button type="button" title="Inutilizar numeração" aria-label="Inutilizar numeração" onClick={() => setInutilOpen(true)} className={actionButton}>🚫</button>
+              <button type="button" title="Recarregar produtos e configurações" aria-label="Recarregar" onClick={() => void load()} className={actionButton}>↻</button>
+              <button type="button" title={fullscreen ? 'Sair da tela cheia' : 'Tela cheia'} aria-label={fullscreen ? 'Sair da tela cheia' : 'Tela cheia'} aria-pressed={fullscreen} onClick={toggleFullscreen} className={actionButton}>⛶</button>
+            </div>
           </div>
-        </div>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 bg-white/[0.04] px-4 py-2 text-xs">
+            <div className="flex flex-wrap items-center gap-2">
+              {sessions === null
+                ? <span className="rounded-full border border-white/15 px-3 py-1 font-semibold text-neutral-300">Pagamentos não habilitados para este perfil</span>
+                : openSession
+                ? <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-400/15 px-3 py-1 font-semibold text-emerald-300"><span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-emerald-400" />Caixa aberto</span>
+                : <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-400/15 px-3 py-1 font-semibold text-amber-300"><span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-amber-400" />Caixa fechado</span>}
+              <span className="text-neutral-400">{cart.length === 0 ? 'Busca rápida: F2 ou /' : `${cart.length} ${cart.length === 1 ? 'item' : 'itens'} na comanda`}</span>
+            </div>
+            <Link href="/cash" className="inline-flex min-h-9 items-center rounded-full border border-brand-400/40 px-3 font-semibold text-brand-300 transition hover:bg-brand-500 hover:text-neutral-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-400">Abrir / fechar caixa</Link>
+          </div>
+        </header>
         {message && <Notice message={message} />}
         {success && <Notice message={success} kind="success" />}
         <OfflineSyncBar />
         <FiscalReadinessBanner settings={fiscalSettings} />
         {sessions !== null && sessions.length === 0 && <div role="status" className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">Nenhum caixa aberto: você pode gerar pedidos, mas a venda com pagamento exige caixa aberto.<Link href="/cash" className="font-semibold underline">Abrir caixa</Link></div>}
 
-        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_26rem]">
-          <section aria-label="Produtos" className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-            <form onSubmit={event => void submitSearch(event)} className="flex gap-2">
-              <input ref={searchRef} type="search" aria-label="Buscar produto ou ler código de barras" placeholder="Buscar produto, código ou ler código de barras (Enter)" value={search} onChange={event => setSearch(event.target.value)} className={`${inputClass} !mt-0 min-h-12 flex-1 text-base`} />
+        <div className={`grid items-start gap-4 pb-24 lg:pb-0 ${pdv.side === 'LEFT' ? 'lg:grid-cols-[26rem_minmax(0,1fr)]' : 'lg:grid-cols-[minmax(0,1fr)_26rem]'}`}>
+          <section aria-label="Produtos" className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm lg:p-5">
+            <div className="flex items-center justify-between gap-2"><h2 className="text-xs font-bold uppercase tracking-[0.16em] text-slate-500">Catálogo</h2><span className="text-xs tabular-nums text-slate-500">{shown.length} de {products.length} produtos</span></div>
+            <form onSubmit={event => void submitSearch(event)} className="mt-3 flex gap-2">
+              <div className="relative min-w-0 flex-1">
+                <span aria-hidden="true" className="pointer-events-none absolute left-4 top-1/2 z-10 -translate-y-1/2 text-slate-400">🔍</span>
+                <input ref={searchRef} type="search" aria-label="Buscar produto ou ler código de barras" placeholder="Buscar produto, código ou ler código de barras (Enter)" value={search} onChange={event => setSearch(event.target.value)} className={`${inputClass} !mt-0 min-h-12 w-full !pl-10 text-base`} />
+              </div>
               <button className={`${buttonClass} min-h-12 px-5`}>Adicionar</button>
             </form>
             <div role="group" aria-label="Categorias" className="mt-3 flex gap-2 overflow-x-auto pb-1">
-              {[{ id: 'ALL', name: 'Todos' }, ...(hasFavorites ? [{ id: 'FAV', name: '★ Favoritos' }] : []), ...categories.map(([id, name]) => ({ id, name }))].map(chip => <button key={chip.id} type="button" aria-pressed={category === chip.id} onClick={() => setCategory(chip.id)} className={`min-h-11 whitespace-nowrap rounded-full px-4 text-sm font-semibold transition ${category === chip.id ? 'bg-neutral-950 text-brand-300' : 'border border-slate-300 bg-white text-slate-700 hover:border-brand-400'}`}>{chip.name}</button>)}
+              {[{ id: 'ALL', name: 'Todos' }, ...(hasFavorites ? [{ id: 'FAV', name: '★ Favoritos' }] : []), ...categories.map(([id, name]) => ({ id, name }))].map(chip => <button key={chip.id} type="button" aria-pressed={category === chip.id} onClick={() => setCategory(chip.id)} className={`min-h-11 whitespace-nowrap rounded-full px-4 text-sm font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500 ${category === chip.id ? 'bg-neutral-950 text-brand-300 shadow-sm' : 'border border-slate-300 bg-white text-slate-700 hover:border-brand-400 hover:text-slate-900'}`}>{chip.name}</button>)}
             </div>
-            <div className="mt-3 grid max-h-[62vh] grid-cols-2 gap-2 overflow-y-auto sm:grid-cols-3 xl:grid-cols-4">
+            <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4 lg:max-h-[calc(100vh-21rem)] lg:min-h-48 lg:overflow-y-auto lg:pr-1">
               {shown.map(product => {
                 const price = unitPrice(product); const promo = price < Number(product.price);
                 const soldOut = Boolean(product.stockControlled && Number(product.stockQuantity ?? 0) <= 0);
-                return <button key={product.id} type="button" disabled={soldOut} onClick={() => void addProduct(product)} className={`relative flex min-h-28 flex-col justify-between overflow-hidden rounded-xl border p-3 text-left shadow-sm transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500 ${soldOut ? 'cursor-not-allowed border-red-200 bg-slate-50 opacity-60' : 'border-slate-200 bg-white hover:border-brand-500 hover:bg-brand-50 active:scale-[0.98]'}`}>
-                  {soldOut && <span className="absolute left-2 top-2 rounded-full bg-red-700 px-2 py-0.5 text-[10px] font-bold uppercase text-white">Esgotado</span>}
-                  {product.allowFreePrice && !product.soldByWeight && <span className="absolute right-2 top-2 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold uppercase text-amber-900">Preço livre</span>}
-                  {promo && <span className="absolute right-2 top-8 rounded-full bg-red-600 px-2 py-0.5 text-[10px] font-bold uppercase text-white">Promo</span>}
+                return <button key={product.id} type="button" disabled={soldOut} onClick={() => void addProduct(product)} className={`relative flex min-h-[9rem] flex-col justify-between overflow-hidden rounded-2xl border p-3 text-left shadow-sm transition duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500 ${soldOut ? 'cursor-not-allowed border-red-200 bg-slate-50 opacity-60' : 'border-slate-200 bg-white hover:-translate-y-0.5 hover:border-brand-500 hover:shadow-md active:translate-y-0 active:scale-[0.98]'}`}>
+                  {soldOut && <span className="absolute left-2 top-2 z-10 rounded-full bg-red-700 px-2 py-0.5 text-[10px] font-bold uppercase text-white">Esgotado</span>}
+                  {product.allowFreePrice && !product.soldByWeight && <span className="absolute right-2 top-2 z-10 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold uppercase text-amber-900">Preço livre</span>}
+                  {promo && <span className="absolute right-2 top-8 z-10 rounded-full bg-red-600 px-2 py-0.5 text-[10px] font-bold uppercase text-white">Promo</span>}
                   <ProductPhoto productId={product.id} version={product.image?.updatedAt} name={product.name} />
                   <span className="pr-10 text-sm font-semibold leading-tight text-slate-900">{product.name}</span>
                   {product.alwaysShowDescription && product.description && <span className="mt-1 line-clamp-2 text-xs leading-snug text-slate-500">{product.description}</span>}
-                  <span className="mt-2 block text-xs text-slate-500">{product.code || product.category?.name || ''}{product.stockControlled ? ` · Saldo: ${Number(product.stockQuantity ?? 0)}` : ''}</span>
-                  <span className="mt-1 flex items-baseline gap-1.5">{promo && <s className="text-xs text-slate-400">{formatMoney(product.price)}</s>}<strong className="text-base text-brand-700">{formatMoney(price)}</strong>{product.soldByWeight && <span className="text-xs font-semibold text-slate-500">/kg</span>}</span>
+                  <span className="mt-2 block text-xs tabular-nums text-slate-500">{product.code || product.category?.name || ''}{product.stockControlled ? ` · Saldo: ${Number(product.stockQuantity ?? 0)}` : ''}</span>
+                  <span className="mt-1 flex items-baseline gap-1.5">{promo && <s className="text-xs tabular-nums text-slate-500">{formatMoney(product.price)}</s>}<strong className="text-lg font-black tabular-nums text-brand-700">{formatMoney(price)}</strong>{product.soldByWeight && <span className="text-xs font-semibold text-slate-500">/kg</span>}</span>
                 </button>;
               })}
-              {shown.length === 0 && <p className="col-span-full py-6 text-center text-sm text-slate-500">{products.length ? 'Nenhum produto encontrado.' : 'Nenhum produto ativo cadastrado.'}</p>}
+              {shown.length === 0 && <div className="col-span-full flex flex-col items-center gap-3 py-8 text-center text-sm text-slate-500">
+                <p>{products.length ? 'Nenhum produto encontrado para esta busca.' : 'Nenhum produto ativo cadastrado.'}</p>
+                {products.length > 0 && <button type="button" onClick={() => { setSearch(''); setCategory('ALL'); }} className={`${secondaryButtonClass} min-h-11 px-4 text-sm`}>Limpar busca e filtros</button>}
+              </div>}
             </div>
           </section>
 
-          <aside aria-label="Resumo do pedido" className={`${summarySide} space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto`}>
-            <div className="flex items-center justify-between"><h2 className="text-lg font-bold text-slate-900">Resumo</h2>{cart.length > 0 && <button type="button" className="text-xs font-semibold text-red-700 hover:underline" onClick={() => { if (window.confirm('Limpar todos os itens do carrinho?')) setCart([]); }}>Limpar</button>}</div>
+          <aside id="pdv-comanda" aria-label="Resumo do pedido" className={`${summarySide} space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-md lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto`}>
+            <div className="-mx-4 -mt-4 flex items-center justify-between gap-2 border-b border-brand-500/25 bg-neutral-950 px-4 py-3 text-white">
+              <div><p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-brand-300">Comanda</p><h2 className="text-lg font-bold leading-tight">Resumo <span className="text-sm font-normal text-neutral-400">· {cart.length} {cart.length === 1 ? 'item' : 'itens'}</span></h2></div>
+              {cart.length > 0 && <button type="button" className="min-h-11 rounded-full border border-red-400/40 px-3 text-xs font-semibold text-red-300 transition hover:bg-red-500/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-300" onClick={() => { if (window.confirm('Limpar todos os itens do carrinho?')) setCart([]); }}>Limpar</button>}
+            </div>
 
             <div role="group" aria-label="Canal de venda" className="flex flex-wrap gap-1">
               {channelsAllowed.map(option => <button key={option.key} type="button" aria-pressed={channel === option.key} onClick={() => {
@@ -539,9 +592,9 @@ export default function PdvPage() {
               </select>
             </label>}
 
-            <details className="rounded-xl border border-slate-200 p-3" open={Boolean(customer || customerName)}>
+            <details className="group rounded-xl border border-slate-200 p-3" open={Boolean(customer || customerName)}>
               <summary className="cursor-pointer text-sm font-semibold text-slate-800">Cliente{customer ? `: ${customer.name}` : ''}</summary>
-              <div className="mt-2 space-y-2">
+              <div className="mt-2 space-y-2 hidden group-open:block">
                 {customer
                   ? <div className="flex items-center justify-between rounded-lg bg-brand-50 px-3 py-2 text-sm"><span>{customer.name} · {customer.phone}</span><button type="button" className="font-semibold text-brand-700" onClick={() => { setCustomer(null); setCustomerTerm(''); setCustomerName(''); }}>Trocar</button></div>
                   : <>
@@ -571,26 +624,31 @@ export default function PdvPage() {
               {scheduleOn && <p className="text-xs text-slate-500">O pedido fica retido e só vai para a cozinha no horário de liberação.</p>}
             </div>}
 
-            <dl className="space-y-1 border-t border-slate-200 pt-3 text-sm">
-              <div className="flex justify-between"><dt className="text-slate-600">Sub-total</dt><dd>{formatMoney(subtotal)}</dd></div>
+            <dl className="space-y-1.5 border-t border-slate-200 pt-3 text-sm tabular-nums">
+              <div className="flex justify-between"><dt className="text-slate-600">Sub-total</dt><dd className="font-medium">{formatMoney(subtotal)}</dd></div>
               {discountAmount > 0 && <div className="flex justify-between text-emerald-700"><dt>Desconto</dt><dd>− {formatMoney(discountAmount)}</dd></div>}
               {surchargeAmount > 0 && <div className="flex justify-between"><dt className="text-slate-600">Acréscimo</dt><dd>{formatMoney(surchargeAmount)}</dd></div>}
               {serviceFee > 0 && <div className="flex justify-between"><dt className="text-slate-600">{pdv.serviceFeeName}</dt><dd>{formatMoney(serviceFee)}</dd></div>}
               {couvert > 0 && <div className="flex justify-between"><dt className="text-slate-600">Couvert</dt><dd>{formatMoney(couvert)}</dd></div>}
               {deliveryFee > 0 && <div className="flex justify-between"><dt className="text-slate-600">Entrega</dt><dd>{formatMoney(deliveryFee)}</dd></div>}
-              <div className="flex items-center justify-between rounded-xl bg-neutral-950 px-3 py-3 text-brand-300"><dt className="font-semibold">Valor total</dt><dd className="text-2xl font-black">{formatMoney(total)}</dd></div>
+              <div className="mt-2 flex items-center justify-between gap-3 rounded-xl bg-neutral-950 px-4 py-3 text-brand-300"><dt className="text-xs font-semibold uppercase tracking-[0.16em] text-neutral-300">Valor total</dt><dd className="text-2xl font-black">{formatMoney(total)}</dd></div>
               {foreignTotals(Number(total), pdv).map(row => <div key={row.code} className="flex justify-between text-xs text-slate-600"><dt>{row.label}</dt><dd className="font-semibold">{row.value}</dd></div>)}
-              <p className="text-[11px] text-slate-500">Estimativa. O servidor confirma cupom, promoções e taxas ao gerar.</p>
             </dl>
+            <p className="mt-2 text-[11px] text-slate-500">Estimativa. O servidor confirma cupom, promoções e taxas ao gerar.</p>
 
             <div className="grid gap-2 sm:grid-cols-2">
               {pdv.orderMode && <button type="button" disabled={busy || cart.length === 0} onClick={() => void submit('order')} className={`${secondaryButtonClass} min-h-14 text-base font-bold`}>{busy && !payOpen ? 'Enviando…' : 'Gerar pedido'}</button>}
-              {pdv.saleMode && <button type="button" disabled={busy || cart.length === 0 || sessions === null || (sessions !== null && !openSession && !(pdv.showPixOnTerminal && methods.some(item => item.equivalent === 'PIX')))} onClick={() => void submit('sale')} title={sessions === null ? 'Seu perfil não registra pagamentos' : !openSession ? 'Abra o caixa para gerar vendas ou use PIX online' : undefined} className={`${buttonClass} min-h-14 text-base`}>Gerar venda</button>}
+              {pdv.saleMode && <button type="button" disabled={busy || cart.length === 0 || sessions === null || (sessions !== null && !openSession && !(pdv.showPixOnTerminal && methods.some(item => item.equivalent === 'PIX')))} onClick={() => void submit('sale')} title={sessions === null ? 'Seu perfil não registra pagamentos' : !openSession ? 'Abra o caixa para gerar vendas ou use PIX online' : undefined} className={`${buttonClass} min-h-14 text-base font-bold shadow-md`}>Gerar venda</button>}
             </div>
             {sessions !== null && !openSession && sessions.length > 0 && <p className="text-xs text-amber-800">Não há caixa aberto para a unidade deste pedido. <Link href="/cash" className="font-semibold underline">Abrir caixa</Link></p>}
             {lastOrder && <div className="text-center text-xs text-slate-500"><p>Último: {orderTitle(lastOrder)} · <Link href={`/cash?orderId=${encodeURIComponent(lastOrder.id)}#pagamento`} className="font-semibold text-brand-700">pagar no caixa</Link></p>{settings?.ticket.enabled && pickupTicketItems(lastOrder).length > 0 && <button type="button" className="mt-2 font-semibold text-brand-700 underline" onClick={printPickupTicket}>Imprimir ticket de retirada</button>}</div>}
           </aside>
         </div>
+
+        {cart.length > 0 && !payOpen && <div className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-between gap-3 border-t border-brand-500/40 bg-neutral-950 px-4 py-3 text-white shadow-2xl lg:hidden print:hidden">
+          <div className="min-w-0"><p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-brand-300">{cart.length} {cart.length === 1 ? 'item' : 'itens'} na comanda</p><p className="truncate text-lg font-black tabular-nums">{formatMoney(total)}</p></div>
+          <a href="#pdv-comanda" className="inline-flex min-h-11 shrink-0 items-center rounded-xl bg-brand-500 px-4 text-sm font-bold text-neutral-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-300">Ver comanda</a>
+        </div>}
 
         {config && <div role="dialog" aria-modal="true" aria-label={`Configurar ${config.product.name}`} className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4" onKeyDown={event => { if (event.key === 'Escape') setConfig(null); }}>
           <div className="rm-surface max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl">

@@ -15,6 +15,7 @@ const OFFICIAL_LOGOS = {
   btg: ['btg.png', 'btg pactual.png'],
   c6: ['c6.png', 'c6 bank.jpg'],
   caixa: ['caixa.webp', 'caixa.webp'],
+  cresol: ['cresol.png', 'cresol.jpg'],
   inter: ['inter-empresas-2.png', 'inter empresas.png'],
   itau: ['itau.png', 'Itau.png'],
   mercadopago: ['mercado-pago.png', 'mercado pago.png'],
@@ -26,20 +27,21 @@ const OFFICIAL_LOGOS = {
   sicredi: ['sicredi.png', 'sicredi.jpg'],
 };
 
-// Cor oficial de fundo de cada marca (tile do padrão BrandMark) — 14 marcas, nenhuma em branco/preto genérico.
+// Cor oficial de fundo de cada marca (tile do padrão BrandMark) — 15 marcas, nenhuma em branco/preto genérico.
 const MARK_BG = {
   sicredi: '#FFFFFF', sicoob: '#0D4D5C', bb: '#EDEA37', caixa: '#023DF5', itau: '#FF6200', bradesco: '#D20252',
   santander: '#FFFFFF', inter: '#FFF9EF', nubank: '#820AD1', c6: '#222120', btg: '#01226A',
-  mercadopago: '#FFFFFF', pagbank: '#5EBC4C', picpay: '#013E27',
+  mercadopago: '#FFFFFF', pagbank: '#5EBC4C', picpay: '#013E27', cresol: '#025A44',
 };
 
-// SHA-256 dos 14 arquivos ORIGINAIS recebidos do proprietário (prova de que os originais nunca são alterados).
+// SHA-256 dos 15 arquivos ORIGINAIS recebidos do proprietário (prova de que os originais nunca são alterados).
 const ORIGINAL_SHA256 = {
   'Banco do Brasil.png': 'f7766f7e6d2b0f9f88eef08c3c2e96059826d2860cce4d59f87615114fbdf7bd',
   'Bradesco.jpg': '6b0f0ff385552f4b29687e9cc2c1bdf1753dd36561fa2e98eac58ebfdf3e94ea',
   'btg pactual.png': '5899aa208fcbdfc20b65aa33ebb01125f7665b453156f1b692c6f6a56f3885c7',
   'c6 bank.jpg': '26bdbb3114a9549bbb5a1cc880a474fa9c581ec6d8c4d72536a120beaae6d075',
   'caixa.webp': 'cd9da4949a42c27528e74027debd946e240956c3a9fec87f088651d7ca5ff813',
+  'cresol.jpg': '628eb84a0103e4405843d3854bf701d1e92e733d7b2d8216656c65b4b2c6fe95',
   'inter empresas.png': '41044ec9bf473e1d08510e5ba7d587e51314624971e83b33586f6ce9c36e5ef2',
   'Itau.png': 'f750ba6744b43fd530bdf1bc25e6200ec7eab1cb4076679f985d447bdad77672',
   'mercado pago.png': '1508d41a419dec7316dafc3107137b0674ea3be56a009d03aa8a6cadda718c17',
@@ -65,8 +67,8 @@ function imageSize(buf) {
   return null;
 }
 
-test('banking: all fourteen institutions are registered, each with a display name and its official supplied logo', () => {
-  assert.equal(BANK_INSTITUTIONS.length, 14);
+test('banking: all fifteen institutions are registered, each with a display name and its official supplied logo', () => {
+  assert.equal(BANK_INSTITUTIONS.length, 15);
   for (const institution of BANK_INSTITUTIONS) {
     assert.ok(institution.label.length > 0 && institution.wordmark.length > 0);
     assert.ok(institution.logo, `${institution.slug} tem logotipo oficial`);
@@ -80,9 +82,9 @@ test('banking: all fourteen institutions are registered, each with a display nam
   assert.equal(bankInstitution('inter')?.logo, '/brands/inter-empresas-2.png', 'Inter Empresas (PJ), not Inter PF');
 });
 
-test('banking: as 14 derivadas são QUADRADAS 512x512 (moldura 1:1 para todas) e os originais seguem intactos', () => {
-  assert.equal(Object.keys(OFFICIAL_LOGOS).length, 14);
-  assert.equal(Object.keys(MARK_BG).length, 14);
+test('banking: as 15 derivadas são QUADRADAS 512x512 (moldura 1:1 para todas) e os originais seguem intactos', () => {
+  assert.equal(Object.keys(OFFICIAL_LOGOS).length, 15);
+  assert.equal(Object.keys(MARK_BG).length, 15);
   for (const [slug, [file, original]] of Object.entries(OFFICIAL_LOGOS)) {
     const institution = bankInstitution(slug);
     assert.ok(institution, `${slug} existe no catálogo`);
@@ -131,7 +133,7 @@ test('banking: the real balance is the opening balance plus paid movements', () 
 });
 
 test('banking §PJ: toda instituição é empresarial (PJ) e ninguém se declara homologado sem evidência', () => {
-  assert.equal(BANK_INSTITUTIONS.length, 14);
+  assert.equal(BANK_INSTITUTIONS.length, 15);
   const statuses = Object.keys(PJ_STATUS);
   for (const institution of BANK_INSTITUTIONS) {
     assert.equal(institution.pj.modality, 'PJ', `${institution.slug} nasce em PJ`);

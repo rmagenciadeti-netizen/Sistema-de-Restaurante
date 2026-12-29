@@ -61,7 +61,7 @@ test('real questions from every area get the right procedure with menu path, fie
     assert.ok(result.topic!.menuPath.length > 5 && result.steps!.length >= 2 && result.verify!.length >= 1, question);
   }
   const product = ask('Como cadastro um produto?');
-  assert.match(product.answer, /Menu lateral › Gerenciamento de produtos › Produtos/);
+  assert.match(product.answer, /Menu lateral › Produtos e Suprimentos › Produtos/);
   assert.match(product.answer, /Preço de venda \(R\$\)/); assert.match(product.answer, /Erros comuns/); assert.match(product.answer, /Como conferir/);
   assert.match(ask('Como configuro o NCM e o CFOP?').answer, /contador/);
   assert.match(ask('Como faço o fechamento do caixa?').answer, /computador/);
@@ -77,7 +77,7 @@ test('every procedure is found by its own title and by its aliases', () => {
 
 test('field questions explain the field and point to its screen; data questions are left to the data assistant', () => {
   const cfop = ask('o que é CFOP?');
-  assert.equal(cfop.kind, 'field'); assert.match(cfop.answer, /CFOP/); assert.match(cfop.answer, /Fiscal \/ Tributos/);
+  assert.equal(cfop.kind, 'field'); assert.match(cfop.answer, /CFOP/); assert.match(cfop.answer, /Fiscal e Tributos/);
   assert.equal(ask('o que é NCM?').kind, 'field');
   for (const question of ['Quanto vendi hoje?', 'Qual produto vende mais?', 'Quais produtos preciso comprar?', 'Qual a previsão de faturamento do mês?', 'Como está meu faturamento?']) assert.equal(ask(question).matched, false, question);
 });
@@ -101,7 +101,7 @@ test('answers respect the role and the company license without hiding the lesson
 test('"explain this screen" is built from the real screen: menu path, tabs, fields, buttons and the tasks available', () => {
   const screen = explainScreen('/products', UserRole.ADMIN, null);
   assert.equal(screen.kind, 'screen');
-  for (const expected of ['Menu lateral › Gerenciamento de produtos › Produtos', 'Preço de venda (R$)', 'Fiscal', 'Adicionar produto', 'Cadastrar um produto']) assert.ok(screen.answer.includes(expected), expected);
+  for (const expected of ['Menu lateral › Produtos e Suprimentos › Produtos', 'Preço de venda (R$)', 'Fiscal', 'Adicionar produto', 'Cadastrar um produto']) assert.ok(screen.answer.includes(expected), expected);
   assert.equal(ask('explique esta tela', { page: '/cash' }).kind, 'screen');
   assert.equal(explainScreen('/rota-que-nao-existe', UserRole.ADMIN, null).kind, 'fallback');
   assert.match(screen.notice, /não altera/);

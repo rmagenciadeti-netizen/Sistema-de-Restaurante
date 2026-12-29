@@ -110,7 +110,7 @@ export function CentralHeader({ icon, title, subtitle, children }: { icon: RmIco
           <p className="mt-0.5 text-sm text-amber-100/60">{subtitle}</p>
         </div>
       </div>
-      <div className="flex shrink-0 flex-col items-end gap-1.5">{children}</div>
+      <div className="flex min-w-0 flex-col items-end gap-1.5">{children}</div>
     </div>
   </header>;
 }

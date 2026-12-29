@@ -23,6 +23,19 @@ services:
       - { key: AI_API_KEY, sync: false }
       - { key: AI_MODEL, sync: false }
       - { key: AI_BASE_URL, sync: false }
+      - { key: AI_CONFIG_ENCRYPTION_KEY, sync: false }      # opcional; protegendo a chave de IA salva no banco (padrão MFA_ENCRYPTION_KEY)
+      # E-mail (recuperação de senha, contratos e automações) e WhatsApp Cloud API: opcionais; vazios desligam o canal.
+      - { key: SMTP_HOST, sync: false }
+      - { key: SMTP_PORT, sync: false }
+      - { key: SMTP_SECURE, sync: false }
+      - { key: SMTP_USER, sync: false }
+      - { key: SMTP_PASSWORD, sync: false }
+      - { key: SMTP_FROM, sync: false }
+      - { key: WHATSAPP_TOKEN, sync: false }
+      - { key: WHATSAPP_PHONE_NUMBER_ID, sync: false }
+      - { key: WHATSAPP_TEMPLATES, sync: false }
+      - { key: WHATSAPP_AUTH_ENCRYPTION_KEY, sync: false } # opcional; cifra o pareamento QR no banco (padrão MFA_ENCRYPTION_KEY)
+      - { key: INTEGRATION_ENCRYPTION_KEY, sync: false }   # opcional; cifra credenciais de marketplaces no banco (padrão MFA_ENCRYPTION_KEY)
       - { key: CORS_ORIGIN, sync: false }         # origens exatas do Vercel (web e admin), sem *
       - { key: RM_RESTAURANT_URL, sync: false }
       - { key: RM_ADMIN_URL, sync: false }
@@ -52,10 +65,23 @@ services:
       - { key: NODE_ENV, value: production }
       - { key: NODE_VERSION, value: 22 }
       # Mesmo banco e mesmas chaves da API, lidos do serviço rm-restaurant-api a cada sync do Blueprint: nada para copiar à mão e nenhum segredo no repositório.
-      # (As chaves devem ser idênticas: a MFA_ENCRYPTION_KEY abre o pareamento do WhatsApp e a chave de IA gravados no banco.)
+      # (As chaves devem ser idênticas: as de criptografia abrem o pareamento do WhatsApp, a chave de IA e as credenciais de marketplaces gravados no banco;
+      #  SMTP e WhatsApp Cloud são usados pelo worker para enviar automações por e-mail e mensagens fora da janela de 24h.)
       - { key: DATABASE_URL, fromService: { type: web, name: rm-restaurant-api, envVarKey: DATABASE_URL } }
       - { key: MFA_ENCRYPTION_KEY, fromService: { type: web, name: rm-restaurant-api, envVarKey: MFA_ENCRYPTION_KEY } }
       - { key: RM_RESTAURANT_URL, fromService: { type: web, name: rm-restaurant-api, envVarKey: RM_RESTAURANT_URL } }
+      - { key: SMTP_HOST, fromService: { type: web, name: rm-restaurant-api, envVarKey: SMTP_HOST } }
+      - { key: SMTP_PORT, fromService: { type: web, name: rm-restaurant-api, envVarKey: SMTP_PORT } }
+      - { key: SMTP_SECURE, fromService: { type: web, name: rm-restaurant-api, envVarKey: SMTP_SECURE } }
+      - { key: SMTP_USER, fromService: { type: web, name: rm-restaurant-api, envVarKey: SMTP_USER } }
+      - { key: SMTP_PASSWORD, fromService: { type: web, name: rm-restaurant-api, envVarKey: SMTP_PASSWORD } }
+      - { key: SMTP_FROM, fromService: { type: web, name: rm-restaurant-api, envVarKey: SMTP_FROM } }
+      - { key: WHATSAPP_TOKEN, fromService: { type: web, name: rm-restaurant-api, envVarKey: WHATSAPP_TOKEN } }
+      - { key: WHATSAPP_PHONE_NUMBER_ID, fromService: { type: web, name: rm-restaurant-api, envVarKey: WHATSAPP_PHONE_NUMBER_ID } }
+      - { key: WHATSAPP_TEMPLATES, fromService: { type: web, name: rm-restaurant-api, envVarKey: WHATSAPP_TEMPLATES } }
+      - { key: WHATSAPP_AUTH_ENCRYPTION_KEY, fromService: { type: web, name: rm-restaurant-api, envVarKey: WHATSAPP_AUTH_ENCRYPTION_KEY } }
+      - { key: AI_CONFIG_ENCRYPTION_KEY, fromService: { type: web, name: rm-restaurant-api, envVarKey: AI_CONFIG_ENCRYPTION_KEY } }
+      - { key: INTEGRATION_ENCRYPTION_KEY, fromService: { type: web, name: rm-restaurant-api, envVarKey: INTEGRATION_ENCRYPTION_KEY } }
       # Opcionais (a IA do painel admin fica no banco e vale mesmo sem estas): preencha no painel da Render só se usar variáveis de ambiente.
       - { key: AI_PROVIDER, sync: false }
       - { key: AI_API_KEY, sync: false }

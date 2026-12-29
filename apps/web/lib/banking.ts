@@ -16,7 +16,7 @@ export type BankModality = 'PJ';
 
 // Produtos empresariais oficialmente disponibilizados pelos portais de desenvolvedores de cada instituição.
 // A lista abaixo é o que cada banco/fintech documenta para PJ; a homologação no RM continua PENDENTE (sem credenciais).
-export type PjServiceKey = 'accounts' | 'balance' | 'statement' | 'pix' | 'charges' | 'payments' | 'webhooks';
+export type PjServiceKey = 'accounts' | 'balance' | 'statement' | 'pix' | 'boleto' | 'dda' | 'charges' | 'payments' | 'webhooks';
 
 // Os dez estados reais do painel de integrações (escopo mestre §8) — nunca "homologado" por haver só tela/botão de teste.
 export type PjStatusKey =
@@ -67,6 +67,8 @@ export const PJ_SERVICE_LABELS: Record<PjServiceKey, string> = {
   balance: 'Saldo',
   statement: 'Extrato',
   pix: 'Pix PJ',
+  boleto: 'Boletos',
+  dda: 'DDA',
   charges: 'Cobranças',
   payments: 'Pagamentos',
   webhooks: 'Webhooks',
@@ -75,7 +77,7 @@ export const PJ_SERVICE_LABELS: Record<PjServiceKey, string> = {
 // Requisitos de credenciamento empresarial (PJ): contas de pessoa jurídica com CNPJ; nunca credenciais/tokens de PF.
 const PJ_BANK_REQUIREMENT = 'Credenciais empresariais (client id/secret) da conta PJ com CNPJ + certificado digital ICP-Brasil A1; escopos e webhooks empresariais.';
 const PJ_FINTECH_REQUIREMENT = 'Credenciais de produção PJ (Client ID/Access Token) da conta empresarial com CNPJ + webhooks de liquidação.';
-const pjServices: PjServiceKey[] = ['accounts', 'balance', 'statement', 'pix', 'charges', 'payments', 'webhooks'];
+const pjServices: PjServiceKey[] = ['accounts', 'balance', 'statement', 'pix', 'boleto', 'dda', 'charges', 'payments', 'webhooks'];
 // Nenhuma instituição tem credenciais PJ, certificado ou homologação no RM hoje: todas ficam em "Aguardando credenciais PJ"
 // (fato), exceto o Nubank, que não possui API bancária PJ pública documentada (limitação oficial — não se usa API PF como PJ).
 const pjBank = (label: string, documentation: string, services: PjServiceKey[] = pjServices): PjProfile => ({
@@ -85,7 +87,7 @@ const pjFintech = (label: string, documentation: string, services: PjServiceKey[
   modality: 'PJ', status: 'AWAITING_PJ_CREDENTIALS', services, documentation, requirement: `${label}: ${PJ_FINTECH_REQUIREMENT}`,
 });
 
-// Official brand files in /public/brands — DERIVADAS TRATADAS (escopo 22/12/2026, rodada 22) geradas a partir dos 14
+// Official brand files in /public/brands — DERIVADAS TRATADAS (escopo 22/12/2026, rodada 22) geradas a partir dos 15
 // originais preservados em docs/RM-CONEXAO-BANCARIA/logos-recebidos (ver CATALOGO-LOGOTIPOS.md). TODAS são quadradas
 // 512x512 e full-bleed: a arte (com o fundo próprio da marca) preenche o quadrado inteiro — margens externas recortadas,
 // cantos brancos de ícones arredondados preenchidos com a cor da marca (Sicoob, Itaú, Nubank, C6), marcas ampliadas
@@ -114,11 +116,12 @@ export const BANK_INSTITUTIONS: BankInstitution[] = [
     },
   },
   { slug: 'c6', label: 'C6 Bank', category: 'banco', accent: '#111111', logo: '/brands/c6.png', markBg: '#222120', wordmark: 'C6 Bank', keywords: ['c6'], pj: pjBank('C6 Bank', 'https://developers.c6bank.com.br') },
-  { slug: 'btg', label: 'BTG Pactual', category: 'banco', accent: '#111111', logo: '/brands/btg.png', markBg: '#01226A', wordmark: 'BTG Pactual', keywords: ['btg', 'pactual'], pj: pjBank('BTG Pactual', 'https://developers.btgpactual.com', ['accounts', 'balance', 'statement', 'pix', 'payments']) },
+  { slug: 'btg', label: 'BTG Pactual', category: 'banco', accent: '#111111', logo: '/brands/btg.png', markBg: '#01226A', wordmark: 'BTG Pactual', keywords: ['btg', 'pactual'], pj: pjBank('BTG Pactual', 'https://developers.btgpactual.com', ['accounts', 'balance', 'statement', 'pix', 'boleto', 'dda', 'payments']) },
   { slug: 'mercadopago', label: 'Mercado Pago', category: 'meios-pagamento', accent: '#00B1EA', logo: '/brands/mercado-pago.png', markBg: '#FFFFFF', wordmark: 'Mercado Pago', keywords: ['mercado pago', 'mercadopago'], pj: pjFintech('Mercado Pago', 'https://www.mercadopago.com.br/developers', ['pix', 'charges', 'payments', 'webhooks']) },
   { slug: 'pagbank', label: 'PagBank', category: 'meios-pagamento', accent: null, logo: '/brands/pagbank.webp', markBg: '#5EBC4C', wordmark: 'PagBank', keywords: ['pagbank', 'pagseguro'], pj: pjFintech('PagBank', 'https://developer.pagbank.com.br', ['pix', 'charges', 'webhooks']) },
   // A arte recebida do PicPay é a versão "Empresas" (PJ), coerente com o padrão da missão.
   { slug: 'picpay', label: 'PicPay Empresas', category: 'meios-pagamento', accent: '#21C25E', logo: '/brands/picpay.png', markBg: '#013E27', wordmark: 'PicPay Empresas', keywords: ['picpay'], pj: pjFintech('PicPay Empresas', 'https://developers.picpay.com', ['pix', 'charges', 'webhooks']) },
+  { slug: 'cresol', label: 'Cresol', category: 'banco', accent: '#025A44', logo: '/brands/cresol.png', markBg: '#025A44', wordmark: 'Cresol', keywords: ['cresol'], pj: pjBank('Cresol', 'https://developers.cresol.com.br', ['boleto']) },
 ];
 
 // Serviços PJ oficialmente disponíveis na instituição, com rótulo legível (para o painel de homologação PJ).
