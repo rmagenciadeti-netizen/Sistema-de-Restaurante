@@ -11,6 +11,7 @@ import type { OpsCashSession, OpsOrder, OpsProduct, OpsTable, OpsZone, PaymentMe
 import { orderTitle, statusLabels } from '../lib/types-ops';
 import { useAccess } from '../lib/use-access';
 import { RmLogo } from './rm-logo';
+import { BrandMark } from './brand-mark';
 import { RmRobot } from './rm-ui';
 
 export type PremiumCartLine = {
@@ -40,7 +41,7 @@ export type PdvPremiumProps = {
   busy: boolean; payOpen: boolean; onSubmit: (mode: 'order' | 'sale') => void;
   lastOrder: OpsOrder | null; onPrintLast: () => void; onPrintPickup: () => void; onOpenInutil: () => void;
   fullscreen: boolean; onToggleFullscreen: () => void;
-  useRobot: boolean; showPdvLogo: boolean; pdvLogoUrl: string | null;
+  pdvIdentity: 'ROBOT' | 'LOGO' | 'CROWN' | 'CHEF'; useRobot: boolean; showPdvLogo: boolean; pdvLogoUrl: string | null;
   cartExtras: ReactNode; orderActions: ReactNode; topNotices: ReactNode; dialogs: ReactNode;
   onLogout: () => void;
 };
@@ -185,7 +186,7 @@ export function PdvPremium(props: PdvPremiumProps) {
           <div className="flex min-w-0 items-center gap-3">
             {props.showPdvLogo && props.pdvLogoUrl
               ? <span className="pdv-logo-frame"><img src={props.pdvLogoUrl} alt={`Logo de ${props.storeName}`} className="h-full w-full object-contain" /></span>
-              : <span className="pdv-logo-frame"><RmLogo variant="mark" className="h-8 w-auto text-[var(--pdv-gold)]" /></span>}
+              : <span className="pdv-logo-frame"><BrandMark identity={props.pdvIdentity === 'CHEF' ? 'CHEF' : props.pdvIdentity === 'CROWN' ? 'CROWN' : 'ROBOT'} variant="mark" className="h-8 w-auto text-[var(--pdv-gold)]" alt={`Marca de ${props.storeName}`} /></span>}
             <div className="min-w-0">
               <p className="truncate text-base font-black leading-tight text-white sm:text-lg">{props.storeName}</p>
               <p className="truncate text-xs text-[var(--pdv-muted)]">{props.storeAddress || props.unitName || 'Ponto de venda'}</p>
@@ -220,9 +221,9 @@ export function PdvPremium(props: PdvPremiumProps) {
             <div className="pdv-id-visual">
               {props.useRobot
                 ? <RmRobot className="pdv-robot" />
-                : props.pdvLogoUrl
+                : props.showPdvLogo && props.pdvLogoUrl
                   ? <div className="pdv-id-logo"><img src={props.pdvLogoUrl} alt={`Logo de ${props.storeName}`} className="h-full w-full object-contain" /></div>
-                  : <RmLogo variant="full" className="h-20 w-auto text-[var(--pdv-gold)]" />}
+                  : <BrandMark identity={props.pdvIdentity === 'CHEF' ? 'CHEF' : props.pdvIdentity === 'CROWN' ? 'CROWN' : 'ROBOT'} variant="full" className="h-20 w-auto text-[var(--pdv-gold)]" alt={`Marca de ${props.storeName}`} />}
             </div>
             <div className="pdv-id-text">
               <h1 className="text-2xl font-black tracking-tight text-white">RM PDV</h1>

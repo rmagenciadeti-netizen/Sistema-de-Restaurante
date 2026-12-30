@@ -5,7 +5,8 @@ import { api, errorMessage } from '../lib/api';
 import { useCan } from '../lib/use-access';
 import { applyTheme, DEFAULT_THEME, modeOptions, primaryOptions, refreshTheme, sidebarOptions, type AppearanceResponse, type ThemePreference } from '../lib/theme';
 import { buttonClass, Check, Notice, secondaryButtonClass } from './app-shell';
-import { RmLogo } from './rm-logo';
+import { BrandMark } from './brand-mark';
+import { useBrand } from '../lib/use-brand';
 
 type Scope = 'TENANT' | 'USER';
 type Message = { text: string; kind: 'error' | 'success' };
@@ -17,9 +18,10 @@ function OptionButton({ active, onClick, children, label }: { active: boolean; o
 // Miniature of the real layout, themed through the same data attributes as the app; it shows unsaved choices in real time.
 function Preview({ theme }: { theme: ThemePreference }) {
   const ref = useRef<HTMLDivElement>(null);
+  const brand = useBrand();
   useEffect(() => { if (ref.current) applyTheme(theme, ref.current); }, [theme]);
   return <div ref={ref} aria-label="Pré-visualização" className="rm-canvas overflow-hidden rounded-2xl border border-slate-300">
-    <div className="rm-chrome flex items-center gap-2 border-b border-brand-500/50 px-3 py-2 text-white"><RmLogo variant="mark" className="h-6 w-7" /><span className="text-xs font-semibold">RM Restaurant</span><span className="ml-auto rounded-full bg-brand-500 px-2 py-0.5 text-[10px] font-bold text-neutral-950">Aberto</span></div>
+    <div className="rm-chrome flex items-center gap-2 border-b border-brand-500/50 px-3 py-2 text-white"><BrandMark identity={brand.identity} customUrl={brand.customUrl} variant="mark" className="h-6 w-7" alt="Marca do estabelecimento" /><span className="text-xs font-semibold">RM Restaurant</span><span className="ml-auto rounded-full bg-brand-500 px-2 py-0.5 text-[10px] font-bold text-neutral-950">Aberto</span></div>
     <div className="flex min-h-48">
       <div className="rm-chrome w-28 shrink-0 space-y-1 border-r border-brand-500/30 p-2 text-[11px] text-neutral-200">
         <p className="rounded-md bg-brand-500 px-2 py-1.5 font-semibold text-neutral-950">Dashboard</p>

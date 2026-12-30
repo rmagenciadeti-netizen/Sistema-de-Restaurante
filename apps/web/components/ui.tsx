@@ -2,7 +2,8 @@
 
 import Link from './nav-link';
 import type { ReactNode } from 'react';
-import { RmLogo } from './rm-logo';
+import { BrandMark } from './brand-mark';
+import { useBrand } from '../lib/use-brand';
 
 // Shared building blocks of the RM visual language: dark chrome (top bar/sidebar), light work surface, gold accent.
 
@@ -33,8 +34,9 @@ export function GoldCard({ number, title, subtitle, actions, children }: { numbe
 
 // Page banner: brand logo, headline and gold-framed shortcut tiles, as in the PDF's header.
 export function HeroBanner({ title, highlight, text, tiles }: { title: string; highlight: string; text: string; tiles: { href: string; icon: string; label: string }[] }) {
+  const brand = useBrand();
   return <section className="rm-gold-card rm-hero mb-6 flex flex-wrap items-center gap-x-8 gap-y-5 bg-neutral-950/90 p-5 text-white print:hidden">
-    <RmLogo className="h-24 w-28 shrink-0 text-white" />
+    <BrandMark identity={brand.identity} customUrl={brand.customUrl} variant="full" className="h-24 w-28 shrink-0 text-white" alt="Marca do estabelecimento" />
     <div className="min-w-0 flex-1 basis-72 border-brand-500/30 lg:border-l lg:pl-8">
       <p className="rm-eyebrow mb-1">Centro de comando</p>
       <h2 className="text-2xl font-extrabold tracking-tight sm:text-3xl">{title}</h2>

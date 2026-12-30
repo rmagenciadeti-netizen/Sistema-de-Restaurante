@@ -63,3 +63,20 @@ test('PDV model defaults to CLASSIC and brand logos fall back to the store logo'
   assert.equal(brandPlacementOn({ logoOnStore: false }, 'STORE'), false);
   assert.equal(brandPlacementOn({ logoOnStore: false }, 'MENU'), true);
 });
+
+test('global visual identity: crown default, chef hat and robot kept, custom falls back when nothing is uploaded', async () => {
+  const { brandIdentityOf, brandLogoKind, brandPlacementOn } = await import('./settings-helpers.ts');
+  assert.equal(brandIdentityOf(null, null), 'CROWN');
+  assert.equal(brandIdentityOf({ identity: 'CROWN' }, null), 'CROWN');
+  assert.equal(brandIdentityOf({ identity: 'CHEF' }, null), 'CHEF', 'the original chef hat stays selectable without any upload');
+  assert.equal(brandIdentityOf({ identity: 'ROBOT' }, null), 'ROBOT', 'the RM robot stays selectable without any upload');
+  assert.equal(brandIdentityOf({ identity: 'CUSTOM' }, { CUSTOM_LOGO: 7 }), 'CUSTOM');
+  assert.equal(brandIdentityOf({ identity: 'CUSTOM' }, { LOGO: 3 }), 'CUSTOM', 'an earlier store logo serves the custom identity');
+  assert.equal(brandIdentityOf({ identity: 'CUSTOM' }, {}), 'CROWN', 'custom without any upload never leaves the mark empty');
+  assert.equal(brandIdentityOf({ identity: 'GARBAGE' }, null), 'CROWN', 'unknown values fall back to the crown');
+  assert.equal(brandLogoKind('PDV', { LOGO: 1, CUSTOM_LOGO: 5 }, 'CUSTOM'), 'CUSTOM_LOGO', 'custom identity prefers its own upload');
+  assert.equal(brandLogoKind('PDV', { LOGO: 1 }, 'CUSTOM'), 'LOGO', 'custom identity without CUSTOM_LOGO uses the store logo');
+  assert.equal(brandLogoKind('RECEIPT', { LOGO: 1, CUSTOM_LOGO: 5 }, 'CROWN'), 'LOGO', 'without the custom identity the upload does not change receipts');
+  assert.equal(brandLogoKind('RECEIPT', { LOGO: 1, CUSTOM_LOGO: 5, RECEIPT_LOGO: 2 }, 'CUSTOM'), 'RECEIPT_LOGO', 'a role-specific slot always wins');
+  assert.equal(brandPlacementOn({ identity: 'ROBOT', logoOnPdv: false }, 'PDV'), false, 'placement toggles ignore the identity field');
+});

@@ -87,17 +87,31 @@ export function pdvModelOf(settings: { pdv?: { model?: string | null } | null } 
 }
 
 // Image kind used for a logo slot: the slot's own image when uploaded, else the store logo, else none.
-export function brandLogoKind(role: BrandLogoRole, images: Partial<Record<string, number>> | null | undefined): string | null {
+export function brandLogoKind(role: BrandLogoRole, images: Partial<Record<string, number>> | null | undefined, identity?: string | null): string | null {
   const specific = `${role}_LOGO`;
   if (images?.[specific]) return specific;
+  // When the global identity is the establishment's own logo (CUSTOM), its upload wins over the storefront logo on every role.
+  if (identity === 'CUSTOM' && images?.CUSTOM_LOGO) return 'CUSTOM_LOGO';
   return images?.LOGO ? 'LOGO' : null;
 }
 
 const PLACEMENT_KEYS: Record<BrandPlacement, 'logoOnPdv' | 'logoOnReceipt' | 'logoOnFiscal' | 'logoOnStore' | 'logoOnMenu' | 'logoOnLink'> = {
   PDV: 'logoOnPdv', RECEIPT: 'logoOnReceipt', FISCAL: 'logoOnFiscal', STORE: 'logoOnStore', MENU: 'logoOnMenu', LINK: 'logoOnLink',
 };
-export function brandPlacementOn(branding: Partial<Record<string, boolean>> | null | undefined, placement: BrandPlacement): boolean {
+export function brandPlacementOn(branding: ({ identity?: string | null } & Partial<Record<string, unknown>>) | null | undefined, placement: BrandPlacement): boolean {
   return branding?.[PLACEMENT_KEYS[placement]] !== false;
+}
+
+export type BrandIdentity = 'CROWN' | 'CHEF' | 'ROBOT' | 'CUSTOM';
+
+// Visual identity chosen by the establishment (settings.branding.identity). CROWN keeps the current RM crown, CHEF restores the
+// original chef-hat logo, ROBOT uses the RM robot mascot and CUSTOM uses the establishment's own upload. A CUSTOM choice without
+// any upload falls back to the store logo and then to the crown, so a screen never renders an empty mark.
+export function brandIdentityOf(branding: { identity?: string | null } | null | undefined, storeImages: Partial<Record<string, number>> | null | undefined): BrandIdentity {
+  const identity = branding?.identity;
+  if (identity === 'CHEF' || identity === 'ROBOT') return identity;
+  if (identity === 'CUSTOM') return storeImages?.CUSTOM_LOGO || storeImages?.LOGO ? 'CUSTOM' : 'CROWN';
+  return 'CROWN';
 }
 
 export type MenuLayoutFile = { app: 'rm-restaurant'; kind: 'menu-layout'; version: 1; hidden: string[] };

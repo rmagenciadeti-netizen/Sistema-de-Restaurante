@@ -8,6 +8,7 @@ import { tableName } from '../../lib/storefront/table';
 import { storeImageUrl } from '../../lib/storefront/urls';
 import { Icon, paymentIcon, type IconName } from './icons';
 import { Photo } from './parts';
+import { BrandMark } from '../brand-mark';
 
 export type NavTarget = 'inicio' | 'cardapio' | 'sobre' | 'contato';
 export const NAV: { id: NavTarget; label: string; icon: IconName }[] = [
@@ -15,11 +16,17 @@ export const NAV: { id: NavTarget; label: string; icon: IconName }[] = [
 ];
 
 export function Brand({ data, small = false }: { data: StoreData; small?: boolean }) {
-  const logo = data.restaurant.showLogo === false ? null : storeImageUrl(data.restaurant.slug, 'LOGO', data.restaurant.logoVersion);
+  // The storefront follows the establishment's chosen identity (Configurações › Identidade visual): crown, chef hat, RM robot
+  // or its own uploaded logo. CUSTOM without an upload falls back to the crown mark.
+  const show = data.restaurant.showLogo !== false;
+  const identity = data.restaurant.identity ?? 'CROWN';
+  const customUrl = show && identity === 'CUSTOM' ? storeImageUrl(data.restaurant.slug, data.restaurant.identityLogoKind ?? 'LOGO', data.restaurant.identityLogoVersion) : null;
   const kind = data.storeMode === 'ECOMMERCE' ? 'Loja virtual' : 'Cardápio digital';
   return <div className="sf-brand">
-    {logo
-      ? <span className="sf-logo" style={{ display: 'block', overflow: 'hidden', width: small ? 44 : undefined, height: small ? 44 : undefined }}><Photo src={logo} alt={`Logo de ${data.restaurant.name}`} fallback={<Icon name="chef" size={28} />} /></span>
+    {show
+      ? <span className="sf-logo" style={{ display: 'grid', placeItems: 'center', overflow: 'hidden', width: small ? 44 : undefined, height: small ? 44 : undefined }}>
+          <BrandMark identity={identity} customUrl={customUrl} variant="full" className={small ? 'h-full w-auto p-1' : 'h-[80%] w-auto p-1'} alt={`Logo de ${data.restaurant.name}`} />
+        </span>
       : <span className="sf-logo-fallback" style={small ? { width: 44, height: 44 } : undefined}><Icon name="chef" size={30} /></span>}
     <div style={{ minWidth: 0 }}><div className="sf-brand-name">{data.restaurant.name}</div><div className="sf-brand-sub">{kind}</div></div>
   </div>;
