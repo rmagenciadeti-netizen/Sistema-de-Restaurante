@@ -12,6 +12,7 @@
     "db:generate": "npm run db:generate --workspace packages/db",
     "db:migrate": "npm run db:migrate --workspace packages/db",
     "db:deploy": "npm run db:deploy --workspace packages/db",
+    "db:test": "bash scripts/test-db.sh",
     "seed:master": "npm run seed:master --workspace apps/api",
     "seed:dev-operator": "npm run seed:dev-operator --workspace apps/api"
   }

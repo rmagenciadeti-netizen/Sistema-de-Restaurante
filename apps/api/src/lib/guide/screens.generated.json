@@ -956,7 +956,7 @@
      "label": "Na fila (aguardando)"
     },
     {
-     "label": "Falhas"
+     "label": "Não enviadas"
     },
     {
      "label": "Mascote RM Restaurant"
@@ -3294,7 +3294,12 @@
     "Público e segmentação",
     "Calendário",
     "Resultados e histórico",
-    "Aniversariantes"
+    "Aniversariantes",
+    "Não enviadas",
+    "Em processamento",
+    "Expiradas",
+    "Enviadas",
+    "Entregues"
    ],
    "fields": [
     {
@@ -3455,11 +3460,32 @@
     },
     {
      "label": "WhatsApp para teste (com DDD)"
+    },
+    {
+     "label": "Entregues",
+     "hint": "Confirmadas pelo WhatsApp"
+    },
+    {
+     "label": "Em processamento"
+    },
+    {
+     "label": "Não enviadas"
+    },
+    {
+     "label": "Falha definitiva"
+    },
+    {
+     "label": "Expiradas"
+    },
+    {
+     "label": "Recuperadas",
+     "hint": "Após reenvio"
     }
    ],
    "buttons": [
     "Pré-visualizar",
     "Enviar mensagem de teste",
+    "Buscar",
     "Atualizar",
     "Histórico",
     "Salvar configuração",
@@ -3481,9 +3507,9 @@
     "Por quantidade de pedidos",
     "Por valor gasto",
     "Usar filtros em nova campanha",
-    "Buscar",
     "Ver resultados",
     "Restaurar padrão",
+    "TENTAR NOVAMENTE",
     "Salvando...",
     "Enfileirando...",
     "Enviar parabéns pela data"

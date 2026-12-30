@@ -16,6 +16,7 @@ import { WhatsappSessionManager, runsInApi, setActiveWhatsappManager } from './l
 import { readWorkerHealth } from './lib/worker-health';
 import { installProcessGuard, processGuardCounts } from './lib/process-guard';
 import { readiness } from './lib/readiness';
+import { databaseConfigFailure } from './lib/db-config-error';
 import { scaleRoutes } from './routes/scale';
 import { migrationRoutes } from './routes/migrations';
 import { promotionRoutes } from './routes/promotions';
@@ -307,6 +308,11 @@ app.use('/api/v1/inbound', inboundRoutes);
 app.use((_req, res) => res.status(404).json({ message: 'Not found' }));
 app.use((error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
   if (error instanceof OriginNotAllowedError) return res.status(403).json({ message: 'Origin not allowed' });
+  const configFailure = databaseConfigFailure(error);
+  if (configFailure) {
+    console.error(error);
+    return res.status(configFailure.status).json({ message: configFailure.message, code: configFailure.code });
+  }
   if (typeof error === 'object' && error !== null && 'type' in error) {
     if (error.type === 'entity.parse.failed') return res.status(400).json({ message: 'Invalid JSON body' });
     if (error.type === 'entity.too.large') return res.status(413).json({ message: 'JSON body too large' });
