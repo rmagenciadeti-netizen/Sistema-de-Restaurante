@@ -1,5 +1,5 @@
 // Pictures of the virtual store: the logo, and up to five banners for the carousel at the top (the first banner is the cover), plus the ready-made models the restaurant can pick from.
-export type StoreImageKind = 'LOGO' | 'COVER' | 'BANNER2' | 'BANNER3' | 'BANNER4' | 'BANNER5';
+export type StoreImageKind = 'LOGO' | 'CUSTOM_LOGO' | 'COVER' | 'BANNER2' | 'BANNER3' | 'BANNER4' | 'BANNER5';
 export type BannerKind = Exclude<StoreImageKind, 'LOGO'>;
 export const BANNER_SLOTS: BannerKind[] = ['COVER', 'BANNER2', 'BANNER3', 'BANNER4', 'BANNER5'];
 

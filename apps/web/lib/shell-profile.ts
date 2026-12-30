@@ -4,6 +4,8 @@ import { useEffect, useLayoutEffect, useSyncExternalStore } from 'react';
 import { api, ApiError, onAccessVersion, selectedUnit, selectUnit, userStorageKey } from './api';
 import type { SettingsResponse, TenantSettings } from './settings';
 import type { AccessSummary } from './types-access';
+import type { BrandIdentity } from './settings-helpers';
+import { brandIdentityOf } from './settings-helpers';
 
 // What the shell (top bar, side menu, dashboard tiles) needs to know about the signed-in profile: licensed modules, permissions, permitted AI specialists, hidden menu entries, store hours.
 // One shared store per browser session, so moving between screens never resets it and the menu is never rebuilt from "nothing" on every page:
@@ -27,12 +29,16 @@ export type ShellProfile = {
   menuHidden: string[] | null;
   sidebarLayout: string | null;
   hours: TenantSettings['hours'] | null;
+  // Global visual identity (settings.branding.identity): CROWN (default), CHEF (original chef hat), ROBOT or CUSTOM (own upload).
+  brandIdentity: BrandIdentity | null;
+  // Which uploaded picture the CUSTOM identity shows: the dedicated identity upload (CUSTOM_LOGO) or the store logo (LOGO).
+  brandLogoKind: 'CUSTOM_LOGO' | 'LOGO' | null;
   // The user's permissions and units (group + individual exceptions). null = not known yet: screens wait for it instead of guessing. The API enforces them on every request.
   access: AccessSummary | null;
 };
-export const EMPTY_PROFILE: ShellProfile = { ready: false, tenant: undefined, tradeName: null, legalName: null, document: null, enabledModules: undefined, aiDomains: null, menuHidden: null, sidebarLayout: null, hours: null, access: null };
+export const EMPTY_PROFILE: ShellProfile = { ready: false, tenant: undefined, tradeName: null, legalName: null, document: null, enabledModules: undefined, aiDomains: null, menuHidden: null, sidebarLayout: null, hours: null, brandIdentity: null, brandLogoKind: null, access: null };
 
-type Persisted = Pick<ShellProfile, 'tenant' | 'tradeName' | 'legalName' | 'document' | 'enabledModules' | 'aiDomains' | 'menuHidden' | 'sidebarLayout' | 'hours' | 'access'>;
+type Persisted = Pick<ShellProfile, 'tenant' | 'tradeName' | 'legalName' | 'document' | 'enabledModules' | 'aiDomains' | 'menuHidden' | 'sidebarLayout' | 'hours' | 'brandIdentity' | 'brandLogoKind' | 'access'>;
 const cleanText = (value: unknown): string | null => (typeof value === 'string' && value.trim() ? value.trim() : null);
 const CACHE_PREFIX = 'rm_shell_profile:';
 
@@ -55,8 +61,8 @@ function currentKey(): string | null {
 function set(patch: Partial<ShellProfile>) {
   state = { ...state, ...patch };
   if (cacheKey) {
-    const { tenant, tradeName, legalName, document: doc, enabledModules, aiDomains, menuHidden, sidebarLayout, hours, access } = state;
-    const data: Persisted = { tenant, tradeName, legalName, document: doc, enabledModules, aiDomains, menuHidden, sidebarLayout, hours, access };
+    const { tenant, tradeName, legalName, document: doc, enabledModules, aiDomains, menuHidden, sidebarLayout, hours, brandIdentity, brandLogoKind, access } = state;
+    const data: Persisted = { tenant, tradeName, legalName, document: doc, enabledModules, aiDomains, menuHidden, sidebarLayout, hours, brandIdentity, brandLogoKind, access };
     try { localStorage.setItem(cacheKey, JSON.stringify(data)); } catch { /* storage unavailable */ }
   }
   emit();
@@ -109,7 +115,7 @@ async function load() {
   else if (state.enabledModules === undefined) patch.enabledModules = null; // same as before: with no answer the menu is not restricted (the API enforces modules on every request)
   if (ai.ok) patch.aiDomains = ai.value.available.map(item => item.key);
   else if (ai.definitive) patch.aiDomains = [];
-  if (settings.ok) { const company = settings.value.settings.company; patch.menuHidden = settings.value.settings.menuLayout.hidden; patch.sidebarLayout = company?.sidebarLayout; patch.hours = settings.value.settings.hours; patch.tradeName = cleanText(company?.tradeName); patch.legalName = cleanText(company?.legalName); patch.document = cleanText(company?.document); }
+  if (settings.ok) { const s = settings.value.settings; const company = s.company; patch.menuHidden = s.menuLayout.hidden; patch.sidebarLayout = company?.sidebarLayout; patch.hours = s.hours; patch.tradeName = cleanText(company?.tradeName); patch.legalName = cleanText(company?.legalName); patch.document = cleanText(company?.document); patch.brandIdentity = brandIdentityOf(s.branding, settings.value.storeImages); patch.brandLogoKind = patch.brandIdentity === 'CUSTOM' ? (settings.value.storeImages?.CUSTOM_LOGO ? 'CUSTOM_LOGO' : 'LOGO') : null; }
   else if (state.menuHidden === null) patch.menuHidden = [];
   set({ ...patch, ready: true });
   if (me.ok || ai.ok || settings.ok) loadedAt = Date.now();

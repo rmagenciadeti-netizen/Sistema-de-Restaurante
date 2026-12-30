@@ -190,8 +190,8 @@ export default function PdvPage() {
         setStoreImages(settingsResult.storeImages ?? {});
         const branding = settingsResult.settings.branding;
         const kinds = new Set<string>();
-        if (brandPlacementOn(branding, 'PDV')) { const kind = brandLogoKind('PDV', settingsResult.storeImages); if (kind) kinds.add(kind); }
-        if (brandPlacementOn(branding, 'RECEIPT')) { const kind = brandLogoKind('RECEIPT', settingsResult.storeImages); if (kind) kinds.add(kind); }
+        if (brandPlacementOn(branding, 'PDV')) { const kind = brandLogoKind('PDV', settingsResult.storeImages, branding?.identity); if (kind) kinds.add(kind); }
+        if (brandPlacementOn(branding, 'RECEIPT')) { const kind = brandLogoKind('RECEIPT', settingsResult.storeImages, branding?.identity); if (kind) kinds.add(kind); }
         const fetched = await Promise.all(Array.from(kinds).map(async kind => [kind, (await optional(api<{ dataUrl: string }>(`/settings/store-image/${kind}`), { dataUrl: '' })).dataUrl] as const));
         setBrandLogos(Object.fromEntries(fetched.filter(([, url]) => url)));
       }
@@ -498,9 +498,9 @@ export default function PdvPage() {
 
   const activeModel: PdvModel = settings ? pdvModelOf(settings) : (modelGuess ?? 'CLASSIC');
   const branding = settings?.branding;
-  const pdvLogoKind = settings && brandPlacementOn(branding, 'PDV') ? brandLogoKind('PDV', storeImages) : null;
+  const pdvLogoKind = settings && brandPlacementOn(branding, 'PDV') ? brandLogoKind('PDV', storeImages, branding?.identity) : null;
   const pdvLogoUrl = pdvLogoKind ? brandLogos[pdvLogoKind] ?? null : null;
-  const receiptLogoKind = settings && brandPlacementOn(branding, 'RECEIPT') ? brandLogoKind('RECEIPT', storeImages) : null;
+  const receiptLogoKind = settings && brandPlacementOn(branding, 'RECEIPT') ? brandLogoKind('RECEIPT', storeImages, branding?.identity) : null;
   const receiptLogoUrl = receiptLogoKind ? brandLogos[receiptLogoKind] ?? null : null;
 
   if (activeModel === 'PREMIUM' && settings) {
@@ -613,7 +613,7 @@ export default function PdvPage() {
         busy={busy} payOpen={payOpen} onSubmit={mode => { void submit(mode); }}
         lastOrder={lastOrder} onPrintLast={printLast} onPrintPickup={printPickupTicket} onOpenInutil={() => setInutilOpen(true)}
         fullscreen={fullscreen} onToggleFullscreen={toggleFullscreen}
-        useRobot={pdv.identity === 'ROBOT' || !pdvLogoUrl} showPdvLogo={Boolean(pdvLogoUrl)} pdvLogoUrl={pdvLogoUrl}
+        pdvIdentity={pdv.identity} useRobot={pdv.identity === 'ROBOT' || (pdv.identity === 'LOGO' && !pdvLogoUrl)} showPdvLogo={pdv.identity === 'LOGO' && Boolean(pdvLogoUrl)} pdvLogoUrl={pdvLogoUrl}
         cartExtras={premiumCartExtras} orderActions={premiumOrderActions} topNotices={premiumNotices} dialogs={premiumDialogs}
         onLogout={() => { resetShellProfile(); void logout(); }}
       />

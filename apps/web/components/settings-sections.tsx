@@ -6,12 +6,17 @@ import { alwaysVisibleHrefs, menuCatalog } from '../lib/menu-catalog';
 import { type TenantSettings } from '../lib/settings';
 import { marginSimulation, moveShelf, parseMenuLayout, scaleBarcodeExample, serializeMenuLayout, shelfOrder, suggestPassword } from '../lib/settings-helpers';
 import { api, errorMessage, formatMoney, type ListResponse, type ProductCategory } from '../lib/api';
+import type { BrandIdentity } from '../lib/settings-helpers';
 import { useAutoLoad } from '../lib/use-auto-load';
 import { fileToDataUrl } from '../lib/image-resize';
 import { Field, inputClass, buttonClass, secondaryButtonClass, Select } from './app-shell';
 import { StoreBanners } from './store-banners';
 import { Badge, dangerButtonClass, DataTable, Toggle } from './ui';
 import { WeekSlots } from './week-slots';
+import { BrandMark, BRAND_IDENTITY_LIBRARY } from './brand-mark';
+import { RmLogo } from './rm-logo';
+import { useShellProfile, refreshShellProfile } from '../lib/shell-profile';
+import { clearBrandLogoCache } from '../lib/use-brand';
 
 type SectionProps<S extends keyof TenantSettings> = { value: TenantSettings[S]; onChange: (patch: Partial<TenantSettings[S]>) => void; disabled: boolean };
 
@@ -359,9 +364,10 @@ export function PdvSection({ value, onChange, disabled, password, orderStatuses 
     <span className="mt-1 block text-xs text-slate-600">{text}</span>
     <span className={`mt-3 inline-flex items-center gap-1 text-xs font-semibold ${value.model === model ? 'text-brand-700' : 'text-slate-400'}`}>{value.model === model ? '● Selecionado' : '○ Escolher'}</span>
   </button>;
-  const identityCard = (identity: typeof value.identity, title: string, text: string) => <button type="button" role="radio" aria-checked={value.identity === identity} disabled={disabled} onClick={() => onChange({ identity })}
+  const identityCard = (identity: typeof value.identity, title: string, text: string, mark: BrandIdentity) => <button type="button" role="radio" aria-checked={value.identity === identity} disabled={disabled} onClick={() => onChange({ identity })}
     className={`rounded-xl border-2 p-4 text-left transition ${value.identity === identity ? 'border-brand-600 bg-brand-50' : 'border-slate-200 bg-white hover:border-slate-300'}`}>
-    <span className="block text-sm font-bold text-slate-900">{title}</span>
+    <span className="flex h-12 items-center text-brand-700"><BrandMark identity={mark} variant="mark" className="h-10 w-auto" /></span>
+    <span className="mt-1 block text-sm font-bold text-slate-900">{title}</span>
     <span className="mt-1 block text-xs text-slate-600">{text}</span>
     <span className={`mt-3 inline-flex items-center gap-1 text-xs font-semibold ${value.identity === identity ? 'text-brand-700' : 'text-slate-400'}`}>{value.identity === identity ? '● Selecionado' : '○ Escolher'}</span>
   </button>;
@@ -373,9 +379,11 @@ export function PdvSection({ value, onChange, disabled, password, orderStatuses 
     </div>
     <p className="mt-2 text-xs text-slate-500">A escolha vale somente para este estabelecimento, fica salva e pode ser alterada quando quiser. Os dois modelos usam os mesmos dados, vendas e histórico.</p>
     <Subtitle>Identidade visual do novo PDV</Subtitle>
-    <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Identidade visual do PDV">
-      {identityCard('ROBOT', 'Robô RM PDV', 'Usa o mascote oficial do RM PDV na área de identidade do novo layout.')}
-      {identityCard('LOGO', 'Logo do estabelecimento', 'Exibe a logomarca cadastrada em “Logotipos e identidade” no lugar do robô.')}
+    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" role="radiogroup" aria-label="Identidade visual do PDV">
+      {identityCard('ROBOT', 'Robô RM', 'Mascote oficial do RM PDV no cabeçalho e na área de identidade.', 'ROBOT')}
+      {identityCard('CROWN', 'Coroa atual (RM)', 'Marca dourada com coroa sobre o monograma RM.', 'CROWN')}
+      {identityCard('CHEF', 'Chapéu de chef (antigo)', 'Logo original do RM com chapéu de chef.', 'CHEF')}
+      {identityCard('LOGO', 'Logo do estabelecimento', 'Exibe a logomarca cadastrada em “Logotipos e identidade” no lugar do robô.', 'CUSTOM')}
     </div>
     <p className="mt-2 text-xs text-slate-500">As imagens e onde cada logo aparece são configuradas em <Link href="/settings?tab=branding" className="font-semibold text-brand-700 hover:underline">Logotipos e identidade</Link>.</p>
     <Subtitle>Terminal de vendas</Subtitle>
@@ -499,19 +507,26 @@ const BRAND_SLOTS: { kind: 'LOGO' | 'PDV_LOGO' | 'RECEIPT_LOGO' | 'FISCAL_LOGO';
   { kind: 'FISCAL_LOGO', title: 'Logo da nota fiscal', hint: 'Aparece no DANFE e nas representações impressas de NFC-e/NF-e.' },
 ];
 
-// Uploads, previews, replaces and removes the establishment logos (each kind is isolated per tenant by the API) and toggles where the logo is shown.
+// Uploads, previews, replaces and removes the establishment logos (each kind is isolated per tenant by the API), picks the global
+// identity and toggles where the logo is shown.
 export function BrandingSection({ value, onChange, disabled }: SectionProps<'branding'>) {
   const [images, setImages] = useState<Partial<Record<string, string>>>({});
   const [present, setPresent] = useState<Partial<Record<string, number | boolean>>>({});
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<{ text: string; ok: boolean } | null>(null);
+  // Name shown next to the identity preview: the establishment trade name from the shared profile (never CNPJ/razão social).
+  const profile = useShellProfile();
+  const tradeNameOfPreview = profile.tradeName ?? '';
   async function loadImages() {
     setMessage(null);
     try {
       const result = await api<{ storeImages?: Partial<Record<string, number>> }>('/settings');
-      const map = result.storeImages ?? {};
+      const map = { ...result.storeImages };
+      // The establishment's own identity logo rides the same endpoint; ask for it only when it exists.
+      if (!map.CUSTOM_LOGO) delete map.CUSTOM_LOGO;
       setPresent(map);
-      const entries = await Promise.all(BRAND_SLOTS.filter(slot => map[slot.kind]).map(async slot => [slot.kind, (await api<{ dataUrl: string }>(`/settings/store-image/${slot.kind}`)).dataUrl] as const));
+      const entries: [string, string][] = await Promise.all(BRAND_SLOTS.filter(slot => map[slot.kind]).map(async slot => [slot.kind, (await api<{ dataUrl: string }>(`/settings/store-image/${slot.kind}`)).dataUrl] as const));
+      if (map.CUSTOM_LOGO) entries.push(['CUSTOM_LOGO', (await api<{ dataUrl: string }>('/settings/store-image/CUSTOM_LOGO')).dataUrl]);
       setImages(Object.fromEntries(entries));
     } catch (e) { setMessage({ text: errorMessage(e, 'Erro ao carregar os logotipos'), ok: false }); }
   }
@@ -525,6 +540,9 @@ export function BrandingSection({ value, onChange, disabled }: SectionProps<'bra
       setImages(current => ({ ...current, [kind]: dataUrl }));
       setPresent(current => ({ ...current, [kind]: Date.now() }));
       setMessage({ text: 'Logotipo salvo.', ok: true });
+      // The shell / PDV / storefront use the uploaded picture immediately when the identity is CUSTOM.
+      clearBrandLogoCache();
+      void refreshShellProfile();
     } catch (e) { setMessage({ text: errorMessage(e, 'Erro ao enviar o logotipo'), ok: false }); } finally { setBusy(null); }
   }
   async function remove(kind: string) {
@@ -534,9 +552,34 @@ export function BrandingSection({ value, onChange, disabled }: SectionProps<'bra
       setImages(current => ({ ...current, [kind]: undefined }));
       setPresent(current => ({ ...current, [kind]: 0 }));
       setMessage({ text: 'Logotipo removido.', ok: true });
+      clearBrandLogoCache();
+      void refreshShellProfile();
     } catch (e) { setMessage({ text: errorMessage(e, 'Erro ao remover o logotipo'), ok: false }); } finally { setBusy(null); }
   }
   return <div>
+    <Subtitle>Identidade visual global</Subtitle>
+    <p className="text-xs text-slate-500">Escolha a marca que representa o sistema inteiro deste estabelecimento: cabeçalho, menu lateral, PDV, cupons, notas, cardápio e links. A pré-visualização mostra como ficará.</p>
+    <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      {BRAND_IDENTITY_LIBRARY.map(option => {
+        const selected = value.identity === option.key;
+        return <button key={option.key} type="button" disabled={disabled} aria-pressed={selected} onClick={() => onChange({ identity: option.key })}
+          className={`flex flex-col items-center gap-2 rounded-xl border p-4 text-center transition ${selected ? 'border-amber-500 bg-amber-50 ring-2 ring-amber-500/40' : 'border-slate-200 hover:border-amber-400'}`}>
+          <span className="flex h-16 items-center justify-center text-amber-600">
+            <BrandMark identity={option.key} customUrl={option.key === 'CUSTOM' ? (images.CUSTOM_LOGO ?? images.LOGO ?? null) : null} variant="mark" className="h-12 w-auto" />
+          </span>
+          <span className="text-sm font-semibold text-slate-800">{option.label}</span>
+          <span className="text-[11px] leading-4 text-slate-500">{option.hint}</span>
+          {selected && <span className="text-[11px] font-semibold text-amber-700">Selecionado</span>}
+        </button>;
+      })}
+    </div>
+    <div className="mt-3 flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 p-3">
+      <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Pré-visualização</span>
+      <span className="flex h-12 items-center gap-2 rounded-lg px-3" style={{ background: '#0b0b0c', color: '#f5f5f5' }}>
+        <BrandMark identity={value.identity} customUrl={images.CUSTOM_LOGO ?? images.LOGO ?? null} variant="full" className="h-9 w-auto" />
+        <span className="text-sm font-semibold" style={{ color: '#f5f5f5' }}>{tradeNameOfPreview || 'Estabelecimento'}</span>
+      </span>
+    </div>
     <Subtitle>Onde o logotipo aparece</Subtitle>
     <div className="grid gap-3 sm:grid-cols-2">
       <Toggle label="PDV" hint="Cabeçalho e área de identidade do novo PDV (quando a identidade for a logo)." checked={value.logoOnPdv} disabled={disabled} onChange={logoOnPdv => onChange({ logoOnPdv })} />
@@ -548,6 +591,19 @@ export function BrandingSection({ value, onChange, disabled }: SectionProps<'bra
     </div>
     <Subtitle>Imagens dos logotipos</Subtitle>
     <div className="grid gap-5 sm:grid-cols-2">
+      <div className="rounded-xl border border-slate-200 p-4">
+        <p className="text-sm font-semibold text-slate-800">Logo do estabelecimento (identidade própria)</p>
+        <div className="mt-2 flex h-32 items-center justify-center overflow-hidden rounded-xl border border-dashed border-slate-300 bg-[linear-gradient(45deg,#f1f5f9_25%,transparent_25%,transparent_75%,#f1f5f9_75%),linear-gradient(45deg,#f1f5f9_25%,transparent_25%,transparent_75%,#f1f5f9_75%)] bg-[length:16px_16px] bg-[position:0_0,8px_8px]">
+          {/* eslint-disable-next-line @next/next/no-img-element -- preview of the uploaded data URL */}
+          {images.CUSTOM_LOGO ? <img src={images.CUSTOM_LOGO} alt="Logo do estabelecimento" className="h-full w-full object-contain p-2" /> : <span className="px-3 text-center text-xs text-slate-500">{present.CUSTOM_LOGO ? 'Carregando imagem…' : 'Sem imagem'}</span>}
+        </div>
+        <div className="mt-2 flex flex-wrap gap-2">
+          <label className={`${secondaryButtonClass} cursor-pointer ${disabled || busy !== null ? 'pointer-events-none opacity-50' : ''}`}>{busy === 'CUSTOM_LOGO' ? 'Enviando…' : images.CUSTOM_LOGO ? 'Substituir' : 'Enviar imagem'}<input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" disabled={disabled || busy !== null} onChange={event => { void choose('CUSTOM_LOGO', event.target.files?.[0]); event.target.value = ''; }} /></label>
+          {images.CUSTOM_LOGO && <button type="button" className={secondaryButtonClass} disabled={disabled || busy !== null} onClick={() => void remove('CUSTOM_LOGO')}>Remover</button>}
+          <button type="button" className={secondaryButtonClass} disabled={disabled} onClick={() => onChange({ identity: 'CROWN' })}>Restaurar identidade padrão</button>
+        </div>
+        <p className="mt-1 text-xs text-slate-500">Usada quando a identidade “Logo do estabelecimento” está selecionada. A proporção é preservada; PNG, JPEG ou WebP até 300 KB.</p>
+      </div>
       {BRAND_SLOTS.map(slot => <div key={slot.kind} className="rounded-xl border border-slate-200 p-4">
         <p className="text-sm font-semibold text-slate-800">{slot.title}</p>
         <div className="mt-2 flex h-32 items-center justify-center overflow-hidden rounded-xl border border-dashed border-slate-300 bg-[linear-gradient(45deg,#f1f5f9_25%,transparent_25%,transparent_75%,#f1f5f9_75%),linear-gradient(45deg,#f1f5f9_25%,transparent_25%,transparent_75%,#f1f5f9_75%)] bg-[length:16px_16px] bg-[position:0_0,8px_8px]">

@@ -87,14 +87,17 @@ export const SETTINGS_SECTIONS = {
     // Order of the categories on the menu (category ids, first to last); categories not listed follow in alphabetical order.
     categoryOrder: z.array(z.string().uuid()).max(200).default([]),
   }),
-  // Where the restaurant logo shows up. Each placement can be turned off on its own; the PDV can also keep the RM robot mascot instead of the logo.
+  // Where the restaurant logo shows up. Each placement can be turned off on its own; `identity` picks the visual identity used across the system
+  // (CROWN: current RM crown, CHEF: the original chef-hat logo, ROBOT: the RM robot, CUSTOM: the establishment's own uploaded logo).
   branding: z.object({
+    identity: z.enum(['CROWN', 'CHEF', 'ROBOT', 'CUSTOM']).default('CROWN'),
     logoOnPdv: z.boolean().default(true), logoOnReceipt: z.boolean().default(true), logoOnFiscal: z.boolean().default(true),
     logoOnStore: z.boolean().default(true), logoOnMenu: z.boolean().default(true), logoOnLink: z.boolean().default(true),
   }),
   pdv: z.object({
     // CLASSIC keeps the original PDV screen; PREMIUM loads the Black Gold layout. Both share the same sales engine and data.
-    model: z.enum(['CLASSIC', 'PREMIUM']).default('CLASSIC'), identity: z.enum(['ROBOT', 'LOGO']).default('ROBOT'),
+    // Identity of the PDV header: RM robot, current crown, the original chef hat, or the establishment logo (own upload, falling back to the store logo).
+    model: z.enum(['CLASSIC', 'PREMIUM']).default('CLASSIC'), identity: z.enum(['ROBOT', 'LOGO', 'CROWN', 'CHEF']).default('ROBOT'),
     layout: z.enum(['FOOD', 'RETAIL']).default('FOOD'), side: z.enum(['LEFT', 'RIGHT']).default('LEFT'),
     orderMode: z.boolean().default(true), saleMode: z.boolean().default(true), whatsappNotify: z.boolean().default(true), autoRegisterCustomer: z.boolean().default(true),
     tableControl: z.enum(['TABLES', 'TABS', 'TABLES_AND_TABS', 'TABLES_AND_ORDERS']).default('TABLES_AND_TABS'),
@@ -210,8 +213,16 @@ export const DEFAULT_ORDER_STATUSES = [
   { key: 'COMPLETED', title: 'Finalizado', active: true }, { key: 'CANCELLED', title: 'Cancelado', active: true }, { key: 'REFUSED', title: 'Recusado', active: true },
 ];
 
-export function parseSettings(raw: unknown): TenantSettingsData {
-  const source = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : {};
+const BRANDING_IDENTITIES = ['CROWN', 'CHEF', 'ROBOT', 'CUSTOM'] as const;
+
+// The identity a screen should use, from the stored branding section: a known value or the CROWN default (never trust raw JSON).
+export function brandingIdentityOf(raw: unknown): (typeof BRANDING_IDENTITIES)[number] {
+  const identity = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>).branding : undefined;
+  const value = identity && typeof identity === 'object' ? (identity as Record<string, unknown>).identity : undefined;
+  return BRANDING_IDENTITIES.includes(value as (typeof BRANDING_IDENTITIES)[number]) ? value as (typeof BRANDING_IDENTITIES)[number] : 'CROWN';
+}
+
+export function parseSettings(raw: unknown): TenantSettingsData {  const source = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : {};
   const out: Record<string, unknown> = {};
   for (const [name, schema] of Object.entries(SETTINGS_SECTIONS)) {
     const parsed = schema.safeParse(source[name] ?? {});

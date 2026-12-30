@@ -5,7 +5,8 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { api, isAdminApp, logout, selectedUnit, unitStorageKey, userStorageKey, type ListResponse, type Unit } from '../lib/api';
 import { alwaysVisibleHrefs, flows, hrefAllowed, hrefVisible, menuGroups, moduleIcon, moduleLabel, pathOf, topTabs, type MenuGroup } from '../lib/menu-catalog';
-import { RmLogo } from './rm-logo';
+import { BrandMark } from './brand-mark';
+import { useBrand } from '../lib/use-brand';
 import { headerBrand } from '../lib/tenant-display';
 import { NotificationBell } from './notification-bell';
 import { AlertCenter } from './alert-center';
@@ -66,6 +67,7 @@ export function AppShell({ title, children }: { title: string; children: React.R
   const masterMode = isAdminApp;
   // Shared, cached profile (licensed modules, permitted AI specialists, hidden menu entries, store hours): the menu is built once from the last known data and refined silently, never rebuilt from an empty state.
   const profile = useShellProfile(!masterMode && user !== null && user.role !== 'MASTER_ADMIN');
+  const brandVisual = useBrand();
   const master = masterMode || user?.role === 'MASTER_ADMIN';
   const menuReady = master || profile.ready;
   const aiDomains = profile.aiDomains;
@@ -136,7 +138,7 @@ export function AppShell({ title, children }: { title: string; children: React.R
         <button type="button" className="grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-white/15 text-brand-300 hover:bg-white/10 md:hidden" onClick={() => { setCollapsed(false); setMobileOpen(value => !value); }} aria-label={mobileOpen ? 'Fechar menu' : 'Abrir menu'} aria-expanded={mobileOpen}><MenuIcon /></button>
         <button type="button" className="hidden h-10 w-10 shrink-0 place-items-center rounded-lg border border-white/15 text-brand-300 hover:bg-white/10 md:grid" onClick={() => setCollapsed(value => !value)} aria-label={collapsed ? 'Expandir menu' : 'Recolher menu'} aria-expanded={!collapsed}><MenuIcon /></button>
         <Link href="/dashboard" className="flex min-w-0 shrink-0 items-center gap-2.5 font-semibold" title={brand}>
-          <RmLogo variant="mark" className="h-10 w-11 shrink-0" />
+          <BrandMark identity={brandVisual.identity} customUrl={brandVisual.customUrl} variant="mark" className="h-10 w-11 shrink-0" alt="Marca do estabelecimento" />
           <span className="hidden max-w-36 truncate text-sm min-[420px]:inline sm:max-w-56 lg:max-w-64" data-testid="header-brand">{brand}</span>
         </Link>
         {!masterMode && <HeaderUnitMeta />}
@@ -199,7 +201,7 @@ export function AppShell({ title, children }: { title: string; children: React.R
             {menuReady && visibleGroups.length === 0 && <p className="px-3 py-4 text-xs text-neutral-500">Nenhum item encontrado.</p>}
           </nav>
           {!collapsed && <div className="mt-6 rounded-xl border border-brand-500/40 rm-chrome-card p-4 text-center">
-            <RmLogo className="mx-auto h-16 w-20 text-white" />
+            <BrandMark identity={brandVisual.identity} customUrl={brandVisual.customUrl} variant="full" className="mx-auto h-16 w-20 text-white" alt="Marca do estabelecimento" />
             <p className="mt-1 text-[10px] uppercase tracking-[0.22em] text-neutral-500">Tecnologia que impulsiona seu negócio</p>
             {license && <p className={`mt-3 text-xs ${license.tone}`}>{license.text}</p>}
           </div>}
@@ -219,7 +221,7 @@ export function AppShell({ title, children }: { title: string; children: React.R
             </span>)}
           </nav>)}
           {children}
-          <footer className="mt-8 print:hidden"><div className="rm-gold-line" /><p className="mt-3 flex flex-wrap items-center justify-center gap-x-3 text-center text-xs rm-muted"><RmLogo variant="mark" className="h-6 w-7" /><span>RM Agência de TI · Tecnologia que impulsiona seu negócio</span></p></footer>
+          <footer className="mt-8 print:hidden"><div className="rm-gold-line" /><p className="mt-3 flex flex-wrap items-center justify-center gap-x-3 text-center text-xs rm-muted"><BrandMark identity={brandVisual.identity} customUrl={brandVisual.customUrl} variant="mark" className="h-6 w-7" alt="Marca do estabelecimento" /><span>RM Agência de TI · Tecnologia que impulsiona seu negócio</span></p></footer>
         </main>
       </div>
       {/* Central Global de Atendimento e Alertas: presente em todas as telas autenticadas do RM Restaurant, em qualquer módulo aberto. */}

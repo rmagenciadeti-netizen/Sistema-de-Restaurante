@@ -131,7 +131,7 @@ export async function loadCatalog(db: Db, scope: { tenantId: string; unitId: str
 }
 
 type Company = TenantSettingsData['company'];
-export type RestaurantProfile = { name: string; slug: string; tagline: string; about: string; phone: string; whatsapp: string; address: string; zip: string; logoVersion: number | null; showLogo: boolean; coverVersion: number | null; banners: { kind: (typeof BANNER_KINDS)[number]; version: number }[] };
+export type RestaurantProfile = { name: string; slug: string; tagline: string; about: string; phone: string; whatsapp: string; address: string; zip: string; logoVersion: number | null; showLogo: boolean; identity: 'CROWN' | 'CHEF' | 'ROBOT' | 'CUSTOM'; identityLogoKind: 'CUSTOM_LOGO' | 'LOGO' | null; identityLogoVersion: number | null; coverVersion: number | null; banners: { kind: (typeof BANNER_KINDS)[number]; version: number }[] };
 
 // "Av. Principal, 1234 - Centro - Cidade/UF": only what the restaurant filled in at Configurações › Painel.
 export function formatCompanyAddress(company: Pick<Company, 'address' | 'number' | 'district' | 'city' | 'state'>): string {
@@ -144,11 +144,16 @@ export function formatCompanyAddress(company: Pick<Company, 'address' | 'number'
 export function restaurantProfile(tenant: { name: string; slug: string }, settings: TenantSettingsData, images: { kind: string; updatedAt: Date }[], placement: 'store' | 'menu' = 'store'): RestaurantProfile {
   const { company, store, branding } = settings;
   const placementOn = placement === 'menu' ? branding.logoOnMenu : branding.logoOnStore;
+  // Global identity chosen in Configurações: CROWN (default), CHEF (original chef hat), ROBOT or CUSTOM (own upload).
+  // CUSTOM without any uploaded logo falls back to the crown mark so the storefront header is never empty.
+  const ownLogo = images.find(image => image.kind === 'CUSTOM_LOGO') ?? images.find(image => image.kind === 'LOGO');
+  const identity = branding.identity === 'CUSTOM' ? (ownLogo ? 'CUSTOM' : 'CROWN') : branding.identity;
   return {
     name: company.tradeName.trim() || tenant.name, slug: tenant.slug,
     tagline: store.headline.trim() || company.slogan.trim(), about: store.about.trim(),
     phone: company.phone.trim(), whatsapp: company.whatsapp.trim(), address: formatCompanyAddress(company), zip: company.zip.trim(),
     logoVersion: images.find(image => image.kind === 'LOGO')?.updatedAt.getTime() ?? null, showLogo: placementOn && branding.logoOnLink,
+    identity, identityLogoKind: ownLogo ? ownLogo.kind as 'CUSTOM_LOGO' | 'LOGO' : null, identityLogoVersion: ownLogo?.updatedAt.getTime() ?? null,
     coverVersion: images.find(image => image.kind === 'COVER')?.updatedAt.getTime() ?? null, banners: bannersOf(images),
   };
 }

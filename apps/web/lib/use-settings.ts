@@ -7,7 +7,7 @@ import { saveErrorMessage } from './settings-helpers';
 import { useAccess } from './use-access';
 import type { SettingsResponse, SettingsSectionName, TenantSettings } from './settings';
 import { useAutoLoad } from './use-auto-load';
-import { patchShellCompany } from './shell-profile';
+import { patchShellCompany, refreshShellProfile } from './shell-profile';
 
 export type Notice = { text: string; kind: 'error' | 'success' };
 
@@ -43,6 +43,8 @@ export function useSettings() {
       setDraft(current => (current ? { ...current, [section]: result.value } : current));
       // Nome fantasia alterado em "Dados da empresa": o cabeçalho (RM + nome fantasia) atualiza sem recarregar a página.
       if (section === 'company') patchShellCompany(result.value as { tradeName?: string | null; legalName?: string | null; document?: string | null });
+      // Identidade visual alterada em "Logotipos e identidade": cabeçalho, menu e telas trocam a marca na hora.
+      if (section === 'branding') void refreshShellProfile();
       setNotice({ text: successText, kind: 'success' });
       return true;
     } catch (e) { setNotice({ text: saveErrorMessage(e, 'Erro ao salvar'), kind: 'error' }); return false; } finally { setSaving(false); }

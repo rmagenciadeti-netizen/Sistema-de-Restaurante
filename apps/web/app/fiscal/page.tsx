@@ -55,7 +55,7 @@ export default function FiscalPage() {
     let active = true;
     api<SettingsResponse>('/settings').then(async result => {
       if (!brandPlacementOn(result.settings.branding, 'FISCAL')) return;
-      const kind = brandLogoKind('FISCAL', result.storeImages);
+      const kind = brandLogoKind('FISCAL', result.storeImages, result.settings.branding.identity);
       if (!kind) return;
       const image = await api<{ dataUrl: string }>(`/settings/store-image/${kind}`);
       if (active) setFiscalLogoUrl(image.dataUrl);

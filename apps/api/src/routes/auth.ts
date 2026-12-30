@@ -13,6 +13,7 @@ import { emailProviders } from '../lib/providers';
 import { clientKindOf } from '../lib/client-kind';
 import { signAccessToken, signScopedToken, verifyScopedToken, requireAuth, devMfaDisabled } from '../middleware/auth';
 import { accessSummary } from '../lib/access/summary';
+import { brandingIdentityOf } from '../lib/settings';
 import { groupOfUser, snapshotOf } from '../lib/access/resolve';
 import { clearSessionCookies, SESSION_MAX_AGE_SECONDS, setSessionCookies } from '../lib/session-cookie';
 
@@ -258,6 +259,15 @@ authRoutes.post('/change-password', requireAuth, async (req, res, next) => {
 authRoutes.get('/me', requireAuth, async (req, res, next) => {
   try {
     const user = await prisma.user.findUnique({ where: { id: req.auth!.userId }, select: { id: true, name: true, email: true, role: true, tenantId: true, unitId: true, mustChangePassword: true, lastAccessAt: true, permissionGroupId: true, tenant: { select: { name: true, slug: true, license: { select: { status: true, validUntil: true } } } } } });
+    // Visual identity for every screen (lib/settings.ts branding.identity) + whether the establishment has its own uploaded logo.
+    let brand: { identity: 'CROWN' | 'CHEF' | 'ROBOT' | 'CUSTOM'; hasCustomLogo: boolean } | null = null;
+    if (user?.tenantId) {
+      const [row, customCount] = await Promise.all([
+        prisma.tenantSettings.findUnique({ where: { tenantId: user.tenantId }, select: { settings: true } }),
+        prisma.storeImage.count({ where: { tenantId: user.tenantId, kind: { in: ['CUSTOM_LOGO', 'LOGO'] } } }),
+      ]);
+      brand = { identity: brandingIdentityOf(row?.settings), hasCustomLogo: customCount > 0 };
+    }
     // Frontend hint only (menus); the API enforces modules on every request. null = tenant without a license row, i.e. unrestricted.
     let enabledModules: string[] | null = null;
     if (user?.tenantId && user.tenant?.license) {
@@ -269,7 +279,7 @@ authRoutes.get('/me', requireAuth, async (req, res, next) => {
     let access: ReturnType<typeof accessSummary> | null = null;
     if (user?.tenantId && req.auth!.access) { const { permissionGroupId, ...rest } = user; access = accessSummary(req.auth!.access, groupOfUser(await snapshotOf(user.tenantId), { role: rest.role, permissionGroupId })); }
     const { permissionGroupId: _group, ...visible } = user ?? ({} as NonNullable<typeof user>);
-    return res.json({ user: user && { ...visible, enabledModules, access } });
+    return res.json({ user: user && { ...visible, brand, enabledModules, access } });
   }
   catch (error) { return next(error); }
 });
