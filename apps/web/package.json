@@ -6,6 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
+    "test": "node --import tsx --test --test-force-exit $(find app components lib -type f -name '*.test.mjs' | sort)",
     "lint": "eslint ."
   },
   "dependencies": {
