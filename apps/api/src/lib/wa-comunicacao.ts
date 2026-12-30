@@ -37,7 +37,7 @@ export async function enqueueCampaignMessage(db: Db, args: { tenantId: string; c
         toPhone: args.phone,
         template: 'free_text',
         dedupKey: `campaign:${args.campaignId}:${digits}`,
-        payload: { text: renderCampaignBody(args.body, args.customerName ?? null, args.vars ?? {}) },
+        payload: { text: renderCampaignBody(args.body, args.customerName ?? null, args.vars ?? {}), recipientName: args.customerName ?? null, campaignId: args.campaignId },
       },
       select: { id: true },
     });
@@ -391,7 +391,7 @@ export async function runBirthdaySends(db: PrismaClient, tenantId: string, timeZ
     });
     const dedupKey = config.frequency === 'ONCE' ? `birthday:once:${digits}` : `birthday:${targetDay}:${digits}`;
     try {
-      await db.whatsappMessage.create({ data: { tenantId, toPhone: customer.phone, template: 'free_text', dedupKey, payload: { text: body } } });
+      await db.whatsappMessage.create({ data: { tenantId, toPhone: customer.phone, template: 'free_text', dedupKey, payload: { text: body, recipientName: customer.name ?? null } } });
       queued += 1;
     } catch (error) { if (!(error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002')) throw error; }
   }
@@ -482,7 +482,7 @@ export async function deliverReport(db: PrismaClient, tenantId: string, unitId: 
     if (digits.length < 10) continue;
     const text = await buildReportText(db, tenantId, recipient.unitId ?? unitId, kind, settings.hours.timezone);
     try {
-      await db.whatsappMessage.create({ data: { tenantId, toPhone: recipient.phone, template: 'free_text', dedupKey: `rsched:${slot}:${kind}:${digits}`, payload: { text } } });
+      await db.whatsappMessage.create({ data: { tenantId, toPhone: recipient.phone, template: 'free_text', dedupKey: `rsched:${slot}:${kind}:${digits}`, payload: { text, recipientName: recipient.name ?? null } } });
       queued += 1;
     } catch (error) { if (!(error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002')) throw error; }
   }

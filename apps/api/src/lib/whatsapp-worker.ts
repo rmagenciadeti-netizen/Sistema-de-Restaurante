@@ -2,6 +2,7 @@ import { MessageStatus, PrismaClient } from '@prisma/client';
 import { syncCampaignEventStatus } from './wa-comunicacao';
 import { whatsappProviderFromEnv } from './whatsapp-cloud';
 import { getActiveWhatsappManager } from './whatsapp-sessions';
+import { recordOutboxFailure } from './outbox-control';
 
 export type OutboundMessage = { id: string; tenantId: string; toPhone: string; template: string; payload: unknown };
 // Implemented by a concrete official-provider adapter (e.g. WhatsApp Cloud API). None is bundled: sending requires contract, templates and credentials.
@@ -25,16 +26,19 @@ export async function processWhatsappOutbox(client: PrismaClient, provider: What
   for (const message of batch) {
     try {
       const { providerRef } = await provider.send({ id: message.id, tenantId: message.tenantId, toPhone: message.toPhone, template: message.template, payload: message.payload });
-      await client.whatsappMessage.update({ where: { id: message.id }, data: { status: MessageStatus.SENT, providerRef, sentAt: new Date() } });
+      const now = new Date();
+      const wasRecovered = (message.attempts ?? 0) > 0 || Boolean(message.error) || Boolean(message.errorCode);
+      await client.whatsappMessage.update({ where: { id: message.id }, data: { status: MessageStatus.SENT, providerRef, sentAt: now, error: null, errorCode: null, nextAttemptAt: null, lastAttemptAt: now, recoveredAt: wasRecovered ? (message.recoveredAt ?? now) : message.recoveredAt ?? null } });
       await syncConversationMessage(client, message, { status: 'SENT', externalId: providerRef });
       await syncCampaignEventStatus(client, message, 'SENT');
       sent++;
     } catch (error) {
-      failed++;
       const reason = (error instanceof Error ? error.message : 'SEND_FAILED').slice(0, 500);
-      await client.whatsappMessage.update({ where: { id: message.id }, data: { status: MessageStatus.FAILED, error: reason } });
-      await syncConversationMessage(client, message, { status: 'FAILED', error: reason.slice(0, 300) });
-      await syncCampaignEventStatus(client, message, 'FAILED', reason);
+      const outcome = await recordOutboxFailure(client, message, reason);
+      if (outcome.status === 'FAILED') {
+        failed++;
+        await syncConversationMessage(client, message, { status: 'FAILED', error: outcome.info.message.slice(0, 300) });
+      }
     }
   }
   return { sent, failed, skipped: false as const };
@@ -43,6 +47,7 @@ export async function processWhatsappOutbox(client: PrismaClient, provider: What
 // Sends the tenant's queued messages right now (manual "Enviar"/"Testar" buttons): the QR session manager when the number is connected in this
 // process, otherwise the official cloud provider. Returns what really happened, never just "queued".
 export async function dispatchOutboxNow(client: PrismaClient, tenantId: string): Promise<{ sent: number; failed: number; pending: number; channel: 'qr' | 'cloud' | 'none' }> {
+  // detect the tenant's channel even when there is nothing to do: the UI uses it to say whether WhatsApp is connected
   const manager = getActiveWhatsappManager();
   let sent = 0; let failed = 0; let channel: 'qr' | 'cloud' | 'none' = 'none';
   if (manager?.canSend(tenantId)) {

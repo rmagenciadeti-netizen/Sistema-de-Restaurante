@@ -7,6 +7,7 @@ import { readWorkerHealth } from '../lib/worker-health';
 import { DOMAINS, domainPermission } from '../lib/ai/domains';
 import { buildAlerts, certificateAlerts, classifyFiscalFailures, completeTrend, fiscalConfigAlerts, numberingAlerts, pendingGroups, percentChange, sortAlerts, safeSection, type DegradedSection, type CCAlert } from '../lib/command-center';
 import { RM_CONNECT_PARTNERS } from '../lib/marketplace-provider-config';
+import { describeDeliveryError } from '../lib/delivery-errors';
 
 // RM Central de Comando — the consolidation endpoints of the mega dashboard. Every number comes from the module
 // that owns the data (orders, financial, banking, inventory, fiscal, integrations, worker) — this router only
@@ -133,9 +134,11 @@ commandCenterRoutes.get('/comunicacao', async (req, res, next) => {
     const now = new Date();
     const from = new Date(now.getTime() - days * 86_400_000);
     const scope = { tenantId, createdAt: { gte: from, lte: now } };
-    const [byStatus, failures, automationSchedules, session] = await Promise.all([
+    const [byStatus, failures, failedByCode, unsentCampaigns, automationSchedules, session] = await Promise.all([
       prisma.whatsappMessage.groupBy({ by: ['status'], where: scope, _count: { _all: true } }),
-      prisma.whatsappMessage.findMany({ where: { ...scope, status: 'FAILED' }, orderBy: { createdAt: 'desc' }, take: 15, select: { id: true, toPhone: true, template: true, error: true, dedupKey: true, createdAt: true, sentAt: true } }),
+      prisma.whatsappMessage.findMany({ where: { ...scope, status: 'FAILED' }, orderBy: { createdAt: 'desc' }, take: 15, select: { id: true, toPhone: true, template: true, error: true, errorCode: true, dedupKey: true, createdAt: true, sentAt: true, attempts: true, lastAttemptAt: true } }),
+      prisma.whatsappMessage.groupBy({ by: ['errorCode', 'error'], where: { ...scope, status: 'FAILED' }, _count: { _all: true } }),
+      prisma.whatsappMessage.findMany({ where: { tenantId, status: 'FAILED', dedupKey: { startsWith: 'campaign:' } }, select: { dedupKey: true }, take: 2000 }),
       prisma.reportSchedule.findMany({ where: { tenantId, active: true }, select: { id: true, kind: true, frequency: true, timeOfDay: true, weekdays: true, active: true, lastRunAt: true, lastResult: true, updatedAt: true } }),
       prisma.whatsappSession.findUnique({ where: { tenantId }, select: { status: true, desired: true, phone: true, lastError: true, heartbeatAt: true } }),
     ]);
@@ -161,14 +164,31 @@ commandCenterRoutes.get('/comunicacao', async (req, res, next) => {
       if (row.status === 'SENT') bucket.sent += 1; else if (row.status === 'FAILED') bucket.failed += 1; else bucket.queued += 1;
       moduleRows.set(key, bucket);
     }
+    let recoverable = 0; let permanent = 0; let expired = 0;
+    for (const row of failedByCode) {
+      const info = describeDeliveryError(row.errorCode ?? row.error);
+      const count = row._count._all;
+      if (info.code === 'EXPIRED') expired += count;
+      if (info.recoverable) recoverable += count; else permanent += count;
+    }
+    const campaignIds = new Set<string>();
+    for (const row of unsentCampaigns) { const match = row.dedupKey?.match(/^campaign:([^:]+):/); if (match) campaignIds.add(match[1]); }
+    const disconnectedWarning = describeDeliveryError('DISCONNECTED').message;
+    const sessionInfo = session
+      ? { status: session.status, desired: session.desired, phone: session.phone, lastError: session.lastError, heartbeatAt: session.heartbeatAt?.toISOString() ?? null, disconnected: session.status !== 'CONNECTED', warning: session.status !== 'CONNECTED' ? disconnectedWarning : null }
+      : { status: 'DISCONNECTED', disconnected: true, warning: disconnectedWarning };
     return res.json({
       generatedAt: now.toISOString(),
       window: { days, from: from.toISOString(), through: now.toISOString() },
-      totals: { total: statusRows.length, queued: counts('QUEUED'), sent: counts('SENT'), failed: counts('FAILED'), reports: statusRows.filter(row => moduleOf(row.template) === 'Relatórios programados').length, scheduled: automationSchedules.length },
+      totals: { total: statusRows.length, queued: counts('QUEUED'), sent: counts('SENT'), failed: counts('FAILED'), unsent: recoverable, permanentFailed: permanent, expired, reports: statusRows.filter(row => moduleOf(row.template) === 'Relatórios programados').length, scheduled: automationSchedules.length },
       automations: automationSchedules.map(row => ({ id: row.id, kind: row.kind, frequency: row.frequency, timeOfDay: row.timeOfDay, weekdays: row.weekdays, active: row.active, lastRunAt: row.lastRunAt?.toISOString() ?? null, lastResult: row.lastResult, updatedAt: row.updatedAt.toISOString() })),
       byModule: [...moduleRows.values()].sort((a, b) => b.total - a.total),
-      failures: failures.map(row => ({ id: row.id, to: row.toPhone, template: row.template, error: row.error, at: row.createdAt.toISOString() })),
-      session: session ? { status: session.status, desired: session.desired, phone: session.phone, lastError: session.lastError, heartbeatAt: session.heartbeatAt?.toISOString() ?? null } : null,
+      failures: failures.map(row => {
+        const info = describeDeliveryError(row.errorCode ?? row.error);
+        return { id: row.id, to: row.toPhone, template: row.template, error: row.error, errorCode: info.code, reason: info.message, guidance: info.guidance, recoverable: info.recoverable, attempts: row.attempts, at: (row.lastAttemptAt ?? row.createdAt).toISOString() };
+      }),
+      campaignsWithUnsent: campaignIds.size,
+      session: sessionInfo,
     });
   } catch (error) { return next(error); }
 });

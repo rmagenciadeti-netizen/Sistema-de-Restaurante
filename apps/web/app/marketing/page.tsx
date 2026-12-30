@@ -5,6 +5,7 @@ import { api, errorMessage, formatDateTime, ListResponse } from '../../lib/api';
 import { useAutoLoad } from '../../lib/use-auto-load';
 import { AppShell, buttonClass, Field, Notice, panelClass, secondaryButtonClass, Select } from '../../components/app-shell';
 import { BirthdaysPanel } from '../../components/birthdays-panel';
+import { UnsentMessagesPanel } from '../../components/unsent-messages-panel';
 
 type Campaign = {
   id: string; name: string; body: string; status: string; frequency: string; scheduledFor: string | null; endsAt: string | null;
@@ -51,7 +52,7 @@ type FormState = AudienceFields & {
   name: string; body: string; scheduledFor: string; endsAt: string; frequency: string;
   messagesPerDay: string; sendTimes: string; weekdays: number[]; intervalMinutes: string;
 };
-type Tab = 'overview' | 'promotions' | 'campaigns' | 'templates' | 'audience' | 'calendar' | 'results' | 'birthdays';
+type Tab = 'overview' | 'promotions' | 'campaigns' | 'templates' | 'audience' | 'calendar' | 'results' | 'birthdays' | 'unsent';
 
 const DEFAULT_PROMO_BODY = 'Olá, {{nome}}! 🎉\n\nHoje temos uma oferta especial no {{estabelecimento}}!\n\n{{produtos}}\n\nAproveite enquanto estiver disponível!\nFaça seu pedido: {{link_pedido}}\n\n{{estabelecimento}}';
 const WEEKDAY_LABELS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
@@ -325,6 +326,7 @@ export default function MarketingPage() {
     { key: 'calendar', label: 'Calendário' },
     { key: 'results', label: 'Resultados e histórico' },
     { key: 'birthdays', label: 'Aniversariantes' },
+    { key: 'unsent', label: 'Não enviadas' },
   ];
 
   return (
@@ -684,6 +686,7 @@ export default function MarketingPage() {
       </section>}
 
       {tab === 'birthdays' && <section className="mb-6"><BirthdaysPanel /></section>}
+      {tab === 'unsent' && <UnsentMessagesPanel />}
     </AppShell>
   );
 }

@@ -43,8 +43,12 @@ export const markOutboundFailed = (db: Prisma.TransactionClient | PrismaClient, 
   db.whatsappChatMessage.updateMany({ where: { id, tenantId, status: 'QUEUED' }, data: { status: 'FAILED', error: error.slice(0, 300) } });
 // What the customer's phone reports about a message this system sent: it only ever moves forward (sent → delivered → read).
 const BEFORE: Record<'DELIVERED' | 'READ', string[]> = { DELIVERED: ['QUEUED', 'SENT'], READ: ['QUEUED', 'SENT', 'DELIVERED'] };
-export const applyDeliveryStatus = (db: PrismaClient, tenantId: string, externalId: string, status: 'DELIVERED' | 'READ') =>
-  db.whatsappChatMessage.updateMany({ where: { tenantId, direction: 'OUT', externalId, OR: [{ status: { in: BEFORE[status] } }, { status: null }] }, data: { status, error: null } });
+export const applyDeliveryStatus = async (db: PrismaClient, tenantId: string, externalId: string, status: 'DELIVERED' | 'READ') => {
+  const result = await db.whatsappChatMessage.updateMany({ where: { tenantId, direction: 'OUT', externalId, OR: [{ status: { in: BEFORE[status] } }, { status: null }] }, data: { status, error: null } });
+  // The provider confirmed receipt: the outbox message of the same send is now "entregue" (never guessed from SENT).
+  await db.whatsappMessage.updateMany({ where: { tenantId, providerRef: externalId, status: 'SENT', deliveredAt: null }, data: { deliveredAt: new Date() } }).catch(() => undefined);
+  return result;
+};
 // The customer message has been dealt with: answered, or nothing was due. Until then a restart or an error will bring it back.
 export const markInboundProcessed = (db: Prisma.TransactionClient | PrismaClient, tenantId: string, rowId: string) => db.whatsappChatMessage.updateMany({ where: { id: rowId, tenantId, processedAt: null }, data: { processedAt: new Date() } });
 
