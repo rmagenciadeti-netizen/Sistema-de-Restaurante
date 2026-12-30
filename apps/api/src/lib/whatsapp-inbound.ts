@@ -1,5 +1,6 @@
 import { Prisma, PrismaClient } from '@prisma/client';
 import { loadSettings } from './settings';
+import { tenantAllowsModule } from './licensing';
 import { loadBotEnv } from './whatsapp-bot';
 import { botStateSchema, respond, type BotState } from './whatsapp-router';
 import { agentGate, loadMemory, runConversationTurn } from './whatsapp-agent';
@@ -132,7 +133,9 @@ export async function answerInbound(db: PrismaClient, input: InboundInput, store
   // with the same tools and memory, so free-text ordering keeps working and the customer never falls back into a numbered menu. The classic bot below only answers
   // what the local seller delegates explicitly (hours, store address, promotions, reservations, order status, knowledge base, opt-in/out...).
   const classicCommand = CLASSIC_COMMAND.test(normalized) || (conversation.optOut && /^(voltar|iniciar|retomar)$/.test(normalized));
-  if (!classicCommand && settings.whatsapp.agent.enabled) {
+  // RM Vendedor IA is a licensed branch (wa-seller): without it the classic bot keeps answering, never the seller.
+  const sellerAllowed = classicCommand ? false : await tenantAllowsModule(db, input.tenantId, 'wa-seller');
+  if (!classicCommand && settings.whatsapp.agent.enabled && sellerAllowed) {
     // Deterministic seller: same ToolContext contract as the AI agent, same persistent memory, every action logged.
     const useLocalSeller = async (): Promise<InboundOutcome | null> => {
       const turn = await runLocalSeller({

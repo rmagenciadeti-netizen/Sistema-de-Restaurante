@@ -1,4 +1,4 @@
-import { LicenseStatus } from '@prisma/client';
+import { LicenseStatus, type Prisma, type PrismaClient } from '@prisma/client';
 
 // Modules sold individually. Anything not listed in ROUTE_MODULES (auth, units, users, dashboard, audit, catalog, products, customers) is core.
 export const MODULE_CATALOG = [
@@ -123,4 +123,17 @@ export function moduleDeniedAny(required: ModuleKey[], auth: { modules?: string[
   if (!auth.modules || required.some(key => auth.modules!.includes(key))) return null;
   const names = required.map(key => MODULE_CATALOG.find(item => item.key === key)?.name ?? key).join(' ou ');
   return `Módulo não contratado: ${names}. Solicite a contratação ao suporte.`;
+}
+
+// Gate for work that runs outside a request (order notices, WhatsApp seller replies, outbox): tenants without a
+// license row stay unrestricted and a submodule follows the same effectiveModules rule as the in-request guard
+// (inherits from the parent, suspended when its own row is blocked or the catalog blocks it).
+export async function tenantAllowsModule(db: PrismaClient | Prisma.TransactionClient, tenantId: string, required: ModuleKey, now = new Date()): Promise<boolean> {
+  const tenant = await db.tenant.findUnique({
+    where: { id: tenantId },
+    select: { license: { select: { status: true } }, modules: { select: { moduleKey: true, blocked: true, startsAt: true, endsAt: true } } },
+  });
+  if (!tenant || !tenant.license) return true;
+  const blocked = await globallyBlockedModules(async () => (await db.saaSModule.findMany({ where: { blocked: true }, select: { key: true } })).map(item => item.key), now.getTime());
+  return effectiveModules(tenant.modules, blocked, now).includes(required);
 }

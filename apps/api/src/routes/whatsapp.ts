@@ -14,6 +14,7 @@ import { telemetrySnapshot } from '../lib/whatsapp-agent/telemetry';
 import { AUTO_MESSAGES, autoMessageDef } from '../lib/whatsapp-messages';
 import { loadBotEnv } from '../lib/whatsapp-bot';
 import { botStateSchema, respond } from '../lib/whatsapp-router';
+import { moduleDenied } from '../lib/licensing';
 
 export const whatsappRoutes = Router();
 whatsappRoutes.use(requireAuth, requireTenant, requireRoles(...CASH_ROLES));
@@ -277,6 +278,7 @@ whatsappRoutes.post('/bot/simulate', async (req, res, next) => {
 // ---------------------------------------------------------------------------------------------------------------------
 whatsappRoutes.get('/agent/status', async (req, res, next) => {
   try {
+    const denied = moduleDenied('wa-seller', req.auth); if (denied) return res.status(403).json({ message: denied });
     const tenantId = req.auth!.tenantId!;
     const env = await loadBotEnv(prisma, tenantId);
     const gate = await agentGate(env);
@@ -300,6 +302,7 @@ whatsappRoutes.get('/agent/status', async (req, res, next) => {
 
 whatsappRoutes.post('/agent/simulate', async (req, res, next) => {
   try {
+    const denied = moduleDenied('wa-seller', req.auth); if (denied) return res.status(403).json({ message: denied });
     const parsed = z.object({ text: z.string().trim().min(1).max(1000), session: simulationSessionSchema.optional(), phone: z.string().max(20).optional() }).safeParse(req.body); if (!parsed.success) return res.status(400).json({ message: 'Validation failed', errors: parsed.error.flatten() });
     const tenantId = req.auth!.tenantId!;
     const env = await loadBotEnv(prisma, tenantId);
@@ -311,6 +314,7 @@ whatsappRoutes.post('/agent/simulate', async (req, res, next) => {
 
 whatsappRoutes.get('/agent/actions', async (req, res, next) => {
   try {
+    const denied = moduleDenied('wa-seller', req.auth); if (denied) return res.status(403).json({ message: denied });
     const tenantId = req.auth!.tenantId!;
     const only = req.query.kind === 'ALL' ? {} : { kind: 'WRITE' };
     const conversationId = typeof req.query.conversationId === 'string' ? req.query.conversationId : undefined;

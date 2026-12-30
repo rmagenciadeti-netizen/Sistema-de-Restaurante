@@ -28,6 +28,8 @@ function Chevron({ open }: { open: boolean }) {
   return <svg aria-hidden="true" viewBox="0 0 24 24" className={`h-4 w-4 transition ${open ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" strokeWidth="2"><path d="m6 9 6 6 6-6" /></svg>;
 }
 const MenuIcon = () => <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 6h16M4 12h16M4 18h16" /></svg>;
+// Open sidebar groups are remembered per user so each session keeps the same sections expanded.
+const sidebarGroupsKey = (userId?: string) => `rm_sidebar_open_groups:${userId || 'anon'}`;
 
 function licenseNote(license?: { status: string; validUntil: string | null } | null) {
   if (!license) return null;
@@ -77,6 +79,14 @@ export function AppShell({ title, children }: { title: string; children: React.R
   const [mobileOpen, setMobileOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [openGroups, setOpenGroups] = useState<string[]>(() => isAdminApp ? [] : ['Movimento']);
+  useEffect(() => {
+    if (isAdminApp || !user?.id) return;
+    try {
+      const stored = JSON.parse(localStorage.getItem(sidebarGroupsKey(user.id)) ?? 'null');
+      if (Array.isArray(stored)) setOpenGroups(stored.filter((item): item is string => typeof item === 'string'));
+      else setOpenGroups(['Movimento']);
+    } catch { setOpenGroups(['Movimento']); }
+  }, [user?.id]);
   const [query, setQuery] = useState('');
   const [statusError, setStatusError] = useState('');
   const [search, setSearch] = useState('');
@@ -107,7 +117,13 @@ export function AppShell({ title, children }: { title: string; children: React.R
   const visibleGroups = useMemo(() => needle ? groups.map(group => ({ ...group, items: group.items.filter(item => item.label.toLowerCase().includes(needle)) })).filter(group => group.items.length > 0) : groups, [groups, needle]);
   const activeGroup = groups.find(group => group.items.some(item => pathOf(item.href) === pathname))?.title;
   const expanded = (title: string) => Boolean(needle) || title === activeGroup || openGroups.includes(title);
-  const toggleGroup = (title: string) => setOpenGroups(current => current.includes(title) ? current.filter(item => item !== title) : [...current, title]);
+  const toggleGroup = (title: string) => setOpenGroups(current => {
+    const next = current.includes(title) ? current.filter(item => item !== title) : [...current, title];
+    if (!isAdminApp && user?.id) {
+      try { localStorage.setItem(sidebarGroupsKey(user.id), JSON.stringify(next)); } catch { /* storage unavailable */ }
+    }
+    return next;
+  });
 
   function signOut() {
     resetShellProfile();

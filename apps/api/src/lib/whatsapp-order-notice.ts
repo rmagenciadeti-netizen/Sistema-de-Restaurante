@@ -1,6 +1,7 @@
 import { OrderChannel, Prisma, PrismaClient } from '@prisma/client';
 import { loadSettings, type TenantSettingsData } from './settings';
 import { brl, enqueueAutoMessage, orderLabel, scheduledSuffix } from './whatsapp-auto';
+import { tenantAllowsModule } from './licensing';
 
 type Db = PrismaClient | Prisma.TransactionClient;
 type Vars = Record<string, string | number | null | undefined>;
@@ -64,6 +65,7 @@ export function orderNoticeVars(order: NoticeOrder, settings: Pick<TenantSetting
 // Never sent: for orders that came from a marketplace (it notifies its own customers), nor for orders typed in by staff when the PDV switch "Avisar cliente por WhatsApp" is off.
 // The restaurant's own switches (all messages, each message, customers who asked to stop) are applied by enqueueAutoMessage.
 export async function enqueueOrderNotice(db: Db, key: OrderNoticeKey, ref: { id: string; tenantId: string }): Promise<boolean> {
+  if (!(await tenantAllowsModule(db, ref.tenantId, 'wa-order-notices'))) return false;
   const order = await db.order.findFirst({
     where: { id: ref.id, tenantId: ref.tenantId },
     select: {

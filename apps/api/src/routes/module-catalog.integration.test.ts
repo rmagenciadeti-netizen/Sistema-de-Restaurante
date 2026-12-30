@@ -73,3 +73,160 @@ test('module catalog loads itself from the code and releases modules per company
     assert.notEqual((await call('PUT', `/tenants/${tenant.id}/modules`, adminToken, { modules: MODULE_CATALOG.map(item => item.key) })).status, 200);
   });
 });
+
+test('RM Comunicação 360°: campaigns, birthdays, reports, schedules, licensing and tenant isolation on the migrated database', { skip: !enabled, timeout: 120_000 }, async t => {
+  process.env.JWT_SECRET ??= Buffer.alloc(32, 1).toString('hex');
+  process.env['MFA_' + 'ENCRYPTION_KEY'] ??= Buffer.alloc(32, 6).toString('base64');
+  process.env.DEV_DISABLE_MFA = 'true';
+  const { app } = await import('../index');
+  const { runReportSchedules, syncCampaignEventStatus } = await import('../lib/wa-comunicacao');
+  const { tenantAllowsModule } = await import('../lib/licensing');
+  const { localParts } = await import('../lib/scheduling');
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>(resolve => server.once('listening', resolve));
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/v1`;
+  const call = async (method: string, path: string, token: string, body?: unknown) => {
+    const response = await fetch(base + path, { method, headers: { authorization: `Bearer ${token}`, ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    const text = await response.text();
+    return { status: response.status, body: (() => { try { return JSON.parse(text); } catch { return null; } })() as any };
+  };
+  const id = randomBytes(4).toString('hex');
+  const master = await prisma.user.create({ data: { name: 'Master Com', email: `master-com-${id}@test.local`, passwordHash: 'x', role: UserRole.MASTER_ADMIN } });
+  const masterToken = signAccessToken({ userId: master.id, tenantId: null, unitId: null, role: UserRole.MASTER_ADMIN });
+  const tenantA = await prisma.tenant.create({ data: { name: `Com A ${id}`, slug: `com-a-${id}`, status: 'ACTIVE' } });
+  const tenantB = await prisma.tenant.create({ data: { name: `Com B ${id}`, slug: `com-b-${id}`, status: 'ACTIVE' } });
+  const adminA = await prisma.user.create({ data: { tenantId: tenantA.id, name: 'Admin A', email: `adm-com-a-${id}@test.local`, passwordHash: 'x', role: UserRole.ADMIN } });
+  const adminB = await prisma.user.create({ data: { tenantId: tenantB.id, name: 'Admin B', email: `adm-com-b-${id}@test.local`, passwordHash: 'x', role: UserRole.ADMIN } });
+  const tokenA = signAccessToken({ userId: adminA.id, tenantId: tenantA.id, unitId: null, role: UserRole.ADMIN });
+  const tokenB = signAccessToken({ userId: adminB.id, tenantId: tenantB.id, unitId: null, role: UserRole.ADMIN });
+  const tenants = [tenantA.id, tenantB.id];
+  t.after(async () => {
+    await new Promise<void>(resolve => server.close(() => resolve()));
+    await prisma.whatsappMessage.deleteMany({ where: { tenantId: { in: tenants } } });
+    await prisma.marketingCampaignEvent.deleteMany({ where: { tenantId: { in: tenants } } });
+    await prisma.marketingCampaign.deleteMany({ where: { tenantId: { in: tenants } } });
+    await prisma.reportSchedule.deleteMany({ where: { tenantId: { in: tenants } } });
+    await prisma.reportRecipient.deleteMany({ where: { tenantId: { in: tenants } } });
+    await prisma.whatsappConversation.deleteMany({ where: { tenantId: { in: tenants } } });
+    await prisma.customer.deleteMany({ where: { tenantId: { in: tenants } } });
+    await prisma.tenant.deleteMany({ where: { id: { in: tenants } } });
+    await prisma.auditLog.deleteMany({ where: { actorUserId: { in: [master.id, adminA.id, adminB.id] } } });
+    await prisma.user.deleteMany({ where: { id: { in: [master.id, adminA.id, adminB.id] } } });
+    await prisma.$disconnect();
+  });
+
+  // Tenant A has an ACTIVE license with the WhatsApp parent and the six RM Comunicação branches; tenant B has none (unrestricted).
+  const granted = ['whatsapp', 'wa-seller', 'wa-order-notices', 'wa-marketing', 'wa-campaigns', 'wa-birthdays', 'wa-reports'];
+  const license = async (modules: string[]) => {
+    const result = await call('PUT', `/tenants/${tenantA.id}/license`, masterToken, { status: 'ACTIVE', modules });
+    assert.equal(result.status, 200, JSON.stringify(result.body));
+  };
+  await license(granted);
+
+  await prisma.customer.create({ data: { tenantId: tenantA.id, name: 'Ana Souza', phone: '5511999990001', marketingConsent: true, birthDate: new Date('1990-12-30T00:00:00Z') } });
+  await prisma.customer.create({ data: { tenantId: tenantA.id, name: 'Bruno Lima', phone: '5511999990002', marketingConsent: false, birthDate: new Date('1991-12-30T00:00:00Z') } });
+  await prisma.customer.create({ data: { tenantId: tenantA.id, name: 'Caio Dias', phone: '5511999990003', marketingConsent: true, birthDate: new Date('1992-12-30T00:00:00Z') } });
+  // Caio asked not to receive messages; tenant B has a customer with the same phone (isolation check).
+  await prisma.whatsappConversation.create({ data: { tenantId: tenantA.id, jid: '5511999990003@s.whatsapp.net', phone: '5511999990003', optOut: true } });
+  await prisma.customer.create({ data: { tenantId: tenantB.id, name: 'Outro Tenant', phone: '5511999990001', marketingConsent: true, birthDate: new Date('1990-12-30T00:00:00Z') } });
+
+  let campaignId = '';
+  let recipientId = '';
+  let scheduleId = '';
+
+  await t.test('campaign: scheduled creation, send with opt-out skip, duplicate blocked, event status and isolation', async () => {
+    const created = await call('POST', '/whatsapp/comunicacao/campaigns', tokenA, { name: 'Promo ' + id, body: 'Oi {{nome}}, hoje tem promoção!', scheduledFor: new Date(Date.now() + 3_600_000).toISOString() });
+    assert.equal(created.status, 201, JSON.stringify(created.body));
+    assert.equal(created.body.status, 'SCHEDULED');
+    campaignId = created.body.id;
+    const sent = await call('POST', `/whatsapp/comunicacao/campaigns/${campaignId}/send`, tokenA);
+    assert.equal(sent.status, 200, JSON.stringify(sent.body));
+    assert.deepEqual([sent.body.total, sent.body.queued, sent.body.skipped], [2, 1, 1], 'Ana queued, Caio skipped by opt-out, Bruno without consent out of the audience');
+    const messages = await prisma.whatsappMessage.findMany({ where: { tenantId: tenantA.id, dedupKey: `campaign:${campaignId}:5511999990001` } });
+    assert.equal(messages.length, 1);
+    assert.equal((messages[0].payload as { text?: string }).text, 'Oi Ana Souza, hoje tem promoção!');
+    const events = await prisma.marketingCampaignEvent.findMany({ where: { campaignId, tenantId: tenantA.id } });
+    assert.deepEqual(events.map(event => [event.phone, event.status]).sort(), [['5511999990001', 'QUEUED'], ['5511999990003', 'SKIPPED']]);
+    assert.equal(events.find(event => event.phone === '5511999990001')?.whatsappMessageId, messages[0].id);
+    // Retried send: the outbox dedup key blocks a second message.
+    const again = await call('POST', `/whatsapp/comunicacao/campaigns/${campaignId}/send`, tokenA);
+    assert.equal(again.status, 200);
+    assert.equal(await prisma.whatsappMessage.count({ where: { tenantId: tenantA.id, dedupKey: `campaign:${campaignId}:5511999990001` } }), 1, 'never duplicated');
+    await syncCampaignEventStatus(prisma, messages[0], 'SENT');
+    assert.equal((await prisma.marketingCampaignEvent.findFirstOrThrow({ where: { campaignId, phone: '5511999990001' } })).status, 'SENT');
+    // Tenant B cannot see tenant A's campaign events and its customer with the same phone is untouched.
+    assert.equal((await call('GET', `/whatsapp/comunicacao/campaigns/${campaignId}/events`, tokenB)).body.items.length, 0);
+    assert.equal(await prisma.whatsappMessage.count({ where: { tenantId: tenantB.id } }), 0);
+    assert.equal((await call('POST', `/whatsapp/comunicacao/campaigns/${campaignId}/send`, tokenB)).status, 404);
+  });
+
+  await t.test('birthdays: eligible, opt-out skipped, no consent skipped, once per day', async () => {
+    const first = await call('GET', '/whatsapp/comunicacao/birthdays?when=2026-12-30', tokenA);
+    assert.equal(first.status, 200, JSON.stringify(first.body));
+    assert.equal(first.body.queued, 1, 'only Ana (consent + birthday); Caio opted out; Bruno has no consent');
+    assert.equal(await prisma.whatsappMessage.count({ where: { tenantId: tenantA.id, dedupKey: 'birthday:2026-12-30:5511999990001' } }), 1);
+    const second = await call('GET', '/whatsapp/comunicacao/birthdays?when=2026-12-30', tokenA);
+    assert.equal(second.body.queued, 0, 'same day is never sent twice');
+  });
+
+  await t.test('reports: recipients, tenant-bound schedule, preview, manual send and scheduled slots', async () => {
+    const created = await call('POST', '/whatsapp/comunicacao/reports/recipients', tokenA, { name: 'Dono ' + id, phone: '5511988887777', reports: ['DAILY', 'CASH_CLOSE', 'FINANCIAL', 'HOURLY'] });
+    assert.equal(created.status, 201, JSON.stringify(created.body));
+    recipientId = created.body.id;
+    const foreign = await prisma.reportRecipient.create({ data: { tenantId: tenantB.id, name: 'Dono B', phone: '5511988886666', reports: ['DAILY'] } });
+    const badSchedule = await call('POST', '/whatsapp/comunicacao/reports/schedules', tokenA, { name: 'Cruzado', kind: 'DAILY', timeOfDay: '20:00', recipientIds: [foreign.id] });
+    assert.equal(badSchedule.status, 400, 'a recipient of another establishment is refused');
+    const schedule = await call('POST', '/whatsapp/comunicacao/reports/schedules', tokenA, { name: 'Diário ' + id, kind: 'DAILY', timeOfDay: '20:00', recipientIds: [recipientId] });
+    assert.equal(schedule.status, 201, JSON.stringify(schedule.body));
+    scheduleId = schedule.body.id;
+    assert.equal(schedule.body.frequency, 'DAILY');
+    const changed = await call('PATCH', `/whatsapp/comunicacao/reports/schedules/${scheduleId}`, tokenA, { kind: 'HOURLY', timeOfDay: '00:55' });
+    assert.equal(changed.status, 200);
+    assert.deepEqual([changed.body.kind, changed.body.frequency, changed.body.timeOfDay], ['HOURLY', 'HOURLY', '00:55']);
+    const back = await call('PATCH', `/whatsapp/comunicacao/reports/schedules/${scheduleId}`, tokenA, { kind: 'DAILY', timeOfDay: '20:00' });
+    assert.equal(back.body.frequency, 'DAILY');
+    for (const kind of ['DAILY', 'FINANCIAL', 'CASH_CLOSE', 'HOURLY']) {
+      const preview = await call('GET', `/whatsapp/comunicacao/reports/preview/${kind}`, tokenA);
+      assert.equal(preview.status, 200, kind);
+      assert.ok(preview.body.text.length > 10, kind);
+    }
+    const manual = await call('POST', '/whatsapp/comunicacao/reports/send/DAILY', tokenA);
+    assert.equal(manual.status, 200);
+    assert.equal(manual.body.queued, 1);
+    // 20:00 in São Paulo (23:00 UTC): due once, a later tick in the same day never sends again, next day sends again.
+    const due = await runReportSchedules(prisma, new Date('2026-12-30T23:00:00Z'), [tenantA.id]);
+    assert.equal(due, 1);
+    assert.equal(await runReportSchedules(prisma, new Date('2026-12-30T23:15:00Z'), [tenantA.id]), 0);
+    assert.equal(await prisma.whatsappMessage.count({ where: { tenantId: tenantA.id, dedupKey: `rsched:${scheduleId}:2026-12-30:DAILY:5511988887777` } }), 1);
+    assert.equal(await runReportSchedules(prisma, new Date('2026-12-31T23:00:00Z'), [tenantA.id]), 1, 'next day runs again');
+    // A day of the week left out of weekdays is skipped.
+    const nextDay = new Date('2027-01-01T23:00:00Z'); // 20:00 local on 2027-01-01
+    const tomorrow = localParts(nextDay, 'America/Sao_Paulo').weekday;
+    await call('PATCH', `/whatsapp/comunicacao/reports/schedules/${scheduleId}`, tokenA, { weekdays: [(tomorrow + 1) % 7] });
+    assert.equal(await runReportSchedules(prisma, nextDay, [tenantA.id]), 0, 'weekday not selected');
+    await call('PATCH', `/whatsapp/comunicacao/reports/schedules/${scheduleId}`, tokenA, { weekdays: [] });
+  });
+
+  await t.test('licensing: individual branch, cascade from the parent, unrestricted tenant without license', async () => {
+    await license(['whatsapp', 'wa-birthdays']);
+    assert.equal((await call('GET', '/whatsapp/comunicacao/campaigns', tokenA)).status, 403, 'campaigns blocked');
+    assert.equal((await call('GET', '/whatsapp/comunicacao/reports/recipients', tokenA)).status, 403, 'reports blocked');
+    assert.equal((await call('GET', '/whatsapp/comunicacao/birthdays', tokenA)).status, 200, 'birthdays granted');
+    assert.equal((await call('GET', '/whatsapp/agent/status', tokenA)).status, 403, 'wa-seller blocked');
+    assert.equal(await tenantAllowsModule(prisma, tenantA.id, 'wa-order-notices'), false);
+    await license(['whatsapp']);
+    assert.equal((await call('GET', '/whatsapp/comunicacao/birthdays', tokenA)).status, 403, 'suspended child stays blocked');
+    assert.equal(await tenantAllowsModule(prisma, tenantA.id, 'wa-order-notices'), false);
+    await license(granted);
+    assert.equal((await call('GET', '/whatsapp/comunicacao/campaigns', tokenA)).status, 200);
+    assert.equal((await call('GET', '/whatsapp/comunicacao/reports/recipients', tokenA)).status, 200);
+    assert.equal(await tenantAllowsModule(prisma, tenantA.id, 'wa-order-notices'), true);
+    // Tenant B has no license row: unrestricted, and still isolated from tenant A's data.
+    assert.equal(await tenantAllowsModule(prisma, tenantB.id, 'wa-order-notices'), true);
+    const bCampaigns = await call('GET', '/whatsapp/comunicacao/campaigns', tokenB);
+    assert.equal(bCampaigns.status, 200);
+    assert.equal(bCampaigns.body.items.length, 0, 'tenant B sees none of tenant A campaigns');
+    assert.equal((await call('GET', '/whatsapp/comunicacao/reports/recipients', tokenB)).body.items.length, 1, 'only its own recipient');
+    assert.equal((await call('POST', '/whatsapp/comunicacao/reports/recipients', tokenB, { name: 'X', phone: '5511988885555', reports: ['INVALID'] })).status, 400);
+  });
+});

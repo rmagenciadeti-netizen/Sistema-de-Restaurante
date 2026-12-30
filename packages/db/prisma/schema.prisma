@@ -54,6 +54,7 @@ model Tenant {
   commissionRules        CommissionRule[]
   whatsappAuthKeys       WhatsappAuthKey[]
   marketingCampaigns     MarketingCampaign[]
+  marketingTemplates     MarketingTemplate[]
   reportRecipients       ReportRecipient[]
   reportSchedules        ReportSchedule[]
   commissionClosings     CommissionClosing[]
@@ -2191,18 +2192,40 @@ model MarketingCampaign {
   // Audience: all opted-in customers by default; minOrders keeps the best customers, daysSinceLastOrder wins back the sleepers.
   audienceMinOrders Int?
   audienceDaysSince Int?
-  onlyOptedIn       Boolean                  @default(true)
-  scheduledFor      DateTime?
-  startedAt         DateTime?
-  finishedAt        DateTime?
-  createdByUserId   String?
-  createdAt         DateTime                 @default(now())
-  updatedAt         DateTime                 @updatedAt
-  tenant            Tenant                   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  events            MarketingCampaignEvent[]
+  // Extra segmentation filters: max orders, amount spent range and products the customer must have ordered.
+  audienceMaxOrders    Int?
+  audienceMinSpent     Decimal?                 @db.Decimal(12, 2)
+  audienceMaxSpent     Decimal?                 @db.Decimal(12, 2)
+  audienceProductIds   String[]                 @default([])
+  onlyOptedIn          Boolean                  @default(true)
+  // ONCE sends a single time; DAILY/WEEKLY/MONTHLY reschedule the campaign after each dispatch until endsAt.
+  frequency            String                   @default("ONCE")
+  endsAt               DateTime?
+  scheduledFor         DateTime?
+  startedAt            DateTime?
+  finishedAt           DateTime?
+  createdByUserId      String?
+  createdAt            DateTime                 @default(now())
+  updatedAt            DateTime                 @updatedAt
+  tenant               Tenant                   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  events               MarketingCampaignEvent[]
 
   @@index([tenantId, status])
   @@index([status, scheduledFor])
+}
+
+model MarketingTemplate {
+  id        String   @id @default(uuid())
+  tenantId  String
+  name      String
+  category  String   @default("GERAL")
+  body      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, name])
+  @@index([tenantId])
 }
 
 model MarketingCampaignEvent {
