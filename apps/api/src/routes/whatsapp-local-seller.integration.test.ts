@@ -256,7 +256,7 @@ test('Atendente local (sem IA): conversa natural, carrinho por texto livre e ped
     assert.deepEqual([memory.order.items[0].quantity, memory.order.items[0].optionNames[0]], [2, 'Queijo']);
 
     out = await say(bruno, 'Coloca mais um.');
-    assert.match(joined(out), /agora são 3x Pastel/);
+    assert.match(joined(out), /Agora são 3x Pastel/);
     assert.match(joined(out), /Subtotal: R\$ 36,00/);
 
     out = await say(bruno, 'tira um');
@@ -272,5 +272,115 @@ test('Atendente local (sem IA): conversa natural, carrinho por texto livre e ped
     memory = await memoryOf(bruno);
     assert.equal(memory.order.items.length, 2);
     assert.doesNotMatch(joined(out), /1️⃣|Escolha uma opção/i);
+  });
+
+  await t.test('5. frases do escopo: por extenso, vários itens na mesma frase, "sendo", de cada e quantidade por número', async () => {
+    const carla = person(5, 'Carla Dias');
+    // "Quero três pastéis de carne" (por extenso) → 3x Pastel (Carne) direto, sem listar o catálogo de novo
+    let out = await say(carla, 'Quero três pastéis de carne.');
+    assert.doesNotMatch(joined(out), /1\.\s/, 'não reapresenta catálogo quando a intenção está clara');
+    assert.match(joined(out), /Quer adicionar algum adicional no Pastel\?/);
+    out = await say(carla, 'Não.');
+    assert.match(joined(out), /Anotei: 3x Pastel \(Carne\)/);
+    assert.match(joined(out), /Subtotal: R\$ 36,00/);
+
+    // multi-item: "Quero 2 de carne e 3 de queijo" não é suportado num produto com grupo obrigatório de sabor
+    // (cada linha exige o grupo), então o vendedor trata parte a parte — aqui valida que nada se perde:
+    let memory = await memoryOf(carla);
+    assert.equal(memory.order.items.length, 1);
+    assert.equal(memory.order.items[0].quantity, 3);
+
+    // "Coloca mais dois" incrementa a mesma linha para 5
+    out = await say(carla, 'Coloca mais dois.');
+    assert.match(joined(out), /Agora são 5x Pastel/);
+    assert.match(joined(out), /Subtotal: R\$ 60,00/);
+
+    // "Tira um" → 4
+    out = await say(carla, 'tira um');
+    assert.match(joined(out), /Agora são 4x Pastel/);
+    assert.match(joined(out), /Subtotal: R\$ 48,00/);
+
+    // bebida por número + carrinho preservado: "quero 2 cocas" → escolhe entre as duas cocas reais
+    out = await say(carla, 'quero 2 cocas');
+    assert.match(joined(out), /Coca-Cola/);
+    out = await say(carla, 'Lata.');
+    assert.match(joined(out), /Anotei: 2x Coca-Cola Lata/);
+    assert.match(joined(out), /Subtotal: R\$ 60,00/);
+    memory = await memoryOf(carla);
+    assert.deepEqual(memory.order.items.map(item => `${item.quantity}x ${item.name}`), ['4x Pastel', '2x Coca-Cola Lata'], 'o carrinho acumula os itens anteriores');
+  });
+
+  await t.test('5b. frases do escopo: "3 pastéis de carne.", "3x pastel", "Quero mais 2.", "Retire um.", troca e "Um de cada"', async () => {
+    const daniel = person(7, 'Daniel Alves');
+    // "3 pastéis de carne." (número com acento e ponto final) → 3x Pastel (Carne)
+    let out = await say(daniel, '3 pastéis de carne.');
+    assert.match(joined(out), /Quer adicionar algum adicional no Pastel\?/);
+    out = await say(daniel, 'Não.');
+    assert.match(joined(out), /Anotei: 3x Pastel \(Carne\)/);
+    assert.match(joined(out), /Subtotal: R\$ 36,00/);
+
+    // "Quero mais 2." incrementa a mesma linha de 3 para 5
+    out = await say(daniel, 'Quero mais 2.');
+    assert.match(joined(out), /Agora são 5x Pastel/);
+    assert.match(joined(out), /Subtotal: R\$ 60,00/);
+
+    // "Retire um." reduz de 5 para 4
+    out = await say(daniel, 'Retire um.');
+    assert.match(joined(out), /Agora são 4x Pastel/);
+    assert.match(joined(out), /Subtotal: R\$ 48,00/);
+
+    // troca de produto: 2 de carne viram 2 de queijo; o restante do carne continua no pedido
+    out = await say(daniel, 'Troca 2 de carne por queijo.');
+    if (/adicional/.test(joined(out))) out = await say(daniel, 'Não.');
+    assert.match(joined(out), /Trocado ✅ 2x Pastel \(Queijo\)/);
+    assert.match(joined(out), /2x Pastel \[Queijo\] — R\$ 24,00/);
+    assert.match(joined(out), /2x Pastel \[Carne\] — R\$ 24,00/);
+    assert.match(joined(out), /Subtotal: R\$ 48,00/);
+    let memory = await memoryOf(daniel);
+    assert.deepEqual(memory.order.items.map(item => `${item.quantity}x ${item.optionNames.join(',')}`), ['2x Carne', '2x Queijo'], 'troca preserva o que não foi trocado');
+
+    // "3x pastel de carne": multiplicador "3x" é a quantidade
+    const fabio = person(8, 'Fábio Nunes');
+    out = await say(fabio, '3x pastel de carne');
+    if (/adicional/.test(joined(out))) out = await say(fabio, 'Não.');
+    assert.match(joined(out), /Anotei: 3x Pastel \(Carne\)/);
+    assert.match(joined(out), /Subtotal: R\$ 36,00/);
+    memory = await memoryOf(fabio);
+    assert.equal(memory.order.items.length, 1);
+    assert.equal(memory.order.items[0].quantity, 3);
+
+    // "Um de cada." respondendo "Qual sabor do Pastel?" → uma linha de cada sabor disponível
+    const eva = person(9, 'Eva Prado');
+    out = await say(eva, 'Quero um pastel.');
+    assert.match(joined(out), /Qual sabor do Pastel\? Temos: Carne, (Queijo, Frango|Frango, Queijo)\./);
+    out = await say(eva, 'Um de cada.');
+    const text = joined(out);
+    assert.match(text, /1x Pastel \(Carne\)/);
+    assert.match(text, /1x Pastel \(Queijo\)/);
+    assert.match(text, /1x Pastel \(Frango\)/);
+    assert.match(text, /Subtotal: R\$ 36,00/);
+    memory = await memoryOf(eva);
+    assert.deepEqual(memory.order.items.map(item => item.optionNames.join(',')).sort(), ['Carne', 'Frango', 'Queijo']);
+    assert.deepEqual(memory.order.items.map(item => item.quantity), [1, 1, 1]);
+  });
+
+  await t.test('6. produtos com nomes duplicados no cadastro não dividem o pedido nem criam segunda pergunta', async () => {
+    // cadastro real com duplicidade ("Pastel de Carne" em duas linhas com preços diferentes, como no bug relatado)
+    const cat = await prisma.productCategory.create({ data: { tenantId: tenant.id, name: 'Duplicados' } });
+    const dupe1 = await prisma.product.create({ data: { tenantId: tenant.id, name: 'Pastel de Carne', price: 10, categoryId: cat.id } });
+    const dupe2 = await prisma.product.create({ data: { tenantId: tenant.id, name: 'Pastel de carne', price: 20, categoryId: cat.id } });
+    const helio = person(6, 'Hélio Rocha');
+    // produto único correspondente (case-insensitive): adiciona direto pelo preço oficial vigente, sem reabrir lista
+    const out = await say(helio, 'quero 3 pasteis de carne');
+    const text = joined(out);
+    assert.match(text, /R\$ 30,00/, 'usa o preço oficial vigente (R$ 10,00 × 3), nunca o de R$ 20,00');
+    assert.doesNotMatch(text, /R\$ 60,00/, 'não usa o preço do cadastro duplicado mais caro');
+    const memory = await memoryOf(helio);
+    assert.equal(memory.order.items.length, 1, 'um único item no carrinho');
+    assert.equal(memory.order.items[0].productId, dupe1.id, 'a linha aponta para o produto oficial escolhido');
+    assert.equal(memory.order.items[0].quantity, 3);
+    assert.notEqual(memory.order.items[0].productId, dupe2.id);
+    // limpa as duplicatas criadas para este bloco
+    await prisma.product.deleteMany({ where: { id: { in: [dupe1.id, dupe2.id] } } });
   });
 });

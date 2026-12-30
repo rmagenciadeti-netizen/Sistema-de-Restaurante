@@ -1,5 +1,8 @@
 import type { PrismaClient } from '@prisma/client';
 import { mergeNotes, planIngredientChanges, type IngredientChange } from '../personalization';
+import { isNumberWord, quantityOnly, withoutQuantities } from './numbers';
+import { quantityIn } from './numbers';
+export { quantityIn } from './numbers';
 import { canonical, detectTopics, isGreetingOnly, isNo, isOrderConfirmation, isYes } from '../whatsapp-intents';
 import { renderTemplate } from '../whatsapp-messages';
 import type { BotEnv } from '../whatsapp-bot';
@@ -40,7 +43,6 @@ const brl = (value: number) => `R$ ${value.toFixed(2).replace('.', ',')}`;
 const STOP = new Set(['de', 'do', 'da', 'dos', 'das', 'o', 'a', 'os', 'as', 'um', 'uma', 'uns', 'umas', 'com', 'sem', 'para', 'pra', 'por', 'e', 'no', 'na', 'em', 'se', 'que', 'ou', 'meu', 'minha', 'favor', 'ai', 'ae', 'quero', 'queria', 'gostaria', 'vou', 'vamos', 'tem', 'tens', 'voces', 'vcs', 'ta', 'esta', 'sao', 'eu', 'voce', 'mais', 'so', 'ja', 'agora', 'hoje', 'oi', 'ola', 'bom', 'boa', 'dia', 'tarde', 'noite', 'obrigado', 'obrigada', 'valeu', 'pode', 'poderia', 'me', 'mim', 'traz', 'coloca', 'adiciona', 'manda', 'pedir', 'pedido', 'quanto', 'custa', 'preco', 'valor', 'total', 'subtotal', 'fica', 'deu', 'the', 'isso', 'esse', 'essa', 'este', 'esta', 'outro', 'outra', 've', 'ver']);
 // RM VENDEDOR IA 3.0: Expandido para incluir variações comuns de digitação e gírias
 const SOCIAL_WORDS = new Set(['oi', 'oii', 'oie', 'oia', 'oiee', 'ola', 'olaa', 'oka', 'okaa', 'okai', 'eai', 'eae', 'opa', 'opaa', 'salve', 'fala', 'falaa', 'alo', 'alou', 'hey', 'hello', 'hi', 'bom', 'boa', 'dia', 'tarde', 'noite', 'tudo', 'bem', 'td', 'beleza', 'blz', 'blza', 'show', 'showw', 'top', 'topp', 'certo', 'certinho', 'ok', 'okay', 'oks', 'ta', 'tah', 'como', 'vai', 'voce', 'vc', 'vcs', 'esta', 'tambem', 'tbm', 'tmb', 'e', 'eh', 'ai', 'ae', 'obrigado', 'obrigada', 'obgd', 'obgdo', 'valeu', 'vlw', 'brigado', 'brigada', 'de', 'tranquilo', 'tranquila', 'suave', 'sussa', 'legal', 'joia', 'joinha', 'perfeito', 'combinado', 'entendi', 'entendido', 'aham', 'ahan', 'uhum', 'hum', 'hmm', 'hehe', 'haha', 'rs', 'rsrs', 'entao', 'pois', 'ne', 'neh', 'meu', 'minha', 'amigo', 'amiga', 'brother', 'mano', 'cara']);
-const NUMBER_WORDS: Record<string, number> = { um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10, onze: 11, doze: 12 };
 
 // "Quero X", "gostaria de um X", "me vê um X": the customer is asking for something, even when X is not in the catalog.
 const WISH = /\b(quero|queria|gostaria|vou querer|me ve|me traz|adiciona|coloca|manda|pede|traz|bota|vou de)\b/;
@@ -48,14 +50,13 @@ const WISH = /\b(quero|queria|gostaria|vou querer|me ve|me traz|adiciona|coloca|
 const NOT_A_PRODUCT_WISH = /\b(quero|queria|gostaria)( de| que)? (saber|falar|ver|conhecer|entender|perguntar|tirar|reclamar|agradecer|voces|voce|alguem|ajuda|informacao|informacoes|mudar|trocar|alterar|continuar|receber|trabalhar)\b/;
 // Words that go with a request but never name a product.
 const REQUEST_NOISE = new Set(['mandar', 'enviar', 'fechar', 'finalizar', 'comprar', 'encomendar', 'comer', 'beber', 'tomar', 'querer', 'pessoa', 'pessoas', 'hora', 'horas', 'domingo', 'segunda', 'terca', 'quarta', 'quinta', 'sexta', 'sabado', 'semana', 'por', 'favor', 'urgente', 'rapido', 'depois', 'antes', 'tres', 'dois', 'duas', 'quatro', 'cinco', 'seis', 'sete', 'oito', 'nove', 'dez', 'unidade', 'unidades', 'verdade', 'alias', 'melhor', 'apenas', 'somente']);
-// "Dois", "na verdade quero dois", "só um": the quantity of the last item, corrected.
-const QUANTITY_ONLY = /^(?:(?:na verdade|quer dizer|alias|melhor|nao|so|apenas|somente|quero|queria|vou querer|coloca|deixa|muda|para|sao)\s+)*(?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|\d{1,2})(?: so| apenas| mesmo)?$/;
-
 // Long lists are shown in pages; the customer walks through all of them.
 const PAGE = 8;
 const NEXT_PAGE = /^(mais|ver mais|mostra(r)? mais|proxim[oa]s?|continua(r)?|tem mais|mais opcoes|outras( opcoes)?|quero ver mais)$/;
 
 const flatOf = (text: string) => text.replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+// "3x pastel", "2 x coca": the multiplier already is the quantity, the rest names the item.
+const withMultiplier = (value: string) => value.replace(/\b(\d{1,3})\s*x\b/g, '$1');
 const canonicalWords = (value: string) => flatOf(canonical(value)).split(' ').filter(Boolean);
 
 // Two words name the same thing when the universal search engine's token similarity says so (plural/gender ending, contained word, typos, n-grams).
@@ -75,14 +76,35 @@ export function scoreProducts(products: MenuProduct[], words: string[], aliases:
   const ranked = rankCatalog(products.map(product => ({ ...catalogItemOf(product), aliases: catalogAliasesFor(aliases, product, allNames) })), words.join(' '));
   return ranked.hits.map(hit => ({ product: byId.get(hit.id)!, score: hit.score, nameHits: hit.nameHits })).filter(entry => Boolean(entry.product));
 }
+// Two catalog rows can be the same item typed twice ("Pastel de carne" / "Pastel de Carne", different ids and prices): they are one
+// offering for the customer, never a question. Identity is kept by picking one real row (available, regular product, lowest official price).
+const productNameKey = (name: string) => canonicalWords(name).join(' ');
+const duplicateRank = (a: MenuProduct, b: MenuProduct) =>
+  Number(b.available) - Number(a.available) || Number(a.isCombo) - Number(b.isCombo) || (a.promo ?? a.price) - (b.promo ?? b.price) || a.id.localeCompare(b.id);
+export function collapseSameName(list: MenuProduct[]): MenuProduct[] {
+  const groups = new Map<string, MenuProduct[]>();
+  const order: string[] = [];
+  for (const product of list) {
+    const key = productNameKey(product.name);
+    if (!groups.has(key)) { groups.set(key, []); order.push(key); }
+    groups.get(key)!.push(product);
+  }
+  return order.map(key => {
+    const group = groups.get(key)!;
+    if (group.length === 1) return group[0];
+    const chosen = [...group].sort(duplicateRank)[0];
+    track('catalog.duplicate_name', { name: group[0].name, ids: group.map(item => item.id), chosen: chosen.id });
+    return chosen;
+  });
+}
 export const pickOne = (scored: Scored[]): MenuProduct | null => {
   if (!scored.length || scored[0].nameHits === 0) return null;
-  const top = scored.filter(item => Math.abs(item.score - scored[0].score) <= tieLimit(scored[0].score));
-  return top.length === 1 ? top[0].product : null;
+  const top = collapseSameName(scored.filter(item => Math.abs(item.score - scored[0].score) <= tieLimit(scored[0].score)).map(item => item.product));
+  return top.length === 1 ? top[0] : null;
 };
 export const pickAmbiguous = (scored: Scored[]): MenuProduct[] => {
   if (!scored.length || scored[0].nameHits === 0) return [];
-  return scored.filter(item => Math.abs(item.score - scored[0].score) <= tieLimit(scored[0].score)).slice(0, 6).map(item => item.product);
+  return collapseSameName(scored.filter(item => Math.abs(item.score - scored[0].score) <= tieLimit(scored[0].score)).slice(0, 6).map(item => item.product));
 };
 
 const ORDINALS: Record<string, number> = { primeiro: 0, primeira: 0, segundo: 1, segunda: 1, terceiro: 2, terceira: 2, quarto: 3, quarta: 3, quinto: 4, quinta: 4, sexto: 5, sexta: 5 };
@@ -113,14 +135,6 @@ export function pickOptions(group: MenuGroup, words: string[], flat: string, use
     if (out.length >= Math.max(1, group.max)) break;
   }
   return out;
-}
-
-export function quantityIn(words: string[]): number | null {
-  for (const word of words) {
-    if (/^\d{1,2}$/.test(word)) { const value = Number(word); if (value >= 1 && value <= 99) return value; }
-    if (NUMBER_WORDS[word]) return NUMBER_WORDS[word];
-  }
-  return null;
 }
 
 export function weightIn(raw: string, flat: string): number | null {
@@ -154,9 +168,9 @@ export async function runLocalSeller(args: LocalSellerArgs): Promise<LocalSeller
   await rememberCustomer(args.db, env.tenantId, agent, args.customer.phone, memory);
   const raw = args.text.trim().slice(0, 1000);
   const text = canonical(raw);
-  const flat = flatOf(text);
+  const flat = withMultiplier(flatOf(text));
   const words = flat.split(' ').filter(Boolean);
-  const meaningful = words.filter(word => word.length >= 3 && !STOP.has(word));
+  const meaningful = words.filter(word => word.length >= 3 && !STOP.has(word) && !isNumberWord(word) && !/^\d+$/.test(word));
   const customerName = safeName(memory.profile.name ?? args.customer.name);
   const firstName = customerName ? customerName.split(' ')[0] : null;
   const who = firstName ? `, ${firstName}` : '';
@@ -165,7 +179,7 @@ export async function runLocalSeller(args: LocalSellerArgs): Promise<LocalSeller
   const aliases = agent.catalogAliases ?? [];
   const rankMenu = (list: MenuProduct[], input: string[]) => scoreProducts(list, input, aliases);
   // What the customer is asking for, in words that could name a product; empty when the message is not a request for a product.
-  const termsOf = (list: string[]) => list.filter(word => word.length >= 3 && !STOP.has(word) && /^[a-z]+$/.test(word) && !CATALOG_STOPWORDS.has(word) && !REQUEST_NOISE.has(word) && !SOCIAL_WORDS.has(word));
+  const termsOf = (list: string[]) => list.filter(word => word.length >= 3 && !STOP.has(word) && /^[a-z]+$/.test(word) && !CATALOG_STOPWORDS.has(word) && !REQUEST_NOISE.has(word) && !SOCIAL_WORDS.has(word) && !isNumberWord(word));
   const productTerms = termsOf(words);
   const namesFood = productTerms.some(word => isCatalogWord(word));
   const wishes = WISH.test(flat) && !NOT_A_PRODUCT_WISH.test(flat);
@@ -368,14 +382,27 @@ function groupQuestion(product: MenuProduct, group: MenuGroup, already: string[]
   function splitItems(products: MenuProduct[]): string[] {
     // "Pizza grande metade calabresa e metade mussarela" is ONE item (half-and-half), never two separate items.
     if (HALF_SIGNAL.test(flat) && !/[,;\n+]/.test(raw)) return [];
+    // "Quero 3 pastéis, sendo 2 de carne e 1 de queijo": the product noun carries to each flavor part ("2 pastéis de carne").
+    let source = raw;
+    const sendo = raw.match(/^(.*?)[,;]?\s+sendo\s+(.+)$/i);
+    if (sendo) {
+      const base = termsOf(flatOf(canonical(sendo[1])).split(' ')).filter(word => !isNumberWord(word));
+      const tail = sendo[2].split(/\s+e\s+/i).map(piece => {
+        const list = withMultiplier(flatOf(canonical(piece))).trim().split(' ').filter(Boolean);
+        if (base.length === 0 || !list.length || !(/^\d{1,3}$/.test(list[0]) || isNumberWord(list[0]))) return piece;
+        return `${list[0]} ${base.join(' ')} ${list.slice(1).join(' ')}`;
+      }).join(' e ');
+      source = `${sendo[1]} | ${tail}`;
+    }
     const parts: string[] = [];
-    for (const piece of raw.split(/[,;\n+]|\s+e\s+|\s+mais\s+/i)) {
-      const part = flatOf(canonical(piece));
+    for (const piece of source.split(/[,;\n+|]|\s+e\s+|\s+mais\s+/i)) {
+      const part = withMultiplier(flatOf(canonical(piece)));
       if (!part) continue;
       const list = part.split(' ').filter(word => !/^(quero|queria|e|mais|tambem)$/.test(word));
       const terms = termsOf(list);
-      const counted = /^(\d{1,2}|um|uma)$/.test(list[0] ?? '') || Boolean(NUMBER_WORDS[list[0] ?? '']);
-      const own = terms.length > 0 && !/^(com|sem|de)$/.test(list[counted ? 1 : 0] ?? '') && (counted || list.some(namesProduct));
+      const counted = /^\d{1,3}$/.test(list[0] ?? '') || Boolean(isNumberWord(list[0] ?? ''));
+      const connector = list[counted ? 1 : 0] ?? '';
+      const own = terms.length > 0 && (counted ? !/^(com|sem)$/.test(connector) : !/^(com|sem|de)$/.test(connector)) && (counted || list.some(namesProduct));
       if (parts.length === 0 || own) parts.push(part); else if (terms.length > 0 || /\b(com|sem)\b/.test(part)) parts[parts.length - 1] += ` ${part}`;
     }
     const known = parts.filter(part => pickAmbiguous(rankMenu(products, termsOf(part.split(' ')))).length > 0);
@@ -387,7 +414,7 @@ function groupQuestion(product: MenuProduct, group: MenuGroup, already: string[]
     memory.order.updatedAt = touch(now);
     const products = await menu();
     const list = (part ?? '').split(' ').filter(Boolean);
-    const useful = list.filter(word => word.length >= 3 && !STOP.has(word));
+    const useful = list.filter(word => word.length >= 3 && !STOP.has(word) && !isNumberWord(word) && !/^\d+$/.test(word));
     const quantity = quantityIn(list) ?? 1;
     const scored = rankMenu(products, useful);
     const one = pickOne(scored);
@@ -404,7 +431,7 @@ function groupQuestion(product: MenuProduct, group: MenuGroup, already: string[]
     const scored = rankMenu(list, input);
     if (scored.length === 0) return [];
     const floor = scored[0].nameHits > 0 ? scored[0].score - tieLimit(scored[0].score) : scored[0].score * 0.6;
-    return scored.filter(item => item.score >= floor).map(item => item.product);
+    return collapseSameName(scored.filter(item => item.score >= floor).map(item => item.product));
   }
   // Registers the address/neighborhood. An approximate name is confirmed first; an unregistered one follows the owner's rule.
   async function applyDelivery(said: string, options: { address?: string; neighborhoodOnly?: boolean } = {}): Promise<LocalSellerResult> {
@@ -484,7 +511,7 @@ function groupQuestion(product: MenuProduct, group: MenuGroup, already: string[]
       const picked = index !== null ? methods[index] : methods.find(method => { const name = canonicalWords(method.name).join(' '); return name === flat || (name.length >= 4 && ` ${flat} `.includes(` ${name} `)); });
       return picked ? handlePayment(picked) : null;
     }
-    const free = words.length <= 12 && detectTopics(text).length === 0 && !isYes(flat) && !isNo(flat) && !QUANTITY_ONLY.test(flat) && !/^(tira|remove|troca|adiciona|coloca|quero|mais|cancela|fecha|pode|sem|com)\b/.test(flat) && !pickOne(rankMenu(products, meaningful));
+    const free = words.length <= 12 && detectTopics(text).length === 0 && !isYes(flat) && !isNo(flat) && !quantityOnly(flat) && !/^(tira|remove|troca|adiciona|coloca|quero|mais|cancela|fecha|pode|sem|com)\b/.test(flat) && !pickOne(rankMenu(products, meaningful));
     if (missing === 'bairro/região de entrega' && free && words.length <= 6) return applyDelivery(raw.replace(/[.!]+$/, '').trim(), { neighborhoodOnly: true });
     if (missing === 'endereço de entrega' && free && words.length >= 2 && /\d/.test(flat)) return handleAddress();
     return null;
@@ -564,6 +591,23 @@ function groupQuestion(product: MenuProduct, group: MenuGroup, already: string[]
       const product = products.find(item => item.id === state.productId);
       const group = product?.groups.find(item => item.id === state.groupId);
       if (!product || !group) { clearLocal(); return 'again'; }
+      // "Um de cada" answering "Qual sabor?": one line of the item for every available option of the group.
+      if (/\bde cada\b/.test(flat) && group.max === 1 && group.options.length >= 2) {
+        const otherGroups = state.optionIds.filter(id => !group.options.some(option => option.id === id));
+        const quantity = Math.max(1, Math.min(99, state.quantity ?? 1));
+        const weightKg = state.weightKg; const swapLineId = state.swapLineId; const remove = state.remove;
+        const options = group.options.slice(0, 12);
+        const labels = options.map(option => describeChoice(product, [...otherGroups, option.id], quantity, weightKg));
+        let failed: string | null = null;
+        for (const option of options) {
+          const added = await invoke('update_order_draft', { addItems: [{ productId: product.id, quantity, ...(weightKg ? { weightKg } : {}), optionIds: [...new Set([...otherGroups, option.id])], ...(remove.length ? { removeIngredients: remove } : {}) }] });
+          if (!added.ok) { failed = added.error?.message ?? 'tente de novo.'; break; }
+        }
+        if (failed) return finish('local_order', `Não consegui adicionar ${product.name}: ${failed}`);
+        if (swapLineId) await invoke('update_order_draft', { removeItems: [{ lineId: swapLineId }] });
+        clearLocal();
+        return finish('local_order', await cartReply(`Anotei: ${labels.join(', ')} ✅`, { askNext: !memory.order.queue?.length }));
+      }
       const picked = pickOptions(group, words.filter(word => !HALF_OPTION_STOP.has(word)), flat);
       if (picked.length) {
         const before = state.optionIds.filter(id => group.options.some(option => option.id === id));
@@ -774,12 +818,12 @@ function groupQuestion(product: MenuProduct, group: MenuGroup, already: string[]
     const target = [...draft.items].reverse().find(item => meaningful.some(word => canonicalWords(item.name).some(nameWord => similar(word, nameWord)))) ?? [...draft.items].reverse()[0];
     const product = (await menu()).find(item => item.id === target.productId);
     if (!product || product.recipeIngredients.length === 0) return null;
-    const ingredientIn = (candidate: string) => product.recipeIngredients.find(ingredient => canonicalWords(ingredient).some(word => word.length >= 3 && candidate.includes(word)));
+    const ingredientIn = (candidate: string) => candidate ? product.recipeIngredients.find(ingredient => canonicalWords(ingredient).some(word => word.length >= 3 && candidate.includes(word))) : undefined;
     const changes: IngredientChange[] = [];
     const substitute = flat.match(/\b(?:troca(r)?|substitui(r)?|muda(r)?)\s+(.{3,25}?)\s+por\s+(.{3,25}?)$/);
     if (substitute) {
-      const from = ingredientIn(substitute[2]);
-      if (from) changes.push({ kind: 'SUBSTITUTE', ingredient: from, substitute: substitute[3].trim() });
+      const from = ingredientIn(substitute[4] ?? '');
+      if (from) changes.push({ kind: 'SUBSTITUTE', ingredient: from, substitute: (substitute[5] ?? '').trim() });
     } else {
       const removal = flat.match(/\bsem\s+(.{3,25})$/) ?? flat.match(/\b(?:tira(r)?|retira(r)?|remove(r)?|exclui(r)?)\s+(?:a |o |as |os |la |ele |ela )?(.{3,25})$/);
       const candidate = removal ? (removal[removal.length - 1] ?? '') : '';
@@ -800,17 +844,31 @@ function groupQuestion(product: MenuProduct, group: MenuGroup, already: string[]
     return finish('local_order', await cartReply(`Anotado no ${product.name}: ${plan.notes.join(', ')} ✅`, { full: true }));
   }
 
+  function lineFor(input: string[]): (typeof memory.order.items)[number] | null {
+    const items = [...memory.order.items].reverse();
+    const match = items.find(item => input.some(word => canonicalWords(item.name).some(nameWord => similar(word, nameWord))));
+    return match ?? items[0] ?? null;
+  }
+  async function adjustExisting(line: (typeof memory.order.items)[number], step: number, verb = 'Adicionei mais'): Promise<LocalSellerResult> {
+    const next = Math.max(1, Math.min(99, line.quantity + step));
+    const out = await invoke('update_order_draft', { setQuantity: [{ lineId: line.id, quantity: next }] });
+    if (!out.ok) return finish('local_order', out.error?.message ?? 'Não consegui mudar a quantidade.');
+    return finish('local_order', await cartReply(`${verb} ${step}x ${line.name}. Agora são ${next}x ${line.name} ✅`));
+  }
   async function handleDecrease(): Promise<LocalSellerResult | null> {
-    const last = [...memory.order.items].reverse()[0];
-    if (!last) return null;
+    const target = lineFor(meaningful);
+    if (!target) return null;
     const step = quantityIn(words) ?? 1;
-    const next = last.quantity - step;
-    if (next > 0) {
-      const out = await invoke('update_order_draft', { setQuantity: [{ lineId: last.id, quantity: next }] });
-      if (!out.ok) return finish('local_order', out.error?.message ?? 'Não consegui mudar a quantidade.');
-      return finish('local_order', await cartReply(`Agora são ${next}x ${last.name} ✅`));
+    const next = target.quantity - step;
+    if (next <= 0) {
+      const out = await invoke('update_order_draft', { removeItems: [{ lineId: target.id }] });
+      if (!out.ok) return finish('local_order', out.error?.message ?? 'Não consegui remover esse item.');
+      if (memory.order.items.length === 0) return finish('local_order', `Removi ${target.name}. O pedido ficou vazio. O que você quer pedir?`);
+      return finish('local_order', await cartReply(`Removi ${step}x ${target.name}. O pedido agora tem ${memory.order.items.map(item => `${item.quantity}x ${item.name}`).join(', ')} ✅`));
     }
-    return null;
+    const out = await invoke('update_order_draft', { setQuantity: [{ lineId: target.id, quantity: next }] });
+    if (!out.ok) return finish('local_order', out.error?.message ?? 'Não consegui mudar a quantidade.');
+    return finish('local_order', await cartReply(`Removi ${step}x ${target.name}. Agora são ${next}x ${target.name} ✅`));
   }
 
   async function handleRemove(): Promise<LocalSellerResult> {
@@ -826,11 +884,30 @@ function groupQuestion(product: MenuProduct, group: MenuGroup, already: string[]
     const draft = memory.order;
     const products = await menu();
     const last = [...draft.items].reverse()[0];
+    // "Troca dois de carne por queijo": what comes after "por" is the replacement; what comes before says the line and how many.
+    const porIndex = words.indexOf('por');
+    const beforeWords = porIndex > 0 ? words.slice(0, porIndex) : [];
+    const afterWords = porIndex > 0 ? words.slice(porIndex + 1) : [];
+    const afterTerms = termsOf(afterWords);
+    if (porIndex > 0 && afterTerms.length > 0) {
+      const replacement = pickOne(scoreProducts(products, afterTerms));
+      const source = lineFor(termsOf(beforeWords).filter(word => !/^(troca|trocar|tirar|tira|muda|mudar|substitui|substituir)$/.test(word)));
+      if (replacement && source) {
+        const qty = Math.max(1, Math.min(99, quantityIn(beforeWords) ?? source.quantity));
+        if (qty >= source.quantity) return startProduct(replacement, afterTerms, { swapLineId: source.id, quantity: qty, flat: afterWords.join(' ') });
+        const restQty = source.quantity - qty;
+        const adjusted = await invoke('update_order_draft', { setQuantity: [{ lineId: source.id, quantity: restQty }] });
+        if (!adjusted.ok) return finish('local_order', adjusted.error?.message ?? 'Não consegui mudar a quantidade.');
+        return startProduct(replacement, afterTerms, { quantity: qty, flat: afterWords.join(' ') });
+      }
+    }
     const replacement = pickOne(scoreProducts(products, meaningful));
     if (replacement && last) return startProduct(replacement, meaningful, { swapLineId: last.id, quantity: last.quantity });
     const current = last ? products.find(product => product.id === last.productId) : undefined;
     if (current && last) {
-      const picked = current.groups.flatMap(group => pickOptions(group, words, flat));
+      // "Troca dois de carne por queijo": the words after "por" choose the new option, not the word of the current one.
+      const targetWords = porIndex > 0 && afterWords.length ? afterWords : words;
+      const picked = current.groups.flatMap(group => pickOptions(group, targetWords, targetWords.join(' ')));
       if (picked.length) {
         const before = { optionIds: [...last.optionIds], optionNames: [...last.optionNames] };
         let nextIds = [...last.optionIds];
@@ -839,6 +916,18 @@ function groupQuestion(product: MenuProduct, group: MenuGroup, already: string[]
           if (inGroup.length === 0) continue;
           nextIds = nextIds.filter(id => !group.options.some(option => option.id === id));
           nextIds.push(...inGroup.map(option => option.id));
+        }
+        const swapQty = Math.max(1, Math.min(last.quantity, quantityIn(beforeWords) ?? last.quantity));
+        if (swapQty < last.quantity) {
+          memory.pending = memory.pending.filter(item => item.action !== 'place_order');
+          const added = await invoke('update_order_draft', { addItems: [{ productId: current.id, quantity: swapQty, ...(last.weightKg ? { weightKg: last.weightKg } : {}), optionIds: nextIds }] });
+          if (!added.ok) return finish('local_order', added.error?.message ?? 'Não consegui trocar o item.');
+          const reduced = await invoke('update_order_draft', { setQuantity: [{ lineId: last.id, quantity: last.quantity - swapQty }] });
+          if (!reduced.ok) return finish('local_order', reduced.error?.message ?? 'Não consegui trocar o item.');
+          draft.updatedAt = touch(now);
+          const quoted = await quoteDraft(ctx);
+          if (!quoted.ok) return finish('local_order', quoted.message);
+          return finish('local_order', await cartReply(`Trocado ✅ ${describeChoice(current, nextIds, swapQty, last.weightKg)} no lugar de ${swapQty}x ${last.name}${last.optionNames.length ? ` [${last.optionNames.join(', ')}]` : ''}`, { full: true }));
         }
         last.optionIds = nextIds;
         last.optionNames = nextIds.map(id => current.groups.flatMap(group => group.options).find(option => option.id === id)?.name).filter((name): name is string => Boolean(name));
@@ -866,14 +955,15 @@ function groupQuestion(product: MenuProduct, group: MenuGroup, already: string[]
     const draft = memory.order;
     const products = await menu();
     const named = pickOne(scoreProducts(products, meaningful));
-    if (named) return startProduct(named, meaningful);
+    const step = Math.max(1, Math.min(99, quantityIn(words) ?? 1));
+    if (named) {
+      const same = [...draft.items].reverse().find(item => item.productId === named.id);
+      if (same) return adjustExisting(same, step);
+      return startProduct(named, meaningful, { quantity: step });
+    }
     const last = [...draft.items].reverse()[0];
     if (!last) return null;
-    const step = quantityIn(words) ?? 1;
-    const next = Math.max(1, Math.min(99, last.quantity + step));
-    const out = await invoke('update_order_draft', { setQuantity: [{ lineId: last.id, quantity: next }] });
-    if (!out.ok) return finish('local_order', out.error?.message ?? 'Não consegui mudar a quantidade.');
-    return finish('local_order', await cartReply(`Certinho, agora são ${next}x ${last.name} ✅`));
+    return adjustExisting(last, step, 'Certinho, adicionei mais');
   }
 
   async function handleSetQuantity(value: number): Promise<LocalSellerResult | null> {
@@ -904,6 +994,7 @@ function groupQuestion(product: MenuProduct, group: MenuGroup, already: string[]
   const priceText = (product: MenuProduct) => (isUnpriced(product) ? 'preço a consultar' : !agent.showPrices ? '' : product.price <= 0 ? 'preço conforme a opção' : `${product.promo !== null ? `~${brl(product.price)}~ *${brl(product.promo)}*` : brl(product.price)}${product.byWeight ? '/kg' : ''}`);
   const withPrice = (product: MenuProduct, separator = ' — ') => { const price = priceText(product); return price ? `${separator}${price}` : ''; };
   function productListReply(list: MenuProduct[], options: { ask?: boolean; intro?: string; steps?: string[]; offset?: number } = {}): LocalSellerResult {
+    list = collapseSameName(list);
     const offset = options.offset ?? 0; const page = list.slice(offset, offset + PAGE);
     const lines = page.map((product, index) => `${offset + index + 1}. ${product.name}${withPrice(product)}${product.available ? '' : ' (indisponível)'}`);
     if (options.ask) {
@@ -1068,11 +1159,11 @@ function groupQuestion(product: MenuProduct, group: MenuGroup, already: string[]
     const paymentDirect = Boolean(paymentWord(flat)) && (hasDraft || paymentLike);
     const wantsPickup = /\b(retirada|retirar|retiro|buscar|vou buscar|passo (ai|la)|pego (ai|la)|no local|balcao|takeaway)\b/.test(flat);
     const wantsDelivery = /\b(entrega(?!r)|entregar|delivery|em casa|motoqueiro|motoboy|traz(er)? (em casa|aqui|pra mim)|com a entrega)\b/.test(flat);
-    const removeVerb = /\b(tira(r)?|remove(r)?|apaga(r)?|exclui(r)?|nao quero mais)\b/.test(flat) && !/\bpedido\b/.test(flat);
+    const removeVerb = /\b(tira(r)?|retira(r)?|retire|remove(r)?|apaga(r)?|exclui(r)?|nao quero mais)\b/.test(flat) && !/\bpedido\b/.test(flat);
     const swapVerb = /\b(troca(r)?|substitui(r)?|muda(r)? por|em vez de|no lugar de)\b/.test(flat);
-    const moreVerb = /\b(mais um|mais uma|mais dois|mais duas|mais tres|mais \d{1,2}|outro|outra|repete|de novo|denovo|adiciona mais|coloca mais|bota mais|manda mais|traz mais)\b/.test(flat);
+    const moreVerb = /\b(mais (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|vinte|trinta|cem|\d{1,3})|mais\b|outro|outra|repete|de novo|denovo|adiciona|coloca|bota|manda|traz)\b/.test(flat) && (/\bmais\b/.test(flat) || /\b(outro|outra|repete|de novo|denovo)\b/.test(flat) || /\b(adiciona|coloca|bota|manda|traz)\s+(?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|vinte|trinta|cem|\d{1,3})\b/.test(flat));
     const asksTotal = /\b(quanto (fica|deu|ta|esta|vai dar|foi|sai|ficou)|total|subtotal|valor total|resumo( do pedido)?|carrinho|quanto ficou)\b/.test(flat);
-    const literalQuantity = QUANTITY_ONLY.test(flat);
+    const literalQuantity = quantityOnly(flat);
     const repeatSignal = /\b(mesmo|igual|igualzinho)\b.*\b(pedido|anterior|outra vez|antes|de sempre|da outra vez)\b|\b(pedido|tudo)\b.*\b(de novo|denovo|igual|anterior|de sempre|da outra vez)\b|\b(o|do) de sempre\b|\bpedido de sempre\b|\bmesmo pedido\b|\brepete(r)? (o |meu )?pedido\b|\bpedir (o )?mesmo\b/.test(flat);
     const cancelPhrase = /\b(cancela(r)? (tudo|isso|o pedido|esse pedido|o que eu pedi)|quero cancelar( tudo| isso| o pedido)?|desisti?|desistir|deixa (pra|para) la|esquece (o pedido|isso|o que eu pedi)|nao quero mais (nada|o pedido)|limpa (o )?(carrinho|pedido)|zera (o )?pedido)\b/.test(flat) || /^(cancela|cancelar|desisti|desistir)$/.test(flat);
     const asksLoyalty = /\b(pontos|cashback|fidelidade|saldo de pontos)\b/.test(flat);
@@ -1143,7 +1234,7 @@ function groupQuestion(product: MenuProduct, group: MenuGroup, already: string[]
       const ingredient = await handleIngredient();
       if (ingredient) return ingredient;
       if (swapVerb) { const swap = await handleSwap(); if (swap) return swap; }
-      const decreaseVerb = /\b(tira(r)?|remove(r)?|menos|diminui(r)?)\s+(um|uma|dois|duas|tres|\d{1,2})\b/.test(flat) || /\b(uma|um) (menos|a menos)\b/.test(flat);
+      const decreaseVerb = /\b(tira(r)?|retira(r)?|retire|remove(r)?|menos|diminui(r)?)\s+(um|uma|dois|duas|tres|\d{1,2})\b/.test(flat) || /\b(uma|um) (menos|a menos)\b/.test(flat);
       if (decreaseVerb) { const decreased = await handleDecrease(); if (decreased) return decreased; }
       if (removeVerb) return handleRemove();
       if (moreVerb) { const more = await handleMore(); if (more) return more; }
@@ -1158,6 +1249,21 @@ function groupQuestion(product: MenuProduct, group: MenuGroup, already: string[]
       if (related.length === 0) return missingProductReply([missingKind]);
       await invoke('report_unanswered', { question: raw.slice(0, 200) });
       return productListReply(related, { ask: true, intro: `Não temos *${missingKind}* no nosso cardápio 😕 Mas temos:` });
+    }
+    // "Quero um pastel de cada sabor": one of every matching available flavor, in the requested quantity.
+    if (/\bde cada\b/.test(flat) && (wishes || orderVerb)) {
+      const eachTerms = meaningful.filter(word => !/^(cada|sabor|sabores|tipo|tipos|variedade|variedades|maneira|modo)$/.test(word));
+      const eachQty = Math.max(1, Math.min(99, quantityIn(words) ?? 1));
+      const each = matching(products, eachTerms.length ? eachTerms : meaningful).filter(product => product.available && !isUnpriced(product)).slice(0, 12);
+      if (each.length >= 2) {
+        const added: string[] = []; const problems: string[] = [];
+        for (const product of each) {
+          const out = await invoke('update_order_draft', { addItems: [{ productId: product.id, quantity: eachQty, optionIds: [] }] });
+          if (out.ok) added.push(`${eachQty}x ${product.name}`); else problems.push(product.name);
+        }
+        if (added.length > 0) return finish('local_order', await cartReply(`Adicionei um de cada: ${added.join(', ')} ✅${problems.length ? ` (${problems.join(', ')} precisa escolher as opções)` : ''}`));
+        return productListReply(each, { ask: true, steps: [meaningful.join(' ')] });
+      }
     }
     // produto: informar ou adicionar
     const chosenTarget = target ?? (orderVerb && !asking ? byOption : null);
