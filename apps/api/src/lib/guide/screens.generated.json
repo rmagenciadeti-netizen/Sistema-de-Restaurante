@@ -3266,95 +3266,207 @@
    "module": "wa-marketing",
    "title": "RM Marketing Inteligente",
    "subtitle": null,
-   "tabs": [],
+   "tabs": [
+    "Visão geral",
+    "Promoções disponíveis",
+    "Campanhas",
+    "Modelos de mensagens",
+    "Público e segmentação",
+    "Calendário",
+    "Resultados e histórico",
+    "Aniversariantes"
+   ],
    "fields": [
     {
-     "label": "Seções do marketing"
+     "label": "Frequência"
     },
     {
-     "label": "Clientes com consentimento"
+     "label": "Mensagens por dia"
     },
     {
-     "label": "Mensagens na fila"
+     "label": "Horários de envio (HH:MM, separados por vírgula)"
     },
     {
-     "label": "Enviadas neste mês"
+     "label": "Intervalo entre mensagens (min)"
     },
     {
-     "label": "Campanhas ativas"
+     "label": "Início da divulgação"
+    },
+    {
+     "label": "Fim da divulgação"
+    },
+    {
+     "label": "Modelo (referência)"
+    },
+    {
+     "label": "Agendar a partir de"
+    },
+    {
+     "label": "Público: mínimo de pedidos"
+    },
+    {
+     "label": "Público: máximo de pedidos"
+    },
+    {
+     "label": "Público: dias sem comprar"
+    },
+    {
+     "label": "Público: gasto mínimo (R$)"
+    },
+    {
+     "label": "Público: gasto máximo (R$)"
+    },
+    {
+     "label": "Público: IDs de produtos comprados"
+    },
+    {
+     "label": "Público: IDs de clientes"
     },
     {
      "label": "Nome da campanha"
     },
     {
-     "label": "Modelo de mensagem"
+     "label": "Enviar a partir de"
     },
     {
-     "label": "Frequência"
+     "label": "Encerrar em"
     },
     {
-     "label": "Agendar para (opcional)"
+     "label": "Horários de envio (HH:MM)"
     },
     {
-     "label": "Repetir até (opcional)"
+     "label": "Mín. pedidos"
     },
     {
-     "label": "Mínimo de pedidos concluídos"
+     "label": "Máx. pedidos"
     },
     {
-     "label": "Máximo de pedidos (opcional)"
+     "label": "Dias sem comprar"
     },
     {
-     "label": "Sem comprar há N dias"
+     "label": "Gasto mínimo (R$)"
     },
     {
-     "label": "Gasto mínimo (R$, opcional)"
+     "label": "Gasto máximo (R$)"
     },
     {
-     "label": "Gasto máximo (R$, opcional)"
+     "label": "IDs de produtos comprados"
     },
     {
-     "label": "Somente quem comprou os produtos (IDs separados por vírgula, opcional)"
+     "label": "IDs de clientes (individuais)"
     },
     {
-     "label": "Mês"
-    },
-    {
-     "label": "Destinatários"
-    },
-    {
-     "label": "Entregues"
-    },
-    {
-     "label": "Falhas"
-    },
-    {
-     "label": "Ignorados (opt-out/repetido)"
-    },
-    {
-     "label": "Nome"
+     "label": "Nome do modelo"
     },
     {
      "label": "Categoria"
     },
     {
-     "label": "Mensagem"
+     "label": "Produtos comprados (IDs)"
+    },
+    {
+     "label": "Clientes selecionados (IDs)"
+    },
+    {
+     "label": "Mês"
+    },
+    {
+     "label": "Enviadas neste mês"
+    },
+    {
+     "label": "Falhas de envio"
+    },
+    {
+     "label": "Clientes alcançados"
+    },
+    {
+     "label": "Cliques nos links"
+    },
+    {
+     "label": "Enviadas"
+    },
+    {
+     "label": "Falhas"
+    },
+    {
+     "label": "Ignoradas"
+    },
+    {
+     "label": "Na fila"
+    },
+    {
+     "label": "Aniversariantes do mês"
+    },
+    {
+     "label": "Enviados no mês"
+    },
+    {
+     "label": "Falhas no mês"
+    },
+    {
+     "label": "Sem consentimento"
+    },
+    {
+     "label": "Telefone inválido"
+    },
+    {
+     "label": "Opt-out no WhatsApp"
+    },
+    {
+     "label": "Mês do painel"
+    },
+    {
+     "label": "Enviar automaticamente os parabéns"
+    },
+    {
+     "label": "Antecedência do envio"
+    },
+    {
+     "label": "Horário do envio"
+    },
+    {
+     "label": "Cupom de aniversário (opcional)"
+    },
+    {
+     "label": "Benefício (opcional)"
+    },
+    {
+     "label": "Data de referência (vazio = hoje)"
+    },
+    {
+     "label": "WhatsApp para teste (com DDD)"
     }
    ],
    "buttons": [
+    "Pré-visualizar",
+    "Enviar mensagem de teste",
+    "Atualizar",
+    "Histórico",
+    "Salvar configuração",
     "Pré-visualizar mensagem",
+    "Estimar público",
     "Pré-visualizar público",
     "Criar campanha",
-    "Salvar modelo",
     "Enviar agora",
     "Pausar",
     "Retomar",
     "Cancelar",
     "Resultados",
-    "Usar este modelo",
-    "Usar",
-    "Excluir",
-    "Atualizar"
+    "Remover",
+    "Salvar modelo",
+    "Todos com consentimento",
+    "Clientes frequentes",
+    "Clientes inativos",
+    "Clientes novos",
+    "Por quantidade de pedidos",
+    "Por valor gasto",
+    "Usar filtros em nova campanha",
+    "Buscar",
+    "Ver resultados",
+    "Restaurar padrão",
+    "Salvando...",
+    "Enfileirando...",
+    "Enviar parabéns pela data"
    ]
   },
   {
