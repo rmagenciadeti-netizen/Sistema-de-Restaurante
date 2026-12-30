@@ -813,6 +813,14 @@ model WhatsappMessage {
   // Sending can fail for a moment (the connection is being re-established): the manager tries again after `nextAttemptAt` instead of giving up.
   attempts      Int           @default(0)
   nextAttemptAt DateTime?
+  // How many attempts since the last manual "ENVIAR FILA": automatic retries stop at the limit, a manual retry restarts the count.
+  cycleAttempts Int           @default(0)
+  // Classified failure (delivery-errors.ts): the UI explains it in Portuguese; `error` keeps the raw technical reason.
+  errorCode     String?
+  lastAttemptAt DateTime?
+  requeuedAt    DateTime?
+  recoveredAt   DateTime?
+  deliveredAt   DateTime?
   createdAt     DateTime      @default(now())
   sentAt        DateTime?
   tenant        Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
@@ -820,6 +828,8 @@ model WhatsappMessage {
 
   @@unique([tenantId, dedupKey])
   @@index([tenantId, status, createdAt])
+  @@index([tenantId, status, nextAttemptAt])
+  @@index([tenantId, providerRef])
 }
 
 model FinancialEntry {

@@ -10,7 +10,10 @@ import { loadSettings, saveSettingsSection, SETTINGS_SECTIONS } from '../lib/set
 import { localParts } from '../lib/scheduling';
 import { normalizeSendTimes, PROMO_DEFAULT_TEMPLATE, promotionLinks, promotionMessageVars, promotionOffers, promotionStatus } from '../lib/marketing-promotions';
 import { dispatchOutboxNow } from '../lib/whatsapp-worker';
+import { getActiveWhatsappManager } from '../lib/whatsapp-sessions';
 import { whatsappProviderFromEnv } from '../lib/whatsapp-cloud';
+import { describeDeliveryError, isRecoverableMessage } from '../lib/delivery-errors';
+import { requeueCampaignEvents, requeueOutboxMessages } from '../lib/outbox-control';
 // Manual actions ("Enviar", "Testar") wake the outbox right away and report what really left; the periodic worker stays as the safety net.
 const deliverNow = async (tenantId: string) => dispatchOutboxNow(prisma, tenantId).catch(error => {
   console.error('immediate outbox dispatch failed', error instanceof Error ? error.message : error);
@@ -786,6 +789,234 @@ waRoutes.get('/birthdays/history', async (req, res, next) => {
     const limit = Math.min(Number(req.query.limit) || 50, 200);
     const messages = await prisma.whatsappMessage.findMany({ where: { tenantId: req.auth!.tenantId!, dedupKey: { startsWith: 'birthday:' } }, orderBy: { createdAt: 'desc' }, take: limit, select: { id: true, toPhone: true, status: true, error: true, createdAt: true, sentAt: true } });
     return res.json({ items: messages.map(item => ({ ...item, toPhone: maskPhone(item.toPhone) })), total: messages.length });
+  } catch (error) { return next(error); }
+});
+
+// ---- Outbox control: NÃO ENVIADAS, ENVIAR FILA, per-recipient status and overview ----
+const payloadObject = (payload: unknown): Record<string, unknown> => payload && typeof payload === 'object' ? payload as Record<string, unknown> : {};
+const outboxSessionState = async (tenantId: string) => {
+  const [session, manager, provider] = await Promise.all([
+    prisma.whatsappSession.findUnique({ where: { tenantId }, select: { status: true, lastError: true, phone: true, heartbeatAt: true } }),
+    Promise.resolve(getActiveWhatsappManager()),
+    Promise.resolve(whatsappProviderFromEnv()),
+  ]);
+  const liveInProcess = Boolean(manager?.canSend(tenantId));
+  const dbConnected = session?.status === 'CONNECTED';
+  const cloud = Boolean(provider);
+  const connected = liveInProcess || dbConnected || cloud;
+  const channel: 'qr' | 'cloud' | 'none' = liveInProcess || (dbConnected && !cloud) ? 'qr' : cloud ? 'cloud' : 'none';
+  return {
+    connected,
+    channel,
+    status: session?.status ?? 'DISCONNECTED',
+    phone: session?.phone ?? null,
+    lastError: session?.lastError ?? null,
+    heartbeatAt: session?.heartbeatAt?.toISOString() ?? null,
+    message: connected ? 'WhatsApp conectado.' : describeDeliveryError('DISCONNECTED').message,
+  };
+};
+const outboxDisplayStatus = (message: { status: string; deliveredAt?: Date | null; attempts?: number; nextAttemptAt?: Date | null; error?: string | null; errorCode?: string | null }) => {
+  if (message.status === 'SENT') return message.deliveredAt ? { status: 'ENTREGUE', statusLabel: 'Entregue' } : { status: 'ENVIADO', statusLabel: 'Enviado' };
+  if (message.status === 'FAILED') {
+    const info = describeDeliveryError(message.errorCode ?? message.error);
+    if (info.code === 'EXPIRED') return { status: 'EXPIRADO', statusLabel: 'Expirado' };
+    return info.recoverable ? { status: 'NAO_ENVIADA', statusLabel: 'Não enviada' } : { status: 'FALHA_DEFINITIVA', statusLabel: 'Falha definitiva' };
+  }
+  if ((message.attempts ?? 0) > 0 || message.nextAttemptAt || message.error) return { status: 'ENVIANDO', statusLabel: 'Enviando' };
+  return { status: 'PENDENTE', statusLabel: 'Pendente de envio' };
+};
+const campaignIdOf = (dedupKey: string | null | undefined, payload: unknown): string | null => {
+  const match = dedupKey?.match(/^campaign:([^:]+):/);
+  if (match) return match[1];
+  const p = payloadObject(payload);
+  return typeof p.campaignId === 'string' ? p.campaignId : null;
+};
+const campaignNamesFor = async (tenantId: string, rows: { dedupKey: string | null; payload: unknown }[]) => {
+  const ids = new Set<string>();
+  for (const row of rows) { const id = campaignIdOf(row.dedupKey, row.payload); if (id) ids.add(id); }
+  if (ids.size === 0) return new Map<string, string>();
+  const campaigns = await prisma.marketingCampaign.findMany({ where: { tenantId, id: { in: [...ids] } }, select: { id: true, name: true } });
+  return new Map(campaigns.map(item => [item.id, item.name]));
+};
+const originOf = (dedupKey: string | null | undefined, payload: unknown, names: Map<string, string>) => {
+  const p = payloadObject(payload);
+  const campaignId = campaignIdOf(dedupKey, payload);
+  if (campaignId && (dedupKey?.startsWith('campaign:') || p.campaignId)) return { type: 'campaign', id: campaignId, name: names.get(campaignId) ?? 'Campanha' };
+  if (dedupKey?.startsWith('birthday:')) return { type: 'birthday', id: null, name: 'Aniversariantes' };
+  if (dedupKey?.startsWith('rsched:')) return { type: 'report', id: null, name: 'Relatórios automáticos' };
+  if (dedupKey?.startsWith('courier:')) return { type: 'courier', id: null, name: 'Entrega (entregador)' };
+  if (typeof p.chatMessageId === 'string') return { type: 'individual', id: null, name: 'Mensagem individual' };
+  return { type: 'other', id: null, name: 'Comunicação 360°' };
+};
+const recipientNamesFor = async (tenantId: string, rows: { toPhone: string; payload: unknown }[]) => {
+  const names = new Map<string, string>();
+  const missing: string[] = [];
+  for (const row of rows) {
+    const p = payloadObject(row.payload);
+    if (typeof p.recipientName === 'string' && p.recipientName.trim()) names.set(row.toPhone, p.recipientName.trim());
+    else missing.push(row.toPhone);
+  }
+  const digits = [...new Set(missing.map(phone => digitsOf(phone).slice(-8)).filter(item => item.length === 8))];
+  if (digits.length > 0) {
+    const customers = await prisma.customer.findMany({ where: { tenantId, OR: digits.map(item => ({ phone: { endsWith: item } })) }, select: { phone: true, name: true } });
+    const byDigits = new Map<string, string>();
+    for (const customer of customers) { const key = digitsOf(customer.phone).slice(-8); if (key && customer.name && !byDigits.has(key)) byDigits.set(key, customer.name); }
+    for (const phone of missing) { const found = byDigits.get(digitsOf(phone).slice(-8)); if (found) names.set(phone, found); }
+  }
+  return names;
+};
+
+waRoutes.get('/outbox/overview', async (req, res, next) => {
+  try { if (denyCampaigns(res, req.auth)) return;
+    const tenantId = req.auth!.tenantId!;
+    const [byStatus, failedRows, delivered, recovered, pendingQueued, failedCampaignRows, session] = await Promise.all([
+      prisma.whatsappMessage.groupBy({ by: ['status'], where: { tenantId }, _count: { _all: true } }),
+      prisma.whatsappMessage.groupBy({ by: ['errorCode', 'error'], where: { tenantId, status: 'FAILED' }, _count: { _all: true } }),
+      prisma.whatsappMessage.count({ where: { tenantId, status: 'SENT', deliveredAt: { not: null } } }),
+      prisma.whatsappMessage.count({ where: { tenantId, status: 'SENT', recoveredAt: { not: null } } }),
+      prisma.whatsappMessage.count({ where: { tenantId, status: 'QUEUED', attempts: 0, nextAttemptAt: null, error: null } }),
+      prisma.whatsappMessage.findMany({ where: { tenantId, status: 'FAILED', dedupKey: { startsWith: 'campaign:' } }, select: { dedupKey: true }, take: 2000 }),
+      outboxSessionState(tenantId),
+    ]);
+    const countOf = (status: string) => byStatus.find(row => row.status === status)?._count._all ?? 0;
+    let unsent = 0; let permanentFailed = 0; let expired = 0;
+    for (const row of failedRows) {
+      const info = describeDeliveryError(row.errorCode ?? row.error);
+      const count = row._count._all;
+      if (info.code === 'EXPIRED') expired += count;
+      if (info.recoverable) unsent += count; else permanentFailed += count;
+    }
+    const queued = countOf('QUEUED');
+    const campaignIds = new Set<string>();
+    for (const row of failedCampaignRows) { const match = row.dedupKey?.match(/^campaign:([^:]+):/); if (match) campaignIds.add(match[1]); }
+    return res.json({
+      totals: {
+        total: byStatus.reduce((sum, row) => sum + row._count._all, 0),
+        sent: countOf('SENT'),
+        delivered,
+        pending: pendingQueued,
+        processing: Math.max(0, queued - pendingQueued),
+        queued,
+        unsent,
+        failed: countOf('FAILED'),
+        permanentFailed,
+        expired,
+        recovered,
+      },
+      campaignsWithUnsent: campaignIds.size,
+      session,
+    });
+  } catch (error) { return next(error); }
+});
+
+waRoutes.get('/outbox/messages', async (req, res, next) => {
+  try { if (denyCampaigns(res, req.auth)) return;
+    const tenantId = req.auth!.tenantId!;
+    const parsed = z.object({
+      status: z.enum(['unsent', 'failed', 'processing', 'sent', 'expired', 'delivered', 'all']).default('unsent'),
+      campaignId: z.string().uuid().optional(),
+      search: z.string().trim().max(120).optional(),
+      limit: z.coerce.number().int().min(1).max(200).default(50),
+      offset: z.coerce.number().int().min(0).default(0),
+    }).safeParse(req.query);
+    if (!parsed.success) return res.status(400).json({ message: 'Validation failed', errors: parsed.error.flatten() });
+    const { status, campaignId, search, limit, offset } = parsed.data;
+    const where: Prisma.WhatsappMessageWhereInput = { tenantId };
+    if (status === 'unsent' || status === 'failed') where.status = 'FAILED';
+    else if (status === 'processing') where.status = 'QUEUED';
+    else if (status === 'sent') where.status = 'SENT';
+    else if (status === 'delivered') { where.status = 'SENT'; where.deliveredAt = { not: null }; }
+    else if (status === 'expired') { where.status = 'FAILED'; where.AND = [{ OR: [{ error: 'EXPIRED' }, { errorCode: 'EXPIRED' }] }]; }
+    if (campaignId) where.dedupKey = { startsWith: `campaign:${campaignId}:` };
+    const digits = search ? digitsOf(search) : '';
+    if (search) {
+      const searchFilter: Prisma.WhatsappMessageWhereInput = { OR: [{ toPhone: { contains: digits || search } }, { error: { contains: search, mode: 'insensitive' } }] };
+      const existing = Array.isArray(where.AND) ? where.AND : where.AND ? [where.AND] : [];
+      where.AND = [...existing, searchFilter];
+    }
+    const [rows, total] = await Promise.all([
+      prisma.whatsappMessage.findMany({ where, orderBy: [{ lastAttemptAt: 'desc' }, { createdAt: 'desc' }], skip: offset, take: limit }),
+      prisma.whatsappMessage.count({ where }),
+    ]);
+    const [campaignNames, recipientNames] = await Promise.all([campaignNamesFor(tenantId, rows), recipientNamesFor(tenantId, rows)]);
+    const items = rows.map(message => {
+      const p = payloadObject(message.payload);
+      const info = describeDeliveryError(message.errorCode ?? message.error);
+      const display = outboxDisplayStatus(message);
+      return {
+        id: message.id,
+        recipientName: recipientNames.get(message.toPhone) ?? (typeof p.recipientName === 'string' ? p.recipientName : null),
+        toPhone: message.toPhone,
+        origin: originOf(message.dedupKey, message.payload, campaignNames),
+        campaignName: originOf(message.dedupKey, message.payload, campaignNames).name,
+        content: typeof p.text === 'string' ? p.text : message.template,
+        attemptedAt: (message.lastAttemptAt ?? message.createdAt).toISOString(),
+        createdAt: message.createdAt.toISOString(),
+        sentAt: message.sentAt?.toISOString() ?? null,
+        deliveredAt: message.deliveredAt?.toISOString() ?? null,
+        recoveredAt: message.recoveredAt?.toISOString() ?? null,
+        attempts: message.attempts,
+        lastError: message.error ?? null,
+        status: display.status,
+        statusLabel: display.statusLabel,
+        error: message.status === 'FAILED' || message.error ? { code: info.code, message: info.message, guidance: info.guidance, recoverable: info.recoverable, technical: message.error ?? null } : null,
+        canRetry: isRecoverableMessage(message),
+      };
+    });
+    return res.json({ items, total, limit, offset });
+  } catch (error) { return next(error); }
+});
+
+const requeueFailed = async (tenantId: string, ids: string[]) => {
+  const queued = await requeueOutboxMessages(prisma, tenantId, ids);
+  if (queued > 0) await requeueCampaignEvents(prisma, tenantId, ids).catch(() => undefined);
+  return queued;
+};
+
+waRoutes.post('/outbox/retry', async (req, res, next) => {
+  try { if (denyCampaigns(res, req.auth)) return;
+    const tenantId = req.auth!.tenantId!;
+    const input = z.object({ ids: z.array(z.string().uuid()).max(2000).optional(), campaignId: z.string().uuid().optional() }).safeParse(req.body ?? {});
+    if (!input.success) return res.status(400).json({ message: 'Validation failed', errors: input.error.flatten() });
+    const where: Prisma.WhatsappMessageWhereInput = { tenantId, status: 'FAILED' };
+    if (input.data.ids?.length) where.id = { in: input.data.ids };
+    if (input.data.campaignId) where.dedupKey = { startsWith: `campaign:${input.data.campaignId}:` };
+    const failed = await prisma.whatsappMessage.findMany({ where, select: { id: true, errorCode: true, error: true, status: true } });
+    const recoverable = failed.filter(message => isRecoverableMessage(message));
+    const skipped = failed.length - recoverable.length;
+    const session = await outboxSessionState(tenantId);
+    if (recoverable.length === 0) {
+      return res.json({ ok: true, recovered: 0, skipped, delivery: { sent: 0, failed: 0, pending: 0, channel: session.channel }, remaining: 0, session, message: 'Nenhuma mensagem recuperável para reenviar.' });
+    }
+    if (!session.connected) {
+      return res.json({ ok: false, disconnected: true, recovered: 0, recoverable: recoverable.length, skipped, delivery: { sent: 0, failed: 0, pending: recoverable.length, channel: session.channel }, remaining: recoverable.length, session, message: session.message });
+    }
+    const queued = await requeueFailed(tenantId, recoverable.map(message => message.id));
+    const delivery = await deliverNow(tenantId);
+    const remaining = await prisma.whatsappMessage.count({ where: { tenantId, status: 'FAILED' } });
+    return res.json({
+      ok: true, recovered: queued, queued, skipped, delivery, remaining, session,
+      message: delivery.sent > 0
+        ? `${queued} mensagem(ns) recuperada(s); ${delivery.sent} enviada(s) agora. O restante continua sendo enviado automaticamente.`
+        : `${queued} mensagem(ns) colocada(s) na fila de envio. O andamento aparece em tempo real.`,
+    });
+  } catch (error) { return next(error); }
+});
+
+waRoutes.post('/outbox/messages/:id/retry', async (req, res, next) => {
+  try { if (denyCampaigns(res, req.auth)) return;
+    const tenantId = req.auth!.tenantId!;
+    const message = await prisma.whatsappMessage.findFirst({ where: { id: req.params.id, tenantId } });
+    if (!message) return res.status(404).json({ message: 'Message not found' });
+    if (message.status === 'SENT') return res.status(409).json({ message: 'Esta mensagem já foi enviada.', ok: false });
+    if (message.status === 'QUEUED') return res.json({ ok: true, queued: true, message: 'A mensagem já está na fila de envio.' });
+    const info = describeDeliveryError(message.errorCode ?? message.error);
+    if (!info.recoverable) return res.status(409).json({ message: info.message, ok: false, code: info.code });
+    const session = await outboxSessionState(tenantId);
+    if (!session.connected) return res.json({ ok: false, disconnected: true, session, message: session.message });
+    const queued = await requeueFailed(tenantId, [message.id]);
+    const delivery = await deliverNow(tenantId);
+    return res.json({ ok: true, queued, delivery, message: delivery.sent > 0 ? 'Mensagem reenviada.' : 'Mensagem colocada na fila de envio.' });
   } catch (error) { return next(error); }
 });
 

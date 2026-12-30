@@ -275,11 +275,12 @@ export function AlertsPanel() {
 type ComunicacaoResponse = {
   generatedAt: string;
   window: { days: number; from: string; through: string };
-  totals: { total: number; queued: number; sent: number; failed: number; reports: number; scheduled: number };
+  totals: { total: number; queued: number; sent: number; failed: number; unsent?: number; permanentFailed?: number; expired?: number; reports: number; scheduled: number };
   automations: { id: string; kind: string; frequency: string; timeOfDay: string | null; weekdays: string | null; active: boolean; lastRunAt: string | null; lastResult: string | null; updatedAt: string }[];
   byModule: { module: string; total: number; sent: number; failed: number; queued: number }[];
-  failures: { id: string; to: string; template: string; error: string | null; at: string }[];
-  session: { status: string; desired: string; phone: string | null; lastError: string | null; heartbeatAt: string | null } | null;
+  failures: { id: string; to: string; template: string; error: string | null; errorCode?: string; reason?: string; guidance?: string; recoverable?: boolean; attempts?: number; at: string }[];
+  campaignsWithUnsent?: number;
+  session: { status: string; desired: string; phone: string | null; lastError: string | null; heartbeatAt: string | null; disconnected?: boolean; warning?: string | null } | null;
 };
 
 const REPORT_KIND_LABEL: Record<string, string> = {
@@ -317,8 +318,10 @@ export function ComunicacaoPanel() {
         <RmKpiCard icon="webhook" label="Mensagens no período" value={totals?.total ?? 0} />
         <RmKpiCard icon="check" label="Enviadas" value={totals?.sent ?? 0} delta={deliveryRate === null ? null : `${deliveryRate}% do total`} deltaTone={deliveryRate !== null && deliveryRate >= 80 ? 'up' : 'flat'} />
         <RmKpiCard icon="clock" label="Na fila (aguardando)" value={totals?.queued ?? 0} tone={totals?.queued ? 'rose' : 'emerald'} />
-        <RmKpiCard icon="alert" label="Falhas" value={totals?.failed ?? 0} tone={totals?.failed ? 'rose' : 'emerald'} />
+        <RmKpiCard icon="alert" label="Não enviadas" value={totals?.unsent ?? totals?.failed ?? 0} tone={(totals?.unsent ?? totals?.failed) ? 'rose' : 'emerald'} />
       </div>
+      {(data.campaignsWithUnsent ?? 0) > 0 && <p className="mt-3 rounded-xl border border-rose-400/25 bg-rose-500/10 px-3.5 py-2 text-xs text-rose-200">{data.campaignsWithUnsent} campanha(s) com mensagens não enviadas. Abra RM Marketing Inteligente › Não enviadas para reenviar.</p>}
+      {session?.disconnected && <p className="mt-3 rounded-xl border border-amber-400/25 bg-amber-500/10 px-3.5 py-2 text-xs text-amber-200">{session.warning ?? 'O WhatsApp está desconectado. Reconecte a sessão para continuar os envios.'}</p>}
 
       <section className="mt-4 grid gap-3 lg:grid-cols-2">
         <RmSectionCard title="WhatsApp · sessão" icon="link">
@@ -362,7 +365,9 @@ export function ComunicacaoPanel() {
               <span className="font-bold text-rose-200">{row.to}</span>
               <span className="text-[11px] text-amber-100/50">{formatDateTime(row.at)}</span>
             </div>
-            <p className="mt-0.5 text-[11px] text-amber-100/60">{row.template} · {row.error ?? 'sem detalhe'}</p>
+            <p className="mt-0.5 text-[11px] text-amber-100/80">{row.reason ?? row.error ?? 'A causa do erro não foi identificada.'}</p>
+            {row.guidance && <p className="mt-0.5 text-[11px] text-amber-100/50">{row.guidance}</p>}
+            <p className="mt-0.5 text-[10px] text-amber-100/40">{row.template} · tentativas {row.attempts ?? 0}{row.errorCode ? ` · ${row.errorCode}` : ''}{row.recoverable === false ? ' · falha definitiva' : ''}</p>
           </li>)}
         </ul>}
       </RmSectionCard>
