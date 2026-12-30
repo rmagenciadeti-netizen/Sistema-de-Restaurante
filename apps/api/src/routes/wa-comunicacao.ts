@@ -5,9 +5,10 @@ import { prisma } from '../lib/prisma';
 import { requireAuth, requireTenant } from '../middleware/auth';
 import { moduleDenied, moduleDeniedAny } from '../lib/licensing';
 import { MANAGEMENT_ROLES, requireRoles } from '../lib/permissions';
-import { addDaysToDay, BIRTHDAY_DEFAULT_MESSAGE, BIRTHDAY_VARIABLES, buildReportText, CAMPAIGN_VARIABLES, campaignAudience, defaultBirthdayConfig, deliverReport, digitsOf, dispatchCampaign, renderBirthdayBody, renderCampaignBody, REPORT_KINDS, runBirthdaySends, type BirthdayConfig, type ReportKind } from '../lib/wa-comunicacao';
+import { addDaysToDay, BIRTHDAY_DEFAULT_MESSAGE, BIRTHDAY_VARIABLES, buildReportText, CAMPAIGN_VARIABLES, campaignAudience, defaultBirthdayConfig, deliverReport, digitsOf, dispatchCampaign, nextCampaignRun, renderBirthdayBody, renderCampaignBody, REPORT_KINDS, runBirthdaySends, type BirthdayConfig, type ReportKind } from '../lib/wa-comunicacao';
 import { loadSettings, saveSettingsSection, SETTINGS_SECTIONS } from '../lib/settings';
 import { localParts } from '../lib/scheduling';
+import { normalizeSendTimes, PROMO_DEFAULT_TEMPLATE, promotionLinks, promotionMessageVars, promotionOffers, promotionStatus } from '../lib/marketing-promotions';
 
 // RM Comunicação 360° routes: campaigns, birthdays, WhatsApp reports (recipients + schedules + preview).
 // Every endpoint re-checks its submodule against the request's effective modules (license denial already ran).
@@ -29,6 +30,7 @@ const recipientsInTenant = async (tenantId: string, ids: string[]) => {
   return count === new Set(ids).size;
 };
 
+const sendTimeSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use HH:MM');
 const campaignInput = z.object({
   name: z.string().trim().min(1).max(160),
   body: z.string().trim().min(1).max(2000),
@@ -40,11 +42,19 @@ const campaignInput = z.object({
   audienceMinSpent: z.number().min(0).max(1_000_000).nullish(),
   audienceMaxSpent: z.number().min(0).max(1_000_000).nullish(),
   audienceProductIds: z.array(z.string().uuid()).max(50).optional(),
-  frequency: z.enum(['ONCE', 'DAILY', 'WEEKLY', 'MONTHLY']).default('ONCE'),
+  audienceCustomerIds: z.array(z.string().uuid()).max(2000).optional(),
+  frequency: z.enum(['ONCE', 'DAILY', 'WEEKLY', 'MONTHLY', 'CUSTOM']).default('ONCE'),
+  messagesPerDay: z.number().int().min(1).max(20).nullish(),
+  sendTimes: z.array(sendTimeSchema).max(20).optional(),
+  weekdays: z.array(z.number().int().min(0).max(6)).max(7).optional(),
+  intervalMinutes: z.number().int().min(5).max(10_080).nullish(),
   endsAt: z.string().datetime({ offset: true }).nullish(),
   scheduledFor: z.string().datetime({ offset: true }).nullish(),
 });
 const invalidSpendRange = (min?: number | null, max?: number | null) => min !== null && min !== undefined && max !== null && max !== undefined && min > max;
+const invalidSendWindow = (messagesPerDay?: number | null, sendTimes?: string[]) => Boolean(messagesPerDay && (sendTimes ?? []).length > messagesPerDay);
+const customersInTenant = async (tenantId: string, ids: string[]) => !ids.length || (await prisma.customer.count({ where: { tenantId, id: { in: ids } } })) === new Set(ids).size;
+const productsInTenant = async (tenantId: string, ids: string[]) => !ids.length || (await prisma.product.count({ where: { tenantId, id: { in: ids } } })) === new Set(ids).size;
 
 waRoutes.use(requireAuth, requireTenant, requireRoles(...MANAGEMENT_ROLES));
 
@@ -62,13 +72,22 @@ waRoutes.post('/campaigns', async (req, res, next) => {
     if (!input.success) return res.status(400).json({ message: 'Validation failed', errors: input.error.flatten() });
     if (!(await unitInTenant(req.auth!.tenantId!, input.data.unitId))) return res.status(400).json({ message: 'Unknown unit for this establishment' });
     if (invalidSpendRange(input.data.audienceMinSpent, input.data.audienceMaxSpent)) return res.status(400).json({ message: 'Minimum spent cannot exceed maximum spent' });
+    if (invalidSendWindow(input.data.messagesPerDay, input.data.sendTimes)) return res.status(400).json({ message: 'Send times exceed messages per day' });
+    if (!(await customersInTenant(req.auth!.tenantId!, input.data.audienceCustomerIds ?? []))) return res.status(400).json({ message: 'Unknown customer for this establishment' });
+    if (!(await productsInTenant(req.auth!.tenantId!, input.data.audienceProductIds ?? []))) return res.status(400).json({ message: 'Unknown product for this establishment' });
+    const sendTimes = normalizeSendTimes(input.data.sendTimes);
+    const endsAt = input.data.endsAt ? new Date(input.data.endsAt) : null;
+    const baseSchedule = { frequency: input.data.frequency, sendTimes, messagesPerDay: input.data.messagesPerDay ?? null, weekdays: input.data.weekdays ?? [], intervalMinutes: input.data.intervalMinutes ?? null, endsAt };
+    const autoScheduledFor = !input.data.scheduledFor && (sendTimes.length > 0 || input.data.intervalMinutes) ? nextCampaignRun(baseSchedule, new Date()) : null;
+    const scheduledFor = input.data.scheduledFor ? new Date(input.data.scheduledFor) : autoScheduledFor;
     const created = await prisma.marketingCampaign.create({ data: {
       tenantId: req.auth!.tenantId!, unitId: input.data.unitId ?? null, name: input.data.name, body: input.data.body,
-      status: input.data.scheduledFor ? 'SCHEDULED' : 'DRAFT', scheduledFor: input.data.scheduledFor ? new Date(input.data.scheduledFor) : null,
+      status: scheduledFor ? 'SCHEDULED' : 'DRAFT', scheduledFor,
       onlyOptedIn: input.data.onlyOptedIn, audienceMinOrders: input.data.audienceMinOrders ?? null, audienceMaxOrders: input.data.audienceMaxOrders ?? null,
       audienceDaysSince: input.data.audienceDaysSince ?? null, audienceMinSpent: input.data.audienceMinSpent ?? null, audienceMaxSpent: input.data.audienceMaxSpent ?? null,
-      audienceProductIds: input.data.audienceProductIds ?? [], frequency: input.data.frequency,
-      endsAt: input.data.endsAt ? new Date(input.data.endsAt) : null,
+      audienceProductIds: input.data.audienceProductIds ?? [], audienceCustomerIds: input.data.audienceCustomerIds ?? [], frequency: input.data.frequency,
+      messagesPerDay: input.data.messagesPerDay ?? null, sendTimes, weekdays: input.data.weekdays ?? [], intervalMinutes: input.data.intervalMinutes ?? null,
+      endsAt,
       createdByUserId: req.auth!.userId,
     } });
     return res.status(201).json(created);
@@ -86,9 +105,14 @@ waRoutes.patch('/campaigns/:id', async (req, res, next) => {
     const minSpent = input.data.audienceMinSpent !== undefined ? input.data.audienceMinSpent : existing.audienceMinSpent ? Number(existing.audienceMinSpent) : null;
     const maxSpent = input.data.audienceMaxSpent !== undefined ? input.data.audienceMaxSpent : existing.audienceMaxSpent ? Number(existing.audienceMaxSpent) : null;
     if (invalidSpendRange(minSpent, maxSpent)) return res.status(400).json({ message: 'Minimum spent cannot exceed maximum spent' });
+    const nextMessagesPerDay = input.data.messagesPerDay !== undefined ? input.data.messagesPerDay : existing.messagesPerDay;
+    const nextSendTimes = input.data.sendTimes !== undefined ? normalizeSendTimes(input.data.sendTimes) : existing.sendTimes;
+    if (invalidSendWindow(nextMessagesPerDay, nextSendTimes)) return res.status(400).json({ message: 'Send times exceed messages per day' });
+    if (input.data.audienceCustomerIds !== undefined && !(await customersInTenant(req.auth!.tenantId!, input.data.audienceCustomerIds))) return res.status(400).json({ message: 'Unknown customer for this establishment' });
+    if (input.data.audienceProductIds !== undefined && !(await productsInTenant(req.auth!.tenantId!, input.data.audienceProductIds))) return res.status(400).json({ message: 'Unknown product for this establishment' });
     const status = typeof req.body?.status === 'string' && ['DRAFT', 'SCHEDULED', 'PAUSED', 'ENDED', 'CANCELLED'].includes(req.body.status) ? (req.body.status as 'DRAFT' | 'SCHEDULED' | 'PAUSED' | 'ENDED' | 'CANCELLED') : undefined;
     const nextScheduledFor = input.data.scheduledFor !== undefined ? input.data.scheduledFor : existing.scheduledFor?.toISOString() ?? null;
-    if (status === 'SCHEDULED' && !nextScheduledFor) return res.status(400).json({ message: 'Campaign needs a scheduled date' });
+    if (status === 'SCHEDULED' && !nextScheduledFor && nextSendTimes.length === 0 && !input.data.intervalMinutes && !existing.intervalMinutes) return res.status(400).json({ message: 'Campaign needs a scheduled date' });
     const updated = await prisma.marketingCampaign.update({ where: { id: existing.id }, data: {
       ...(input.data.name !== undefined ? { name: input.data.name } : {}),
       ...(input.data.body !== undefined ? { body: input.data.body } : {}),
@@ -100,7 +124,12 @@ waRoutes.patch('/campaigns/:id', async (req, res, next) => {
       ...(input.data.audienceMinSpent !== undefined ? { audienceMinSpent: input.data.audienceMinSpent } : {}),
       ...(input.data.audienceMaxSpent !== undefined ? { audienceMaxSpent: input.data.audienceMaxSpent } : {}),
       ...(input.data.audienceProductIds !== undefined ? { audienceProductIds: input.data.audienceProductIds } : {}),
+      ...(input.data.audienceCustomerIds !== undefined ? { audienceCustomerIds: input.data.audienceCustomerIds } : {}),
       ...(input.data.frequency !== undefined ? { frequency: input.data.frequency } : {}),
+      ...(input.data.messagesPerDay !== undefined ? { messagesPerDay: input.data.messagesPerDay } : {}),
+      ...(input.data.sendTimes !== undefined ? { sendTimes: nextSendTimes } : {}),
+      ...(input.data.weekdays !== undefined ? { weekdays: input.data.weekdays } : {}),
+      ...(input.data.intervalMinutes !== undefined ? { intervalMinutes: input.data.intervalMinutes } : {}),
       ...(input.data.endsAt !== undefined ? { endsAt: input.data.endsAt ? new Date(input.data.endsAt) : null } : {}),
       ...(input.data.scheduledFor !== undefined ? { scheduledFor: input.data.scheduledFor ? new Date(input.data.scheduledFor) : null } : {}),
       ...(status ? { status } : {}),
@@ -270,7 +299,7 @@ waRoutes.post('/reports/send/:kind', async (req, res, next) => {
 });
 
 // ---- RM Marketing Inteligente: audience preview, results, overview, calendar, templates ----
-const audienceInput = campaignInput.pick({ unitId: true, onlyOptedIn: true, audienceMinOrders: true, audienceMaxOrders: true, audienceDaysSince: true, audienceMinSpent: true, audienceMaxSpent: true, audienceProductIds: true });
+const audienceInput = campaignInput.pick({ unitId: true, onlyOptedIn: true, audienceMinOrders: true, audienceMaxOrders: true, audienceDaysSince: true, audienceMinSpent: true, audienceMaxSpent: true, audienceProductIds: true, audienceCustomerIds: true });
 const maskPhone = (phone: string) => { const digits = digitsOf(phone); return digits.length >= 4 ? `***${digits.slice(-4)}` : '***'; };
 const BUILTIN_TEMPLATES = [
   { name: 'Boas-vindas', category: 'BOAS_VINDAS', body: 'Oi {{nome}}! Aqui é do {{estabelecimento}}. Que bom ter você por perto! Quer receber nossas novidades e promoções pelo WhatsApp?' },
@@ -314,15 +343,269 @@ waRoutes.get('/marketing/overview', async (req, res, next) => {
     const tenantId = req.auth!.tenantId!;
     const month = typeof req.query.month === 'string' && /^\d{4}-\d{2}$/.test(req.query.month) ? req.query.month : undefined;
     const [monthStart, nextMonth] = month ? [new Date(`${month}-01T00:00:00.000Z`), new Date(new Date(`${month}-01T00:00:00.000Z`).setUTCMonth(new Date(`${month}-01T00:00:00.000Z`).getUTCMonth() + 1))] : [null, null];
-    const [customers, campaigns, queued, sentMonth] = await Promise.all([
+    const campaignMessageScope = { tenantId, dedupKey: { startsWith: 'campaign:' } } as const;
+    const [customers, campaigns, queued, sentMonth, failed, promotions, promoSelected, promoPublished, clicksAgg, reachedRows, sentEvents] = await Promise.all([
       prisma.customer.count({ where: { tenantId, marketingConsent: true, phone: { not: '' } } }),
       prisma.marketingCampaign.groupBy({ by: ['status'], where: { tenantId }, _count: { _all: true } }),
-      prisma.whatsappMessage.count({ where: { tenantId, dedupKey: { startsWith: 'campaign:' }, status: 'QUEUED' } }),
-      prisma.whatsappMessage.count({ where: { tenantId, dedupKey: { startsWith: 'campaign:' }, status: 'SENT', ...(monthStart && nextMonth ? { sentAt: { gte: monthStart, lt: nextMonth } } : {}) } }),
+      prisma.whatsappMessage.count({ where: { ...campaignMessageScope, status: 'QUEUED' } }),
+      prisma.whatsappMessage.count({ where: { ...campaignMessageScope, status: 'SENT', ...(monthStart && nextMonth ? { sentAt: { gte: monthStart, lt: nextMonth } } : {}) } }),
+      prisma.whatsappMessage.count({ where: { ...campaignMessageScope, status: 'FAILED' } }),
+      prisma.promotion.count({ where: { tenantId } }),
+      prisma.marketingPromotion.count({ where: { tenantId, selected: true } }),
+      prisma.marketingPromotion.count({ where: { tenantId, published: true } }),
+      prisma.marketingCampaign.aggregate({ where: { tenantId }, _sum: { clicks: true } }),
+      prisma.marketingCampaignEvent.groupBy({ by: ['phone'], where: { tenantId, status: 'SENT' }, _count: { _all: true } }),
+      prisma.marketingCampaignEvent.groupBy({ by: ['phone'], where: { tenantId, status: 'SENT' }, _min: { updatedAt: true } }),
     ]);
     const byStatus: Record<string, number> = {};
     for (const row of campaigns) byStatus[row.status] = row._count._all;
-    return res.json({ customers, campaigns: byStatus, queuedMessages: queued, sentThisMonth: sentMonth });
+    // Orders attributed to campaigns: completed orders of customers reached by a campaign, created after the first send.
+    let ordersAttributed = 0;
+    const firstSentAt = sentEvents.reduce<Date | null>((earliest, row) => (!earliest || (row._min.updatedAt && row._min.updatedAt < earliest) ? row._min.updatedAt ?? earliest : earliest), null);
+    const phones = reachedRows.slice(0, 5000).map(row => row.phone);
+    if (phones.length > 0 && firstSentAt) {
+      ordersAttributed = await prisma.order.count({ where: { tenantId, status: 'COMPLETED', createdAt: { gte: firstSentAt }, customer: { phone: { in: phones } } } });
+    }
+    return res.json({
+      customers, campaigns: byStatus, queuedMessages: queued, sentThisMonth: sentMonth, failedMessages: failed,
+      promotionsAvailable: promotions, promotionsSelected: promoSelected, promotionsPublished: promoPublished,
+      activeCampaigns: byStatus.ACTIVE ?? 0, scheduledCampaigns: byStatus.SCHEDULED ?? 0,
+      linkClicks: clicksAgg._sum.clicks ?? 0, customersReached: reachedRows.length, ordersAttributed,
+    });
+  } catch (error) { return next(error); }
+});
+
+// ---- Official promotions from Produtos linked to marketing (single source of truth for prices and validity) ----
+const promotionConfigInput = z.object({
+  selected: z.boolean().optional(),
+  published: z.boolean().optional(),
+  paused: z.boolean().optional(),
+  frequency: z.enum(['ONCE', 'DAILY', 'WEEKLY', 'MONTHLY', 'CUSTOM']).optional(),
+  messagesPerDay: z.number().int().min(1).max(20).optional(),
+  sendTimes: z.array(sendTimeSchema).max(20).optional(),
+  weekdays: z.array(z.number().int().min(0).max(6)).max(7).optional(),
+  intervalMinutes: z.number().int().min(5).max(10_080).nullish(),
+  startsAt: z.string().datetime({ offset: true }).nullish(),
+  endsAt: z.string().datetime({ offset: true }).nullish(),
+  templateName: z.string().trim().max(80).nullish(),
+  body: z.string().trim().min(1).max(2000).nullish(),
+  audienceOnlyOptedIn: z.boolean().optional(),
+  audienceMinOrders: z.number().int().min(0).max(1000).nullish(),
+  audienceMaxOrders: z.number().int().min(0).max(1000).nullish(),
+  audienceDaysSince: z.number().int().min(0).max(365).nullish(),
+  audienceMinSpent: z.number().min(0).max(1_000_000).nullish(),
+  audienceMaxSpent: z.number().min(0).max(1_000_000).nullish(),
+  audienceProductIds: z.array(z.string().uuid()).max(50).optional(),
+  audienceCustomerIds: z.array(z.string().uuid()).max(2000).optional(),
+});
+
+
+async function loadTenantPromotion(tenantId: string, promotionId: string) {
+  return prisma.promotion.findFirst({ where: { id: promotionId, tenantId }, include: { products: { select: { product: { select: { id: true, name: true, price: true, image: { select: { updatedAt: true } } } } } } } });
+}
+function presentPromotion(promotion: { id: string; name: string; type: 'PERCENT' | 'FIXED'; value: Prisma.Decimal; active: boolean; startsAt: Date; endsAt: Date | null; products: { product: { id: string; name: string; price: Prisma.Decimal; image?: { updatedAt: Date } | null } }[] }, config: { selected: boolean; published: boolean; paused: boolean; frequency: string; messagesPerDay: number; sendTimes: string[]; weekdays: number[]; intervalMinutes: number | null; startsAt: Date | null; endsAt: Date | null; templateName: string | null; body: string | null; audienceOnlyOptedIn: boolean; audienceMinOrders: number | null; audienceMaxOrders: number | null; audienceDaysSince: number | null; audienceMinSpent: Prisma.Decimal | null; audienceMaxSpent: Prisma.Decimal | null; audienceProductIds: string[]; audienceCustomerIds: string[]; lastPublishedAt: Date | null } | null, campaign: { id: string; name: string; status: string; scheduledFor: Date | null; startedAt: Date | null; finishedAt: Date | null; clicks: number } | null, now = new Date()) {
+  const offers = promotionOffers(promotion.products.map(link => link.product), promotion);
+  const imageIds = new Set(promotion.products.filter(link => link.product.image).map(link => link.product.id));
+  return {
+    id: promotion.id, name: promotion.name, type: promotion.type, value: Number(promotion.value), active: promotion.active,
+    startsAt: promotion.startsAt, endsAt: promotion.endsAt, status: promotionStatus(promotion, now),
+    products: offers.map(offer => ({ id: offer.id, name: offer.name, originalPrice: Number(offer.originalPrice), promotionalPrice: Number(offer.promotionalPrice), discountPercent: offer.discountPercent, hasImage: imageIds.has(offer.id) })),
+    selected: config?.selected ?? false, published: config?.published ?? false, paused: config?.paused ?? false, config: config ?? null, campaign: campaign ?? null,
+  };
+}
+
+waRoutes.get('/marketing/promotions', async (req, res, next) => {
+  try { if (denyCampaigns(res, req.auth)) return;
+    const tenantId = req.auth!.tenantId!;
+    const now = new Date();
+    const [promotions, configs, campaigns] = await Promise.all([
+      prisma.promotion.findMany({ where: { tenantId }, orderBy: [{ active: 'desc' }, { startsAt: 'desc' }], take: 200, include: { products: { select: { product: { select: { id: true, name: true, price: true, image: { select: { updatedAt: true } } } } } } } }),
+      prisma.marketingPromotion.findMany({ where: { tenantId } }),
+      prisma.marketingCampaign.findMany({ where: { tenantId, promotionId: { not: null } }, orderBy: { createdAt: 'desc' }, select: { id: true, promotionId: true, name: true, status: true, scheduledFor: true, startedAt: true, finishedAt: true, clicks: true } }),
+    ]);
+    const configByPromotion = new Map(configs.map(config => [config.promotionId, config]));
+    const campaignByPromotion = new Map<string, (typeof campaigns)[number]>();
+    for (const campaign of campaigns) if (campaign.promotionId && !campaignByPromotion.has(campaign.promotionId)) campaignByPromotion.set(campaign.promotionId, campaign);
+    const items = promotions.map(promotion => presentPromotion(promotion, configByPromotion.get(promotion.id) ?? null, campaignByPromotion.get(promotion.id) ?? null, now));
+    return res.json({ items, total: items.length, variables: CAMPAIGN_VARIABLES });
+  } catch (error) { return next(error); }
+});
+
+waRoutes.patch('/marketing/promotions/:promotionId', async (req, res, next) => {
+  try { if (denyCampaigns(res, req.auth)) return;
+    const tenantId = req.auth!.tenantId!;
+    const input = promotionConfigInput.safeParse(req.body ?? {});
+    if (!input.success) return res.status(400).json({ message: 'Validation failed', errors: input.error.flatten() });
+    const promotion = await loadTenantPromotion(tenantId, req.params.promotionId);
+    if (!promotion) return res.status(404).json({ message: 'Promotion not found' });
+    if (invalidSpendRange(input.data.audienceMinSpent, input.data.audienceMaxSpent)) return res.status(400).json({ message: 'Minimum spent cannot exceed maximum spent' });
+    if (input.data.audienceCustomerIds && !(await customersInTenant(tenantId, input.data.audienceCustomerIds))) return res.status(400).json({ message: 'Unknown customer for this establishment' });
+    if (input.data.audienceProductIds && !(await productsInTenant(tenantId, input.data.audienceProductIds))) return res.status(400).json({ message: 'Unknown product for this establishment' });
+    const existing = await prisma.marketingPromotion.findUnique({ where: { tenantId_promotionId: { tenantId, promotionId: promotion.id } } });
+    const sendTimes = input.data.sendTimes !== undefined ? normalizeSendTimes(input.data.sendTimes) : existing?.sendTimes ?? [];
+    const messagesPerDay = input.data.messagesPerDay ?? existing?.messagesPerDay ?? 1;
+    if (sendTimes.length > messagesPerDay) return res.status(400).json({ message: 'Send times exceed messages per day' });
+    const data = {
+      ...(input.data.selected !== undefined ? { selected: input.data.selected } : {}),
+      ...(input.data.published !== undefined ? { published: input.data.published, ...(input.data.published ? { lastPublishedAt: new Date() } : {}) } : {}),
+      ...(input.data.paused !== undefined ? { paused: input.data.paused } : {}),
+      ...(input.data.frequency !== undefined ? { frequency: input.data.frequency } : {}),
+      ...(input.data.messagesPerDay !== undefined ? { messagesPerDay: input.data.messagesPerDay } : {}),
+      ...(input.data.sendTimes !== undefined ? { sendTimes } : {}),
+      ...(input.data.weekdays !== undefined ? { weekdays: input.data.weekdays } : {}),
+      ...(input.data.intervalMinutes !== undefined ? { intervalMinutes: input.data.intervalMinutes } : {}),
+      ...(input.data.startsAt !== undefined ? { startsAt: input.data.startsAt ? new Date(input.data.startsAt) : null } : {}),
+      ...(input.data.endsAt !== undefined ? { endsAt: input.data.endsAt ? new Date(input.data.endsAt) : null } : {}),
+      ...(input.data.templateName !== undefined ? { templateName: input.data.templateName } : {}),
+      ...(input.data.body !== undefined ? { body: input.data.body } : {}),
+      ...(input.data.audienceOnlyOptedIn !== undefined ? { audienceOnlyOptedIn: input.data.audienceOnlyOptedIn } : {}),
+      ...(input.data.audienceMinOrders !== undefined ? { audienceMinOrders: input.data.audienceMinOrders } : {}),
+      ...(input.data.audienceMaxOrders !== undefined ? { audienceMaxOrders: input.data.audienceMaxOrders } : {}),
+      ...(input.data.audienceDaysSince !== undefined ? { audienceDaysSince: input.data.audienceDaysSince } : {}),
+      ...(input.data.audienceMinSpent !== undefined ? { audienceMinSpent: input.data.audienceMinSpent } : {}),
+      ...(input.data.audienceMaxSpent !== undefined ? { audienceMaxSpent: input.data.audienceMaxSpent } : {}),
+      ...(input.data.audienceProductIds !== undefined ? { audienceProductIds: input.data.audienceProductIds } : {}),
+      ...(input.data.audienceCustomerIds !== undefined ? { audienceCustomerIds: input.data.audienceCustomerIds } : {}),
+    };
+    const config = await prisma.marketingPromotion.upsert({ where: { tenantId_promotionId: { tenantId, promotionId: promotion.id } }, create: { tenantId, promotionId: promotion.id, ...data }, update: data });
+    const campaign = await prisma.marketingCampaign.findFirst({ where: { tenantId, promotionId: promotion.id }, orderBy: { createdAt: 'desc' }, select: { id: true, name: true, status: true, scheduledFor: true, startedAt: true, finishedAt: true, clicks: true } });
+    return res.json(presentPromotion(promotion, config, campaign));
+  } catch (error) { return next(error); }
+});
+
+waRoutes.post('/marketing/promotions/:promotionId/publish', async (req, res, next) => {
+  try { if (denyCampaigns(res, req.auth)) return;
+    const tenantId = req.auth!.tenantId!;
+    const input = z.object({ published: z.boolean() }).safeParse(req.body ?? {});
+    if (!input.success) return res.status(400).json({ message: 'Validation failed', errors: input.error.flatten() });
+    const promotion = await loadTenantPromotion(tenantId, req.params.promotionId);
+    if (!promotion) return res.status(404).json({ message: 'Promotion not found' });
+    const status = promotionStatus(promotion);
+    if (input.data.published && (status === 'EXPIRED' || status === 'INACTIVE')) return res.status(400).json({ message: status === 'EXPIRED' ? 'Promoção vencida não pode ser divulgada' : 'Promoção pausada em Produtos não pode ser divulgada' });
+    const data = input.data.published ? { selected: true, published: true, lastPublishedAt: new Date() } : { published: false };
+    const config = await prisma.marketingPromotion.upsert({ where: { tenantId_promotionId: { tenantId, promotionId: promotion.id } }, create: { tenantId, promotionId: promotion.id, ...data }, update: data });
+    const campaign = await prisma.marketingCampaign.findFirst({ where: { tenantId, promotionId: promotion.id }, orderBy: { createdAt: 'desc' }, select: { id: true, name: true, status: true, scheduledFor: true, startedAt: true, finishedAt: true, clicks: true } });
+    return res.json(presentPromotion(promotion, config, campaign));
+  } catch (error) { return next(error); }
+});
+
+waRoutes.post('/marketing/promotions/:promotionId/schedule', async (req, res, next) => {
+  try { if (denyCampaigns(res, req.auth)) return;
+    const tenantId = req.auth!.tenantId!;
+    const input = promotionConfigInput.extend({ scheduledFor: z.string().datetime({ offset: true }).nullish(), sendNow: z.boolean().default(false), name: z.string().trim().min(1).max(160).optional() }).safeParse(req.body ?? {});
+    if (!input.success) return res.status(400).json({ message: 'Validation failed', errors: input.error.flatten() });
+    const promotion = await loadTenantPromotion(tenantId, req.params.promotionId);
+    if (!promotion) return res.status(404).json({ message: 'Promotion not found' });
+    const now = new Date();
+    const status = promotionStatus(promotion, now);
+    if (status === 'EXPIRED') return res.status(400).json({ message: 'Promoção vencida não pode ser divulgada' });
+    if (status === 'INACTIVE') return res.status(400).json({ message: 'Promoção pausada em Produtos não pode ser divulgada' });
+    if (invalidSpendRange(input.data.audienceMinSpent, input.data.audienceMaxSpent)) return res.status(400).json({ message: 'Minimum spent cannot exceed maximum spent' });
+    if (input.data.audienceCustomerIds && !(await customersInTenant(tenantId, input.data.audienceCustomerIds))) return res.status(400).json({ message: 'Unknown customer for this establishment' });
+    if (input.data.audienceProductIds && !(await productsInTenant(tenantId, input.data.audienceProductIds))) return res.status(400).json({ message: 'Unknown product for this establishment' });
+    const existingConfig = await prisma.marketingPromotion.findUnique({ where: { tenantId_promotionId: { tenantId, promotionId: promotion.id } } });
+    const configData = {
+      selected: true,
+      ...(input.data.frequency !== undefined ? { frequency: input.data.frequency } : {}),
+      ...(input.data.messagesPerDay !== undefined ? { messagesPerDay: input.data.messagesPerDay } : {}),
+      ...(input.data.sendTimes !== undefined ? { sendTimes: normalizeSendTimes(input.data.sendTimes) } : {}),
+      ...(input.data.weekdays !== undefined ? { weekdays: input.data.weekdays } : {}),
+      ...(input.data.intervalMinutes !== undefined ? { intervalMinutes: input.data.intervalMinutes } : {}),
+      ...(input.data.startsAt !== undefined ? { startsAt: input.data.startsAt ? new Date(input.data.startsAt) : null } : {}),
+      ...(input.data.endsAt !== undefined ? { endsAt: input.data.endsAt ? new Date(input.data.endsAt) : null } : {}),
+      ...(input.data.templateName !== undefined ? { templateName: input.data.templateName } : {}),
+      ...(input.data.body !== undefined ? { body: input.data.body } : {}),
+      ...(input.data.audienceOnlyOptedIn !== undefined ? { audienceOnlyOptedIn: input.data.audienceOnlyOptedIn } : {}),
+      ...(input.data.audienceMinOrders !== undefined ? { audienceMinOrders: input.data.audienceMinOrders } : {}),
+      ...(input.data.audienceMaxOrders !== undefined ? { audienceMaxOrders: input.data.audienceMaxOrders } : {}),
+      ...(input.data.audienceDaysSince !== undefined ? { audienceDaysSince: input.data.audienceDaysSince } : {}),
+      ...(input.data.audienceMinSpent !== undefined ? { audienceMinSpent: input.data.audienceMinSpent } : {}),
+      ...(input.data.audienceMaxSpent !== undefined ? { audienceMaxSpent: input.data.audienceMaxSpent } : {}),
+      ...(input.data.audienceProductIds !== undefined ? { audienceProductIds: input.data.audienceProductIds } : {}),
+      ...(input.data.audienceCustomerIds !== undefined ? { audienceCustomerIds: input.data.audienceCustomerIds } : {}),
+    };
+    const config = await prisma.marketingPromotion.upsert({ where: { tenantId_promotionId: { tenantId, promotionId: promotion.id } }, create: { tenantId, promotionId: promotion.id, ...configData }, update: configData });
+    const sendTimes = config.sendTimes;
+    if (sendTimes.length > config.messagesPerDay) return res.status(400).json({ message: 'Send times exceed messages per day' });
+    const promotionEnd = promotion.endsAt;
+    const endsAt = promotionEnd && config.endsAt ? new Date(Math.min(promotionEnd.getTime(), config.endsAt.getTime())) : promotionEnd ?? config.endsAt;
+    const schedule = { frequency: config.frequency, scheduledFor: null as Date | null, endsAt, messagesPerDay: config.messagesPerDay, sendTimes, weekdays: config.weekdays, intervalMinutes: config.intervalMinutes };
+    const settings = await loadSettings(prisma, tenantId);
+    const timeZone = settings.hours.timezone || 'UTC';
+    let scheduledFor: Date;
+    if (input.data.sendNow) scheduledFor = now;
+    else if (input.data.scheduledFor) scheduledFor = new Date(input.data.scheduledFor);
+    else scheduledFor = nextCampaignRun(schedule, now, timeZone) ?? now;
+    if (status === 'SCHEDULED' && scheduledFor < promotion.startsAt) scheduledFor = promotion.startsAt;
+    const campaignData = {
+      name: input.data.name ?? config.templateName ?? `Promoção: ${promotion.name}`,
+      body: config.body ?? PROMO_DEFAULT_TEMPLATE,
+      frequency: config.frequency, messagesPerDay: config.messagesPerDay, sendTimes, weekdays: config.weekdays, intervalMinutes: config.intervalMinutes,
+      onlyOptedIn: config.audienceOnlyOptedIn, audienceMinOrders: config.audienceMinOrders, audienceMaxOrders: config.audienceMaxOrders,
+      audienceDaysSince: config.audienceDaysSince, audienceMinSpent: config.audienceMinSpent, audienceMaxSpent: config.audienceMaxSpent,
+      audienceProductIds: config.audienceProductIds, audienceCustomerIds: config.audienceCustomerIds,
+      endsAt, scheduledFor, status: 'SCHEDULED' as const, pausedByPromotion: false,
+    };
+    const existingCampaign = await prisma.marketingCampaign.findFirst({ where: { tenantId, promotionId: promotion.id, status: { notIn: ['CANCELLED', 'ENDED'] } }, orderBy: { createdAt: 'desc' } });
+    const campaign = existingCampaign
+      ? await prisma.marketingCampaign.update({ where: { id: existingCampaign.id }, data: campaignData })
+      : await prisma.marketingCampaign.create({ data: { tenantId, promotionId: promotion.id, createdByUserId: req.auth!.userId, ...campaignData } });
+    if (input.data.sendNow) {
+      const result = await dispatchCampaign(prisma, tenantId, campaign.id);
+      const after = await prisma.marketingCampaign.findUnique({ where: { id: campaign.id }, select: { id: true, name: true, status: true, scheduledFor: true, startedAt: true, finishedAt: true, clicks: true } });
+      return res.json({ campaign: after, result });
+    }
+    return res.json({ campaign: { id: campaign.id, name: campaign.name, status: campaign.status, scheduledFor: campaign.scheduledFor, startedAt: campaign.startedAt, finishedAt: campaign.finishedAt, clicks: campaign.clicks } });
+  } catch (error) { return next(error); }
+});
+
+waRoutes.post('/marketing/promotions/:promotionId/pause', async (req, res, next) => {
+  try { if (denyCampaigns(res, req.auth)) return;
+    const tenantId = req.auth!.tenantId!;
+    const input = z.object({ paused: z.boolean() }).safeParse(req.body ?? {});
+    if (!input.success) return res.status(400).json({ message: 'Validation failed', errors: input.error.flatten() });
+    const promotion = await loadTenantPromotion(tenantId, req.params.promotionId);
+    if (!promotion) return res.status(404).json({ message: 'Promotion not found' });
+    const config = await prisma.marketingPromotion.upsert({ where: { tenantId_promotionId: { tenantId, promotionId: promotion.id } }, create: { tenantId, promotionId: promotion.id, paused: input.data.paused }, update: { paused: input.data.paused } });
+    const now = new Date();
+    if (input.data.paused) {
+      await prisma.marketingCampaign.updateMany({ where: { tenantId, promotionId: promotion.id, status: 'SCHEDULED' }, data: { status: 'PAUSED', pausedByPromotion: false, scheduledFor: null } });
+    } else if (promotionStatus(promotion, now) === 'ACTIVE') {
+      const pausedCampaigns = await prisma.marketingCampaign.findMany({ where: { tenantId, promotionId: promotion.id, status: 'PAUSED' } });
+      const settings = await loadSettings(prisma, tenantId);
+      for (const campaign of pausedCampaigns) {
+        const next = nextCampaignRun(campaign, now, settings.hours.timezone || 'UTC') ?? now;
+        await prisma.marketingCampaign.update({ where: { id: campaign.id }, data: { status: 'SCHEDULED', pausedByPromotion: false, scheduledFor: next } });
+      }
+    }
+    return res.json({ paused: config.paused });
+  } catch (error) { return next(error); }
+});
+
+waRoutes.post('/marketing/promotions/:promotionId/cancel', async (req, res, next) => {
+  try { if (denyCampaigns(res, req.auth)) return;
+    const tenantId = req.auth!.tenantId!;
+    const promotion = await loadTenantPromotion(tenantId, req.params.promotionId);
+    if (!promotion) return res.status(404).json({ message: 'Promotion not found' });
+    const result = await prisma.marketingCampaign.updateMany({ where: { tenantId, promotionId: promotion.id, status: { in: ['SCHEDULED', 'PAUSED', 'DRAFT'] } }, data: { status: 'CANCELLED', finishedAt: new Date(), pausedByPromotion: false, scheduledFor: null } });
+    return res.json({ cancelled: result.count });
+  } catch (error) { return next(error); }
+});
+
+waRoutes.get('/marketing/promotions/:promotionId/history', async (req, res, next) => {
+  try { if (denyCampaigns(res, req.auth)) return;
+    const tenantId = req.auth!.tenantId!;
+    const promotion = await loadTenantPromotion(tenantId, req.params.promotionId);
+    if (!promotion) return res.status(404).json({ message: 'Promotion not found' });
+    const campaigns = await prisma.marketingCampaign.findMany({ where: { tenantId, promotionId: promotion.id }, orderBy: { createdAt: 'desc' }, take: 50, select: { id: true, name: true, status: true, scheduledFor: true, startedAt: true, finishedAt: true, clicks: true, createdAt: true } });
+    const counts = campaigns.length > 0 ? await prisma.marketingCampaignEvent.groupBy({ by: ['campaignId', 'status'], where: { tenantId, campaignId: { in: campaigns.map(campaign => campaign.id) } }, _count: { _all: true } }) : [];
+    const countByCampaign = new Map<string, Record<string, number>>();
+    for (const row of counts) {
+      const entry = countByCampaign.get(row.campaignId) ?? {};
+      entry[row.status] = row._count._all;
+      countByCampaign.set(row.campaignId, entry);
+    }
+    return res.json({ promotionId: promotion.id, promotionName: promotion.name, campaigns: campaigns.map(campaign => ({ ...campaign, events: countByCampaign.get(campaign.id) ?? {} })) });
   } catch (error) { return next(error); }
 });
 
@@ -367,13 +650,21 @@ waRoutes.delete('/marketing/templates/:id', async (req, res, next) => {
 
 waRoutes.post('/marketing/preview', async (req, res, next) => {
   try { if (denyCampaigns(res, req.auth)) return;
-    const input = z.object({ body: z.string().max(2000).default(''), kind: z.enum(['campaign', 'birthday']).default('campaign'), coupon: z.string().max(60).default(''), benefit: z.string().max(200).default('') }).safeParse(req.body ?? {});
+    const input = z.object({ body: z.string().max(2000).default(''), kind: z.enum(['campaign', 'birthday']).default('campaign'), coupon: z.string().max(60).default(''), benefit: z.string().max(200).default(''), promotionId: z.string().uuid().optional() }).safeParse(req.body ?? {});
     if (!input.success) return res.status(400).json({ message: 'Validation failed', errors: input.error.flatten() });
-    const settings = await loadSettings(prisma, req.auth!.tenantId!);
-    const vars = {
+    const tenantId = req.auth!.tenantId!;
+    const settings = await loadSettings(prisma, tenantId);
+    const vars: Record<string, string> = {
       nome: 'Maria Silva', estabelecimento: settings.company.tradeName || settings.company.legalName || 'RM Restaurant', telefone: '11999990000', cidade: 'São Paulo',
       cupom: input.data.coupon, beneficio: input.data.benefit, data: new Date().toLocaleDateString('pt-BR'),
     };
+    if (input.data.kind === 'campaign' && input.data.promotionId) {
+      // Preview with the real promotion data: current promotional price, products and store link.
+      const promotion = await loadTenantPromotion(tenantId, input.data.promotionId);
+      if (!promotion) return res.status(404).json({ message: 'Promotion not found' });
+      const tenant = await prisma.tenant.findUnique({ where: { id: tenantId }, select: { slug: true } });
+      Object.assign(vars, promotionMessageVars({ promotion, products: promotion.products.map(link => link.product), ...promotionLinks(process.env.RM_RESTAURANT_URL, tenant?.slug, 'preview') }));
+    }
     const text = input.data.kind === 'birthday'
       ? renderBirthdayBody(input.data.body, vars)
       : renderCampaignBody(input.data.body, vars.nome, vars);

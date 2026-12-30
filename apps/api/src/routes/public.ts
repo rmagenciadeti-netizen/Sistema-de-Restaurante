@@ -112,3 +112,18 @@ publicRoutes.post('/tables/:qrToken/requests', requestLimiter, async (req, res, 
     return res.status(201).json({ id: created.id, type: created.type, status: created.status, duplicate: false });
   } catch (error) { return next(error); }
 });
+
+// Click tracking of campaign links sent by WhatsApp: increments the campaign counter and sends the customer to the storefront.
+publicRoutes.get('/track/campaign/:campaignId', async (req, res, next) => {
+  try {
+    const campaignId = req.params.campaignId;
+    if (!/^[0-9a-f-]{36}$/i.test(campaignId)) return res.status(400).json({ message: 'Invalid campaign' });
+    const campaign = await prisma.marketingCampaign.findUnique({ where: { id: campaignId }, select: { id: true, tenantId: true, status: true } });
+    if (!campaign) return res.status(404).json({ message: 'Campaign not found' });
+    if (campaign.status !== 'CANCELLED') await prisma.marketingCampaign.update({ where: { id: campaign.id }, data: { clicks: { increment: 1 } } });
+    const tenant = await prisma.tenant.findUnique({ where: { id: campaign.tenantId }, select: { slug: true } });
+    const base = (process.env.RM_RESTAURANT_URL ?? '').replace(/\/$/, '');
+    if (base) return res.redirect(302, tenant?.slug ? `${base}/loja/${tenant.slug}` : base);
+    return res.json({ ok: true });
+  } catch (error) { return next(error); }
+});

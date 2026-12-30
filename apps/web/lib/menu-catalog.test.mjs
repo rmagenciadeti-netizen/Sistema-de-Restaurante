@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { aiDomainOfHref, hrefVisible, menuCatalog, menuGroups } from './menu-catalog.ts';
+import { groupHasActiveRoute, isGroupExpanded, parseOpenGroups, sidebarGroupsKey, toggleOpenGroup } from './sidebar-groups.ts';
 
 const units = { scope: 'ALL_UNITS', unitIds: [], crossUnitRead: false, consolidatedReports: false };
 const grant = (...permissions) => ({ version: 1, fullAccess: false, permissions, group: null, units });
@@ -107,4 +108,32 @@ test('sidebar areas group every module by business purpose without duplicates', 
   assert.ok(!products.includes('/store') && !products.includes('/carriers') && !products.includes('/settings?tab=fulfillment'), 'no storefront or delivery entries in Produtos e Suprimentos');
   const finance = menuGroups.find(group => group.title === 'Gestão Financeira').items.map(item => item.href);
   assert.ok(finance.every(href => !['/delivery', '/couriers', '/customers', '/employees', '/shifts', '/commissions'].includes(href)), 'Financeiro holds only financial screens');
+});
+
+test('sidebar groups collapse freely, including the group of the active page, and persist the manual choice', () => {
+  const key = sidebarGroupsKey('user-1');
+  assert.equal(key, 'rm_sidebar_open_groups:user-1');
+  assert.deepEqual(parseOpenGroups(null), null, 'never chosen');
+  assert.deepEqual(parseOpenGroups('[]'), [], 'all groups closed is a real choice');
+  assert.deepEqual(parseOpenGroups('["RM Comunicação"]'), ['RM Comunicação']);
+  assert.deepEqual(parseOpenGroups('not-json'), null);
+
+  // Before any manual choice only the group of the active page starts open; the active group is never forced open.
+  assert.equal(isGroupExpanded({ title: 'RM Comunicação', activeGroup: 'RM Comunicação', openGroups: null, searchActive: false }), true);
+  assert.equal(isGroupExpanded({ title: 'Operação', activeGroup: 'RM Comunicação', openGroups: null, searchActive: false }), false);
+  const closed = toggleOpenGroup(null, 'RM Comunicação', 'RM Comunicação');
+  assert.deepEqual(closed, [], 'closing the active group keeps it closed');
+  assert.equal(isGroupExpanded({ title: 'RM Comunicação', activeGroup: 'RM Comunicação', openGroups: closed, searchActive: false }), false);
+  assert.equal(isGroupExpanded({ title: 'RM Comunicação', activeGroup: 'RM Comunicação', openGroups: closed, searchActive: true }), true, 'search still reveals matches');
+  const reopened = toggleOpenGroup(closed, 'RM Comunicação', 'RM Comunicação');
+  assert.deepEqual(reopened, ['RM Comunicação']);
+  // Closing every group and opening another one keeps the previous group closed.
+  const onlyOperation = toggleOpenGroup([], 'Operação', 'RM Comunicação');
+  assert.deepEqual(onlyOperation, ['Operação']);
+  assert.equal(isGroupExpanded({ title: 'RM Comunicação', activeGroup: 'RM Comunicação', openGroups: onlyOperation, searchActive: false }), false);
+
+  const communication = menuGroups.find(group => group.title === 'RM Comunicação');
+  const pathOf = href => href.split('?')[0];
+  assert.equal(groupHasActiveRoute(communication.items, '/marketing', pathOf), true);
+  assert.equal(groupHasActiveRoute(communication.items, '/pdv', pathOf), false);
 });

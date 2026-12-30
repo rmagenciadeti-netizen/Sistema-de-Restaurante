@@ -4,6 +4,7 @@ import { brl } from './whatsapp-auto';
 import { localParts } from './scheduling';
 import { loadSettings } from './settings';
 import { effectiveModules, tenantAllowsModule } from './licensing';
+import { promotionMessageVars, promotionLinks, promotionStatus, sendTimesToMinutes } from './marketing-promotions';
 
 // RM Comunicação 360° — engine for marketing campaigns, birthday sends and WhatsApp report deliveries.
 // Everything goes out through the same WhatsAppMessage outbox as every other automatic message: the QR session
@@ -68,7 +69,7 @@ export async function syncCampaignEventStatus(db: Db, message: { tenantId: strin
 // dropped together with its trailing comma/space so the sentence still reads naturally (no leftover "{{cupom}}").
 export const BIRTHDAY_DEFAULT_MESSAGE = 'Olá, {{nome}}! 🎉 Hoje é um dia especial! A equipe do {{estabelecimento}} deseja um Feliz Aniversário!';
 export const BIRTHDAY_VARIABLES = ['nome', 'estabelecimento', 'data', 'cupom', 'beneficio', 'telefone', 'cidade'] as const;
-export const CAMPAIGN_VARIABLES = ['nome', 'estabelecimento', 'telefone', 'cidade', 'cupom', 'beneficio'] as const;
+export const CAMPAIGN_VARIABLES = ['nome', 'estabelecimento', 'telefone', 'cidade', 'cupom', 'beneficio', 'promocao', 'produtos', 'preco_original', 'preco_promocional', 'desconto', 'link_pedido', 'link_cardapio'] as const;
 
 export function renderTemplate(body: string, vars: Record<string, string | null | undefined>) {
   let text = body;
@@ -93,6 +94,7 @@ type CampaignAudienceSource = {
   tenantId: string; unitId: string | null; onlyOptedIn: boolean; audienceMinOrders: number | null; audienceDaysSince: number | null;
   audienceMaxOrders?: number | null; audienceMinSpent?: Prisma.Decimal | number | string | null; audienceMaxSpent?: Prisma.Decimal | number | string | null;
   audienceProductIds?: string[];
+  audienceCustomerIds?: string[];
 };
 
 export async function campaignAudience(db: Db, campaign: CampaignAudienceSource) {
@@ -126,7 +128,9 @@ export async function campaignAudience(db: Db, campaign: CampaignAudienceSource)
     const orders = await db.order.findMany({ where: { tenantId: campaign.tenantId, status: 'COMPLETED', items: { some: { productId: { in: productIds } } } }, select: { customerId: true }, distinct: ['customerId'] });
     for (const row of orders) if (row.customerId) boughtProducts.add(row.customerId);
   }
+  const selectedCustomers = new Set((campaign.audienceCustomerIds ?? []).filter(Boolean));
   return customers.filter(customer => {
+    if (selectedCustomers.size > 0 && !selectedCustomers.has(customer.id)) return false;
     if (campaign.audienceMinOrders !== null && customer._count.orders < campaign.audienceMinOrders) return false;
     if (maxOrders !== null && customer._count.orders > maxOrders) return false;
     if (cutoff !== null && !recent.has(customer.id)) return false;
@@ -156,13 +160,115 @@ export function nextScheduledRun(campaign: { frequency?: string | null; schedule
   return next;
 }
 
+export type CampaignSchedule = {
+  frequency?: string | null; scheduledFor?: Date | null; endsAt?: Date | null;
+  messagesPerDay?: number | null; sendTimes?: string[]; weekdays?: number[]; intervalMinutes?: number | null;
+};
+
+const localDayAfter = (day: string, days: number) => {
+  const [year, month, date] = day.split('-').map(Number);
+  return new Date(Date.UTC(year, month - 1, date + days)).toISOString().slice(0, 10);
+};
+
+// Converts a local calendar day + minutes of day in `timeZone` to the matching UTC instant.
+function zonedInstant(day: string, minutes: number, timeZone: string): Date {
+  const [year, month, date] = day.split('-').map(Number);
+  const guess = new Date(Date.UTC(year, month - 1, date, Math.floor(minutes / 60), minutes % 60));
+  const local = localParts(guess, timeZone);
+  const [localYear, localMonth, localDate] = local.day.split('-').map(Number);
+  const localAsUtc = Date.UTC(localYear, localMonth - 1, localDate, Math.floor(local.minutes / 60), local.minutes % 60);
+  return new Date(guess.getTime() + (guess.getTime() - localAsUtc));
+}
+
+// Next run of a campaign using its frequency window: N messages per day at local HH:MM times, optional weekdays
+// (0=Sunday), optional interval between messages, and never past endsAt. Keeps the simple recurrence of
+// nextScheduledRun when no send times/interval are configured.
+export function nextCampaignRun(campaign: CampaignSchedule, from = new Date(), timeZone = 'UTC'): Date | null {
+  const endsAt = campaign.endsAt ? new Date(campaign.endsAt) : null;
+  const notAfter = (date: Date) => !endsAt || date.getTime() <= endsAt.getTime();
+  const weekdays = (campaign.weekdays ?? []).filter(day => Number.isInteger(day) && day >= 0 && day <= 6);
+  const times = sendTimesToMinutes(campaign.sendTimes).slice(0, Math.max(1, campaign.messagesPerDay ?? 20));
+  if (times.length > 0) {
+    const floor = campaign.scheduledFor && new Date(campaign.scheduledFor).getTime() > from.getTime() ? new Date(campaign.scheduledFor) : from;
+    const startDay = localParts(floor, timeZone).day;
+    for (let offset = 0; offset < 370; offset += 1) {
+      const day = localDayAfter(startDay, offset);
+      const weekday = new Date(`${day}T12:00:00Z`).getUTCDay();
+      if (weekdays.length > 0 && !weekdays.includes(weekday)) continue;
+      for (const minutes of times) {
+        const candidate = zonedInstant(day, minutes, timeZone);
+        if (candidate.getTime() > floor.getTime() && notAfter(candidate)) return candidate;
+      }
+      if (endsAt && zonedInstant(day, 0, timeZone).getTime() > endsAt.getTime()) break;
+    }
+    return null;
+  }
+  if (campaign.intervalMinutes && campaign.intervalMinutes > 0) {
+    const base = Math.max(from.getTime(), campaign.scheduledFor ? new Date(campaign.scheduledFor).getTime() : 0);
+    let candidate = new Date(base + campaign.intervalMinutes * 60_000);
+    for (let guard = 0; guard < 3700; guard += 1) {
+      if (!notAfter(candidate)) return null;
+      if (weekdays.length === 0 || weekdays.includes(localParts(candidate, timeZone).weekday)) return candidate;
+      candidate = new Date(candidate.getTime() + 24 * 60 * 60_000);
+    }
+    return null;
+  }
+  const next = nextScheduledRun(campaign, from);
+  if (!next) return null;
+  if (weekdays.length === 0) return next;
+  let candidate = next;
+  for (let guard = 0; guard < 370; guard += 1) {
+    if (!notAfter(candidate)) return null;
+    const local = localParts(candidate, timeZone);
+    if (weekdays.includes(local.weekday)) return candidate;
+    candidate = zonedInstant(localDayAfter(local.day, 1), local.minutes, timeZone);
+  }
+  return null;
+}
+
+async function tenantTimeZone(db: Db, tenantId: string): Promise<string> {
+  try { return (await loadSettings(db as PrismaClient, tenantId)).hours.timezone || 'UTC'; }
+  catch { return 'UTC'; }
+}
+
 // Queues the send for one campaign and returns the counters. Used by the scheduler (scheduledFor reached) and by
 // the manual "send now" of the campaigns screen.
 export async function dispatchCampaign(db: Db, tenantId: string, campaignId: string) {
-  const campaign = await db.marketingCampaign.findFirst({ where: { id: campaignId, tenantId } });
+  const campaign = await db.marketingCampaign.findFirst({
+    where: { id: campaignId, tenantId },
+    include: { promotion: { include: { products: { select: { product: { select: { id: true, name: true, price: true } } } } } } },
+  });
   if (!campaign) return null;
   // Paused and cancelled campaigns never dispatch, even if a stale schedule reaches the worker.
-  if (campaign.status === 'PAUSED' || campaign.status === 'CANCELLED') return { total: 0, queued: 0, skipped: 0 };
+  if (campaign.status === 'PAUSED' || campaign.status === 'CANCELLED') return { total: 0, queued: 0, skipped: 0, skippedReason: campaign.status === 'PAUSED' ? 'paused' : 'cancelled' };
+  const now = new Date();
+  let promotionVars: Record<string, string> = {};
+  if (campaign.promotionId) {
+    // The official promotion in Produtos is the source of truth: expired or removed promotions are never divulged,
+    // inactive ones pause the campaign until they are reactivated.
+    const promotion = campaign.promotion;
+    if (!promotion) {
+      await db.marketingCampaign.update({ where: { id: campaignId }, data: { status: 'ENDED', finishedAt: now } });
+      return { total: 0, queued: 0, skipped: 0, skippedReason: 'promotion-missing' };
+    }
+    const status = promotionStatus(promotion, now);
+    if (status === 'EXPIRED') {
+      await db.marketingCampaign.update({ where: { id: campaignId }, data: { status: 'ENDED', finishedAt: now } });
+      return { total: 0, queued: 0, skipped: 0, skippedReason: 'promotion-expired' };
+    }
+    if (status === 'INACTIVE') {
+      await db.marketingCampaign.update({ where: { id: campaignId }, data: { status: 'PAUSED', pausedByPromotion: true } });
+      return { total: 0, queued: 0, skipped: 0, skippedReason: 'promotion-inactive' };
+    }
+    if (status === 'SCHEDULED') {
+      const next = nextCampaignRun({ ...campaign, scheduledFor: promotion.startsAt }, promotion.startsAt, await tenantTimeZone(db, tenantId)) ?? promotion.startsAt;
+      await db.marketingCampaign.update({ where: { id: campaignId }, data: { status: 'SCHEDULED', scheduledFor: next } });
+      return { total: 0, queued: 0, skipped: 0, skippedReason: 'promotion-not-started' };
+    }
+    const tenant = await db.tenant?.findUnique ? await db.tenant.findUnique({ where: { id: tenantId }, select: { slug: true } }).catch(() => null) : null;
+    const links = promotionLinks(process.env.RM_RESTAURANT_URL, tenant?.slug, campaign.id);
+    promotionVars = promotionMessageVars({ promotion, products: promotion.products.map(link => link.product), ...links });
+  }
   const audience = await campaignAudience(db, campaign);
   const restaurant = await db.tenant?.findUnique
     ? ((await db.tenant.findUnique({ where: { id: tenantId }, select: { name: true } }).catch(() => null))?.name ?? '')
@@ -171,22 +277,58 @@ export async function dispatchCampaign(db: Db, tenantId: string, campaignId: str
   for (const customer of audience) {
     const result = await enqueueCampaignMessage(db, {
       tenantId, campaignId, phone: customer.phone, body: campaign.body, customerName: customer.name,
-      vars: { estabelecimento: restaurant, telefone: customer.phone, cidade: (customer as { city?: string | null }).city ?? '' },
+      vars: { estabelecimento: restaurant, telefone: customer.phone, cidade: (customer as { city?: string | null }).city ?? '', ...promotionVars },
     });
     if (result === 'QUEUED') queued += 1; else skipped += 1;
   }
-  const now = new Date();
-  const next = nextScheduledRun(campaign, now);
+  const next = nextCampaignRun(campaign, now, await tenantTimeZone(db, tenantId));
   await db.marketingCampaign.update({ where: { id: campaignId }, data: next
-    ? { status: 'SCHEDULED', scheduledFor: next, startedAt: campaign.startedAt ?? now, finishedAt: now }
-    : { status: 'ACTIVE', startedAt: campaign.startedAt ?? now, finishedAt: now } });
+    ? { status: 'SCHEDULED', scheduledFor: next, startedAt: campaign.startedAt ?? now, finishedAt: now, pausedByPromotion: false }
+    : { status: 'ACTIVE', startedAt: campaign.startedAt ?? now, finishedAt: now, pausedByPromotion: false } });
   return { total: audience.length, queued, skipped };
+}
+
+// Follows the official promotion of every promotion campaign: pauses when the promotion is inactive (or waiting to
+// start), ends when it expires or is deleted, and reschedules when the promotion becomes active again.
+export async function syncPromotionCampaigns(db: PrismaClient, now = new Date(), tenantIds?: string[]) {
+  const campaigns = await db.marketingCampaign.findMany({
+    where: { promotionId: { not: null }, status: { in: ['SCHEDULED', 'PAUSED', 'ACTIVE'] }, ...(tenantIds ? { tenantId: { in: tenantIds } } : {}) },
+    include: { promotion: { select: { id: true, active: true, startsAt: true, endsAt: true } } },
+  });
+  let changed = 0;
+  for (const campaign of campaigns) {
+    try {
+      if (!campaign.promotion) {
+        await db.marketingCampaign.update({ where: { id: campaign.id }, data: { status: 'ENDED', finishedAt: now } });
+        changed += 1;
+        continue;
+      }
+      const status = promotionStatus(campaign.promotion, now);
+      if (status === 'EXPIRED') {
+        await db.marketingCampaign.update({ where: { id: campaign.id }, data: { status: 'ENDED', finishedAt: now } });
+        changed += 1;
+        continue;
+      }
+      if (status === 'INACTIVE' && campaign.status !== 'PAUSED') {
+        await db.marketingCampaign.update({ where: { id: campaign.id }, data: { status: 'PAUSED', pausedByPromotion: true, scheduledFor: null } });
+        changed += 1;
+        continue;
+      }
+      if (status === 'ACTIVE' && campaign.status === 'PAUSED' && campaign.pausedByPromotion) {
+        const next = nextCampaignRun(campaign, now, await tenantTimeZone(db, campaign.tenantId)) ?? now;
+        await db.marketingCampaign.update({ where: { id: campaign.id }, data: { status: 'SCHEDULED', pausedByPromotion: false, scheduledFor: next } });
+        changed += 1;
+      }
+    } catch (error) { console.error('promotion sync error', campaign.tenantId, campaign.id, error instanceof Error ? error.message : error); }
+  }
+  return changed;
 }
 
 // Runs the scheduled campaigns whose time has come (per tenant timezone), restricted to the tenants whose
 // licenses allow campaigns. Idempotent: events and outbox rows are unique per (campaign, phone) and per dedup
 // key, so a second pass never double-sends.
 export async function runScheduledCampaigns(db: PrismaClient, now = new Date(), tenantIds?: string[]) {
+  await syncPromotionCampaigns(db, now, tenantIds).catch(error => console.error('promotion sync failed', error instanceof Error ? error.message : error));
   const campaigns = await db.marketingCampaign.findMany({ where: { status: 'SCHEDULED', scheduledFor: { lte: now }, ...(tenantIds ? { tenantId: { in: tenantIds } } : {}) }, select: { id: true, tenantId: true } });
   let queued = 0;
   for (const campaign of campaigns) {
