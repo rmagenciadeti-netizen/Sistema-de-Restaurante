@@ -34,6 +34,10 @@
    "icon": "👑"
   },
   {
+   "title": "RM Comunicação",
+   "icon": "📣"
+  },
+  {
    "title": "RM INTELLIGENCE",
    "icon": "🧠"
   },
@@ -79,11 +83,18 @@
     "🧭 Visão geral",
     "🧠 Assistente central",
     "🩺 Diagnóstico integrado",
-    "📊 Consumo e controles"
+    "📊 Consumo e controles",
+    "Coroa atual (RM)",
+    "Chapéu de chef (antigo)",
+    "Robô RM",
+    "Logo do estabelecimento"
    ],
    "fields": [
     {
      "label": "Seções da central"
+    },
+    {
+     "label": "Mascote RM Restaurant"
     },
     {
      "label": "De"
@@ -106,6 +117,7 @@
     }
    ],
    "buttons": [
+    "Tentar novamente",
     "Excluir",
     "Estimar consumo",
     "Consultando…",
@@ -157,7 +169,12 @@
    "module": "financial",
    "title": "Conciliação bancária",
    "subtitle": "Importe o extrato (OFX ou CSV com data, descrição e valor) e confronte com os lançamentos pagos. Confirmar apenas marca os lançamentos como conciliados; nada é criado ou alterado no financeiro.",
-   "tabs": [],
+   "tabs": [
+    "Coroa atual (RM)",
+    "Chapéu de chef (antigo)",
+    "Robô RM",
+    "Logo do estabelecimento"
+   ],
    "fields": [
     {
      "label": "Arquivo do extrato"
@@ -176,9 +193,14 @@
     },
     {
      "label": "Divergências"
+    },
+    {
+     "label": "Mascote RM Restaurant"
     }
    ],
-   "buttons": []
+   "buttons": [
+    "Tentar novamente"
+   ]
   },
   {
    "href": "/banking",
@@ -347,6 +369,29 @@
    ]
   },
   {
+   "href": "/birthdays",
+   "menu": [
+    {
+     "label": "Aniversariantes",
+     "group": "RM Comunicação",
+     "href": "/birthdays"
+    }
+   ],
+   "module": "wa-birthdays",
+   "title": "Aniversariantes",
+   "subtitle": null,
+   "tabs": [],
+   "fields": [
+    {
+     "label": "Data de referência (opcional; vazio = hoje)"
+    }
+   ],
+   "buttons": [
+    "Enfileirando...",
+    "Enviar parabéns pela data"
+   ]
+  },
+  {
    "href": "/bulk-adjust",
    "menu": [
     {
@@ -358,7 +403,12 @@
    "module": null,
    "title": "Ajuste de preços em massa",
    "subtitle": "Reajuste preço e custo de vários produtos de uma vez, conferindo a prévia antes de aplicar.",
-   "tabs": [],
+   "tabs": [
+    "Coroa atual (RM)",
+    "Chapéu de chef (antigo)",
+    "Robô RM",
+    "Logo do estabelecimento"
+   ],
    "fields": [
     {
      "label": "Como alterar"
@@ -380,11 +430,15 @@
     },
     {
      "label": "Conferi a prévia e confirmo a alteração destes produtos."
+    },
+    {
+     "label": "Mascote RM Restaurant"
     }
    ],
    "buttons": [
     "Novo ajuste",
     "Continuar",
+    "Tentar novamente",
     "Voltar",
     "Voltar à prévia"
    ]
@@ -401,7 +455,12 @@
    "module": "inventory",
    "title": "Transportadoras",
    "subtitle": "Empresas que transportam mercadorias para o seu estabelecimento.",
-   "tabs": [],
+   "tabs": [
+    "Coroa atual (RM)",
+    "Chapéu de chef (antigo)",
+    "Robô RM",
+    "Logo do estabelecimento"
+   ],
    "fields": [
     {
      "label": "Nome"
@@ -417,9 +476,13 @@
     },
     {
      "label": "Ativo"
+    },
+    {
+     "label": "Mascote RM Restaurant"
     }
    ],
    "buttons": [
+    "Tentar novamente",
     "Cancelar",
     "Buscar",
     "Adicionar",
@@ -441,7 +504,12 @@
    "module": "financial",
    "title": "Caixa e pagamentos",
    "subtitle": null,
-   "tabs": [],
+   "tabs": [
+    "Coroa atual (RM)",
+    "Chapéu de chef (antigo)",
+    "Robô RM",
+    "Logo do estabelecimento"
+   ],
    "fields": [
     {
      "label": "Valor inicial (R$)"
@@ -460,12 +528,16 @@
     },
     {
      "label": "Pagamento TEF"
+    },
+    {
+     "label": "Mascote RM Restaurant"
     }
    ],
    "buttons": [
     "Abrir caixa",
     "Fechar caixa",
     "Fechar",
+    "Tentar novamente",
     "Estornar",
     "Atualizar",
     "Cancelar cobrança",
@@ -598,9 +670,19 @@
    "module": null,
    "title": "Gestão de exibição das categorias",
    "subtitle": "Defina em quais dias e horários cada categoria aparece no cardápio das mesas. Categoria sem horários fica sempre visível. Os horários seguem o fuso das configurações do restaurante.",
-   "tabs": [],
-   "fields": [],
+   "tabs": [
+    "Coroa atual (RM)",
+    "Chapéu de chef (antigo)",
+    "Robô RM",
+    "Logo do estabelecimento"
+   ],
+   "fields": [
+    {
+     "label": "Mascote RM Restaurant"
+    }
+   ],
    "buttons": [
+    "Tentar novamente",
     "Limpar (sempre visível)",
     "Remover",
     "Dia todo",
@@ -647,7 +729,12 @@
    "module": "pos",
    "title": "Controle de comandas",
    "subtitle": null,
-   "tabs": [],
+   "tabs": [
+    "Coroa atual (RM)",
+    "Chapéu de chef (antigo)",
+    "Robô RM",
+    "Logo do estabelecimento"
+   ],
    "fields": [
     {
      "label": "Pesquisar comanda ou mesa"
@@ -665,11 +752,15 @@
      "label": "Operação de balcão"
     },
     {
+     "label": "Mascote RM Restaurant"
+    },
+    {
      "label": "Solicitações e pedidos aguardando aceite"
     }
    ],
    "buttons": [
     "Abrir",
+    "Tentar novamente",
     "Aceitar e enviar à cozinha",
     "Recusar",
     "Atendido"
@@ -823,7 +914,11 @@
     "🏷️ Cupons",
     "🧾 Cobranças",
     "📑 Relatórios",
-    "🛡️ Auditoria"
+    "🛡️ Auditoria",
+    "Coroa atual (RM)",
+    "Chapéu de chef (antigo)",
+    "Robô RM",
+    "Logo do estabelecimento"
    ],
    "fields": [
     {
@@ -865,6 +960,9 @@
     },
     {
      "label": "Evolução do faturamento recebido"
+    },
+    {
+     "label": "Mascote RM Restaurant"
     },
     {
      "label": "Chave técnica"
@@ -997,6 +1095,7 @@
     }
    ],
    "buttons": [
+    "Tentar novamente",
     "Voltar",
     "Cancelar edição",
     "Confirmar pagamento",
@@ -1036,7 +1135,12 @@
    "module": "employees",
    "title": "Comissões e produtividade",
    "subtitle": "Regras por colaborador, função, produto ou meta. O cálculo usa apenas vendas concluídas e itens não cancelados.",
-   "tabs": [],
+   "tabs": [
+    "Coroa atual (RM)",
+    "Chapéu de chef (antigo)",
+    "Robô RM",
+    "Logo do estabelecimento"
+   ],
    "fields": [
     {
      "label": "De"
@@ -1067,9 +1171,13 @@
     },
     {
      "label": "Bônus (R$)"
+    },
+    {
+     "label": "Mascote RM Restaurant"
     }
    ],
    "buttons": [
+    "Tentar novamente",
     "Calcular",
     "Fechar período",
     "Cancelar",
@@ -1091,7 +1199,11 @@
     "Responsável legal",
     "Responsável financeiro",
     "Condições comerciais",
-    "Contratos e documentos"
+    "Contratos e documentos",
+    "Coroa atual (RM)",
+    "Chapéu de chef (antigo)",
+    "Robô RM",
+    "Logo do estabelecimento"
    ],
    "fields": [
     {
@@ -1132,6 +1244,9 @@
     },
     {
      "label": "Seções do cadastro"
+    },
+    {
+     "label": "Mascote RM Restaurant"
     },
     {
      "label": "Fechar"
@@ -1211,6 +1326,7 @@
    ],
    "buttons": [
     "Fechar",
+    "Tentar novamente",
     "Cancelar",
     "Concluir",
     "Editar",
@@ -1246,6 +1362,10 @@
    "title": "Contingências",
    "subtitle": "Registre os períodos sem comunicação com a SEFAZ/provedor fiscal, regularize os documentos pendentes e inutilize faixas de numeração não utilizadas.",
    "tabs": [
+    "Coroa atual (RM)",
+    "Chapéu de chef (antigo)",
+    "Robô RM",
+    "Logo do estabelecimento",
     "Hoje",
     "Ontem",
     "Esta semana",
@@ -1277,6 +1397,9 @@
      "label": "Número final"
     },
     {
+     "label": "Mascote RM Restaurant"
+    },
+    {
      "label": "Período"
     },
     {
@@ -1288,6 +1411,7 @@
    ],
    "buttons": [
     "Inutilizar numeração",
+    "Tentar novamente",
     "Fechar",
     "Reenviar todos os pendentes",
     "Consultar selecionados",
@@ -1304,7 +1428,12 @@
    "module": null,
    "title": "Gestão de contratos",
    "subtitle": "Contratos de licenciamento SaaS, aditivos, assinatura eletrônica e histórico documental de cada cliente.",
-   "tabs": [],
+   "tabs": [
+    "Coroa atual (RM)",
+    "Chapéu de chef (antigo)",
+    "Robô RM",
+    "Logo do estabelecimento"
+   ],
    "fields": [
     {
      "label": "Empresa"
@@ -1326,6 +1455,9 @@
     },
     {
      "label": "Paginação"
+    },
+    {
+     "label": "Mascote RM Restaurant"
     },
     {
      "label": "Fechar"
@@ -1432,6 +1564,7 @@
    ],
    "buttons": [
     "Cancelar",
+    "Tentar novamente",
     "Fechar",
     "Concluir",
     "Remover cláusula",
@@ -1506,7 +1639,12 @@
    "module": "delivery",
    "title": "Entregadores",
    "subtitle": "Cadastre quem faz as entregas para escolhê-los rapidamente em Entregas.",
-   "tabs": [],
+   "tabs": [
+    "Coroa atual (RM)",
+    "Chapéu de chef (antigo)",
+    "Robô RM",
+    "Logo do estabelecimento"
+   ],
    "fields": [
     {
      "label": "Relatório do entregador"
@@ -1526,9 +1664,13 @@
     {
      "label": "Ativo",
      "hint": "Entregadores inativos não aparecem na escolha de novas entregas."
+    },
+    {
+     "label": "Mascote RM Restaurant"
     }
    ],
    "buttons": [
+    "Tentar novamente",
     "Cancelar",
     "Buscar",
     "Adicionar",
@@ -1552,7 +1694,12 @@
    "module": "tables",
    "title": "Couvert artístico",
    "subtitle": "Cadastre os eventos com cobrança por pessoa. Durante o período, o caixa pode lançar o couvert nos pedidos.",
-   "tabs": [],
+   "tabs": [
+    "Coroa atual (RM)",
+    "Chapéu de chef (antigo)",
+    "Robô RM",
+    "Logo do estabelecimento"
+   ],
    "fields": [
     {
      "label": "Descrição"
@@ -1569,9 +1716,13 @@
     {
      "label": "Ativo",
      "hint": "Somente eventos ativos dentro do período são oferecidos no caixa."
+    },
+    {
+     "label": "Mascote RM Restaurant"
     }
    ],
    "buttons": [
+    "Tentar novamente",
     "Cancelar",
     "Buscar",
     "Adicionar",
@@ -1596,7 +1747,11 @@
    "tabs": [
     "Segmentos",
     "Fidelidade",
-    "Campanhas"
+    "Campanhas",
+    "Coroa atual (RM)",
+    "Chapéu de chef (antigo)",
+    "Robô RM",
+    "Logo do estabelecimento"
    ],
    "fields": [
     {
@@ -1675,7 +1830,12 @@
    "module": "fiscal",
    "title": "Correlação CST ICMS x Entrada",
    "subtitle": "Defina qual CST/CSOSN de entrada corresponde ao CST de saída do fornecedor. Apenas armazena a tabela de equivalência; o lançamento fiscal continua sendo conferido pelo contador.",
-   "tabs": [],
+   "tabs": [
+    "Coroa atual (RM)",
+    "Chapéu de chef (antigo)",
+    "Robô RM",
+    "Logo do estabelecimento"
+   ],
    "fields": [
     {
      "label": "CST/CSOSN de saída (fornecedor)"
@@ -1688,9 +1848,13 @@
     },
     {
      "label": "Ativa"
+    },
+    {
+     "label": "Mascote RM Restaurant"
     }
    ],
    "buttons": [
+    "Tentar novamente",
     "Cancelar",
     "Buscar",
     "Adicionar",
@@ -1795,7 +1959,12 @@
    "module": null,
    "title": null,
    "subtitle": null,
-   "tabs": [],
+   "tabs": [
+    "Coroa atual (RM)",
+    "Chapéu de chef (antigo)",
+    "Robô RM",
+    "Logo do estabelecimento"
+   ],
    "fields": [
     {
      "label": "Receita recorrente (MRR)"
@@ -1873,10 +2042,14 @@
      "label": "Funcionários ativos"
     },
     {
+     "label": "Mascote RM Restaurant"
+    },
+    {
      "label": "Assistente RM"
     }
    ],
    "buttons": [
+    "Tentar novamente",
     ":"
    ]
   },
@@ -1892,7 +2065,12 @@
    "module": "delivery",
    "title": "RM Delivery — Central de Delivery",
    "subtitle": "Pedidos de entrega, entregadores, regiões, taxas e tempo estimado em um só lugar.",
-   "tabs": [],
+   "tabs": [
+    "Coroa atual (RM)",
+    "Chapéu de chef (antigo)",
+    "Robô RM",
+    "Logo do estabelecimento"
+   ],
    "fields": [
     {
      "label": "Em andamento",
@@ -1927,11 +2105,15 @@
      "label": "Bairros atendidos (separados por vírgula)"
     },
     {
+     "label": "Mascote RM Restaurant"
+    },
+    {
      "label": "Solicitações e pedidos aguardando aceite"
     }
    ],
    "buttons": [
     "Adicionar zona",
+    "Tentar novamente",
     "Salvar taxa",
     "Desativar",
     "Aceitar e enviar à cozinha",
@@ -1964,7 +2146,12 @@
    "module": null,
    "title": "Downloads e ajuda",
    "subtitle": "Agente de impressão: programa leve que roda no computador do restaurante e imprime os pedidos da cozinha nas impressoras locais.",
-   "tabs": [],
+   "tabs": [
+    "Coroa atual (RM)",
+    "Chapéu de chef (antigo)",
+    "Robô RM",
+    "Logo do estabelecimento"
+   ],
    "fields": [
     {
      "label": "Instalar no Windows"
@@ -1977,9 +2164,14 @@
     },
     {
      "label": "Executar pela raiz do projeto"
+    },
+    {
+     "label": "Mascote RM Restaurant"
     }
    ],
-   "buttons": []
+   "buttons": [
+    "Tentar novamente"
+   ]
   },
   {
    "href": "/employees",
@@ -2108,7 +2300,11 @@
    "subtitle": "Organize os lançamentos do financeiro. Ao lançar uma conta com o nome de uma categoria cadastrada, o nome oficial é usado.",
    "tabs": [
     "Contas a pagar",
-    "Contas a receber"
+    "Contas a receber",
+    "Coroa atual (RM)",
+    "Chapéu de chef (antigo)",
+    "Robô RM",
+    "Logo do estabelecimento"
    ],
    "fields": [
     {
@@ -2119,9 +2315,13 @@
     },
     {
      "label": "Ativo"
+    },
+    {
+     "label": "Mascote RM Restaurant"
     }
    ],
    "buttons": [
+    "Tentar novamente",
     "Cancelar",
     "Buscar",
     "Adicionar",
@@ -2147,6 +2347,10 @@
     "Emitir",
     "Documentos",
     "Numeração",
+    "Coroa atual (RM)",
+    "Chapéu de chef (antigo)",
+    "Robô RM",
+    "Logo do estabelecimento",
     "Hoje",
     "Ontem",
     "Esta semana",
@@ -2244,6 +2448,9 @@
      "label": "Próximo número"
     },
     {
+     "label": "Mascote RM Restaurant"
+    },
+    {
      "label": "Período"
     },
     {
@@ -2257,6 +2464,7 @@
     "Filtrar",
     "Voltar à edição",
     "Transmitir",
+    "Tentar novamente",
     "Fechar",
     "Buscar",
     "Cadastrar e usar",
@@ -2293,6 +2501,10 @@
    "tabs": [
     "Recebidos (XML armazenado)",
     "Emitidos",
+    "Coroa atual (RM)",
+    "Chapéu de chef (antigo)",
+    "Robô RM",
+    "Logo do estabelecimento",
     "Hoje",
     "Ontem",
     "Esta semana",
@@ -2333,12 +2545,16 @@
      "label": "Selecionar todos com XML"
     },
     {
+     "label": "Mascote RM Restaurant"
+    },
+    {
      "label": "Período"
     }
    ],
    "buttons": [
     "Filtrar",
     "Exportar período (ZIP)",
+    "Tentar novamente",
     "Fechar",
     "Baixar XML",
     "XML do dia",
@@ -2381,7 +2597,12 @@
    "module": "pos",
    "title": null,
    "subtitle": null,
-   "tabs": [],
+   "tabs": [
+    "Coroa atual (RM)",
+    "Chapéu de chef (antigo)",
+    "Robô RM",
+    "Logo do estabelecimento"
+   ],
    "fields": [
     {
      "label": "Buscar"
@@ -2394,10 +2615,14 @@
     },
     {
      "label": "Operação de balcão"
+    },
+    {
+     "label": "Mascote RM Restaurant"
     }
    ],
    "buttons": [
     "Limpar",
+    "Tentar novamente",
     "Imprimir",
     "Próxima ›",
     "Buscando…",
@@ -2478,7 +2703,11 @@
     "APIs e ponte",
     "PIX e fiscal",
     "POS (maquininhas)",
-    "TEF"
+    "TEF",
+    "Coroa atual (RM)",
+    "Chapéu de chef (antigo)",
+    "Robô RM",
+    "Logo do estabelecimento"
    ],
    "fields": [
     {
@@ -2513,12 +2742,16 @@
     },
     {
      "label": "Unidade que recebe os pedidos"
+    },
+    {
+     "label": "Mascote RM Restaurant"
     }
    ],
    "buttons": [
     "Hubs de entrega",
     "Adicionar",
     "Criar integração",
+    "Tentar novamente",
     "Ver todos →",
     "Adquirentes",
     "Excluir",
@@ -2561,7 +2794,11 @@
     "🧠 RM Assistente",
     "📈 Inteligência de vendas",
     "📦 Inteligência de estoque",
-    "✨ Inteligência de negócios (IA)"
+    "✨ Inteligência de negócios (IA)",
+    "Coroa atual (RM)",
+    "Chapéu de chef (antigo)",
+    "Robô RM",
+    "Logo do estabelecimento"
    ],
    "fields": [
     {
@@ -2629,6 +2866,9 @@
      "label": "Margem mínima desejada (%)"
     },
     {
+     "label": "Mascote RM Restaurant"
+    },
+    {
      "label": "Insumos críticos"
     },
     {
@@ -2654,6 +2894,7 @@
     "Nova conversa",
     "Enviar",
     "Salvar preferências",
+    "Tentar novamente",
     "Salvar automações",
     "Verificar agora"
    ]
@@ -2673,7 +2914,11 @@
    "tabs": [
     "🛒 Sugestão de compra",
     "⏳ Vencimentos",
-    "📋 Inventários"
+    "📋 Inventários",
+    "Coroa atual (RM)",
+    "Chapéu de chef (antigo)",
+    "Robô RM",
+    "Logo do estabelecimento"
    ],
    "fields": [
     {
@@ -2741,6 +2986,9 @@
     },
     {
      "label": "Planejamento de estoque"
+    },
+    {
+     "label": "Mascote RM Restaurant"
     }
    ],
    "buttons": [
@@ -2748,6 +2996,7 @@
     "Registrar movimentação",
     "Salvar ficha técnica",
     "Iniciar inventário",
+    "Tentar novamente",
     "Remover",
     "Adicionar ingrediente",
     "Salvar contagem",
@@ -2769,7 +3018,12 @@
    "module": "kds",
    "title": "RM KDS — Painel de Produção",
    "subtitle": "Pedidos recebidos automaticamente, separados por setor, com cronômetro de preparo e indicador de atraso. Atualiza sozinho a cada 10 segundos.",
-   "tabs": [],
+   "tabs": [
+    "Coroa atual (RM)",
+    "Chapéu de chef (antigo)",
+    "Robô RM",
+    "Logo do estabelecimento"
+   ],
    "fields": [
     {
      "label": "Recebidos",
@@ -2805,6 +3059,9 @@
      "label": "Histórico de produção"
     },
     {
+     "label": "Mascote RM Restaurant"
+    },
+    {
      "label": "Subir"
     },
     {
@@ -2815,6 +3072,7 @@
     }
    ],
    "buttons": [
+    "Tentar novamente",
     "Dispensar",
     "Atualizar agora"
    ]
@@ -2825,7 +3083,12 @@
    "module": null,
    "title": "Clientes e assinaturas",
    "subtitle": null,
-   "tabs": [],
+   "tabs": [
+    "Coroa atual (RM)",
+    "Chapéu de chef (antigo)",
+    "Robô RM",
+    "Logo do estabelecimento"
+   ],
    "fields": [
     {
      "label": "Empresa"
@@ -2893,9 +3156,13 @@
     },
     {
      "label": "Liberar gratuitamente"
+    },
+    {
+     "label": "Mascote RM Restaurant"
     }
    ],
    "buttons": [
+    "Tentar novamente",
     "Voltar",
     "Suspender assinatura",
     "Reativar assinatura",
@@ -2940,6 +3207,41 @@
    ]
   },
   {
+   "href": "/marketing",
+   "menu": [
+    {
+     "label": "RM Marketing",
+     "group": "RM Comunicação",
+     "href": "/marketing"
+    }
+   ],
+   "module": "wa-marketing",
+   "title": "RM Marketing do WhatsApp",
+   "subtitle": null,
+   "tabs": [],
+   "fields": [
+    {
+     "label": "Nome da campanha"
+    },
+    {
+     "label": "Melhores clientes (mínimo de pedidos concluídos)"
+    },
+    {
+     "label": "Retomar ausentes (sem comprar há N dias)"
+    },
+    {
+     "label": "Agendar para (opcional)"
+    }
+   ],
+   "buttons": [
+    "Criar campanha",
+    "Enviar agora",
+    "Pausar",
+    "Retomar",
+    "Cancelar"
+   ]
+  },
+  {
    "href": "/migrations",
    "menu": [],
    "module": null,
@@ -2950,7 +3252,11 @@
     "2 · Mapeamento",
     "3 · Pré-visualização",
     "4 · Execução",
-    "5 · Auditoria e relatório"
+    "5 · Auditoria e relatório",
+    "Coroa atual (RM)",
+    "Chapéu de chef (antigo)",
+    "Robô RM",
+    "Logo do estabelecimento"
    ],
    "fields": [
     {
@@ -2973,10 +3279,14 @@
     },
     {
      "label": "Etapas da migração"
+    },
+    {
+     "label": "Mascote RM Restaurant"
     }
    ],
    "buttons": [
     "Criar sessão",
+    "Tentar novamente",
     "Abrir",
     "Próximas ›"
    ]
@@ -2993,7 +3303,12 @@
    "module": null,
    "title": "RM Mobile Gerencial",
    "subtitle": null,
-   "tabs": [],
+   "tabs": [
+    "Coroa atual (RM)",
+    "Chapéu de chef (antigo)",
+    "Robô RM",
+    "Logo do estabelecimento"
+   ],
    "fields": [
     {
      "label": "Indicadores de hoje"
@@ -3033,9 +3348,13 @@
     },
     {
      "label": "Gestão remota"
+    },
+    {
+     "label": "Mascote RM Restaurant"
     }
    ],
    "buttons": [
+    "Tentar novamente",
     "Atualizar"
    ]
   },
@@ -3045,16 +3364,25 @@
    "module": null,
    "title": "Módulos por empresa",
    "subtitle": "Escolha a empresa, marque os módulos e salve. Cada módulo já traz sua chave, as páginas e as rotas da API que ele libera; a validação é feita no servidor, conforme a licença do cliente.",
-   "tabs": [],
+   "tabs": [
+    "Coroa atual (RM)",
+    "Chapéu de chef (antigo)",
+    "Robô RM",
+    "Logo do estabelecimento"
+   ],
    "fields": [
     {
      "label": "Empresa"
     },
     {
      "label": "Situação da licença"
+    },
+    {
+     "label": "Mascote RM Restaurant"
     }
    ],
    "buttons": [
+    "Tentar novamente",
     "Ajustar",
     "Marcar todos",
     "Desfazer"
@@ -3080,7 +3408,11 @@
    "tabs": [
     "Todos",
     "Retirada / Consumo",
-    "Entrega"
+    "Entrega",
+    "Coroa atual (RM)",
+    "Chapéu de chef (antigo)",
+    "Robô RM",
+    "Logo do estabelecimento"
    ],
    "fields": [
     {
@@ -3114,12 +3446,16 @@
      "label": "Preço livre (R$)"
     },
     {
+     "label": "Mascote RM Restaurant"
+    },
+    {
      "label": "Solicitações e pedidos aguardando aceite"
     }
    ],
    "buttons": [
     "+ Adicionar item",
     "Cancelar",
+    "Tentar novamente",
     "Confirmar entrega",
     "Saiu para entrega",
     "Finalizar",
@@ -3147,7 +3483,12 @@
    "module": "fiscal",
    "title": "Naturezas de operação",
    "subtitle": "Cadastre os tipos de operação (CFOP) usados nas notas de entrada e saída. Este cadastro apenas armazena parâmetros; não transmite nada à SEFAZ.",
-   "tabs": [],
+   "tabs": [
+    "Coroa atual (RM)",
+    "Chapéu de chef (antigo)",
+    "Robô RM",
+    "Logo do estabelecimento"
+   ],
    "fields": [
     {
      "label": "Descrição da natureza"
@@ -3185,9 +3526,13 @@
     {
      "label": "Ativa",
      "hint": "Naturezas inativas não aparecem na entrada de notas."
+    },
+    {
+     "label": "Mascote RM Restaurant"
     }
    ],
    "buttons": [
+    "Tentar novamente",
     "Cancelar",
     "Buscar",
     "Adicionar",
@@ -3209,7 +3554,12 @@
    "module": "network",
    "title": "Rede de unidades",
    "subtitle": "Indicadores consolidados e comparação entre unidades, além de preços específicos por unidade. Disponível para quem não está vinculado a uma única unidade.",
-   "tabs": [],
+   "tabs": [
+    "Coroa atual (RM)",
+    "Chapéu de chef (antigo)",
+    "Robô RM",
+    "Logo do estabelecimento"
+   ],
    "fields": [
     {
      "label": "De"
@@ -3231,9 +3581,13 @@
     },
     {
      "label": "Produto"
+    },
+    {
+     "label": "Mascote RM Restaurant"
     }
    ],
    "buttons": [
+    "Tentar novamente",
     "Comparar",
     "Salvar"
    ]
@@ -3253,7 +3607,11 @@
    "tabs": [
     "Aberto agora",
     "Fechado agora",
-    "Horários pré-definidos"
+    "Horários pré-definidos",
+    "Coroa atual (RM)",
+    "Chapéu de chef (antigo)",
+    "Robô RM",
+    "Logo do estabelecimento"
    ],
    "fields": [
     {
@@ -3482,17 +3840,21 @@
     {
      "label": "Link virtual",
      "hint": "Páginas públicas abertas pelos links da loja e do cardápio."
+    },
+    {
+     "label": "Mascote RM Restaurant"
     }
    ],
    "buttons": [
     "Exportar layout (JSON)",
+    "Tentar novamente",
     "Copiar",
     "Importar layout",
     "Mostrar todos",
     "Remover",
     "Gerar outra",
     "Remover senha",
-    "Tentar novamente"
+    "Restaurar identidade padrão"
    ]
   },
   {
@@ -3581,7 +3943,12 @@
    "module": "financial",
    "title": "Formas de pagamento",
    "subtitle": "Defina os nomes exibidos no caixa, no PDV, na loja virtual e no app. A forma equivalente indica como o pagamento é registrado; em Cardápio digital você escolhe o que o cliente vê e a chave Pix.",
-   "tabs": [],
+   "tabs": [
+    "Coroa atual (RM)",
+    "Chapéu de chef (antigo)",
+    "Robô RM",
+    "Logo do estabelecimento"
+   ],
    "fields": [
     {
      "label": "Prévia no cardápio digital"
@@ -3626,9 +3993,13 @@
     },
     {
      "label": "Mensagem ao cliente (opcional)"
+    },
+    {
+     "label": "Mascote RM Restaurant"
     }
    ],
    "buttons": [
+    "Tentar novamente",
     "Cancelar",
     "Buscar",
     "Adicionar",
@@ -3661,7 +4032,11 @@
     "Retirada",
     "Entrega",
     "Mesa",
-    "Comanda"
+    "Comanda",
+    "Coroa atual (RM)",
+    "Chapéu de chef (antigo)",
+    "Robô RM",
+    "Logo do estabelecimento"
    ],
    "fields": [
     {
@@ -3850,7 +4225,12 @@
    "module": null,
    "title": "Planos comerciais",
    "subtitle": "Monte cada plano escolhendo módulos incluídos e opcionais, limites e preços. Nomes, preços e limites ficam no banco, sem alterar código.",
-   "tabs": [],
+   "tabs": [
+    "Coroa atual (RM)",
+    "Chapéu de chef (antigo)",
+    "Robô RM",
+    "Logo do estabelecimento"
+   ],
    "fields": [
     {
      "label": "Identificador interno"
@@ -3896,9 +4276,13 @@
     },
     {
      "label": "Prévia do plano"
+    },
+    {
+     "label": "Mascote RM Restaurant"
     }
    ],
    "buttons": [
+    "Tentar novamente",
     "Voltar",
     "Cancelar edição",
     "Salvar como rascunho",
@@ -3920,7 +4304,12 @@
    "module": null,
    "title": "Serviços da plataforma",
    "subtitle": "Provedor de IA e monitoramento do WhatsApp (QR Code) de todos os restaurantes. Chaves ficam criptografadas no servidor e nunca são exibidas.",
-   "tabs": [],
+   "tabs": [
+    "Coroa atual (RM)",
+    "Chapéu de chef (antigo)",
+    "Robô RM",
+    "Logo do estabelecimento"
+   ],
    "fields": [
     {
      "label": "Provedor"
@@ -3954,10 +4343,14 @@
     },
     {
      "label": "Com problema"
+    },
+    {
+     "label": "Mascote RM Restaurant"
     }
    ],
    "buttons": [
     "Salvar",
+    "Tentar novamente",
     "Testar conexão",
     "Remover do painel"
    ]
@@ -3977,7 +4370,11 @@
    "tabs": [
     "📊 Painel de rentabilidade",
     "⚙️ Padrões da empresa",
-    "🧮 Alteração em massa"
+    "🧮 Alteração em massa",
+    "Coroa atual (RM)",
+    "Chapéu de chef (antigo)",
+    "Robô RM",
+    "Logo do estabelecimento"
    ],
    "fields": [
     {
@@ -4028,9 +4425,13 @@
     },
     {
      "label": "Apenas aumentar preços"
+    },
+    {
+     "label": "Mascote RM Restaurant"
     }
    ],
    "buttons": [
+    "Tentar novamente",
     "Salvar padrões",
     "Simular"
    ]
@@ -4152,7 +4553,11 @@
     "Fiscal",
     "Custos e margens",
     "Modelo",
-    "Ficha técnica"
+    "Ficha técnica",
+    "Coroa atual (RM)",
+    "Chapéu de chef (antigo)",
+    "Robô RM",
+    "Logo do estabelecimento"
    ],
    "fields": [
     {
@@ -4301,6 +4706,9 @@
      "label": "Percentual (%)"
     },
     {
+     "label": "Mascote RM Restaurant"
+    },
+    {
      "label": "Custo de aquisição (R$)"
     },
     {
@@ -4367,6 +4775,7 @@
    "buttons": [
     "Cancelar edição",
     "Calcular prévia",
+    "Tentar novamente",
     "Remover foto",
     "Editar",
     "Anterior",
@@ -4397,7 +4806,11 @@
     "📊 Rentabilidade",
     "🧾 Ficha técnica e CMV",
     "🗑️ Perdas",
-    "⚙️ Método de cálculo"
+    "⚙️ Método de cálculo",
+    "Coroa atual (RM)",
+    "Chapéu de chef (antigo)",
+    "Robô RM",
+    "Logo do estabelecimento"
    ],
    "fields": [
     {
@@ -4472,10 +4885,14 @@
     },
     {
      "label": "Descontar comissões de garçom (parte da taxa de serviço)"
+    },
+    {
+     "label": "Mascote RM Restaurant"
     }
    ],
    "buttons": [
     "Salvar método",
+    "Tentar novamente",
     "Voltar",
     "Exportar CSV",
     "Atualizar",
@@ -4500,7 +4917,11 @@
     "Todas",
     "Ativas",
     "Inativas",
-    "Expiradas"
+    "Expiradas",
+    "Coroa atual (RM)",
+    "Chapéu de chef (antigo)",
+    "Robô RM",
+    "Logo do estabelecimento"
    ],
    "fields": [
     {
@@ -4538,11 +4959,15 @@
     },
     {
      "label": "Buscar por nome"
+    },
+    {
+     "label": "Mascote RM Restaurant"
     }
    ],
    "buttons": [
     "Nova promoção",
     "Buscar",
+    "Tentar novamente",
     "Cancelar",
     "Editar",
     "Excluir",
@@ -4574,7 +4999,12 @@
    "module": "inventory",
    "title": "Compras e fornecedores",
    "subtitle": null,
-   "tabs": [],
+   "tabs": [
+    "Coroa atual (RM)",
+    "Chapéu de chef (antigo)",
+    "Robô RM",
+    "Logo do estabelecimento"
+   ],
    "fields": [
     {
      "label": "Nome"
@@ -4617,12 +5047,16 @@
     },
     {
      "label": "Observação do recebimento"
+    },
+    {
+     "label": "Mascote RM Restaurant"
     }
    ],
    "buttons": [
     "Adicionar",
     "Criar pedido de compra",
     "Voltar",
+    "Tentar novamente",
     "Remover",
     "Receber",
     "Cancelar",
@@ -4650,7 +5084,11 @@
    "subtitle": null,
    "tabs": [
     "Notas recebidas",
-    "Entrada de NF-e"
+    "Entrada de NF-e",
+    "Coroa atual (RM)",
+    "Chapéu de chef (antigo)",
+    "Robô RM",
+    "Logo do estabelecimento"
    ],
    "fields": [
     {
@@ -4685,11 +5123,15 @@
     },
     {
      "label": "Situação"
+    },
+    {
+     "label": "Mascote RM Restaurant"
     }
    ],
    "buttons": [
     "Limpar",
     "Buscar",
+    "Tentar novamente",
     "Registrar nota",
     "XML",
     "Lançar entrada",
@@ -4709,7 +5151,12 @@
    "module": "fiscal",
    "title": "Conciliação tributária",
    "subtitle": "Confronta os pedidos concluídos com os documentos fiscais autorizados no período e aponta o que ficou sem nota. É uma conferência gerencial; não substitui a apuração do contador.",
-   "tabs": [],
+   "tabs": [
+    "Coroa atual (RM)",
+    "Chapéu de chef (antigo)",
+    "Robô RM",
+    "Logo do estabelecimento"
+   ],
    "fields": [
     {
      "label": "De"
@@ -4728,10 +5175,14 @@
     },
     {
      "label": "Documentos no período"
+    },
+    {
+     "label": "Mascote RM Restaurant"
     }
    ],
    "buttons": [
-    "Conciliar"
+    "Conciliar",
+    "Tentar novamente"
    ]
   },
   {
@@ -4746,17 +5197,26 @@
    "module": "pos",
    "title": "Liberações por senha",
    "subtitle": "Histórico de ações autorizadas com a senha de administrador (cancelamentos, descontos, sangrias…). A senha em si nunca é registrada.",
-   "tabs": [],
+   "tabs": [
+    "Coroa atual (RM)",
+    "Chapéu de chef (antigo)",
+    "Robô RM",
+    "Logo do estabelecimento"
+   ],
    "fields": [
     {
      "label": "De"
     },
     {
      "label": "Até"
+    },
+    {
+     "label": "Mascote RM Restaurant"
     }
    ],
    "buttons": [
     "Filtrar",
+    "Tentar novamente",
     "Limpar",
     "Próxima ›"
    ]
@@ -4863,7 +5323,12 @@
    "module": "reports",
    "title": "Central de relatórios",
    "subtitle": null,
-   "tabs": [],
+   "tabs": [
+    "Coroa atual (RM)",
+    "Chapéu de chef (antigo)",
+    "Robô RM",
+    "Logo do estabelecimento"
+   ],
    "fields": [
     {
      "label": "Filtros"
@@ -4882,9 +5347,13 @@
     },
     {
      "label": "Relatórios"
+    },
+    {
+     "label": "Mascote RM Restaurant"
     }
    ],
    "buttons": [
+    "Tentar novamente",
     "Carregando…",
     "Atualizar",
     "Aplicar período"
@@ -4966,13 +5435,23 @@
    "module": "pos",
    "title": "Arquivo para balança",
    "subtitle": "Gera o arquivo de itens (.txt) com os produtos marcados como “Enviar para balança”, para importar na balança de etiquetas.",
-   "tabs": [],
+   "tabs": [
+    "Coroa atual (RM)",
+    "Chapéu de chef (antigo)",
+    "Robô RM",
+    "Logo do estabelecimento"
+   ],
    "fields": [
     {
      "label": "Marca da balança"
+    },
+    {
+     "label": "Mascote RM Restaurant"
     }
    ],
-   "buttons": []
+   "buttons": [
+    "Tentar novamente"
+   ]
   },
   {
    "href": "/schedule-settings",
@@ -4989,7 +5468,11 @@
    "tabs": [
     "Aberto agora",
     "Fechado agora",
-    "Horários pré-definidos"
+    "Horários pré-definidos",
+    "Coroa atual (RM)",
+    "Chapéu de chef (antigo)",
+    "Robô RM",
+    "Logo do estabelecimento"
    ],
    "fields": [
     {
@@ -5241,17 +5724,21 @@
     {
      "label": "Link virtual",
      "hint": "Páginas públicas abertas pelos links da loja e do cardápio."
+    },
+    {
+     "label": "Mascote RM Restaurant"
     }
    ],
    "buttons": [
     "Exportar layout (JSON)",
+    "Tentar novamente",
     "Copiar",
     "Importar layout",
     "Mostrar todos",
     "Remover",
     "Gerar outra",
     "Remover senha",
-    "Tentar novamente"
+    "Restaurar identidade padrão"
    ]
   },
   {
@@ -5266,7 +5753,12 @@
    "module": "pos",
    "title": "Vendas agendadas",
    "subtitle": null,
-   "tabs": [],
+   "tabs": [
+    "Coroa atual (RM)",
+    "Chapéu de chef (antigo)",
+    "Robô RM",
+    "Logo do estabelecimento"
+   ],
    "fields": [
     {
      "label": "Buscar"
@@ -5279,11 +5771,15 @@
     },
     {
      "label": "Operação de balcão"
+    },
+    {
+     "label": "Mascote RM Restaurant"
     }
    ],
    "buttons": [
     "Filtrar",
     "Cancelar",
+    "Tentar novamente",
     "Liberar agora",
     "Salvar",
     "Voltar",
@@ -5345,6 +5841,10 @@
     "Aberto agora",
     "Fechado agora",
     "Horários pré-definidos",
+    "Coroa atual (RM)",
+    "Chapéu de chef (antigo)",
+    "Robô RM",
+    "Logo do estabelecimento",
     "Ambiente",
     "Empresa / emitente",
     "Estabelecimentos",
@@ -5592,6 +6092,9 @@
      "hint": "Páginas públicas abertas pelos links da loja e do cardápio."
     },
     {
+     "label": "Mascote RM Restaurant"
+    },
+    {
      "label": "Pré-visualização"
     },
     {
@@ -5802,6 +6305,7 @@
    ],
    "buttons": [
     "Exportar layout (JSON)",
+    "Tentar novamente",
     "Cancelar",
     "Buscar",
     "Copiar",
@@ -5810,7 +6314,7 @@
     "Remover",
     "Gerar outra",
     "Remover senha",
-    "Tentar novamente",
+    "Restaurar identidade padrão",
     "Restaurar padrão original RM",
     "Usar o padrão do restaurante",
     "Adicionar",
@@ -5877,7 +6381,11 @@
     "Assinados",
     "Recusados",
     "Expirados",
-    "Pendentes de reenvio"
+    "Pendentes de reenvio",
+    "Coroa atual (RM)",
+    "Chapéu de chef (antigo)",
+    "Robô RM",
+    "Logo do estabelecimento"
    ],
    "fields": [
     {
@@ -5932,6 +6440,9 @@
      "label": "Paginação"
     },
     {
+     "label": "Mascote RM Restaurant"
+    },
+    {
      "label": "Fechar"
     },
     {
@@ -5980,7 +6491,12 @@
    "module": null,
    "title": "Link da loja virtual",
    "subtitle": "Compartilhe o endereço abaixo (ou o QR Code) para que seus clientes façam pedidos de retirada e entrega sem instalar nada.",
-   "tabs": [],
+   "tabs": [
+    "Coroa atual (RM)",
+    "Chapéu de chef (antigo)",
+    "Robô RM",
+    "Logo do estabelecimento"
+   ],
    "fields": [
     {
      "label": "Endereço da loja"
@@ -5993,9 +6509,13 @@
     },
     {
      "label": "QR Code da loja"
+    },
+    {
+     "label": "Mascote RM Restaurant"
     }
    ],
    "buttons": [
+    "Tentar novamente",
     "Abrir loja",
     "Fechar loja",
     "Seguir horário de funcionamento"
@@ -6015,7 +6535,11 @@
    "subtitle": null,
    "tabs": [
     "🎧 Chamados",
-    "📞 Interessados"
+    "📞 Interessados",
+    "Coroa atual (RM)",
+    "Chapéu de chef (antigo)",
+    "Robô RM",
+    "Logo do estabelecimento"
    ],
    "fields": [
     {
@@ -6053,11 +6577,15 @@
     },
     {
      "label": "Observações"
+    },
+    {
+     "label": "Mascote RM Restaurant"
     }
    ],
    "buttons": [
     "Enviar",
     "Abrir chamado",
+    "Tentar novamente",
     "Voltar",
     "Fechar",
     "Abrir",
@@ -6143,7 +6671,11 @@
     "Alíquotas ICMS e redução",
     "PIS/COFINS",
     "IBS/CBS/IS (Reforma)",
-    "Produtos vinculados"
+    "Produtos vinculados",
+    "Coroa atual (RM)",
+    "Chapéu de chef (antigo)",
+    "Robô RM",
+    "Logo do estabelecimento"
    ],
    "fields": [
     {
@@ -6212,9 +6744,13 @@
     },
     {
      "label": "Filtrar produtos"
+    },
+    {
+     "label": "Mascote RM Restaurant"
     }
    ],
    "buttons": [
+    "Tentar novamente",
     "Cancelar",
     "Buscar",
     "Editar",
@@ -6288,12 +6824,19 @@
     "Usuários e funcionários",
     "Grupos e perfis de permissões",
     "Histórico de permissões",
+    "Coroa atual (RM)",
+    "Chapéu de chef (antigo)",
+    "Robô RM",
+    "Logo do estabelecimento",
     "Dados e unidades",
     "Todas as permissões"
    ],
    "fields": [
     {
      "label": "Seções de usuários e permissões"
+    },
+    {
+     "label": "Mascote RM Restaurant"
     },
     {
      "label": "Grupos de permissões"
@@ -6402,6 +6945,7 @@
     }
    ],
    "buttons": [
+    "Tentar novamente",
     "+ Novo grupo",
     "‹ Voltar aos grupos",
     "Restaurar padrão",
@@ -6438,6 +6982,41 @@
    ]
   },
   {
+   "href": "/wa-reports",
+   "menu": [
+    {
+     "label": "Relatórios WhatsApp",
+     "group": "RM Comunicação",
+     "href": "/wa-reports"
+    }
+   ],
+   "module": "wa-reports",
+   "title": "Relatórios por WhatsApp",
+   "subtitle": null,
+   "tabs": [],
+   "fields": [
+    {
+     "label": "Nome"
+    },
+    {
+     "label": "WhatsApp (com DDD)"
+    },
+    {
+     "label": "Relatório"
+    },
+    {
+     "label": "Horário (fuso do estabelecimento)"
+    }
+   ],
+   "buttons": [
+    "Cadastrar destinatário",
+    "Criar agendamento",
+    "Prévia",
+    "Enviar agora",
+    "Remover"
+   ]
+  },
+  {
    "href": "/whatsapp",
    "menu": [
     {
@@ -6457,7 +7036,11 @@
     "Mensagens automáticas",
     "Robô e conhecimento",
     "Testar robô",
-    "Caixa de saída"
+    "Caixa de saída",
+    "Coroa atual (RM)",
+    "Chapéu de chef (antigo)",
+    "Robô RM",
+    "Logo do estabelecimento"
    ],
    "fields": [
     {
@@ -6485,9 +7068,14 @@
     },
     {
      "label": "Seções do WhatsApp"
+    },
+    {
+     "label": "Mascote RM Restaurant"
     }
    ],
-   "buttons": []
+   "buttons": [
+    "Tentar novamente"
+   ]
   },
   {
    "href": "/zero-falhas",
@@ -6646,7 +7234,10 @@
     "/customers",
     "/coupons",
     "/reservations",
-    "/whatsapp"
+    "/whatsapp",
+    "/marketing",
+    "/birthdays",
+    "/wa-reports"
    ]
   },
   {

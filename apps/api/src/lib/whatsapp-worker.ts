@@ -1,4 +1,5 @@
 import { MessageStatus, PrismaClient } from '@prisma/client';
+import { syncCampaignEventStatus } from './wa-comunicacao';
 
 export type OutboundMessage = { id: string; tenantId: string; toPhone: string; template: string; payload: unknown };
 // Implemented by a concrete official-provider adapter (e.g. WhatsApp Cloud API). None is bundled: sending requires contract, templates and credentials.
@@ -23,12 +24,14 @@ export async function processWhatsappOutbox(client: PrismaClient, provider: What
       const { providerRef } = await provider.send({ id: message.id, tenantId: message.tenantId, toPhone: message.toPhone, template: message.template, payload: message.payload });
       await client.whatsappMessage.update({ where: { id: message.id }, data: { status: MessageStatus.SENT, providerRef, sentAt: new Date() } });
       await syncConversationMessage(client, message, { status: 'SENT', externalId: providerRef });
+      await syncCampaignEventStatus(client, message, 'SENT');
       sent++;
     } catch (error) {
       failed++;
       const reason = (error instanceof Error ? error.message : 'SEND_FAILED').slice(0, 500);
       await client.whatsappMessage.update({ where: { id: message.id }, data: { status: MessageStatus.FAILED, error: reason } });
       await syncConversationMessage(client, message, { status: 'FAILED', error: reason.slice(0, 300) });
+      await syncCampaignEventStatus(client, message, 'FAILED', reason);
     }
   }
   return { sent, failed, skipped: false as const };

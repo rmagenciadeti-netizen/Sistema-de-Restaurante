@@ -8,6 +8,7 @@ import { methodLabelFor } from '../lib/payment-methods';
 import { serializable } from '../lib/serializable';
 import { emitForSellerOrderLater } from '../lib/seller-fiscal';
 import { requireAuth, requireTenant } from '../middleware/auth';
+import { deliverReport } from '../lib/wa-comunicacao';
 import { CASH_ROLES, FINANCE_ROLES, requireRoles } from '../lib/permissions';
 import { notifyWebhookEvent } from './webhooks';
 
@@ -67,6 +68,7 @@ cashRoutes.post('/sessions/:id/close', async (req, res, next) => {
       return { closed } as const;
     });
     if (result.error !== undefined) return res.status(result.status).json({ message: result.error });
+    deliverReport(prisma, tenantId!, result.closed.unitId, 'CASH_CLOSE', `cashclose:${result.closed.id}`).catch(() => undefined);
     return res.json(result.closed);
   } catch (error) { return next(error); }
 });

@@ -12,7 +12,7 @@ import { csrfHeaderMatches, isMutating, requestOriginAllowed, sessionToken, setS
 // Claims signed into the access token; the rest of AuthContext is resolved from the database on every request.
 export type TokenClaims = { userId: string; tenantId: string | null; unitId: string | null; role: UserRole; authVersion?: number; mfaAuthenticated?: boolean; client?: 'DESKTOP' | 'DEVICE' | 'API' };
 // `unitId` is the unit this request works in (after the group's unit scope); `homeUnitId` is the unit the user is bound to; `access` holds the effective permissions.
-export type AuthContext = TokenClaims & { authVersion?: number; name?: string; homeUnitId?: string | null; groupId?: string | null; access?: EffectiveAccess };
+export type AuthContext = TokenClaims & { authVersion?: number; name?: string; homeUnitId?: string | null; groupId?: string | null; access?: EffectiveAccess; modules?: string[] };
 export type ScopedTokenPurpose = 'master_mfa_setup' | 'master_mfa_login';
 export type ScopedTokenClaims = { userId: string; authVersion: number };
 declare global { namespace Express { interface Request { auth?: AuthContext } } }
@@ -77,6 +77,7 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
     return res.status(403).json({ message: 'CSRF token missing or invalid', code: 'CSRF_INVALID' });
   }
   try {
+    let tenantModules: string[] | undefined;
     const user = await prisma.user.findUnique({ where: { id: claims.userId }, select: { id: true, name: true, tenantId: true, unitId: true, role: true, status: true, authVersion: true, mustChangePassword: true, mfaEnabled: true, permissionGroupId: true, tenant: { select: { status: true, accessVersion: true, license: { select: { status: true, validUntil: true, graceDays: true } }, modules: { select: { moduleKey: true, blocked: true, startsAt: true, endsAt: true } } } } } });
     if (!user || user.status !== UserStatus.ACTIVE) return res.status(401).json({ message: 'Invalid or inactive account' });
     if ((claims.authVersion ?? 0) !== user.authVersion) return res.status(401).json({ message: 'Session expired; sign in again' });
@@ -87,14 +88,18 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
     if (user.role !== UserRole.MASTER_ADMIN && (!user.tenantId || !user.tenant || !['ACTIVE', 'TRIAL'].includes(user.tenant.status))) return res.status(403).json({ message: 'Tenant is not active' });
     if (user.role !== UserRole.MASTER_ADMIN && user.tenant) {
       const blocked = await globallyBlockedModules(async () => (await prisma.saaSModule.findMany({ where: { blocked: true }, select: { key: true } })).map(item => item.key));
-      const denial = licenseDenial(user.tenant.license, effectiveModules(user.tenant.modules, blocked), req.originalUrl);
+      const effective = effectiveModules(user.tenant.modules, blocked);
+      const denial = licenseDenial(user.tenant.license, effective, req.originalUrl);
       if (denial) return res.status(403).json({ message: denial });
+      // A tenant without a license row predates licensing: it stays unrestricted, so the submodule guard follows
+      // the same rule (no list = everything allowed).
+      tenantModules = user.tenant.license ? effective : undefined;
     }
     const path = req.originalUrl.split('?')[0];
     if (user.mustChangePassword && path !== '/api/v1/auth/change-password' && path !== '/api/v1/auth/logout' && path !== '/api/v1/auth/refresh') return res.status(403).json({ message: 'Password change required' });
     // Sliding renewal: a valid session used in its last two hours gets a fresh HttpOnly cookie (and CSRF cookie) without exposing the token to scripts.
     const renewSession = () => { if (viaCookie && tokenExp && tokenExp * 1000 - Date.now() < 2 * 60 * 60 * 1000) setSessionCookies(req, res, signAccessToken({ userId: claims.userId, tenantId: claims.tenantId, unitId: claims.unitId, role: claims.role, authVersion: user.authVersion, ...(claims.mfaAuthenticated === true ? { mfaAuthenticated: true } : {}), ...(claims.client ? { client: claims.client } : {}) })); };
-    if (user.role === UserRole.MASTER_ADMIN || !user.tenantId || !user.tenant) { req.auth = { userId: user.id, name: user.name, tenantId: user.tenantId, unitId: user.unitId, homeUnitId: user.unitId, role: user.role, authVersion: user.authVersion, client: claims.client }; renewSession(); return next(); }
+    if (user.role === UserRole.MASTER_ADMIN || !user.tenantId || !user.tenant) { req.auth = { userId: user.id, name: user.name, tenantId: user.tenantId, unitId: user.unitId, homeUnitId: user.unitId, role: user.role, authVersion: user.authVersion, modules: tenantModules, client: claims.client }; renewSession(); return next(); }
     // Access engine: effective permissions of the user (group + individual exceptions), unit scope and the permission the route needs.
     const access = await accessOf(user.tenantId, user.tenant.accessVersion, user);
     res.setHeader('X-Access-Version', String(access.version));
@@ -108,7 +113,7 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
       unitId = unit.unitId;
     }
     touchLastAccess(user.id);
-    req.auth = { userId: user.id, name: user.name, tenantId: user.tenantId, unitId, homeUnitId: user.unitId, role: user.role, authVersion: user.authVersion, groupId: access.groupId, access, client: claims.client }; renewSession(); return next();
+    req.auth = { userId: user.id, name: user.name, tenantId: user.tenantId, unitId, homeUnitId: user.unitId, role: user.role, authVersion: user.authVersion, groupId: access.groupId, access, modules: tenantModules, client: claims.client }; renewSession(); return next();
   } catch (error) { return next(error); }
 }
 export function requireMaster(req: Request, res: Response, next: NextFunction) { if (req.auth?.role !== UserRole.MASTER_ADMIN) return res.status(403).json({ message: 'Master administrator access required' }); return next(); }

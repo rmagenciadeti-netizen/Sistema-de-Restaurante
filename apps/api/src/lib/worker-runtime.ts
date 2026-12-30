@@ -1,6 +1,7 @@
 import os from 'node:os';
 import type { PrismaClient } from '@prisma/client';
 import { runAutomationsForAllTenants } from './automations';
+import { runComunicacaoForAllTenants } from './wa-comunicacao';
 import { ifoodPollTargets, runIfoodPollCycle } from './ifood-poll';
 import { keetaPollTargets, runKeetaPollCycle } from './keeta-poll';
 import { rappiPollTargets, runRappiPollCycle } from './rappi-poll';
@@ -91,7 +92,9 @@ export function createWorkerRuntime(options: WorkerRuntimeOptions) {
       automationsPass = task('automations', async () => {
         const created = await runAutomationsForAllTenants(prisma);
         if (created) log(`automation notifications created=${created}`);
-        return created;
+        const comunicacao = await runComunicacaoForAllTenants(prisma);
+        if (comunicacao) log(`wa-comunicacao messages queued=${comunicacao}`);
+        return created + comunicacao;
       }).finally(() => { automationsRunning = false; });
     }
     // iFood polling, every IFOOD_POLL_INTERVAL_MS: one cycle per eligible company+unit. The lease in IfoodSyncRun

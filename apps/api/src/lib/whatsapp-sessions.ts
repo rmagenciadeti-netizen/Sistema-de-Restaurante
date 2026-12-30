@@ -7,6 +7,7 @@ import { isOptedOut, renderStored, toWhatsappDigits } from './whatsapp-auto';
 import { ACCOUNT_CODE_TEMPLATE, accessCodeText, CODE_WINDOW_MS } from './account-code';
 import { autoMessageDef } from './whatsapp-messages';
 import { effectiveModules, globallyBlockedModules, licenseDenial } from './licensing';
+import { syncCampaignEventStatus } from './wa-comunicacao';
 import { hasPairing, wipeAllAuth } from './whatsapp-auth-store';
 import { redact } from './whatsapp-log';
 import { defaultTransportFactory, emptyStats, type DeliveryUpdate, type InboundMessage, type TransportFactory, type TransportStats, type WaTransport } from './whatsapp-transport';
@@ -543,9 +544,10 @@ export class WhatsappSessionManager {
     let sent = 0; let failed = 0;
     // The conversation shows the same fate as the outbox: a staff message typed in the panel is a chat message from the moment it is queued.
     const linkedChat = (message: { tenantId: string; payload: unknown }) => { const payload = message.payload && typeof message.payload === 'object' ? message.payload as Record<string, unknown> : {}; return typeof payload.chatMessageId === 'string' ? payload.chatMessageId : null; };
-    const fail = async (message: { id: string; tenantId: string; payload: unknown }, error: string) => {
+    const fail = async (message: { id: string; tenantId: string; payload: unknown; dedupKey?: string | null }, error: string) => {
       failed += 1;
       await this.prisma.whatsappMessage.update({ where: { id: message.id }, data: { status: MessageStatus.FAILED, error } });
+      await syncCampaignEventStatus(this.prisma, message, 'FAILED', error);
       const chatId = linkedChat(message);
       if (chatId) await this.prisma.whatsappChatMessage.updateMany({ where: { id: chatId, tenantId: message.tenantId, status: 'QUEUED' }, data: { status: 'FAILED', error: error.slice(0, 300) } });
     };
@@ -606,6 +608,7 @@ export class WhatsappSessionManager {
             await recordOutbound(tx, message.tenantId, conversation.id, body, freeText ? 'STAFF' : 'AUTO', waId ?? messageId);
           }
         });
+        await syncCampaignEventStatus(this.prisma, message, 'SENT');
         void this.setSession(message.tenantId, { lastOutboundAt: new Date() });
         sent += 1;
       } catch (error) {

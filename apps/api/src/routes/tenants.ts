@@ -6,7 +6,7 @@ import { z } from 'zod';
 import bcrypt from 'bcryptjs';
 import { prisma } from '../lib/prisma';
 import { requireAuth, requireMaster } from '../middleware/auth';
-import { invalidateBlockedModules, routesOfModule } from '../lib/licensing';
+import { effectiveModules, globallyBlockedModules, invalidateBlockedModules, routesOfModule, SUBMODULE_PARENTS } from '../lib/licensing';
 import { ensureModuleCatalogOnce, isFeatureLinked, moduleSetProblem } from '../lib/module-catalog';
 import { loadSettings, saveSettingsSection, SETTINGS_SECTIONS } from '../lib/settings';
 import { formatCnpj, isValidCnpj, onlyDigits } from '../lib/cnpj';
@@ -260,9 +260,11 @@ tenantRoutes.get('/license-diagnostics', async (_req, res, next) => {
 });
 tenantRoutes.get('/:id/license', async (req, res, next) => {
   try {
-    const tenant = await prisma.tenant.findUnique({ where: { id: req.params.id }, select: { id: true, name: true, status: true, license: true, modules: { select: { moduleKey: true } }, _count: { select: { units: true, users: true } } } });
+    const tenant = await prisma.tenant.findUnique({ where: { id: req.params.id }, select: { id: true, name: true, status: true, license: true, modules: { select: { moduleKey: true, blocked: true, startsAt: true, endsAt: true } }, _count: { select: { units: true, users: true } } } });
     if (!tenant) return res.status(404).json({ message: 'Tenant not found' });
-    return res.json({ tenant: { id: tenant.id, name: tenant.name, status: tenant.status }, license: tenant.license, modules: tenant.modules.map(item => item.moduleKey), usage: tenant._count, restricted: Boolean(tenant.license) });
+    // Effective list: inherited submodules (RM Comunicação branches) come checked, so the admin sees and can suspend them.
+    const blocked = await globallyBlockedModules(async () => (await prisma.saaSModule.findMany({ where: { blocked: true }, select: { key: true } })).map(item => item.key));
+    return res.json({ tenant: { id: tenant.id, name: tenant.name, status: tenant.status }, license: tenant.license, modules: effectiveModules(tenant.modules, blocked), usage: tenant._count, restricted: Boolean(tenant.license) });
   } catch (error) { return next(error); }
 });
 tenantRoutes.put('/:id/license', async (req, res, next) => {
@@ -305,6 +307,14 @@ tenantRoutes.put('/:id/license', async (req, res, next) => {
       const license = await tx.tenantLicense.upsert({ where: { tenantId: tenant.id }, create: { tenantId: tenant.id, ...data }, update: data });
       await tx.tenantModule.deleteMany({ where: { tenantId: tenant.id, moduleKey: { notIn: wanted } } });
       await tx.tenantModule.createMany({ data: wanted.map(moduleKey => ({ tenantId: tenant.id, moduleKey, source: plan && !includedByPlan.has(moduleKey) ? 'ADDON' : 'PLAN' })), skipDuplicates: true });
+      // Re-granted module that was suspended comes back without the block.
+      await tx.tenantModule.updateMany({ where: { tenantId: tenant.id, moduleKey: { in: wanted }, blocked: true }, data: { blocked: false } });
+      // RM Comunicação branches: a submodule of a granted parent that was left out of the selection is suspended
+      // (blocked row) instead of silently inherited — the parent stays on and the siblings keep working.
+      const suspended = Object.entries(SUBMODULE_PARENTS).filter(([child, parent]) => parent && wanted.includes(parent) && !wanted.includes(child)).map(([child]) => child);
+      for (const moduleKey of suspended) {
+        await tx.tenantModule.upsert({ where: { tenantId_moduleKey: { tenantId: tenant.id, moduleKey } }, create: { tenantId: tenant.id, moduleKey, source: 'SUSPENDED', blocked: true }, update: { blocked: true, source: 'SUSPENDED' } });
+      }
       if (planId !== undefined && previousPlanId !== (plan?.id ?? null)) {
         const previousPlan = previousPlanId ? await tx.saaSPlan.findUnique({ where: { id: previousPlanId }, select: { name: true } }) : null;
         const direction = Number(license.contractedPrice ?? 0) === Number(tenant.license?.contractedPrice ?? 0) ? 'CHANGE' : Number(license.contractedPrice ?? 0) > Number(tenant.license?.contractedPrice ?? 0) ? 'UPGRADE' : 'DOWNGRADE';
