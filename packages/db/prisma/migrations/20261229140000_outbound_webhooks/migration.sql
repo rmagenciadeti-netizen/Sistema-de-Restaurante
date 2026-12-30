@@ -33,9 +33,7 @@ CREATE TABLE IF NOT EXISTS "WebhookDelivery" (
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT "WebhookDelivery_pkey" PRIMARY KEY ("id")
 );
-CREATE UNIQUE INDEX IF NOT EXISTS "WebhookEndpoint_id_key" ON "WebhookEndpoint"("id");
 CREATE INDEX IF NOT EXISTS "WebhookEndpoint_tenantId_active_idx" ON "WebhookEndpoint"("tenantId", "active");
-CREATE UNIQUE INDEX IF NOT EXISTS "WebhookDelivery_id_key" ON "WebhookDelivery"("id");
 CREATE UNIQUE INDEX IF NOT EXISTS "WebhookDelivery_endpointId_eventId_key" ON "WebhookDelivery"("endpointId", "eventId");
 CREATE INDEX IF NOT EXISTS "WebhookDelivery_tenantId_createdAt_idx" ON "WebhookDelivery"("tenantId", "createdAt");
 CREATE INDEX IF NOT EXISTS "WebhookDelivery_status_nextAttemptAt_idx" ON "WebhookDelivery"("status", "nextAttemptAt");

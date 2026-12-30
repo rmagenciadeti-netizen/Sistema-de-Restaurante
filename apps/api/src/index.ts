@@ -91,6 +91,9 @@ import { rappiWebhookRoutes } from './routes/rappi-webhook';
 import { rmConnectRoutes } from './routes/rm-connect';
 import { auditRoutes } from './routes/audit';
 import { webhookRoutes } from './routes/webhooks';
+import { apiCredentialRoutes } from './routes/api-credentials';
+import { openApiRoutes } from './routes/open-api';
+import { mobileRoutes } from './routes/mobile';
 import { accessRoutes } from './routes/access';
 import { registerProviders } from './providers.config';
 import { embeddedWorkerEnabled, startEmbeddedWorker } from './lib/worker-runtime';
@@ -120,13 +123,13 @@ app.use(cors({
   origin: (origin, callback) => { if (!origin || originAllowed(origin)) return callback(null, true); return callback(new OriginNotAllowedError()); },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'X-Unit-Id', 'X-CSRF-Token'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Unit-Id', 'X-CSRF-Token', 'X-API-Key', 'X-Request-Id'],
   maxAge: 600,
 }));
 const productImagePath = new RegExp(`^/store/[^/]+/(?:products/[^/]+/image|image/(?:${STORE_IMAGE_KINDS.join('|')}))$`);
 const limiterMessage = { message: 'Too many requests. Try again later.' };
 const printAgentPaths = '/print-agent';
-const machinePaths = ['/print-agent', '/public', '/inbound', '/payments/webhook'];
+const machinePaths = ['/print-agent', '/public', '/inbound', '/payments/webhook', '/open'];
 // The print agent polls continuously from the restaurant network, so it has its own budget instead of the shared API one.
 // The browser reaches the API through the Next proxy, so every user shares one IP: signed-in staff are limited per user (a screen makes several calls and
 // the order monitor polls), while callers without a valid session keep the strict per-IP budget.
@@ -281,6 +284,9 @@ app.use('/api/v1/integrations', integrationRoutes);
 app.use('/api/v1/rm-connect', rmConnectRoutes);
 app.use('/api/v1/audit', auditRoutes);
 app.use('/api/v1/webhooks', webhookRoutes);
+app.use('/api/v1/api-credentials', apiCredentialRoutes);
+app.use('/api/v1/open', openApiRoutes);
+app.use('/api/v1/mobile', mobileRoutes);
 app.use('/api/v1/access', accessRoutes);
 app.use('/api/v1/scale', scaleRoutes);
 app.use('/api/v1/promotions', promotionRoutes);

@@ -2982,6 +2982,64 @@
    ]
   },
   {
+   "href": "/mobile",
+   "menu": [
+    {
+     "label": "RM Mobile Gerencial",
+     "group": "Início",
+     "href": "/mobile"
+    }
+   ],
+   "module": null,
+   "title": "RM Mobile Gerencial",
+   "subtitle": null,
+   "tabs": [],
+   "fields": [
+    {
+     "label": "Indicadores de hoje"
+    },
+    {
+     "label": "Faturamento hoje"
+    },
+    {
+     "label": "Pedidos concluídos"
+    },
+    {
+     "label": "Ticket médio"
+    },
+    {
+     "label": "Lucro estimado"
+    },
+    {
+     "label": "Pedidos em andamento"
+    },
+    {
+     "label": "Entregas em rota"
+    },
+    {
+     "label": "Resultado do mês"
+    },
+    {
+     "label": "Alertas inteligentes"
+    },
+    {
+     "label": "Operação em tempo real"
+    },
+    {
+     "label": "Produtos mais vendidos"
+    },
+    {
+     "label": "Desempenho da equipe"
+    },
+    {
+     "label": "Gestão remota"
+    }
+   ],
+   "buttons": [
+    "Atualizar"
+   ]
+  },
+  {
    "href": "/modules",
    "menu": [],
    "module": null,
@@ -6209,7 +6267,7 @@
    ],
    "buttons": [
     "Tentar novamente",
-    "Salvar taxas",
+    "Salvar",
     "Cadastrando…",
     "Adicionar unidade"
    ]

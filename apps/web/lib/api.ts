@@ -209,7 +209,7 @@ export function storedUser(): { id?: string; unitId?: string | null; role?: stri
 }
 
 export type ListResponse<T> = { items: T[]; total: number; page?: number; pageSize?: number };
-export type Unit = { id: string; name: string; code?: string | null; address?: string | null; status: string; serviceFeePercent?: string | number; waiterSharePercent?: string | number };
+export type Unit = { id: string; name: string; code?: string | null; address?: string | null; status: string; serviceFeePercent?: string | number; waiterSharePercent?: string | number; kind?: 'HEADQUARTERS' | 'BRANCH' | 'FRANCHISE' | string | null; franchiseeName?: string | null; royaltyPercent?: string | number | null };
 export type Employee = { id: string; fullName: string; cpf?: string | null; phone?: string | null; email?: string | null; position?: string | null; status: string; unitId?: string | null };
 export type Sector = { id: string; name: string };
 export type ProductCategory = { id: string; name: string };

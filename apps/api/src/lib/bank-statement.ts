@@ -133,8 +133,11 @@ export function reconcileStatement(
     });
   });
 
-  const unmatchedEntries = base.unmatchedEntries.filter(entry => !taken.has(entry.id));
+  // Suggested entries are never consumed: they stay listed as entries without an exact statement line, and their divergence is already reported above.
+  const unmatchedEntries = base.unmatchedEntries;
+  const suggested = new Set(suggestedEntryIds);
   for (const entry of unmatchedEntries) {
+    if (suggested.has(entry.id)) continue;
     const signed = entry.type === 'INCOME' ? entry.amount : -entry.amount;
     divergences.push({
       type: 'UNMATCHED_ENTRY', entryId: entry.id, expected: signed,

@@ -156,6 +156,9 @@ model Unit {
   reservations          Reservation[]
   deliveryZones         DeliveryZone[]
   waiterSharePercent    Decimal                @default(100) @db.Decimal(5, 2)
+  kind                  String                 @default("BRANCH")
+  franchiseeName        String?
+  royaltyPercent        Decimal?               @db.Decimal(5, 2)
   shifts                Shift[]
   paymentCharges        PaymentCharge[]
   fiscalConfig          FiscalUnitConfig?
@@ -3641,4 +3644,44 @@ model WebhookDelivery {
   @@unique([endpointId, eventId])
   @@index([tenantId, createdAt])
   @@index([status, nextAttemptAt])
+}
+
+// Partner Open API credentials: only the hash and a visible prefix are stored; the secret is shown once on creation/rotation.
+model ApiCredential {
+  id              String          @id @default(uuid())
+  tenantId        String
+  name            String
+  keyPrefix       String
+  keyHash         String          @unique
+  mode            String          @default("LIVE")
+  scopes          String[]        @default([])
+  unitId          String?
+  active          Boolean         @default(true)
+  expiresAt       DateTime?
+  revokedAt       DateTime?
+  lastUsedAt      DateTime?
+  rateLimitPerMin Int             @default(120)
+  createdByUserId String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  logs            ApiRequestLog[]
+
+  @@index([tenantId, active])
+}
+
+model ApiRequestLog {
+  id           String        @id @default(uuid())
+  tenantId     String
+  credentialId String
+  credential   ApiCredential @relation(fields: [credentialId], references: [id], onDelete: Cascade)
+  method       String
+  path         String
+  status       Int
+  latencyMs    Int
+  errorCode    String?
+  requestId    String
+  createdAt    DateTime      @default(now())
+
+  @@index([credentialId, createdAt])
+  @@index([tenantId, createdAt])
 }

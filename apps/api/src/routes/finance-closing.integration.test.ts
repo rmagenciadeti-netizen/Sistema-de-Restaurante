@@ -46,7 +46,8 @@ test('bank reconciliation and commission closing', { skip: !enabled }, async t =
     const csv = 'data;descricao;valor\n05/11/2026;Pix;150,50\n06/11/2026;Aluguel;-2.000,00\n05/11/2026;Tarifa;-12,00\n05/11/2026;Outro;99,00';
     const match = await call('POST', '/bank-reconciliation/match', admin, { format: 'CSV', content: csv });
     assert.equal(match.status, 200, JSON.stringify(match.body));
-    assert.deepEqual(match.body.summary, { lines: 4, matched: 2, unmatchedLines: 2, unmatchedEntries: 1 });
+    assert.deepEqual(match.body.summary, { lines: 4, matched: 2, unmatchedLines: 2, unmatchedEntries: 1, divergences: 2, suggested: 1 });
+    assert.deepEqual(match.body.divergences.map((item: any) => item.type), ['PARTIAL_RECEIPT', 'UNMATCHED_LINE']);
     assert.equal(match.body.unmatchedEntries[0].description, 'Sem extrato');
     const ids = match.body.matches.filter((item: any) => item.entryId).map((item: any) => item.entryId);
     assert.equal((await call('POST', '/bank-reconciliation/confirm', cashier, { entryIds: ids })).status, 403);
