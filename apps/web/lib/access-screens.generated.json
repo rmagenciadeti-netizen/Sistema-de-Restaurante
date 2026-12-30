@@ -135,6 +135,7 @@
   "ai": "settings.intelligence:configure",
   "appearance": "settings.layout:configure",
   "automations": "settings.intelligence:configure",
+  "birthdays": "settings.other:configure",
   "branding": "settings.company:configure",
   "company": "settings.company:configure",
   "financial": "settings.payments:configure",

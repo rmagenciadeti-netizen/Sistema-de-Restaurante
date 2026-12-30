@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Prisma, type PrismaClient } from '@prisma/client';
-import { digitsOf, dispatchCampaign, enqueueCampaignMessage, isScheduleDue, localDayStart, renderCampaignBody, REPORT_KINDS, runBirthdaySends, scheduleSlotFor, syncCampaignEventStatus } from './wa-comunicacao';
+import { addDaysToDay, BIRTHDAY_DEFAULT_MESSAGE, campaignAudience, digitsOf, dispatchCampaign, enqueueCampaignMessage, isScheduleDue, localDayStart, nextScheduledRun, renderBirthdayBody, renderCampaignBody, renderTemplate, REPORT_KINDS, runBirthdaySends, scheduleSlotFor, syncCampaignEventStatus } from './wa-comunicacao';
 
 const duplicate = () => new Prisma.PrismaClientKnownRequestError('duplicate', { code: 'P2002', clientVersion: '5.22.0' });
 
@@ -79,7 +79,7 @@ test('birthdays only congratulate the matching calendar day, once per day', asyn
   } as unknown as PrismaClient;
   const queued = await runBirthdaySends(db, 't1', 'UTC', new Date('2026-12-30T12:00:00Z'));
   assert.equal(queued, 1);
-  assert.match(keys[0], /^birthday:2026-12-30:11999990001\|Feliz aniversário, Ana!/);
+  assert.equal(keys[0], 'birthday:2026-12-30:11999990001|Olá, Ana! 🎉 Hoje é um dia especial! A equipe do RM Teste deseja um Feliz Aniversário!');
   const dedupDb = { ...db, whatsappMessage: { create: async () => { throw duplicate(); } } } as unknown as PrismaClient;
   assert.equal(await runBirthdaySends(dedupDb, 't1', 'UTC', new Date('2026-12-30T13:00:00Z')), 0);
 });
@@ -142,4 +142,63 @@ test('schedule due rule: daily at hour:minute, hourly at the minute of every hou
   assert.equal(isScheduleDue('HOURLY', '00:15', 9 * 60 + 15), true);
   assert.equal(isScheduleDue('HOURLY', '00:15', 9 * 60 + 14), false);
   assert.equal(isScheduleDue('CASH_CLOSE', '23:30', 23 * 60 + 5), false);
+});
+
+test('templates render optional variables and drop empty placeholders cleanly', () => {
+  assert.equal(renderTemplate('Oi {{nome}}! {{cupom}} Aproveite {{beneficio}}.', { nome: 'Ana', cupom: '', beneficio: '10%' }), 'Oi Ana! Aproveite 10%.');
+  assert.equal(renderTemplate('{{nome}}, cupom {{cupom}} liberado', { nome: 'Ana', cupom: 'ANIVER10' }), 'Ana, cupom ANIVER10 liberado');
+  assert.equal(renderBirthdayBody(BIRTHDAY_DEFAULT_MESSAGE, { nome: 'Ana', estabelecimento: 'RM' }), 'Olá, Ana! 🎉 Hoje é um dia especial! A equipe do RM deseja um Feliz Aniversário!');
+  assert.equal(renderBirthdayBody('', { nome: 'Ana', estabelecimento: 'RM' }), 'Olá, Ana! 🎉 Hoje é um dia especial! A equipe do RM deseja um Feliz Aniversário!');
+});
+
+test('addDaysToDay rolls over month and year boundaries', () => {
+  assert.equal(addDaysToDay('2026-12-30', 0), '2026-12-30');
+  assert.equal(addDaysToDay('2026-12-30', 3), '2027-01-02');
+  assert.equal(addDaysToDay('2026-02-27', 2), '2026-03-01');
+});
+
+test('recurring campaigns schedule the next run and stop at endsAt', () => {
+  const from = new Date('2026-12-30T12:00:00Z');
+  const scheduled = new Date('2026-12-30T09:00:00Z');
+  assert.equal(nextScheduledRun({ frequency: 'ONCE', scheduledFor: scheduled }, from), null);
+  assert.equal(nextScheduledRun({ frequency: 'DAILY', scheduledFor: scheduled }, from)?.toISOString(), '2026-12-31T09:00:00.000Z');
+  assert.equal(nextScheduledRun({ frequency: 'WEEKLY', scheduledFor: scheduled }, from)?.toISOString(), '2027-01-06T09:00:00.000Z');
+  assert.equal(nextScheduledRun({ frequency: 'MONTHLY', scheduledFor: scheduled }, from)?.toISOString(), '2027-01-30T09:00:00.000Z');
+  assert.equal(nextScheduledRun({ frequency: 'DAILY', scheduledFor: scheduled, endsAt: new Date('2026-12-30T23:59:00Z') }, from), null);
+});
+
+test('campaign audience applies order range, spend range and product filters', async () => {
+  const customers = [
+    { id: 'c1', name: 'Ana', phone: '11999990001', city: 'São Paulo', _count: { orders: 5 } },
+    { id: 'c2', name: 'Bia', phone: '11999990002', city: 'Rio', _count: { orders: 2 } },
+    { id: 'c3', name: 'Caio', phone: '11999990003', city: 'São Paulo', _count: { orders: 9 } },
+  ];
+  const db = {
+    customer: { findMany: async () => customers },
+    order: { findMany: async (args: { where: { items?: unknown; createdAt?: unknown } }) => {
+      if (args.where.items) return [{ customerId: 'c1' }];
+      if (args.where.createdAt) return [{ customerId: 'c1' }];
+      return [{ customerId: 'c1', total: 350 }, { customerId: 'c2', total: 80 }];
+    } },
+  } as unknown as PrismaClient;
+  const result = await campaignAudience(db, {
+    tenantId: 't1', unitId: null, onlyOptedIn: true, audienceMinOrders: 3, audienceMaxOrders: 6, audienceDaysSince: 30,
+    audienceMinSpent: 100, audienceMaxSpent: 500, audienceProductIds: ['p1'],
+  });
+  assert.deepEqual(result.map(customer => customer.id), ['c1']);
+  const wide = await campaignAudience(db, { tenantId: 't1', unitId: null, onlyOptedIn: true, audienceMinOrders: 0, audienceDaysSince: null });
+  assert.deepEqual(wide.map(customer => customer.id), ['c1', 'c2', 'c3']);
+});
+
+test('birthday advance days send before the date and ONCE frequency uses a single dedup key', async () => {
+  const keys: string[] = [];
+  const db = {
+    tenant: { findUnique: async () => ({ name: 'RM Teste' }) },
+    customer: { findMany: async () => [{ name: 'Ana Souza', phone: '11999990001', city: 'São Paulo', birthDate: new Date('1990-12-30T00:00:00Z') }] },
+    whatsappConversation: { findMany: async () => [] },
+    whatsappMessage: { create: async ({ data }: { data: { dedupKey?: string; payload?: { text?: string } } }) => { keys.push(`${data.dedupKey}|${data.payload?.text}`); return { id: 'm' }; } },
+  } as unknown as PrismaClient;
+  const queued = await runBirthdaySends(db, 't1', 'UTC', new Date('2026-12-28T12:00:00Z'), '2026-12-28', { advanceDays: 2, frequency: 'ONCE', timeOfDay: '00:00' });
+  assert.equal(queued, 1);
+  assert.match(keys[0], /^birthday:once:11999990001\|Olá, Ana!/);
 });

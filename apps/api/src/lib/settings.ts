@@ -197,6 +197,16 @@ export const SETTINGS_SECTIONS = {
     replyDelaySeconds: z.number().int().min(0).max(10).default(2), humanizeTyping: z.boolean().default(true), menuFooter: z.string().max(200).default(''),
     agent: whatsappAgentSection.default(whatsappAgentSection.parse({})),
   }),
+  // Automatic birthday greetings (RM Comunicação 360°). The message supports the same variables the panel shows.
+  birthdays: z.object({
+    enabled: z.boolean().default(true),
+    message: z.string().max(2000).default(''),
+    advanceDays: z.number().int().min(0).max(7).default(0),
+    timeOfDay: hhmm.default('09:00'),
+    frequency: z.enum(['ONCE', 'ANNUAL']).default('ANNUAL'),
+    couponCode: z.string().trim().max(60).default(''),
+    benefit: z.string().trim().max(200).default(''),
+  }),
   kdsStages: kdsStagesSection,
   orderStatuses: z.object({
     items: z.array(z.object({ key: z.string().max(40), title: z.string().min(1).max(40), active: z.boolean() })).max(30).default([]),

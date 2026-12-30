@@ -16,7 +16,7 @@ export const digitsOf = (phone: string) => phone.replace(/\D/g, '');
 // Queues one marketing message with a dedup key: a second attempt for the same key (worker restart, double
 // schedule, retry) is swallowed by the unique index instead of sending twice. Opt-out is honoured here; the event
 // row keeps the reason visible in the campaign report.
-export async function enqueueCampaignMessage(db: Db, args: { tenantId: string; campaignId: string; phone: string; body: string; customerName?: string | null }): Promise<'QUEUED' | 'SKIPPED'> {
+export async function enqueueCampaignMessage(db: Db, args: { tenantId: string; campaignId: string; phone: string; body: string; customerName?: string | null; vars?: Record<string, string | null | undefined> }): Promise<'QUEUED' | 'SKIPPED'> {
   const digits = digitsOf(args.phone);
   if (digits.length < 10) return 'SKIPPED';
   const optedOut = await db.whatsappConversation.findFirst({ where: { tenantId: args.tenantId, optOut: true, phone: { endsWith: digits.slice(-8) } }, select: { id: true } });
@@ -36,7 +36,7 @@ export async function enqueueCampaignMessage(db: Db, args: { tenantId: string; c
         toPhone: args.phone,
         template: 'free_text',
         dedupKey: `campaign:${args.campaignId}:${digits}`,
-        payload: { text: renderCampaignBody(args.body, args.customerName ?? null) },
+        payload: { text: renderCampaignBody(args.body, args.customerName ?? null, args.vars ?? {}) },
       },
       select: { id: true },
     });
@@ -64,11 +64,38 @@ export async function syncCampaignEventStatus(db: Db, message: { tenantId: strin
   }).catch((error: unknown) => console.error('campaign event sync failed', message.tenantId, error instanceof Error ? error.message : error));
 }
 
-export const renderCampaignBody = (body: string, customerName: string | null) => customerName?.trim() ? body.replaceAll('{{nome}}', customerName.trim()) : body.replace(/{{nome}},?\s*/g, '');
+// Generic variable rendering shared by campaign and birthday messages. A known variable with an empty value is
+// dropped together with its trailing comma/space so the sentence still reads naturally (no leftover "{{cupom}}").
+export const BIRTHDAY_DEFAULT_MESSAGE = 'Olá, {{nome}}! 🎉 Hoje é um dia especial! A equipe do {{estabelecimento}} deseja um Feliz Aniversário!';
+export const BIRTHDAY_VARIABLES = ['nome', 'estabelecimento', 'data', 'cupom', 'beneficio', 'telefone', 'cidade'] as const;
+export const CAMPAIGN_VARIABLES = ['nome', 'estabelecimento', 'telefone', 'cidade', 'cupom', 'beneficio'] as const;
+
+export function renderTemplate(body: string, vars: Record<string, string | null | undefined>) {
+  let text = body;
+  for (const [key, value] of Object.entries(vars)) {
+    const clean = (value ?? '').trim();
+    const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (clean) text = text.replace(new RegExp(`\\{\\{\\s*${escaped}\\s*\\}\\}`, 'g'), clean);
+    else text = text.replace(new RegExp(`\\{\\{\\s*${escaped}\\s*\\}\\},?\\s*`, 'g'), '');
+  }
+  return text.replace(/[ \t]+([!?.,])/g, '$1').replace(/[ \t]{2,}/g, ' ').trim();
+}
+
+export const renderCampaignBody = (body: string, customerName: string | null, extra: Record<string, string | null | undefined> = {}) =>
+  renderTemplate(body, { ...extra, nome: customerName ?? undefined });
+
+export const renderBirthdayBody = (template: string | null | undefined, vars: Record<string, string | null | undefined>) =>
+  renderTemplate((template ?? '').trim() || BIRTHDAY_DEFAULT_MESSAGE, vars);
 
 // Audience of one campaign: opted-in customers of the tenant (unit when the campaign is scoped to one), with the
-// optional filters (minimum completed orders / days since the last order).
-export async function campaignAudience(db: Db, campaign: { tenantId: string; unitId: string | null; onlyOptedIn: boolean; audienceMinOrders: number | null; audienceDaysSince: number | null }) {
+// optional filters (orders range, days since the last order, amount spent range and products already ordered).
+type CampaignAudienceSource = {
+  tenantId: string; unitId: string | null; onlyOptedIn: boolean; audienceMinOrders: number | null; audienceDaysSince: number | null;
+  audienceMaxOrders?: number | null; audienceMinSpent?: Prisma.Decimal | number | string | null; audienceMaxSpent?: Prisma.Decimal | number | string | null;
+  audienceProductIds?: string[];
+};
+
+export async function campaignAudience(db: Db, campaign: CampaignAudienceSource) {
   const customers = await db.customer.findMany({
     where: {
       tenantId: campaign.tenantId,
@@ -76,7 +103,7 @@ export async function campaignAudience(db: Db, campaign: { tenantId: string; uni
       ...(campaign.onlyOptedIn ? { marketingConsent: true } : {}),
       phone: { not: '' },
     },
-    select: { id: true, name: true, phone: true, _count: { select: { orders: { where: { status: 'COMPLETED' } } } } },
+    select: { id: true, name: true, phone: true, city: true, _count: { select: { orders: { where: { status: 'COMPLETED' } } } } },
     take: 5000,
   });
   const cutoff = campaign.audienceDaysSince === null ? null : new Date(Date.now() - campaign.audienceDaysSince * 86_400_000);
@@ -85,11 +112,48 @@ export async function campaignAudience(db: Db, campaign: { tenantId: string; uni
     const lastOrders = await db.order.findMany({ where: { tenantId: campaign.tenantId, status: 'COMPLETED', createdAt: { gte: cutoff } }, select: { customerId: true }, distinct: ['customerId'] });
     for (const row of lastOrders) if (row.customerId) recent.add(row.customerId);
   }
+  const maxOrders = campaign.audienceMaxOrders ?? null;
+  const minSpent = campaign.audienceMinSpent === null || campaign.audienceMinSpent === undefined ? null : Number(campaign.audienceMinSpent);
+  const maxSpent = campaign.audienceMaxSpent === null || campaign.audienceMaxSpent === undefined ? null : Number(campaign.audienceMaxSpent);
+  const spendByCustomer = new Map<string, number>();
+  if (minSpent !== null || maxSpent !== null) {
+    const orders = await db.order.findMany({ where: { tenantId: campaign.tenantId, status: 'COMPLETED', customerId: { not: null } }, select: { customerId: true, total: true }, take: 50000 });
+    for (const row of orders) if (row.customerId) spendByCustomer.set(row.customerId, (spendByCustomer.get(row.customerId) ?? 0) + Number(row.total ?? 0));
+  }
+  const productIds = (campaign.audienceProductIds ?? []).filter(Boolean);
+  const boughtProducts = new Set<string>();
+  if (productIds.length > 0) {
+    const orders = await db.order.findMany({ where: { tenantId: campaign.tenantId, status: 'COMPLETED', items: { some: { productId: { in: productIds } } } }, select: { customerId: true }, distinct: ['customerId'] });
+    for (const row of orders) if (row.customerId) boughtProducts.add(row.customerId);
+  }
   return customers.filter(customer => {
     if (campaign.audienceMinOrders !== null && customer._count.orders < campaign.audienceMinOrders) return false;
+    if (maxOrders !== null && customer._count.orders > maxOrders) return false;
     if (cutoff !== null && !recent.has(customer.id)) return false;
+    if (minSpent !== null && (spendByCustomer.get(customer.id) ?? 0) < minSpent) return false;
+    if (maxSpent !== null && (spendByCustomer.get(customer.id) ?? 0) > maxSpent) return false;
+    if (productIds.length > 0 && !boughtProducts.has(customer.id)) return false;
     return true;
   });
+}
+
+// Next run of a recurring campaign after `from`. ONCE campaigns and runs past endsAt return null, so the caller
+// finishes the campaign instead of scheduling another pass.
+export function nextScheduledRun(campaign: { frequency?: string | null; scheduledFor?: Date | null; endsAt?: Date | null }, from = new Date()): Date | null {
+  const frequency = (campaign.frequency ?? 'ONCE').toUpperCase();
+  if (frequency !== 'DAILY' && frequency !== 'WEEKLY' && frequency !== 'MONTHLY') return null;
+  const base = campaign.scheduledFor ? new Date(campaign.scheduledFor) : new Date(from);
+  const next = new Date(base);
+  let guard = 0;
+  while (next.getTime() <= from.getTime() && guard < 1000) {
+    if (frequency === 'DAILY') next.setUTCDate(next.getUTCDate() + 1);
+    else if (frequency === 'WEEKLY') next.setUTCDate(next.getUTCDate() + 7);
+    else next.setUTCMonth(next.getUTCMonth() + 1);
+    guard += 1;
+  }
+  if (guard >= 1000) return null;
+  if (campaign.endsAt && next.getTime() > new Date(campaign.endsAt).getTime()) return null;
+  return next;
 }
 
 // Queues the send for one campaign and returns the counters. Used by the scheduler (scheduledFor reached) and by
@@ -97,13 +161,25 @@ export async function campaignAudience(db: Db, campaign: { tenantId: string; uni
 export async function dispatchCampaign(db: Db, tenantId: string, campaignId: string) {
   const campaign = await db.marketingCampaign.findFirst({ where: { id: campaignId, tenantId } });
   if (!campaign) return null;
+  // Paused and cancelled campaigns never dispatch, even if a stale schedule reaches the worker.
+  if (campaign.status === 'PAUSED' || campaign.status === 'CANCELLED') return { total: 0, queued: 0, skipped: 0 };
   const audience = await campaignAudience(db, campaign);
+  const restaurant = await db.tenant?.findUnique
+    ? ((await db.tenant.findUnique({ where: { id: tenantId }, select: { name: true } }).catch(() => null))?.name ?? '')
+    : '';
   let queued = 0; let skipped = 0;
   for (const customer of audience) {
-    const result = await enqueueCampaignMessage(db, { tenantId, campaignId, phone: customer.phone, body: campaign.body, customerName: customer.name });
+    const result = await enqueueCampaignMessage(db, {
+      tenantId, campaignId, phone: customer.phone, body: campaign.body, customerName: customer.name,
+      vars: { estabelecimento: restaurant, telefone: customer.phone, cidade: (customer as { city?: string | null }).city ?? '' },
+    });
     if (result === 'QUEUED') queued += 1; else skipped += 1;
   }
-  await db.marketingCampaign.update({ where: { id: campaignId }, data: { status: 'ACTIVE', startedAt: campaign.startedAt ?? new Date(), finishedAt: new Date() } });
+  const now = new Date();
+  const next = nextScheduledRun(campaign, now);
+  await db.marketingCampaign.update({ where: { id: campaignId }, data: next
+    ? { status: 'SCHEDULED', scheduledFor: next, startedAt: campaign.startedAt ?? now, finishedAt: now }
+    : { status: 'ACTIVE', startedAt: campaign.startedAt ?? now, finishedAt: now } });
   return { total: audience.length, queued, skipped };
 }
 
@@ -120,23 +196,44 @@ export async function runScheduledCampaigns(db: PrismaClient, now = new Date(), 
   return queued;
 }
 
-// Birthdays of the day (tenant timezone), computed from the stored date. Idempotent per year: the dedup key
-// carries the day, so the worker can run every cycle without ever congratulating the same person twice.
-// `dayOverride` (YYYY-MM-DD in the tenant timezone) lets ops/tests run a specific calendar day without the server
-// timezone shifting the date.
-export async function runBirthdaySends(db: PrismaClient, tenantId: string, timeZone: string, now = new Date(), dayOverride?: string) {
-  const localDay = dayOverride ?? localParts(now, timeZone).day;
-  const month = Number(localDay.slice(5, 7)); const day = Number(localDay.slice(8, 10));
+export type BirthdayConfig = { enabled: boolean; message: string; advanceDays: number; timeOfDay: string; frequency: string; couponCode: string; benefit: string };
+export const defaultBirthdayConfig: BirthdayConfig = { enabled: true, message: BIRTHDAY_DEFAULT_MESSAGE, advanceDays: 0, timeOfDay: '09:00', frequency: 'ANNUAL', couponCode: '', benefit: '' };
+
+export function addDaysToDay(day: string, days: number): string {
+  const [year, month, date] = day.split('-').map(Number);
+  return new Date(Date.UTC(year, month - 1, date + days)).toISOString().slice(0, 10);
+}
+
+async function birthdayConfigFor(db: PrismaClient, tenantId: string): Promise<BirthdayConfig> {
+  try {
+    const settings = await loadSettings(db, tenantId);
+    return { ...defaultBirthdayConfig, ...((settings as { birthdays?: Partial<BirthdayConfig> }).birthdays ?? {}) };
+  } catch { return { ...defaultBirthdayConfig }; }
+}
+
+// Birthdays of the day (tenant timezone), computed from the stored date. Idempotent: the dedup key carries the
+// birthday day (ANNUAL, once per year) or the phone alone (ONCE, only ever one greeting each). `dayOverride`
+// (YYYY-MM-DD in the tenant timezone) lets ops/tests run a specific calendar day; `configOverride` lets the
+// manual/test send reuse the same renderer. The configured message, advance days and time of day are honoured.
+export async function runBirthdaySends(db: PrismaClient, tenantId: string, timeZone: string, now = new Date(), dayOverride?: string, configOverride?: Partial<BirthdayConfig>) {
+  const config = { ...(await birthdayConfigFor(db, tenantId)), ...(configOverride ?? {}) };
+  if (!config.enabled) return 0;
+  const local = localParts(now, timeZone);
+  const [hh, mm] = (config.timeOfDay || '09:00').split(':').map(Number);
+  if (local.minutes < (hh || 0) * 60 + (mm || 0)) return 0;
+  const targetDay = addDaysToDay(dayOverride ?? local.day, config.advanceDays);
+  const month = Number(targetDay.slice(5, 7)); const day = Number(targetDay.slice(8, 10));
   const restaurant = (await db.tenant.findUnique({ where: { id: tenantId }, select: { name: true } }))?.name || '';
   const [customers, optedOutRows] = await Promise.all([
     db.customer.findMany({
       where: { tenantId, marketingConsent: true, birthDate: { not: null }, phone: { not: '' } },
-      select: { name: true, phone: true, birthDate: true },
+      select: { name: true, phone: true, city: true, birthDate: true },
       take: 2000,
     }),
     db.whatsappConversation.findMany({ where: { tenantId, optOut: true }, select: { phone: true } }),
   ]);
   const optedOut = new Set(optedOutRows.map(row => digitsOf(row.phone ?? '').slice(-8)).filter(Boolean));
+  const dateLabel = `${String(day).padStart(2, '0')}/${String(month).padStart(2, '0')}`;
   let queued = 0;
   for (const customer of customers) {
     if (!customer.birthDate) continue;
@@ -146,9 +243,13 @@ export async function runBirthdaySends(db: PrismaClient, tenantId: string, timeZ
     if (digits.length < 10) continue;
     if (optedOut.has(digits.slice(-8))) continue; // customer asked not to receive messages
     const first = customer.name.trim().split(' ')[0] || 'amigo(a)';
-    const body = `Feliz aniversário, ${first}! 🎉🎂\n\nToda a equipe do ${restaurant} deseja um dia incrível. Comemore com a gente! 💛`;
+    const body = renderBirthdayBody(config.message, {
+      nome: first, estabelecimento: restaurant, data: dateLabel, cupom: config.couponCode, beneficio: config.benefit,
+      telefone: customer.phone, cidade: (customer as { city?: string | null }).city ?? '',
+    });
+    const dedupKey = config.frequency === 'ONCE' ? `birthday:once:${digits}` : `birthday:${targetDay}:${digits}`;
     try {
-      await db.whatsappMessage.create({ data: { tenantId, toPhone: customer.phone, template: 'free_text', dedupKey: `birthday:${localDay}:${digits}`, payload: { text: body } } });
+      await db.whatsappMessage.create({ data: { tenantId, toPhone: customer.phone, template: 'free_text', dedupKey, payload: { text: body } } });
       queued += 1;
     } catch (error) { if (!(error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002')) throw error; }
   }

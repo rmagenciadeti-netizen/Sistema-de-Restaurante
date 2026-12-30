@@ -383,10 +383,58 @@
    "tabs": [],
    "fields": [
     {
-     "label": "Data de referência (opcional; vazio = hoje)"
+     "label": "Aniversariantes do mês"
+    },
+    {
+     "label": "Enviados no mês"
+    },
+    {
+     "label": "Falhas no mês"
+    },
+    {
+     "label": "Sem consentimento"
+    },
+    {
+     "label": "Telefone inválido"
+    },
+    {
+     "label": "Opt-out no WhatsApp"
+    },
+    {
+     "label": "Mês do painel"
+    },
+    {
+     "label": "Enviar automaticamente os parabéns"
+    },
+    {
+     "label": "Antecedência do envio"
+    },
+    {
+     "label": "Horário do envio"
+    },
+    {
+     "label": "Frequência"
+    },
+    {
+     "label": "Cupom de aniversário (opcional)"
+    },
+    {
+     "label": "Benefício (opcional)"
+    },
+    {
+     "label": "Data de referência (vazio = hoje)"
+    },
+    {
+     "label": "WhatsApp para teste (com DDD)"
     }
    ],
    "buttons": [
+    "Pré-visualizar",
+    "Enviar mensagem de teste",
+    "Restaurar padrão",
+    "Atualizar",
+    "Salvando...",
+    "Salvar configuração",
     "Enfileirando...",
     "Enviar parabéns pela data"
    ]
@@ -3216,29 +3264,97 @@
     }
    ],
    "module": "wa-marketing",
-   "title": "RM Marketing do WhatsApp",
+   "title": "RM Marketing Inteligente",
    "subtitle": null,
    "tabs": [],
    "fields": [
     {
+     "label": "Seções do marketing"
+    },
+    {
+     "label": "Clientes com consentimento"
+    },
+    {
+     "label": "Mensagens na fila"
+    },
+    {
+     "label": "Enviadas neste mês"
+    },
+    {
+     "label": "Campanhas ativas"
+    },
+    {
      "label": "Nome da campanha"
     },
     {
-     "label": "Melhores clientes (mínimo de pedidos concluídos)"
+     "label": "Modelo de mensagem"
     },
     {
-     "label": "Retomar ausentes (sem comprar há N dias)"
+     "label": "Frequência"
     },
     {
      "label": "Agendar para (opcional)"
+    },
+    {
+     "label": "Repetir até (opcional)"
+    },
+    {
+     "label": "Mínimo de pedidos concluídos"
+    },
+    {
+     "label": "Máximo de pedidos (opcional)"
+    },
+    {
+     "label": "Sem comprar há N dias"
+    },
+    {
+     "label": "Gasto mínimo (R$, opcional)"
+    },
+    {
+     "label": "Gasto máximo (R$, opcional)"
+    },
+    {
+     "label": "Somente quem comprou os produtos (IDs separados por vírgula, opcional)"
+    },
+    {
+     "label": "Mês"
+    },
+    {
+     "label": "Destinatários"
+    },
+    {
+     "label": "Entregues"
+    },
+    {
+     "label": "Falhas"
+    },
+    {
+     "label": "Ignorados (opt-out/repetido)"
+    },
+    {
+     "label": "Nome"
+    },
+    {
+     "label": "Categoria"
+    },
+    {
+     "label": "Mensagem"
     }
    ],
    "buttons": [
+    "Pré-visualizar mensagem",
+    "Pré-visualizar público",
     "Criar campanha",
+    "Salvar modelo",
     "Enviar agora",
     "Pausar",
     "Retomar",
-    "Cancelar"
+    "Cancelar",
+    "Resultados",
+    "Usar este modelo",
+    "Usar",
+    "Excluir",
+    "Atualizar"
    ]
   },
   {
