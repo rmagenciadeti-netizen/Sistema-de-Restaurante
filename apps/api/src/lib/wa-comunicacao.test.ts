@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Prisma, type PrismaClient } from '@prisma/client';
-import { addDaysToDay, BIRTHDAY_DEFAULT_MESSAGE, campaignAudience, digitsOf, dispatchCampaign, enqueueCampaignMessage, isScheduleDue, localDayStart, nextScheduledRun, renderBirthdayBody, renderCampaignBody, renderTemplate, REPORT_KINDS, runBirthdaySends, scheduleSlotFor, syncCampaignEventStatus } from './wa-comunicacao';
+import { addDaysToDay, BIRTHDAY_DEFAULT_MESSAGE, campaignAudience, digitsOf, dispatchCampaign, enqueueCampaignMessage, isScheduleDue, localDayStart, nextCampaignRun, nextScheduledRun, renderBirthdayBody, renderCampaignBody, renderTemplate, REPORT_KINDS, runBirthdaySends, scheduleSlotFor, syncCampaignEventStatus } from './wa-comunicacao';
+import { promotionMessageVars, promotionOffers, promotionPrice, promotionStatus } from './marketing-promotions';
 
 const duplicate = () => new Prisma.PrismaClientKnownRequestError('duplicate', { code: 'P2002', clientVersion: '5.22.0' });
 
@@ -201,4 +202,106 @@ test('birthday advance days send before the date and ONCE frequency uses a singl
   const queued = await runBirthdaySends(db, 't1', 'UTC', new Date('2026-12-28T12:00:00Z'), '2026-12-28', { advanceDays: 2, frequency: 'ONCE', timeOfDay: '00:00' });
   assert.equal(queued, 1);
   assert.match(keys[0], /^birthday:once:11999990001\|Olá, Ana!/);
+});
+
+test('promotion offers use the current product price and compute percent/fixed promotional price and discount', () => {
+  const percent = { type: 'PERCENT' as const, value: new Prisma.Decimal(25) };
+  const offers = promotionOffers([
+    { id: 'p1', name: 'Pastel de queijo', price: new Prisma.Decimal('12.00') },
+    { id: 'p2', name: 'Café', price: new Prisma.Decimal('5.50') },
+  ], percent);
+  assert.equal(offers[0].promotionalPrice.toFixed(2), '9.00');
+  assert.equal(offers[0].discountPercent, 25);
+  assert.equal(offers[1].promotionalPrice.toFixed(2), '4.13');
+  assert.equal(offers[1].discountPercent, 25);
+  const fixed = promotionOffers([{ id: 'p1', name: 'Pastel', price: '12' }], { type: 'FIXED' as const, value: new Prisma.Decimal('2.10') });
+  assert.equal(fixed[0].promotionalPrice.toFixed(2), '9.90');
+  assert.equal(fixed[0].discountPercent, 18);
+  assert.equal(promotionPrice(new Prisma.Decimal('1'), { type: 'FIXED' as const, value: new Prisma.Decimal(5) }).toNumber(), 0);
+});
+
+test('promotion message variables carry the current promotional price and store/tracking links', () => {
+  const vars = promotionMessageVars({
+    promotion: { id: 'pr1', name: 'Semana do Pastel', type: 'FIXED' as const, value: new Prisma.Decimal('2.10') },
+    products: [{ id: 'p1', name: 'Pastel de queijo', price: new Prisma.Decimal('12.00') }],
+    storeUrl: 'https://loja.test/loja/rm', trackingUrl: 'https://loja.test/api-proxy/public/track/campaign/c1',
+  });
+  assert.equal(vars.promocao, 'Semana do Pastel');
+  assert.equal(vars.preco_original, 'R$ 12,00');
+  assert.equal(vars.preco_promocional, 'R$ 9,90');
+  assert.equal(vars.desconto, '18%');
+  assert.match(vars.produtos, /Pastel de queijo/);
+  assert.match(vars.produtos, /De R\$ 12,00 por R\$ 9,90/);
+  assert.equal(vars.link_pedido, 'https://loja.test/api-proxy/public/track/campaign/c1');
+  assert.equal(vars.link_cardapio, 'https://loja.test/loja/rm');
+  assert.equal(promotionStatus({ active: false, startsAt: new Date('2026-01-01'), endsAt: null }, new Date('2026-06-01')), 'INACTIVE');
+  assert.equal(promotionStatus({ active: true, startsAt: new Date('2026-07-01'), endsAt: null }, new Date('2026-06-01')), 'SCHEDULED');
+  assert.equal(promotionStatus({ active: true, startsAt: new Date('2026-01-01'), endsAt: new Date('2026-05-01') }, new Date('2026-06-01')), 'EXPIRED');
+  assert.equal(promotionStatus({ active: true, startsAt: new Date('2026-01-01'), endsAt: new Date('2026-07-01') }, new Date('2026-06-01')), 'ACTIVE');
+});
+
+test('nextCampaignRun honours send times per day, weekdays, interval and endsAt in the tenant timezone', () => {
+  const from = new Date('2026-12-30T11:00:00Z'); // Wednesday 08:00 in São Paulo (UTC-3)
+  const campaign = { frequency: 'DAILY', sendTimes: ['09:00', '12:00', '18:00'], messagesPerDay: 3, weekdays: [1, 2, 3, 4, 5], endsAt: new Date('2027-01-05T00:00:00Z') };
+  assert.equal(nextCampaignRun(campaign, from, 'America/Sao_Paulo')?.toISOString(), '2026-12-30T12:00:00.000Z');
+  const afterFirst = new Date('2026-12-30T12:00:00Z');
+  assert.equal(nextCampaignRun(campaign, afterFirst, 'America/Sao_Paulo')?.toISOString(), '2026-12-30T15:00:00.000Z');
+  const afterLast = new Date('2026-12-30T21:00:00Z');
+  assert.equal(nextCampaignRun(campaign, afterLast, 'America/Sao_Paulo')?.toISOString(), '2026-12-31T12:00:00.000Z');
+  const fridayLast = new Date('2027-01-01T21:00:00Z'); // Friday 18:00 local → weekend skipped, Monday 09:00 local
+  assert.equal(nextCampaignRun({ ...campaign, endsAt: null }, fridayLast, 'America/Sao_Paulo')?.toISOString(), '2027-01-04T12:00:00.000Z');
+  assert.equal(nextCampaignRun({ ...campaign, endsAt: new Date('2026-12-30T20:00:00Z') }, afterLast, 'America/Sao_Paulo'), null);
+  const intervalStart = new Date('2026-12-30T12:00:00Z');
+  assert.equal(nextCampaignRun({ frequency: 'CUSTOM', intervalMinutes: 90 }, intervalStart, 'UTC')?.toISOString(), '2026-12-30T13:30:00.000Z');
+});
+
+test('campaign audience can be narrowed to individually selected customers', async () => {
+  const db = {
+    customer: { findMany: async () => [
+      { id: 'c1', name: 'Ana', phone: '11999990001', _count: { orders: 5 } },
+      { id: 'c2', name: 'Bia', phone: '11999990002', _count: { orders: 1 } },
+    ] },
+  } as unknown as PrismaClient;
+  const result = await campaignAudience(db, { tenantId: 't1', unitId: null, onlyOptedIn: true, audienceMinOrders: null, audienceDaysSince: null, audienceCustomerIds: ['c2'] });
+  assert.deepEqual(result.map(customer => customer.id), ['c2']);
+});
+
+test('promotion campaign never dispatches expired or inactive promotions and pauses until reactivated', async () => {
+  const updates: Array<Record<string, unknown>> = [];
+  const sent: string[] = [];
+  const makeDb = (promotion: unknown) => ({
+    marketingCampaign: {
+      findFirst: async () => ({ id: 'k2', tenantId: 't1', unitId: null, onlyOptedIn: true, audienceMinOrders: null, audienceDaysSince: null, body: '{{produtos}}', promotionId: 'pr1', promotion, startedAt: null, frequency: 'ONCE' }),
+      update: async ({ data }: { data: Record<string, unknown> }) => { updates.push(data); return {}; },
+    },
+    customer: { findMany: async () => [] },
+    whatsappMessage: { create: async ({ data }: { data: { toPhone: string } }) => { sent.push(data.toPhone); return { id: 'm' }; } },
+  } as unknown as PrismaClient);
+  const expired = await dispatchCampaign(makeDb({ id: 'pr1', active: true, startsAt: new Date('2026-01-01'), endsAt: new Date('2026-01-31'), type: 'FIXED', value: new Prisma.Decimal('2'), products: [] }), 't1', 'k2');
+  assert.equal(expired?.skippedReason, 'promotion-expired');
+  assert.equal(updates.at(-1)?.status, 'ENDED');
+  const inactive = await dispatchCampaign(makeDb({ id: 'pr1', active: false, startsAt: new Date('2026-01-01'), endsAt: null, type: 'FIXED', value: new Prisma.Decimal('2'), products: [] }), 't1', 'k2');
+  assert.equal(inactive?.skippedReason, 'promotion-inactive');
+  assert.equal(updates.at(-1)?.status, 'PAUSED');
+  assert.equal(updates.at(-1)?.pausedByPromotion, true);
+  assert.equal(sent.length, 0);
+});
+
+test('promotion campaign sends the current promotional price from Produtos', async () => {
+  const texts: string[] = [];
+  const db = {
+    marketingCampaign: {
+      findFirst: async () => ({ id: 'c9', tenantId: 't1', unitId: null, onlyOptedIn: true, audienceMinOrders: null, audienceDaysSince: null, body: '{{produtos}}', promotionId: 'pr1', startedAt: null, frequency: 'ONCE', promotion: { id: 'pr1', name: 'Semana do Pastel', active: true, startsAt: new Date('2026-01-01'), endsAt: new Date('2027-01-01'), type: 'FIXED', value: new Prisma.Decimal('2.10'), products: [{ product: { id: 'p1', name: 'Pastel de queijo', price: new Prisma.Decimal('12.00') } }] } }),
+      update: async () => ({}),
+    },
+    customer: { findMany: async () => [{ id: 'cust1', name: 'Ana', phone: '11999990001', _count: { orders: 1 } }] },
+    tenant: { findUnique: async () => ({ name: 'RM Teste', slug: 'rm-teste' }) },
+    whatsappConversation: { findFirst: async () => null },
+    marketingCampaignEvent: { upsert: async () => ({}) },
+    whatsappMessage: { create: async ({ data }: { data: { payload?: { text?: string } } }) => { texts.push(data.payload?.text ?? ''); return { id: 'm' }; } },
+  } as unknown as PrismaClient;
+  const result = await dispatchCampaign(db, 't1', 'c9');
+  assert.equal(result?.queued, 1);
+  assert.match(texts[0], /Pastel de queijo/);
+  assert.match(texts[0], /R\$ 12,00 por R\$ 9,90/);
 });

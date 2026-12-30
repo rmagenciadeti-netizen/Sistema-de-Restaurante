@@ -55,6 +55,7 @@ model Tenant {
   whatsappAuthKeys       WhatsappAuthKey[]
   marketingCampaigns     MarketingCampaign[]
   marketingTemplates     MarketingTemplate[]
+  marketingPromotions    MarketingPromotion[]
   reportRecipients       ReportRecipient[]
   reportSchedules        ReportSchedule[]
   commissionClosings     CommissionClosing[]
@@ -1944,6 +1945,8 @@ model Promotion {
   createdAt DateTime           @default(now())
   tenant    Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   products  PromotionProduct[]
+  marketing MarketingPromotion[]
+  campaigns MarketingCampaign[]
 
   @@index([tenantId, active, startsAt])
 }
@@ -2198,20 +2201,69 @@ model MarketingCampaign {
   audienceMaxSpent     Decimal?                 @db.Decimal(12, 2)
   audienceProductIds   String[]                 @default([])
   onlyOptedIn          Boolean                  @default(true)
-  // ONCE sends a single time; DAILY/WEEKLY/MONTHLY reschedule the campaign after each dispatch until endsAt.
+  // Individual customer selection: when non-empty only these customers are reached (still subject to consent/opt-out).
+  audienceCustomerIds  String[]                 @default([])
+  // ONCE sends a single time; DAILY/WEEKLY/MONTHLY/CUSTOM reschedule the campaign after each dispatch until endsAt.
   frequency            String                   @default("ONCE")
+  // Frequency window: N messages per day at the given local HH:MM times, restricted to weekdays (0=Sunday) and spaced by intervalMinutes.
+  messagesPerDay       Int?
+  sendTimes            String[]                 @default([])
+  weekdays             Int[]                    @default([])
+  intervalMinutes      Int?
   endsAt               DateTime?
   scheduledFor         DateTime?
   startedAt            DateTime?
   finishedAt           DateTime?
+  // Promotion campaigns follow the official promotion in Produtos: paused while it is inactive, ended when it expires or is deleted.
+  promotionId          String?
+  pausedByPromotion    Boolean                  @default(false)
+  clicks               Int                      @default(0)
   createdByUserId      String?
   createdAt            DateTime                 @default(now())
   updatedAt            DateTime                 @updatedAt
   tenant               Tenant                   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  promotion            Promotion?               @relation(fields: [promotionId], references: [id], onDelete: SetNull)
   events               MarketingCampaignEvent[]
 
   @@index([tenantId, status])
+  @@index([tenantId, promotionId])
   @@index([status, scheduledFor])
+}
+
+// Per-tenant marketing setup of one official promotion (Produtos › Promoções). The promotion stays the source of
+// truth for prices and validity; this row only stores what the establishment chose to publish and how often.
+model MarketingPromotion {
+  id                   String       @id @default(uuid())
+  tenantId             String
+  promotionId          String
+  selected             Boolean      @default(false)
+  published            Boolean      @default(false)
+  paused               Boolean      @default(false)
+  frequency            String       @default("DAILY")
+  messagesPerDay       Int          @default(1)
+  sendTimes            String[]     @default([])
+  weekdays             Int[]        @default([])
+  intervalMinutes      Int?
+  startsAt             DateTime?
+  endsAt               DateTime?
+  templateName         String?
+  body                 String?
+  audienceOnlyOptedIn  Boolean      @default(true)
+  audienceMinOrders    Int?
+  audienceMaxOrders    Int?
+  audienceDaysSince    Int?
+  audienceMinSpent     Decimal?     @db.Decimal(12, 2)
+  audienceMaxSpent     Decimal?     @db.Decimal(12, 2)
+  audienceProductIds   String[]     @default([])
+  audienceCustomerIds  String[]     @default([])
+  lastPublishedAt      DateTime?
+  createdAt            DateTime     @default(now())
+  updatedAt            DateTime     @updatedAt
+  tenant               Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  promotion            Promotion    @relation(fields: [promotionId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, promotionId])
+  @@index([tenantId, published])
 }
 
 model MarketingTemplate {

@@ -15,6 +15,7 @@ import { UnitSwitcher } from './access/unit-switcher';
 import { isStoreOpen } from '../lib/settings';
 import { canOpen, holds, roams } from '../lib/access';
 import { MASTER_ACCESS } from '../lib/use-access';
+import { groupHasActiveRoute, isGroupExpanded, parseOpenGroups, sidebarGroupsKey, toggleOpenGroup } from '../lib/sidebar-groups';
 import { patchShellHours, resetShellProfile, useShellProfile } from '../lib/shell-profile';
 import type { AccessSummary } from '../lib/types-access';
 
@@ -29,7 +30,6 @@ function Chevron({ open }: { open: boolean }) {
 }
 const MenuIcon = () => <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 6h16M4 12h16M4 18h16" /></svg>;
 // Open sidebar groups are remembered per user so each session keeps the same sections expanded.
-const sidebarGroupsKey = (userId?: string) => `rm_sidebar_open_groups:${userId || 'anon'}`;
 
 function licenseNote(license?: { status: string; validUntil: string | null } | null) {
   if (!license) return null;
@@ -78,14 +78,12 @@ export function AppShell({ title, children }: { title: string; children: React.R
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
-  const [openGroups, setOpenGroups] = useState<string[]>(() => isAdminApp ? [] : ['Movimento']);
+  // null = user never chose; then only the active group starts open. Any toggle is saved per user and respected as-is.
+  const [openGroups, setOpenGroups] = useState<string[] | null>(() => isAdminApp ? [] : null);
   useEffect(() => {
     if (isAdminApp || !user?.id) return;
-    try {
-      const stored = JSON.parse(localStorage.getItem(sidebarGroupsKey(user.id)) ?? 'null');
-      if (Array.isArray(stored)) setOpenGroups(stored.filter((item): item is string => typeof item === 'string'));
-      else setOpenGroups(['Movimento']);
-    } catch { setOpenGroups(['Movimento']); }
+    try { setOpenGroups(parseOpenGroups(localStorage.getItem(sidebarGroupsKey(user.id)))); }
+    catch { setOpenGroups(null); }
   }, [user?.id]);
   const [query, setQuery] = useState('');
   const [statusError, setStatusError] = useState('');
@@ -116,9 +114,9 @@ export function AppShell({ title, children }: { title: string; children: React.R
   const needle = query.trim().toLowerCase();
   const visibleGroups = useMemo(() => needle ? groups.map(group => ({ ...group, items: group.items.filter(item => item.label.toLowerCase().includes(needle)) })).filter(group => group.items.length > 0) : groups, [groups, needle]);
   const activeGroup = groups.find(group => group.items.some(item => pathOf(item.href) === pathname))?.title;
-  const expanded = (title: string) => Boolean(needle) || title === activeGroup || openGroups.includes(title);
+  const expanded = (title: string) => isGroupExpanded({ title, activeGroup, openGroups, searchActive: Boolean(needle) });
   const toggleGroup = (title: string) => setOpenGroups(current => {
-    const next = current.includes(title) ? current.filter(item => item !== title) : [...current, title];
+    const next = toggleOpenGroup(current, title, activeGroup);
     if (!isAdminApp && user?.id) {
       try { localStorage.setItem(sidebarGroupsKey(user.id), JSON.stringify(next)); } catch { /* storage unavailable */ }
     }
@@ -200,11 +198,12 @@ export function AppShell({ title, children }: { title: string; children: React.R
             {menuReady && visibleGroups.map(group => {
               const single = group.items.length === 1 && group.title === 'Início';
               const isOpen = expanded(group.title) || collapsed;
+              const hasActive = groupHasActiveRoute(group.items, pathname ?? '', pathOf);
               return <section key={group.title}>
                 {single
                   ? <Link href={group.items[0].href} onClick={() => setMobileOpen(false)} title={collapsed ? group.items[0].label : undefined} aria-current={pathname === group.items[0].href ? 'page' : undefined} className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-[13px] font-semibold transition ${collapsed ? 'md:justify-center md:px-2' : ''} ${pathname === group.items[0].href ? 'rm-nav-active font-bold text-brand-300' : 'text-neutral-100 hover:bg-white/[0.07]'}`}><span aria-hidden="true" className="w-5 text-center text-base">{group.icon}</span>{!collapsed && <span>{group.items[0].label}</span>}</Link>
                   : <>
-                    {!collapsed && <button type="button" onClick={() => toggleGroup(group.title)} aria-expanded={isOpen} className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-[13px] font-semibold text-neutral-100 transition hover:bg-white/[0.07]"><span aria-hidden="true" className="w-5 text-center text-base">{group.icon}</span><span className="min-w-0 flex-1 truncate">{group.title}</span><Chevron open={isOpen} /></button>}
+                    {!collapsed && <button type="button" onClick={() => toggleGroup(group.title)} aria-expanded={isOpen} aria-current={hasActive ? 'true' : undefined} className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-[13px] font-semibold transition hover:bg-white/[0.07] ${hasActive ? 'bg-white/[0.06] text-brand-200' : 'text-neutral-100'}`}><span aria-hidden="true" className="w-5 text-center text-base">{group.icon}</span><span className="min-w-0 flex-1 truncate">{group.title}</span>{hasActive && <span aria-label="Contém a página atual" title="Contém a página atual" className="h-1.5 w-1.5 shrink-0 rounded-full bg-brand-300" />}<Chevron open={isOpen} /></button>}
                     {isOpen && <div className={`${collapsed ? '' : 'ml-4 border-l border-white/10 pl-2'} space-y-0.5 pb-1`}>
                       {group.items.map(link => {
                         const current = pathOf(link.href) === pathname && (!link.href.includes('?') ? !search || !groupsWithQuery.has(pathOf(link.href)) : search === link.href.slice(link.href.indexOf('?')));
