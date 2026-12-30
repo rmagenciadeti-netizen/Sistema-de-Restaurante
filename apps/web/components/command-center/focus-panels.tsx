@@ -271,3 +271,102 @@ export function AlertsPanel() {
     </div>
   </AppShell>;
 }
+
+type ComunicacaoResponse = {
+  generatedAt: string;
+  window: { days: number; from: string; through: string };
+  totals: { total: number; queued: number; sent: number; failed: number; reports: number; scheduled: number };
+  automations: { id: string; kind: string; frequency: string; timeOfDay: string | null; weekdays: string | null; active: boolean; lastRunAt: string | null; lastResult: string | null; updatedAt: string }[];
+  byModule: { module: string; total: number; sent: number; failed: number; queued: number }[];
+  failures: { id: string; to: string; template: string; error: string | null; at: string }[];
+  session: { status: string; desired: string; phone: string | null; lastError: string | null; heartbeatAt: string | null } | null;
+};
+
+const REPORT_KIND_LABEL: Record<string, string> = {
+  DAILY_SALES: 'Vendas do dia', WEEKLY_SALES: 'Vendas da semana', MONTHLY_SALES: 'Vendas do mês',
+  DAILY_FINANCE: 'Financeiro do dia', WEEKLY_FINANCE: 'Financeiro da semana', MONTHLY_FINANCE: 'Financeiro do mês',
+};
+
+export function ComunicacaoPanel() {
+  const [data, setData] = useState<ComunicacaoResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [days, setDays] = useState(7);
+
+  const load = useCallback(async (windowDays = days) => {
+    setLoading(true); setError('');
+    try { setData(await api<ComunicacaoResponse>(`/command-center/comunicacao?days=${windowDays}`)); }
+    catch (reason) { setError(errorMessage(reason, 'Não foi possível carregar o monitor de envios.')); }
+    finally { setLoading(false); }
+  }, [days]);
+  useEffect(() => { void load(days); }, [days, load]);
+
+  const totals = data?.totals;
+  const deliveryRate = totals && totals.total > 0 ? Math.round((totals.sent / totals.total) * 100) : null;
+  const session = data?.session ?? null;
+
+  return <div className="min-h-screen bg-[#0b0a08] p-4 text-amber-50 lg:p-6" style={{ backgroundImage: 'radial-gradient(1200px 500px at 20% -10%, rgba(217,164,65,0.12), transparent 60%)' }}>
+    <ShellHeader title="Monitor de Envios · Comunicação 360°" subtitle="Visão geral dos envios" onRefresh={() => void load()} loading={loading} />
+    {error && <RmInlineError message={error} onRetry={() => void load()} />}
+    <div className="mb-4 flex flex-wrap items-center gap-2" role="group" aria-label="Período do monitor">
+      {[1, 7, 30].map(item => <button key={item} type="button" onClick={() => setDays(item)} aria-pressed={days === item}
+        className={`rounded-md px-2.5 py-1 text-[10px] font-black uppercase tracking-wider transition-colors ${days === item ? 'bg-gradient-to-b from-amber-300 to-amber-500 text-[#1a1206]' : 'border border-amber-500/25 bg-black/40 text-amber-200/80 hover:bg-amber-500/10'}`}>{item === 1 ? 'Hoje' : `${item} dias`}</button>)}
+    </div>
+    {!data && loading ? <RmSkeleton rows={5} /> : data && <>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <RmKpiCard icon="webhook" label="Mensagens no período" value={totals?.total ?? 0} />
+        <RmKpiCard icon="check" label="Enviadas" value={totals?.sent ?? 0} delta={deliveryRate === null ? null : `${deliveryRate}% do total`} deltaTone={deliveryRate !== null && deliveryRate >= 80 ? 'up' : 'flat'} />
+        <RmKpiCard icon="clock" label="Na fila (aguardando)" value={totals?.queued ?? 0} tone={totals?.queued ? 'rose' : 'emerald'} />
+        <RmKpiCard icon="alert" label="Falhas" value={totals?.failed ?? 0} tone={totals?.failed ? 'rose' : 'emerald'} />
+      </div>
+
+      <section className="mt-4 grid gap-3 lg:grid-cols-2">
+        <RmSectionCard title="WhatsApp · sessão" icon="link">
+          {session ? <div className="space-y-1.5 text-sm text-amber-50/85">
+            <p><strong className="text-amber-100">Status:</strong> {session.status === 'CONNECTED' ? 'Conectado' : session.status.toLowerCase()} · desejado {session.desired.toLowerCase()}</p>
+            {session.phone && <p><strong className="text-amber-100">Número:</strong> {session.phone}</p>}
+            {session.heartbeatAt && <p className="text-xs text-amber-100/55">Último sinal do gestor: {formatDateTime(session.heartbeatAt)}</p>}
+            {session.lastError && <p className="text-xs text-rose-300">Último erro: {session.lastError}</p>}
+          </div> : <RmEmptyState title="Nenhuma sessão WhatsApp" hint="Conecte um número em RM WhatsApp para os envios saírem." />}
+          <p className="mt-3 text-[11px] text-amber-100/45">Relatórios no período: {totals?.reports ?? 0} · automações ativas: {totals?.scheduled ?? 0}</p>
+        </RmSectionCard>
+        <RmSectionCard title="Envios por módulo" icon="columns">
+          {data.byModule.length === 0 ? <RmEmptyState title="Nenhum envio no período" hint="Campanhas, aniversariantes, relatórios e pedidos aparecem aqui." /> : <ul className="space-y-2">
+            {data.byModule.map(row => <li key={row.module} className="rounded-xl border border-amber-400/15 bg-black/40 px-3.5 py-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-sm font-bold text-amber-50">{row.module}</span>
+                <span className="text-xs tabular-nums text-amber-100/70">{row.total} no período</span>
+              </div>
+              <p className="mt-1 text-[11px] text-amber-100/55">Enviadas {row.sent} · falhas {row.failed} · na fila {row.queued}</p>
+            </li>)}
+          </ul>}
+        </RmSectionCard>
+      </section>
+
+      <RmSectionCard title="Automações programadas" icon="clock" action={<Link href="/wa-reports" className={rmGhostButton}>Relatórios programados →</Link>}>
+        {data.automations.length === 0 ? <RmEmptyState title="Nenhuma automação ativa" hint="Programe relatórios em Relatórios › Programação de envio." /> : <ul className="grid gap-2 lg:grid-cols-2">
+          {data.automations.map(row => <li key={row.id} className="rounded-xl border border-amber-400/15 bg-black/40 px-3.5 py-2.5 text-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-bold text-amber-50">{REPORT_KIND_LABEL[row.kind] ?? row.kind}</span>
+              <span className={`rounded-full px-2 py-0.5 text-[10px] font-black uppercase ${row.lastResult === 'FAILED' ? 'bg-rose-500/15 text-rose-300' : row.lastResult === 'SENT' ? 'bg-emerald-500/15 text-emerald-300' : 'bg-amber-500/15 text-amber-200'}`}>{row.lastResult ?? 'AGENDADO'}</span>
+            </div>
+            <p className="mt-1 text-[11px] text-amber-100/55">{row.frequency.toLowerCase()} às {row.timeOfDay ?? '—'} · última execução {formatDateTime(row.lastRunAt)}</p>
+          </li>)}
+        </ul>}
+      </RmSectionCard>
+
+      <RmSectionCard title="Últimas falhas e motivo" icon="alert">
+        {data.failures.length === 0 ? <RmEmptyState title="Nenhuma falha no período" hint="Quando um envio falhar, o motivo aparece aqui." /> : <ul className="space-y-2">
+          {data.failures.map(row => <li key={row.id} className="rounded-xl border border-rose-400/20 bg-black/40 px-3.5 py-2.5 text-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-bold text-rose-200">{row.to}</span>
+              <span className="text-[11px] text-amber-100/50">{formatDateTime(row.at)}</span>
+            </div>
+            <p className="mt-0.5 text-[11px] text-amber-100/60">{row.template} · {row.error ?? 'sem detalhe'}</p>
+          </li>)}
+        </ul>}
+      </RmSectionCard>
+    </>}
+    <footer className="pb-2 pt-4 text-center text-[10px] text-amber-100/30">Som restaurantes sempre no controle! · RM Comunicação 360° — só o outbox real, nenhum dado inventado.</footer>
+  </div>;
+}

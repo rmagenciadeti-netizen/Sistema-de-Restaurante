@@ -56,9 +56,11 @@ export const crm = mod('relationship', 'Clientes e relacionamento', '🙂', [
     }),
     feat('wa.marketing', 'RM Marketing do WhatsApp (campanhas e aniversariantes)', { screens: ['/marketing', '/birthdays'] }, {
       view: [MGMT],
-      query: [MGMT, 'GET /whatsapp/comunicacao/campaigns', 'GET /whatsapp/comunicacao/campaigns/:id/events', 'GET /whatsapp/comunicacao/birthdays'],
-      create: { legacy: MGMT, routes: ['POST /whatsapp/comunicacao/campaigns', 'POST /whatsapp/comunicacao/campaigns/:id/send'], label: 'Criar e disparar campanhas de WhatsApp' },
-      edit: [MGMT, 'PATCH /whatsapp/comunicacao/campaigns/:id'],
+      query: [MGMT, 'GET /whatsapp/comunicacao/campaigns', 'GET /whatsapp/comunicacao/campaigns/:id/events', 'GET /whatsapp/comunicacao/campaigns/:id/results', 'GET /whatsapp/comunicacao/marketing/overview', 'GET /whatsapp/comunicacao/marketing/promotions', 'GET /whatsapp/comunicacao/marketing/promotions/:promotionId/history', 'GET /whatsapp/comunicacao/marketing/calendar', 'GET /whatsapp/comunicacao/marketing/templates', 'GET /whatsapp/comunicacao/birthdays', 'GET /whatsapp/comunicacao/birthdays/config', 'GET /whatsapp/comunicacao/birthdays/overview', 'GET /whatsapp/comunicacao/birthdays/preview', 'GET /whatsapp/comunicacao/birthdays/history'],
+      create: { legacy: MGMT, routes: ['POST /whatsapp/comunicacao/campaigns', 'POST /whatsapp/comunicacao/campaigns/:id/send', 'POST /whatsapp/comunicacao/campaigns/audience/preview', 'POST /whatsapp/comunicacao/marketing/preview', 'POST /whatsapp/comunicacao/marketing/templates', 'POST /whatsapp/comunicacao/birthdays/preview', 'POST /whatsapp/comunicacao/birthdays/send', 'POST /whatsapp/comunicacao/birthdays/test'], label: 'Criar e disparar campanhas e aniversariantes de WhatsApp' },
+      edit: [MGMT, 'PATCH /whatsapp/comunicacao/campaigns/:id', 'PATCH /whatsapp/comunicacao/marketing/promotions/:promotionId', 'POST /whatsapp/comunicacao/marketing/promotions/:promotionId/publish', 'POST /whatsapp/comunicacao/marketing/promotions/:promotionId/schedule', 'POST /whatsapp/comunicacao/marketing/promotions/:promotionId/pause', 'POST /whatsapp/comunicacao/marketing/promotions/:promotionId/cancel'],
+      delete: [MGMT, 'DELETE /whatsapp/comunicacao/marketing/templates/:id'],
+      configure: { legacy: MGMT, routes: ['PUT /whatsapp/comunicacao/birthdays/config', 'PUT /settings/birthdays'], label: 'Configurar aniversariantes' },
     }),
     feat('wa.reports', 'RM Relatórios WhatsApp (destinatários e agendamentos)', { screens: ['/wa-reports'] }, {
       view: [MGMT],

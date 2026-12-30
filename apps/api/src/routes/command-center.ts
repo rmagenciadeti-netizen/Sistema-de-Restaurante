@@ -123,6 +123,56 @@ export async function collectAlerts(req: { auth?: { tenantId?: string | null; un
 const clampDays = (raw: unknown) => { const value = Number(raw); return Number.isFinite(value) ? Math.min(90, Math.max(1, Math.round(value))) : 7; };
 
 // GET /command-center/overview?days=7 — the top cards, the sales chart and every section of the Central.
+// GET /command-center/comunicacao — every automatic message of the tenant, grouped by the module that produced it
+// (prefix of the dedup key) and by real status; plus the last failures with their reason. Only aggregates the
+// outbox, never duplicates it.
+commandCenterRoutes.get('/comunicacao', async (req, res, next) => {
+  try {
+    const tenantId = req.auth!.tenantId!;
+    const days = clampDays(req.query.days);
+    const now = new Date();
+    const from = new Date(now.getTime() - days * 86_400_000);
+    const scope = { tenantId, createdAt: { gte: from, lte: now } };
+    const [byStatus, failures, automationSchedules, session] = await Promise.all([
+      prisma.whatsappMessage.groupBy({ by: ['status'], where: scope, _count: { _all: true } }),
+      prisma.whatsappMessage.findMany({ where: { ...scope, status: 'FAILED' }, orderBy: { createdAt: 'desc' }, take: 15, select: { id: true, toPhone: true, template: true, error: true, dedupKey: true, createdAt: true, sentAt: true } }),
+      prisma.reportSchedule.findMany({ where: { tenantId, active: true }, select: { id: true, kind: true, frequency: true, timeOfDay: true, weekdays: true, active: true, lastRunAt: true, lastResult: true, updatedAt: true } }),
+      prisma.whatsappSession.findUnique({ where: { tenantId }, select: { status: true, desired: true, phone: true, lastError: true, heartbeatAt: true } }),
+    ]);
+    const counts = (status: string) => byStatus.find(row => row.status === status)?._count._all ?? 0;
+    // The module that owns each message comes from the dedup key prefix (campaign:, birthday:, rsched:, courier:,
+    // order notice templates) — the same keys the outbox deduplicates on.
+    const moduleLabels: Record<string, string> = {
+      campaign: 'RM Marketing Inteligente', birthday: 'RM Aniversariantes', rsched: 'Relatórios programados',
+      courier: 'RM Delivery · entregador', promo: 'Promoções', account: 'Conta do estabelecimento',
+    };
+    const moduleOf = (template: string) => {
+      if (template === 'free_text') return 'Relatórios programados';
+      if (template.startsWith('order_')) return 'Notificações de pedidos';
+      if (template.startsWith('order')) return 'Notificações de pedidos';
+      return moduleLabels[Object.keys(moduleLabels).find(prefix => template.startsWith(prefix) || template.includes(prefix)) ?? ''] ?? 'Outros';
+    };
+    const statusRows = await prisma.whatsappMessage.findMany({ where: scope, select: { template: true, status: true }, take: 20000 });
+    const moduleRows = new Map<string, { module: string; total: number; sent: number; failed: number; queued: number }>();
+    for (const row of statusRows) {
+      const key = moduleOf(row.template);
+      const bucket = moduleRows.get(key) ?? { module: key, total: 0, sent: 0, failed: 0, queued: 0 };
+      bucket.total += 1;
+      if (row.status === 'SENT') bucket.sent += 1; else if (row.status === 'FAILED') bucket.failed += 1; else bucket.queued += 1;
+      moduleRows.set(key, bucket);
+    }
+    return res.json({
+      generatedAt: now.toISOString(),
+      window: { days, from: from.toISOString(), through: now.toISOString() },
+      totals: { total: statusRows.length, queued: counts('QUEUED'), sent: counts('SENT'), failed: counts('FAILED'), reports: statusRows.filter(row => moduleOf(row.template) === 'Relatórios programados').length, scheduled: automationSchedules.length },
+      automations: automationSchedules.map(row => ({ id: row.id, kind: row.kind, frequency: row.frequency, timeOfDay: row.timeOfDay, weekdays: row.weekdays, active: row.active, lastRunAt: row.lastRunAt?.toISOString() ?? null, lastResult: row.lastResult, updatedAt: row.updatedAt.toISOString() })),
+      byModule: [...moduleRows.values()].sort((a, b) => b.total - a.total),
+      failures: failures.map(row => ({ id: row.id, to: row.toPhone, template: row.template, error: row.error, at: row.createdAt.toISOString() })),
+      session: session ? { status: session.status, desired: session.desired, phone: session.phone, lastError: session.lastError, heartbeatAt: session.heartbeatAt?.toISOString() ?? null } : null,
+    });
+  } catch (error) { return next(error); }
+});
+
 commandCenterRoutes.get('/overview', async (req, res, next) => {
   try {
     const ctx = ctxOf(req);

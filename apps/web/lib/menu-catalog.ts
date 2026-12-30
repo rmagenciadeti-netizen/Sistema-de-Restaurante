@@ -113,6 +113,7 @@ export const menuGroups: MenuGroup[] = [
     { href: '/reports?r=bot-conversations', label: 'Atendimentos via robô', icon: '🤖' },
   ] },
   { title: 'RM Comunicação', icon: '📣', items: [
+    { href: '/command-center?tab=comunicacao', label: 'Monitor de envios 360°', icon: '📡' },
     { href: '/marketing', label: 'RM Marketing', icon: '📣' },
     { href: '/birthdays', label: 'Aniversariantes', icon: '🎂' },
     { href: '/wa-reports', label: 'Relatórios WhatsApp', icon: '📤' },

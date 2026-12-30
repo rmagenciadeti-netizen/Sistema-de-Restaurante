@@ -1,5 +1,7 @@
 import { MessageStatus, PrismaClient } from '@prisma/client';
 import { syncCampaignEventStatus } from './wa-comunicacao';
+import { whatsappProviderFromEnv } from './whatsapp-cloud';
+import { getActiveWhatsappManager } from './whatsapp-sessions';
 
 export type OutboundMessage = { id: string; tenantId: string; toPhone: string; template: string; payload: unknown };
 // Implemented by a concrete official-provider adapter (e.g. WhatsApp Cloud API). None is bundled: sending requires contract, templates and credentials.
@@ -15,9 +17,10 @@ async function syncConversationMessage(client: PrismaClient, message: { tenantId
 }
 
 // Meant to run from a single worker process. Without a configured provider the outbox stays QUEUED; nothing is marked as sent.
-export async function processWhatsappOutbox(client: PrismaClient, provider: WhatsappProvider | null, limit = 20, options: { excludeTenantIds?: string[] } = {}) {
+export async function processWhatsappOutbox(client: PrismaClient, provider: WhatsappProvider | null, limit = 20, options: { excludeTenantIds?: string[]; tenantIds?: string[] } = {}) {
   if (!provider) return { sent: 0, failed: 0, skipped: true as const };
-  const batch = await client.whatsappMessage.findMany({ where: { status: MessageStatus.QUEUED, toPhone: { not: 'redacted' }, ...(options.excludeTenantIds?.length ? { tenantId: { notIn: options.excludeTenantIds } } : {}) }, orderBy: { createdAt: 'asc' }, take: limit });
+  const tenantFilter = options.tenantIds?.length ? { tenantId: { in: options.tenantIds } } : options.excludeTenantIds?.length ? { tenantId: { notIn: options.excludeTenantIds } } : {};
+  const batch = await client.whatsappMessage.findMany({ where: { status: MessageStatus.QUEUED, toPhone: { not: 'redacted' }, ...tenantFilter, OR: [{ nextAttemptAt: null }, { nextAttemptAt: { lte: new Date() } }] }, orderBy: { createdAt: 'asc' }, take: limit });
   let sent = 0; let failed = 0;
   for (const message of batch) {
     try {
@@ -35,4 +38,27 @@ export async function processWhatsappOutbox(client: PrismaClient, provider: What
     }
   }
   return { sent, failed, skipped: false as const };
+}
+
+// Sends the tenant's queued messages right now (manual "Enviar"/"Testar" buttons): the QR session manager when the number is connected in this
+// process, otherwise the official cloud provider. Returns what really happened, never just "queued".
+export async function dispatchOutboxNow(client: PrismaClient, tenantId: string): Promise<{ sent: number; failed: number; pending: number; channel: 'qr' | 'cloud' | 'none' }> {
+  const manager = getActiveWhatsappManager();
+  let sent = 0; let failed = 0; let channel: 'qr' | 'cloud' | 'none' = 'none';
+  if (manager?.canSend(tenantId)) {
+    channel = 'qr';
+    const result = await manager.processOutbox(50, tenantId);
+    sent += result.sent; failed += result.failed;
+  } else {
+    const provider = whatsappProviderFromEnv();
+    if (provider) {
+      channel = 'cloud';
+      const result = await processWhatsappOutbox(client, provider, 50, { tenantIds: [tenantId] });
+      sent += result.sent; failed += result.failed;
+    } else if (manager) {
+      await manager.expireStaleOutbox(tenantId, 50).catch(() => 0);
+    }
+  }
+  const pending = await client.whatsappMessage.count({ where: { tenantId, status: MessageStatus.QUEUED } });
+  return { sent, failed, pending, channel };
 }

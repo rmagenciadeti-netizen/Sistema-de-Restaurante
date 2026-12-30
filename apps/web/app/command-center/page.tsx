@@ -2,7 +2,7 @@
 
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { AlertsPanel, AutopilotPanel } from '../../components/command-center/focus-panels';
+import { AlertsPanel, AutopilotPanel, ComunicacaoPanel } from '../../components/command-center/focus-panels';
 import { api, errorMessage } from '../../lib/api';
 import { useAutoLoad } from '../../lib/use-auto-load';
 import { AppShell } from '../../components/app-shell';
@@ -452,6 +452,7 @@ function CommandCenterSwitch() {
   const tab = useSearchParams().get('tab');
   if (tab === 'autopilot') return <AutopilotPanel />;
   if (tab === 'alertas') return <AlertsPanel />;
+  if (tab === 'comunicacao') return <ComunicacaoPanel />;
   return <CommandCenterPage />;
 }
 

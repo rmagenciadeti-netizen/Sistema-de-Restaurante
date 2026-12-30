@@ -31,6 +31,8 @@ export function createWorkerRuntime(options: WorkerRuntimeOptions) {
   const staleMs = options.staleMs ?? Math.max(45_000, 4 * beatMs);
   let stopping = false; let leading = !embedded; let beating = false; let beatFailures = 0;
   let lastAutomations = 0; let lastSummary = Date.now(); let automationsPass: Promise<void> = Promise.resolve(); let automationsRunning = false;
+  const comunicacaoEveryMs = Math.min(automationsEveryMs, Number(process.env.WA_COMUNICACAO_INTERVAL_MS) || 60_000);
+  let lastComunicacao = 0; let comunicacaoPass: Promise<void> = Promise.resolve(); let comunicacaoRunning = false;
   let lastIfood = 0; let ifoodPass: Promise<void> = Promise.resolve(); let ifoodRunning = false;
   let lastKeeta = 0; let keetaPass: Promise<void> = Promise.resolve(); let keetaRunning = false;
   let lastRappi = 0; let rappiPass: Promise<void> = Promise.resolve(); let rappiRunning = false;
@@ -92,10 +94,18 @@ export function createWorkerRuntime(options: WorkerRuntimeOptions) {
       automationsPass = task('automations', async () => {
         const created = await runAutomationsForAllTenants(prisma);
         if (created) log(`automation notifications created=${created}`);
+        return created;
+      }).finally(() => { automationsRunning = false; });
+    }
+    // RM Comunicação 360° (birthdays, campaigns, promotions, scheduled reports): due slots are claimed in the database, so a
+    // restart or a second instance never sends twice; this pass runs at most a minute apart so a scheduled time is met.
+    if (!comunicacaoRunning && Date.now() - lastComunicacao >= comunicacaoEveryMs) {
+      lastComunicacao = Date.now(); comunicacaoRunning = true;
+      comunicacaoPass = task('comunicacao', async () => {
         const comunicacao = await runComunicacaoForAllTenants(prisma);
         if (comunicacao) log(`wa-comunicacao messages queued=${comunicacao}`);
-        return created + comunicacao;
-      }).finally(() => { automationsRunning = false; });
+        return comunicacao;
+      }).finally(() => { comunicacaoRunning = false; });
     }
     // iFood polling, every IFOOD_POLL_INTERVAL_MS: one cycle per eligible company+unit. The lease in IfoodSyncRun
     // guarantees a single active run per tenant+unit even when the management route runs at the same time, and the
@@ -184,7 +194,7 @@ export function createWorkerRuntime(options: WorkerRuntimeOptions) {
       stopping = true; wake.abort();
       if (beatTimer) clearInterval(beatTimer);
       await loopDone;
-      await Promise.race([automationsPass, new Promise(resolve => setTimeout(resolve, 8_000))]);
+      await Promise.race([Promise.all([automationsPass, comunicacaoPass]).then(() => undefined), new Promise(resolve => setTimeout(resolve, 8_000))]);
       await Promise.race([ifoodPass, new Promise(resolve => setTimeout(resolve, 8_000))]);
       await Promise.race([keetaPass, new Promise(resolve => setTimeout(resolve, 8_000))]);
       await Promise.race([rappiPass, new Promise(resolve => setTimeout(resolve, 8_000))]);
