@@ -29,6 +29,8 @@ function Chevron({ open }: { open: boolean }) {
   return <svg aria-hidden="true" viewBox="0 0 24 24" className={`h-4 w-4 transition ${open ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" strokeWidth="2"><path d="m6 9 6 6 6-6" /></svg>;
 }
 const MenuIcon = () => <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 6h16M4 12h16M4 18h16" /></svg>;
+// Open sidebar groups are remembered per user so each session keeps the same sections expanded.
+const sidebarGroupsKey = (userId?: string) => `rm_sidebar_open_groups:${userId || 'anon'}`;
 
 function licenseNote(license?: { status: string; validUntil: string | null } | null) {
   if (!license) return null;
