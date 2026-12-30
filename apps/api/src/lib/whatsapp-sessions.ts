@@ -544,12 +544,12 @@ export class WhatsappSessionManager {
     });
     let expired = 0;
     for (const message of stale) {
-      const claimed = await this.prisma.whatsappMessage.updateMany({ where: { id: message.id, status: MessageStatus.QUEUED }, data: { status: MessageStatus.FAILED, error: 'EXPIRED_NO_DELIVERY' } });
+      const claimed = await this.prisma.whatsappMessage.updateMany({ where: { id: message.id, status: MessageStatus.QUEUED }, data: { status: MessageStatus.FAILED, error: 'EXPIRED' } });
       if (claimed.count !== 1) continue;
       expired += 1;
-      await syncCampaignEventStatus(this.prisma, message, 'FAILED', 'EXPIRED_NO_DELIVERY').catch(() => undefined);
+      await syncCampaignEventStatus(this.prisma, message, 'FAILED', 'EXPIRED').catch(() => undefined);
       const payload = message.payload && typeof message.payload === 'object' ? message.payload as Record<string, unknown> : {};
-      if (typeof payload.chatMessageId === 'string') await this.prisma.whatsappChatMessage.updateMany({ where: { id: payload.chatMessageId, tenantId: message.tenantId, status: 'QUEUED' }, data: { status: 'FAILED', error: 'EXPIRED_NO_DELIVERY' } });
+      if (typeof payload.chatMessageId === 'string') await this.prisma.whatsappChatMessage.updateMany({ where: { id: payload.chatMessageId, tenantId: message.tenantId, status: 'QUEUED' }, data: { status: 'FAILED', error: 'EXPIRED' } });
     }
     return expired;
   }

@@ -55,6 +55,8 @@ const PAGE = 8;
 const NEXT_PAGE = /^(mais|ver mais|mostra(r)? mais|proxim[oa]s?|continua(r)?|tem mais|mais opcoes|outras( opcoes)?|quero ver mais)$/;
 
 const flatOf = (text: string) => text.replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+// "3x pastel", "2 x coca": the multiplier already is the quantity, the rest names the item.
+const withMultiplier = (value: string) => value.replace(/\b(\d{1,3})\s*x\b/g, '$1');
 const canonicalWords = (value: string) => flatOf(canonical(value)).split(' ').filter(Boolean);
 
 // Two words name the same thing when the universal search engine's token similarity says so (plural/gender ending, contained word, typos, n-grams).
@@ -166,7 +168,7 @@ export async function runLocalSeller(args: LocalSellerArgs): Promise<LocalSeller
   await rememberCustomer(args.db, env.tenantId, agent, args.customer.phone, memory);
   const raw = args.text.trim().slice(0, 1000);
   const text = canonical(raw);
-  const flat = flatOf(text);
+  const flat = withMultiplier(flatOf(text));
   const words = flat.split(' ').filter(Boolean);
   const meaningful = words.filter(word => word.length >= 3 && !STOP.has(word) && !isNumberWord(word) && !/^\d+$/.test(word));
   const customerName = safeName(memory.profile.name ?? args.customer.name);
@@ -386,7 +388,7 @@ function groupQuestion(product: MenuProduct, group: MenuGroup, already: string[]
     if (sendo) {
       const base = termsOf(flatOf(canonical(sendo[1])).split(' ')).filter(word => !isNumberWord(word));
       const tail = sendo[2].split(/\s+e\s+/i).map(piece => {
-        const list = flatOf(canonical(piece)).trim().split(' ').filter(Boolean);
+        const list = withMultiplier(flatOf(canonical(piece))).trim().split(' ').filter(Boolean);
         if (base.length === 0 || !list.length || !(/^\d{1,3}$/.test(list[0]) || isNumberWord(list[0]))) return piece;
         return `${list[0]} ${base.join(' ')} ${list.slice(1).join(' ')}`;
       }).join(' e ');
@@ -394,7 +396,7 @@ function groupQuestion(product: MenuProduct, group: MenuGroup, already: string[]
     }
     const parts: string[] = [];
     for (const piece of source.split(/[,;\n+|]|\s+e\s+|\s+mais\s+/i)) {
-      const part = flatOf(canonical(piece));
+      const part = withMultiplier(flatOf(canonical(piece)));
       if (!part) continue;
       const list = part.split(' ').filter(word => !/^(quero|queria|e|mais|tambem)$/.test(word));
       const terms = termsOf(list);
@@ -589,6 +591,23 @@ function groupQuestion(product: MenuProduct, group: MenuGroup, already: string[]
       const product = products.find(item => item.id === state.productId);
       const group = product?.groups.find(item => item.id === state.groupId);
       if (!product || !group) { clearLocal(); return 'again'; }
+      // "Um de cada" answering "Qual sabor?": one line of the item for every available option of the group.
+      if (/\bde cada\b/.test(flat) && group.max === 1 && group.options.length >= 2) {
+        const otherGroups = state.optionIds.filter(id => !group.options.some(option => option.id === id));
+        const quantity = Math.max(1, Math.min(99, state.quantity ?? 1));
+        const weightKg = state.weightKg; const swapLineId = state.swapLineId; const remove = state.remove;
+        const options = group.options.slice(0, 12);
+        const labels = options.map(option => describeChoice(product, [...otherGroups, option.id], quantity, weightKg));
+        let failed: string | null = null;
+        for (const option of options) {
+          const added = await invoke('update_order_draft', { addItems: [{ productId: product.id, quantity, ...(weightKg ? { weightKg } : {}), optionIds: [...new Set([...otherGroups, option.id])], ...(remove.length ? { removeIngredients: remove } : {}) }] });
+          if (!added.ok) { failed = added.error?.message ?? 'tente de novo.'; break; }
+        }
+        if (failed) return finish('local_order', `Não consegui adicionar ${product.name}: ${failed}`);
+        if (swapLineId) await invoke('update_order_draft', { removeItems: [{ lineId: swapLineId }] });
+        clearLocal();
+        return finish('local_order', await cartReply(`Anotei: ${labels.join(', ')} ✅`, { askNext: !memory.order.queue?.length }));
+      }
       const picked = pickOptions(group, words.filter(word => !HALF_OPTION_STOP.has(word)), flat);
       if (picked.length) {
         const before = state.optionIds.filter(id => group.options.some(option => option.id === id));
@@ -799,12 +818,12 @@ function groupQuestion(product: MenuProduct, group: MenuGroup, already: string[]
     const target = [...draft.items].reverse().find(item => meaningful.some(word => canonicalWords(item.name).some(nameWord => similar(word, nameWord)))) ?? [...draft.items].reverse()[0];
     const product = (await menu()).find(item => item.id === target.productId);
     if (!product || product.recipeIngredients.length === 0) return null;
-    const ingredientIn = (candidate: string) => product.recipeIngredients.find(ingredient => canonicalWords(ingredient).some(word => word.length >= 3 && candidate.includes(word)));
+    const ingredientIn = (candidate: string) => candidate ? product.recipeIngredients.find(ingredient => canonicalWords(ingredient).some(word => word.length >= 3 && candidate.includes(word))) : undefined;
     const changes: IngredientChange[] = [];
     const substitute = flat.match(/\b(?:troca(r)?|substitui(r)?|muda(r)?)\s+(.{3,25}?)\s+por\s+(.{3,25}?)$/);
     if (substitute) {
-      const from = ingredientIn(substitute[2]);
-      if (from) changes.push({ kind: 'SUBSTITUTE', ingredient: from, substitute: substitute[3].trim() });
+      const from = ingredientIn(substitute[4] ?? '');
+      if (from) changes.push({ kind: 'SUBSTITUTE', ingredient: from, substitute: (substitute[5] ?? '').trim() });
     } else {
       const removal = flat.match(/\bsem\s+(.{3,25})$/) ?? flat.match(/\b(?:tira(r)?|retira(r)?|remove(r)?|exclui(r)?)\s+(?:a |o |as |os |la |ele |ela )?(.{3,25})$/);
       const candidate = removal ? (removal[removal.length - 1] ?? '') : '';
@@ -886,7 +905,9 @@ function groupQuestion(product: MenuProduct, group: MenuGroup, already: string[]
     if (replacement && last) return startProduct(replacement, meaningful, { swapLineId: last.id, quantity: last.quantity });
     const current = last ? products.find(product => product.id === last.productId) : undefined;
     if (current && last) {
-      const picked = current.groups.flatMap(group => pickOptions(group, words, flat));
+      // "Troca dois de carne por queijo": the words after "por" choose the new option, not the word of the current one.
+      const targetWords = porIndex > 0 && afterWords.length ? afterWords : words;
+      const picked = current.groups.flatMap(group => pickOptions(group, targetWords, targetWords.join(' ')));
       if (picked.length) {
         const before = { optionIds: [...last.optionIds], optionNames: [...last.optionNames] };
         let nextIds = [...last.optionIds];
@@ -895,6 +916,18 @@ function groupQuestion(product: MenuProduct, group: MenuGroup, already: string[]
           if (inGroup.length === 0) continue;
           nextIds = nextIds.filter(id => !group.options.some(option => option.id === id));
           nextIds.push(...inGroup.map(option => option.id));
+        }
+        const swapQty = Math.max(1, Math.min(last.quantity, quantityIn(beforeWords) ?? last.quantity));
+        if (swapQty < last.quantity) {
+          memory.pending = memory.pending.filter(item => item.action !== 'place_order');
+          const added = await invoke('update_order_draft', { addItems: [{ productId: current.id, quantity: swapQty, ...(last.weightKg ? { weightKg: last.weightKg } : {}), optionIds: nextIds }] });
+          if (!added.ok) return finish('local_order', added.error?.message ?? 'Não consegui trocar o item.');
+          const reduced = await invoke('update_order_draft', { setQuantity: [{ lineId: last.id, quantity: last.quantity - swapQty }] });
+          if (!reduced.ok) return finish('local_order', reduced.error?.message ?? 'Não consegui trocar o item.');
+          draft.updatedAt = touch(now);
+          const quoted = await quoteDraft(ctx);
+          if (!quoted.ok) return finish('local_order', quoted.message);
+          return finish('local_order', await cartReply(`Trocado ✅ ${describeChoice(current, nextIds, swapQty, last.weightKg)} no lugar de ${swapQty}x ${last.name}${last.optionNames.length ? ` [${last.optionNames.join(', ')}]` : ''}`, { full: true }));
         }
         last.optionIds = nextIds;
         last.optionNames = nextIds.map(id => current.groups.flatMap(group => group.options).find(option => option.id === id)?.name).filter((name): name is string => Boolean(name));
@@ -1126,7 +1159,7 @@ function groupQuestion(product: MenuProduct, group: MenuGroup, already: string[]
     const paymentDirect = Boolean(paymentWord(flat)) && (hasDraft || paymentLike);
     const wantsPickup = /\b(retirada|retirar|retiro|buscar|vou buscar|passo (ai|la)|pego (ai|la)|no local|balcao|takeaway)\b/.test(flat);
     const wantsDelivery = /\b(entrega(?!r)|entregar|delivery|em casa|motoqueiro|motoboy|traz(er)? (em casa|aqui|pra mim)|com a entrega)\b/.test(flat);
-    const removeVerb = /\b(tira(r)?|remove(r)?|apaga(r)?|exclui(r)?|nao quero mais)\b/.test(flat) && !/\bpedido\b/.test(flat);
+    const removeVerb = /\b(tira(r)?|retira(r)?|retire|remove(r)?|apaga(r)?|exclui(r)?|nao quero mais)\b/.test(flat) && !/\bpedido\b/.test(flat);
     const swapVerb = /\b(troca(r)?|substitui(r)?|muda(r)? por|em vez de|no lugar de)\b/.test(flat);
     const moreVerb = /\b(mais (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|vinte|trinta|cem|\d{1,3})|mais\b|outro|outra|repete|de novo|denovo|adiciona|coloca|bota|manda|traz)\b/.test(flat) && (/\bmais\b/.test(flat) || /\b(outro|outra|repete|de novo|denovo)\b/.test(flat) || /\b(adiciona|coloca|bota|manda|traz)\s+(?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|vinte|trinta|cem|\d{1,3})\b/.test(flat));
     const asksTotal = /\b(quanto (fica|deu|ta|esta|vai dar|foi|sai|ficou)|total|subtotal|valor total|resumo( do pedido)?|carrinho|quanto ficou)\b/.test(flat);
@@ -1201,7 +1234,7 @@ function groupQuestion(product: MenuProduct, group: MenuGroup, already: string[]
       const ingredient = await handleIngredient();
       if (ingredient) return ingredient;
       if (swapVerb) { const swap = await handleSwap(); if (swap) return swap; }
-      const decreaseVerb = /\b(tira(r)?|remove(r)?|menos|diminui(r)?)\s+(um|uma|dois|duas|tres|\d{1,2})\b/.test(flat) || /\b(uma|um) (menos|a menos)\b/.test(flat);
+      const decreaseVerb = /\b(tira(r)?|retira(r)?|retire|remove(r)?|menos|diminui(r)?)\s+(um|uma|dois|duas|tres|\d{1,2})\b/.test(flat) || /\b(uma|um) (menos|a menos)\b/.test(flat);
       if (decreaseVerb) { const decreased = await handleDecrease(); if (decreased) return decreased; }
       if (removeVerb) return handleRemove();
       if (moreVerb) { const more = await handleMore(); if (more) return more; }
