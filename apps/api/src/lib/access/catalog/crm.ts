@@ -54,6 +54,19 @@ export const crm = mod('relationship', 'Clientes e relacionamento', '🙂', [
       manage: { legacy: MGMT, routes: ['POST /whatsapp/conversations/:id/agent/reset'], label: 'Reiniciar o atendimento do robô' },
       configure: { legacy: MGMT, routes: ['PUT /settings/whatsapp'], label: 'Configurar o robô e o agente' },
     }),
+    feat('wa.marketing', 'RM Marketing do WhatsApp (campanhas e aniversariantes)', { screens: ['/marketing', '/birthdays'] }, {
+      view: [MGMT],
+      query: [MGMT, 'GET /whatsapp/comunicacao/campaigns', 'GET /whatsapp/comunicacao/campaigns/:id/events', 'GET /whatsapp/comunicacao/birthdays'],
+      create: { legacy: MGMT, routes: ['POST /whatsapp/comunicacao/campaigns', 'POST /whatsapp/comunicacao/campaigns/:id/send'], label: 'Criar e disparar campanhas de WhatsApp' },
+      edit: [MGMT, 'PATCH /whatsapp/comunicacao/campaigns/:id'],
+    }),
+    feat('wa.reports', 'RM Relatórios WhatsApp (destinatários e agendamentos)', { screens: ['/wa-reports'] }, {
+      view: [MGMT],
+      query: [MGMT, 'GET /whatsapp/comunicacao/reports/recipients', 'GET /whatsapp/comunicacao/reports/schedules', 'GET /whatsapp/comunicacao/reports/preview/:kind'],
+      create: { legacy: MGMT, routes: ['POST /whatsapp/comunicacao/reports/recipients', 'POST /whatsapp/comunicacao/reports/schedules', 'POST /whatsapp/comunicacao/reports/send/:kind'], label: 'Cadastrar destinatários, agendamentos e enviar relatórios' },
+      edit: [MGMT, 'PATCH /whatsapp/comunicacao/reports/recipients/:id', 'PATCH /whatsapp/comunicacao/reports/schedules/:id'],
+      delete: [MGMT, 'DELETE /whatsapp/comunicacao/reports/recipients/:id', 'DELETE /whatsapp/comunicacao/reports/schedules/:id'],
+    }),
     feat('support', 'Suporte e chamados', { screens: ['/support'] }, {
       view: [ALL], query: [ALL, 'GET /support/tickets', 'GET /support/tickets/:id'], create: [ALL, 'POST /support/tickets', 'POST /support/tickets/:id/messages'],
     }),

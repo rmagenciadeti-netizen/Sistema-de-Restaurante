@@ -5,7 +5,7 @@ import { api, errorMessage, formatDateTime, Tenant } from '../../lib/api';
 import { AppShell, buttonClass, Check, Field, Notice, panelClass, secondaryButtonClass, Select } from '../../components/app-shell';
 import { TenantCommercialPanel } from '../../components/commercial/tenant-panel';
 
-type CatalogItem = { key: string; name: string };
+type CatalogItem = { key: string; name: string; category?: string; dependsOn?: string[]; blocked?: boolean };
 type CommercialPlan = { id: string; name: string; active: boolean; maxUnits: number | null; maxUsers: number | null; activationFee: string | number; setupFee: string | number; modules: string[]; prices: { period: string; amount: string | number }[] };
 type License = { status: string; validUntil: string | null; maxUnits: number | null; maxUsers: number | null; notes: string | null; updatedAt: string; planId: string | null; billingPeriod: string | null; contractedPrice: string | number | null; activationFee: string | number | null; setupFee: string | number | null; discountPercent: string | number | null };
 type LicenseView = { license: License | null; modules: string[]; usage: { units: number; users: number }; restricted: boolean };
@@ -64,6 +64,13 @@ export default function LicensesPage() {
   }
 
   const toggle = (key: string) => setForm(current => ({ ...current, modules: current.modules.includes(key) ? current.modules.filter(item => item !== key) : [...current.modules, key] }));
+  // Parent modules carry their submodules (RM Comunicação): checking adds the whole branch, unchecking removes it.
+  const toggleParent = (item: CatalogItem) => setForm(current => {
+    const children = catalog.filter(child => child.dependsOn?.includes(item.key)).map(child => child.key);
+    const checked = current.modules.includes(item.key);
+    const modules = checked ? current.modules.filter(key => key !== item.key && !children.includes(key)) : Array.from(new Set([...current.modules, item.key, ...children]));
+    return { ...current, modules };
+  });
   function choosePlan(planId: string) {
     const plan = plans.find(item => item.id === planId);
     const price = plan?.prices.find(item => item.period === 'MONTHLY') ?? plan?.prices[0];
@@ -107,13 +114,33 @@ export default function LicensesPage() {
       <Field label="Motivo da alteração (registrado na auditoria; obrigatório ao trocar de plano para histórico de upgrade/downgrade)" maxLength={300} value={form.reason} onChange={event => setForm({ ...form, reason: event.target.value })} />
       <Field label="Observações" maxLength={500} value={form.notes} onChange={event => setForm({ ...form, notes: event.target.value })} />
       <fieldset>
-        <legend className="mb-2 text-sm font-semibold text-slate-900">Módulos contratados</legend>
-        <div className="mb-2 flex justify-end">
+        <legend className="mb-2 text-sm font-semibold text-slate-900">Módulos e submódulos contratados</legend>
+        <div className="mb-3 flex justify-end">
           <button type="button" className={secondaryButtonClass} disabled={catalog.length === 0} onClick={() => setForm(current => ({ ...current, modules: catalog.every(item => current.modules.includes(item.key)) ? [] : catalog.map(item => item.key) }))}>
             {catalog.length > 0 && catalog.every(item => form.modules.includes(item.key)) ? 'Desmarcar todos' : 'Selecionar todos'}
           </button>
         </div>
-        <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{catalog.map(item => <Check key={item.key} label={item.name} checked={form.modules.includes(item.key)} onChange={() => toggle(item.key)} />)}</div>
+        <div className="space-y-4">
+          {Array.from(new Set(catalog.map(item => item.category ?? 'Geral'))).map(category => {
+            const inCategory = catalog.filter(item => (item.category ?? 'Geral') === category);
+            const parents = inCategory.filter(item => !(item.dependsOn?.length));
+            const orphanChildren = inCategory.filter(item => (item.dependsOn?.length) && !inCategory.some(parent => item.dependsOn!.includes(parent.key)));
+            const renderChild = (item: CatalogItem, parentKey: string) => <div key={item.key} className="ml-6 mt-1 border-l-2 border-slate-200 pl-3">
+              <Check label={item.blocked ? `${item.name} (bloqueado no catálogo)` : item.name} checked={form.modules.includes(item.key)} disabled={item.blocked || !form.modules.includes(parentKey)} onChange={() => toggle(item.key)} />
+              <p className="ml-6 text-xs text-slate-500">Submódulo de {inCategory.find(parent => parent.key === parentKey)?.name ?? parentKey} — liberado junto com o módulo pai; desmarque para suspender só este ramo.</p>
+            </div>;
+            return <div key={category} className="rounded-xl border border-slate-200 p-3">
+              <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">{category}</h3>
+              <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                {parents.map(item => <div key={item.key}>
+                  <Check label={item.blocked ? `${item.name} (bloqueado no catálogo)` : item.name} checked={form.modules.includes(item.key)} disabled={item.blocked} onChange={() => toggleParent(item)} />
+                  {catalog.filter(child => child.dependsOn?.includes(item.key)).map(child => renderChild(child, item.key))}
+                </div>)}
+                {orphanChildren.map(item => <Check key={item.key} label={item.blocked ? `${item.name} (bloqueado no catálogo)` : item.name} checked={form.modules.includes(item.key)} disabled={item.blocked} onChange={() => toggle(item.key)} />)}
+              </div>
+            </div>;
+          })}
+        </div>
       </fieldset>
       <button className={buttonClass} disabled={busy}>{busy ? 'Gravando...' : 'Gravar licença'}</button>
     </form>}

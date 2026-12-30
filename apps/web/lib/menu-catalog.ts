@@ -112,6 +112,11 @@ export const menuGroups: MenuGroup[] = [
     { href: '/reports?r=loyal-customers', label: 'Clientes fiéis', icon: '💛' },
     { href: '/reports?r=bot-conversations', label: 'Atendimentos via robô', icon: '🤖' },
   ] },
+  { title: 'RM Comunicação', icon: '📣', items: [
+    { href: '/marketing', label: 'RM Marketing', icon: '📣' },
+    { href: '/birthdays', label: 'Aniversariantes', icon: '🎂' },
+    { href: '/wa-reports', label: 'Relatórios WhatsApp', icon: '📤' },
+  ] },
   { title: 'RM INTELLIGENCE', icon: '🧠', items: [
     { href: '/intelligence', label: 'RM Inteligência', icon: '🧠' },
     { href: '/intelligence?tab=assistant', label: 'RM Assistente', icon: '💬' },
@@ -216,7 +221,7 @@ export const flows: { title: string; hrefs: string[] }[] = [
   { title: 'Cardápio e estoque', hrefs: ['/products', '/categories', '/promotions', '/scale-file', '/catalog', '/inventory', '/purchasing'] },
   { title: 'Equipe', hrefs: ['/employees', '/users', '/shifts', '/commissions'] },
   { title: 'Resultado financeiro', hrefs: ['/cash', '/financial', '/bank-reconciliation', '/reports', '/fiscal', '/reconciliation'] },
-  { title: 'Relacionamento', hrefs: ['/customers', '/coupons', '/reservations', '/whatsapp'] },
+  { title: 'Relacionamento', hrefs: ['/customers', '/coupons', '/reservations', '/whatsapp', '/marketing', '/birthdays', '/wa-reports'] },
   { title: 'Plataforma', hrefs: ['/units', '/network', '/integrations', '/audit'] },
 ];
 
@@ -233,6 +238,7 @@ const moduleByPath: Record<string, string> = {
   '/fiscal': 'fiscal', '/tax-rules': 'fiscal', '/fiscal-xmls': 'fiscal', '/contingency': 'fiscal', '/reconciliation': 'fiscal', '/bank-reconciliation': 'financial', '/received-invoices': 'fiscal', '/natures': 'fiscal', '/cst-map': 'fiscal',
   '/reports': 'reports', '/bi': 'reports', '/integrations': 'integrations', '/intelligence': 'intelligence', '/profit': 'profit', '/pricing': 'profit', '/network': 'network',
   '/command-center': 'command-center', '/zero-falhas': 'command-center',
+  '/marketing': 'wa-marketing', '/birthdays': 'wa-birthdays', '/wa-reports': 'wa-reports',
 };
 // Pages that belong to a module (used by the admin panel to show what each checkbox unlocks).
 export const pathsOfModule = (key: string): string[] => Object.entries(moduleByPath).filter(([, module]) => module === key).map(([path]) => path).sort();

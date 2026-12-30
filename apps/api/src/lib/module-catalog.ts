@@ -41,6 +41,12 @@ export const MODULE_DEFAULTS: Record<ModuleKey, { description: string; category:
   profit: { description: 'Rentabilidade, CMV, ficha técnica com custos e resultado operacional', category: 'Gestão', icon: '💹' },
   network: { description: 'Comparação e consolidado entre unidades e preço por unidade', category: 'Gestão', icon: '🏢' },
   'command-center': { description: 'Centralização executiva e operacional de todos os módulos, indicadores, alertas, pendências, integrações e inteligências do RM Restaurant', category: 'Gestão e Inteligência', icon: '🛰️' },
+  'wa-seller': { description: 'Vendedor com IA no WhatsApp: entende pedidos soltos ("carne", "mais um", "troca por outro"), monta o carrinho, confirma e cria o pedido', category: 'Relacionamento', icon: '🤖' },
+  'wa-order-notices': { description: 'Mensagens automáticas de confirmação, preparo, pronto e saída/entrega dos pedidos no WhatsApp do cliente', category: 'Relacionamento', icon: '📦' },
+  'wa-marketing': { description: 'Área de relacionamento e campanhas no WhatsApp: audiências, consentimentos e mensagens promocionais por estabelecimento', category: 'Relacionamento', icon: '📣' },
+  'wa-birthdays': { description: 'Mensagem automática de aniversário para clientes no dia, com cupom opcional', category: 'Relacionamento', icon: '🎂' },
+  'wa-campaigns': { description: 'Campanhas promocionais segmentadas (melhores clientes, retomada de ausentes) com dedup e opt-out', category: 'Relacionamento', icon: '🚀' },
+  'wa-reports': { description: 'Relatórios do negócio por WhatsApp: destinatários com permissões, agendamentos (hora a hora, caixa, diário, financeiro) e resumo para o dono', category: 'Relacionamento', icon: '📤' },
 };
 
 // Creates the catalog rows of modules the code enforces but the database does not have yet. Never touches existing rows, so names, prices,
@@ -52,7 +58,16 @@ export async function ensureModuleCatalog(): Promise<number> {
     await publishCommandCenterIfDrafted();
     return 0;
   }
-  const result = await prisma.saaSModule.createMany({ data: missing.map(item => ({ key: item.key, name: item.name, ...MODULE_DEFAULTS[item.key] })), skipDuplicates: true });
+  const result = await prisma.saaSModule.createMany({
+    data: missing.map(item => ({
+      key: item.key,
+      name: item.name,
+      ...MODULE_DEFAULTS[item.key],
+      dependsOn: 'dependsOn' in item ? [...item.dependsOn] : [],
+      standalone: 'standalone' in item ? item.standalone : true,
+    })),
+    skipDuplicates: true,
+  });
   await publishCommandCenterIfDrafted();
   return result.count;
 }

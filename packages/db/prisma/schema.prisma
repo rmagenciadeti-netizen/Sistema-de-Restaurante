@@ -8,119 +8,123 @@ datasource db {
 }
 
 model Tenant {
-  id                    String                   @id @default(uuid())
-  name                  String
-  slug                  String                   @unique
-  status                TenantStatus             @default(TRIAL)
-  plan                  PlanType                 @default(BASIC)
-  country               String                   @default("BR")
+  id                   String                   @id @default(uuid())
+  name                 String
+  slug                 String                   @unique
+  status               TenantStatus             @default(TRIAL)
+  plan                 PlanType                 @default(BASIC)
+  country              String                   @default("BR")
   // Bumped in the same transaction as every change of groups, grants, exceptions or group assignment: the API re-reads the permissions of the company when it moves.
-  accessVersion         Int                      @default(0)
-  createdAt             DateTime                 @default(now())
-  updatedAt             DateTime                 @updatedAt
-  units                 Unit[]
-  users                 User[]
-  permissionGroups      PermissionGroup[]
-  permissionOverrides   UserPermissionOverride[]
-  permissionChangeLogs  PermissionChangeLog[]
-  employees             Employee[]
-  categories            ProductCategory[]
-  sectors               ProductionSector[]
-  printers              Printer[]
-  products              Product[]
-  webhookLogs           WebhookLog[]
+  accessVersion        Int                      @default(0)
+  createdAt            DateTime                 @default(now())
+  updatedAt            DateTime                 @updatedAt
+  units                Unit[]
+  users                User[]
+  permissionGroups     PermissionGroup[]
+  permissionOverrides  UserPermissionOverride[]
+  permissionChangeLogs PermissionChangeLog[]
+  employees            Employee[]
+  categories           ProductCategory[]
+  sectors              ProductionSector[]
+  printers             Printer[]
+  products             Product[]
+  webhookLogs          WebhookLog[]
 
-  productUnitPrices     ProductUnitPrice[]
-  productStockMovements ProductStockMovement[]
-  orders                Order[]
-  auditLogs             AuditLog[]
-  ingredients           Ingredient[]
-  stockMovements        StockMovement[]
-  recipes               Recipe[]
-  cashSessions          CashSession[]
-  payments              Payment[]
-  tefConfigs            TefProviderConfig[]
-  tefTransactions       TefTransaction[]
-  aiUsageEvents         AiUsageEvent[]
-  aiConversations       AiConversation[]
-  deliveryJobs          DeliveryJob[]
-  whatsappMessages      WhatsappMessage[]
-  financialEntries      FinancialEntry[]
-  customers             Customer[]
-  loyaltyEntries        LoyaltyEntry[]
-  inventoryCounts       InventoryCount[]
-  tableRequests         TableRequest[]
-  notifications         Notification[]
-  commissionRules       CommissionRule[]
-  whatsappAuthKeys      WhatsappAuthKey[]
-  commissionClosings    CommissionClosing[]
-  suppliers             Supplier[]
-  purchaseOrders        PurchaseOrder[]
-  tables                RestaurantTable[]
-  printJobs             PrintJob[]
-  printAgents           PrintAgent[]
-  coupons               Coupon[]
-  reservations          Reservation[]
-  deliveryZones         DeliveryZone[]
-  modifierGroups        ModifierGroup[]
-  shifts                Shift[]
-  paymentCharges        PaymentCharge[]
-  fiscalDocuments       FiscalDocument[]
-  integrations          Integration[]
-  externalOrders        ExternalOrder[]
-  marketplaceProviders  MarketplaceProviderConfig[]
-  ifoodSyncRuns         IfoodSyncRun[]
-  license               TenantLicense?
-  modules               TenantModule[]
-  provisioning          TenantProvisioning?
-  settings              TenantSettings?
-  couriers              Courier[]
-  carriers              Carrier[]
-  paymentMethods        PaymentMethodConfig[]
-  financialCategories   FinancialCategory[]
-  promotions            Promotion[]
-  categorySchedules     CategorySchedule[]
-  coverEvents           CoverEvent[]
-  passwordReleases      PasswordRelease[]
-  taxRules              TaxRule[]
-  operationNatures      OperationNature[]
-  cstCorrelations       CstCorrelation[]
-  receivedInvoices      ReceivedInvoice[]
-  fiscalContingencies   FiscalContingency[]
-  posDevices            PosDevice[]
-  storeImages           StoreImage[]
-  fiscalNumbering       FiscalNumbering[]
-  fiscalSettings        FiscalSettings?
-  fiscalUnitConfigs     FiscalUnitConfig[]
-  fiscalEvents          FiscalEvent[]
-  whatsappSession       WhatsappSession?
-  whatsappConversations WhatsappConversation[]
-  whatsappAgentActions  WhatsappAgentAction[]
-  whatsappAutoMessages  WhatsappAutoMessage[]
-  whatsappKnowledge     WhatsappKnowledge[]
-  whatsappUnanswered    WhatsappUnanswered[]
-  saasInvoices          SaaSInvoice[]
-  couponRedemptions     SaaSCouponRedemption[]
-  supportTickets        SupportTicket[]
-  migrationSessions     MigrationSession[]
-  migrationFiles        MigrationFile[]
-  migrationRecords      MigrationRecord[]
-  migrationEvents       MigrationEvent[]
-  migrationBackups      MigrationBackup[]
-  costCenters           CostCenter[]
-  productPricings       ProductPricing[]
-  priceHistory          PriceHistory[]
-  bankAccounts          BankAccount[]
-  ddaBoletos            DdaBoleto[]
-  partnerSetups         PartnerSetup[]
-  bankConnections       BankConnection[]
-  bankProviderConfigs   BankProviderConfig[]
-  bankCredentialFiles   BankCredentialFile[]
-  bankOperationAccounts BankOperationAccount[]
-  partnerSyncRuns       PartnerSyncRun[]
-  profile               TenantProfile?
-  commercialTerms       TenantCommercialTerms?
-  contracts             Contract[]
+  productUnitPrices      ProductUnitPrice[]
+  productStockMovements  ProductStockMovement[]
+  orders                 Order[]
+  auditLogs              AuditLog[]
+  ingredients            Ingredient[]
+  stockMovements         StockMovement[]
+  recipes                Recipe[]
+  cashSessions           CashSession[]
+  payments               Payment[]
+  tefConfigs             TefProviderConfig[]
+  tefTransactions        TefTransaction[]
+  aiUsageEvents          AiUsageEvent[]
+  aiConversations        AiConversation[]
+  deliveryJobs           DeliveryJob[]
+  whatsappMessages       WhatsappMessage[]
+  financialEntries       FinancialEntry[]
+  customers              Customer[]
+  loyaltyEntries         LoyaltyEntry[]
+  inventoryCounts        InventoryCount[]
+  tableRequests          TableRequest[]
+  notifications          Notification[]
+  commissionRules        CommissionRule[]
+  whatsappAuthKeys       WhatsappAuthKey[]
+  marketingCampaigns     MarketingCampaign[]
+  reportRecipients       ReportRecipient[]
+  reportSchedules        ReportSchedule[]
+  commissionClosings     CommissionClosing[]
+  suppliers              Supplier[]
+  purchaseOrders         PurchaseOrder[]
+  tables                 RestaurantTable[]
+  printJobs              PrintJob[]
+  printAgents            PrintAgent[]
+  coupons                Coupon[]
+  reservations           Reservation[]
+  deliveryZones          DeliveryZone[]
+  modifierGroups         ModifierGroup[]
+  shifts                 Shift[]
+  paymentCharges         PaymentCharge[]
+  fiscalDocuments        FiscalDocument[]
+  integrations           Integration[]
+  externalOrders         ExternalOrder[]
+  marketplaceProviders   MarketplaceProviderConfig[]
+  ifoodSyncRuns          IfoodSyncRun[]
+  license                TenantLicense?
+  modules                TenantModule[]
+  provisioning           TenantProvisioning?
+  settings               TenantSettings?
+  couriers               Courier[]
+  carriers               Carrier[]
+  paymentMethods         PaymentMethodConfig[]
+  financialCategories    FinancialCategory[]
+  promotions             Promotion[]
+  categorySchedules      CategorySchedule[]
+  coverEvents            CoverEvent[]
+  passwordReleases       PasswordRelease[]
+  taxRules               TaxRule[]
+  operationNatures       OperationNature[]
+  cstCorrelations        CstCorrelation[]
+  receivedInvoices       ReceivedInvoice[]
+  fiscalContingencies    FiscalContingency[]
+  posDevices             PosDevice[]
+  storeImages            StoreImage[]
+  fiscalNumbering        FiscalNumbering[]
+  fiscalSettings         FiscalSettings?
+  fiscalUnitConfigs      FiscalUnitConfig[]
+  fiscalEvents           FiscalEvent[]
+  whatsappSession        WhatsappSession?
+  whatsappConversations  WhatsappConversation[]
+  whatsappAgentActions   WhatsappAgentAction[]
+  whatsappAutoMessages   WhatsappAutoMessage[]
+  whatsappKnowledge      WhatsappKnowledge[]
+  whatsappUnanswered     WhatsappUnanswered[]
+  saasInvoices           SaaSInvoice[]
+  couponRedemptions      SaaSCouponRedemption[]
+  supportTickets         SupportTicket[]
+  migrationSessions      MigrationSession[]
+  migrationFiles         MigrationFile[]
+  migrationRecords       MigrationRecord[]
+  migrationEvents        MigrationEvent[]
+  migrationBackups       MigrationBackup[]
+  costCenters            CostCenter[]
+  productPricings        ProductPricing[]
+  priceHistory           PriceHistory[]
+  bankAccounts           BankAccount[]
+  ddaBoletos             DdaBoleto[]
+  partnerSetups          PartnerSetup[]
+  bankConnections        BankConnection[]
+  bankProviderConfigs    BankProviderConfig[]
+  bankCredentialFiles    BankCredentialFile[]
+  bankOperationAccounts  BankOperationAccount[]
+  partnerSyncRuns        PartnerSyncRun[]
+  profile                TenantProfile?
+  commercialTerms        TenantCommercialTerms?
+  contracts              Contract[]
+  MarketingCampaignEvent MarketingCampaignEvent[]
 
   @@index([status, createdAt])
 }
@@ -307,81 +311,81 @@ model Printer {
 }
 
 model Product {
-  id                      String                 @id @default(uuid())
-  tenantId                String
-  unitId                  String?
-  categoryId              String?
-  supplierId              String?
-  sectorId                String?
-  name                    String
-  code                    String?
-  description             String?
-  price                   Decimal                @db.Decimal(12, 2)
-  cost                    Decimal?               @db.Decimal(12, 2)
-  stockMin                Decimal?               @db.Decimal(12, 3)
-  stockControlled         Boolean                @default(false)
-  stockQuantity           Decimal                @default(0) @db.Decimal(12, 3)
-  packagingEnabled        Boolean                @default(false)
-  packagingPrice          Decimal                @default(0) @db.Decimal(12, 2)
-  prepTimeMinutes         Int?
-  active                  Boolean                @default(true)
-  createdAt               DateTime               @default(now())
-  updatedAt               DateTime               @updatedAt
-  tenant                  Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  unit                    Unit?                  @relation(fields: [unitId], references: [id], onDelete: SetNull)
-  category                ProductCategory?       @relation(fields: [categoryId], references: [id], onDelete: SetNull)
-  supplier                Supplier?              @relation(fields: [supplierId], references: [id], onDelete: SetNull)
-  sector                  ProductionSector?      @relation(fields: [sectorId], references: [id], onDelete: SetNull)
-  orderItems              OrderItem[]
-  recipe                  Recipe?
-  isCombo                 Boolean                @default(false)
-  modifierGroups          ProductModifierGroup[]
-  comboComponents         ComboComponent[]       @relation("ComboParent")
-  usedInCombos            ComboComponent[]       @relation("ComboChild")
-  barcode                 String?
-  favorite                Boolean                @default(false)
+  id                          String                 @id @default(uuid())
+  tenantId                    String
+  unitId                      String?
+  categoryId                  String?
+  supplierId                  String?
+  sectorId                    String?
+  name                        String
+  code                        String?
+  description                 String?
+  price                       Decimal                @db.Decimal(12, 2)
+  cost                        Decimal?               @db.Decimal(12, 2)
+  stockMin                    Decimal?               @db.Decimal(12, 3)
+  stockControlled             Boolean                @default(false)
+  stockQuantity               Decimal                @default(0) @db.Decimal(12, 3)
+  packagingEnabled            Boolean                @default(false)
+  packagingPrice              Decimal                @default(0) @db.Decimal(12, 2)
+  prepTimeMinutes             Int?
+  active                      Boolean                @default(true)
+  createdAt                   DateTime               @default(now())
+  updatedAt                   DateTime               @updatedAt
+  tenant                      Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  unit                        Unit?                  @relation(fields: [unitId], references: [id], onDelete: SetNull)
+  category                    ProductCategory?       @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  supplier                    Supplier?              @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  sector                      ProductionSector?      @relation(fields: [sectorId], references: [id], onDelete: SetNull)
+  orderItems                  OrderItem[]
+  recipe                      Recipe?
+  isCombo                     Boolean                @default(false)
+  modifierGroups              ProductModifierGroup[]
+  comboComponents             ComboComponent[]       @relation("ComboParent")
+  usedInCombos                ComboComponent[]       @relation("ComboChild")
+  barcode                     String?
+  favorite                    Boolean                @default(false)
   // Weighed products: `price` is per kg and order lines carry weightKg. `scaleCode` is the PLU sent to / read from the scale.
-  soldByWeight            Boolean                @default(false)
-  sendToScale             Boolean                @default(false)
-  scaleCode               Int?
-  scaleDepartment         Int?
-  shelfLifeDays           Int?
-  scaleNotes              String?
-  ncm                     String?
-  cest                    String?
-  taxRuleId               String?
-  taxRule                 TaxRule?               @relation(fields: [taxRuleId], references: [id], onDelete: SetNull)
-  gtin                    String?
-  measureUnit             String                 @default("UN")
+  soldByWeight                Boolean                @default(false)
+  sendToScale                 Boolean                @default(false)
+  scaleCode                   Int?
+  scaleDepartment             Int?
+  shelfLifeDays               Int?
+  scaleNotes                  String?
+  ncm                         String?
+  cest                        String?
+  taxRuleId                   String?
+  taxRule                     TaxRule?               @relation(fields: [taxRuleId], references: [id], onDelete: SetNull)
+  gtin                        String?
+  measureUnit                 String                 @default("UN")
   // localOnly: sold only at the venue (hidden from the virtual store and the WhatsApp bot). isComponent: ingredient/part of other products, never sold on its own online.
-  localOnly               Boolean                @default(false)
-  isComponent             Boolean                @default(false)
+  localOnly                   Boolean                @default(false)
+  isComponent                 Boolean                @default(false)
   // Four independent distribution channels (Escopo Mestre Multicanal): every channel reads the same product and shares one central stock.
-  availableDigitalMenu    Boolean                @default(true)
-  availableVirtualStore   Boolean                @default(true)
-  availableWhatsappAi     Boolean                @default(true)
-  availablePosTerminal    Boolean                @default(true)
-  allowNotes              Boolean                @default(true)
-  allowFreePrice          Boolean                @default(false)
-  alwaysShowDescription   Boolean                @default(false)
-  allowFractionalQuantity Boolean                @default(false)
-  pickupTicket            Boolean                @default(false)
+  availableDigitalMenu        Boolean                @default(true)
+  availableVirtualStore       Boolean                @default(true)
+  availableWhatsappAi         Boolean                @default(true)
+  availablePosTerminal        Boolean                @default(true)
+  allowNotes                  Boolean                @default(true)
+  allowFreePrice              Boolean                @default(false)
+  alwaysShowDescription       Boolean                @default(false)
+  allowFractionalQuantity     Boolean                @default(false)
+  pickupTicket                Boolean                @default(false)
   // Advanced per-product personalization: with a recipe and the flag on, the WhatsApp attendant (and any channel
   // reusing lib/personalization) may remove/swap recipe ingredients; each change is validated against the recipe and
   // becomes a canonical note on the item, so the kitchen sees it on the ticket. Defaults keep old products intact.
   allowIngredientRemoval      Boolean                @default(false)
   allowIngredientSubstitution Boolean                @default(false)
   // Fiscal item kind (SPED Bloco K table): MERCHANDISE, RAW_MATERIAL, PACKAGING, IN_PROCESS, FINISHED, BY_PRODUCT, CONSUMABLE, SERVICE, OTHER.
-  productType             String                 @default("FINISHED")
+  productType                 String                 @default("FINISHED")
   // Product model the item was created from (pastel, acai, ...) and the model-specific data that has no column of its own (type, sizes, flavors...).
-  modelKey                String?
-  modelConfig             Json?
-  promotionItems          PromotionProduct[]
-  image                   ProductImage?
-  stockMovements          ProductStockMovement[]
-  pricing                 ProductPricing?
-  priceHistory            PriceHistory[]
-  unitPrices              ProductUnitPrice[]
+  modelKey                    String?
+  modelConfig                 Json?
+  promotionItems              PromotionProduct[]
+  image                       ProductImage?
+  stockMovements              ProductStockMovement[]
+  pricing                     ProductPricing?
+  priceHistory                PriceHistory[]
+  unitPrices                  ProductUnitPrice[]
 
   @@unique([tenantId, code])
   @@unique([tenantId, scaleCode])
@@ -793,23 +797,26 @@ model DeliveryJob {
 }
 
 model WhatsappMessage {
-  id          String        @id @default(uuid())
-  tenantId    String
-  orderId     String?
-  toPhone     String
-  template    String
-  payload     Json?
-  status      MessageStatus @default(QUEUED)
-  providerRef String?
-  error       String?
+  id            String        @id @default(uuid())
+  tenantId      String
+  orderId       String?
+  toPhone       String
+  template      String
+  payload       Json?
+  status        MessageStatus @default(QUEUED)
+  providerRef   String?
+  error         String?
+  // Key that makes a marketing/birthday/report send idempotent (campaign:…:{phone}, birthday:{year}:{phone}, rsched:{schedule}:{slot}): a retry never sends twice.
+  dedupKey      String?
   // Sending can fail for a moment (the connection is being re-established): the manager tries again after `nextAttemptAt` instead of giving up.
-  attempts      Int         @default(0)
+  attempts      Int           @default(0)
   nextAttemptAt DateTime?
-  createdAt   DateTime      @default(now())
-  sentAt      DateTime?
-  tenant      Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  order       Order?        @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  createdAt     DateTime      @default(now())
+  sentAt        DateTime?
+  tenant        Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  order         Order?        @relation(fields: [orderId], references: [id], onDelete: SetNull)
 
+  @@unique([tenantId, dedupKey])
   @@index([tenantId, status, createdAt])
 }
 
@@ -859,36 +866,36 @@ model FinancialEntry {
 }
 
 model Customer {
-  id               String           @id @default(uuid())
-  tenantId         String
-  name             String
-  phone            String
-  email            String?
-  document         String?
-  address          String?
-  zip              String?
-  city             String?
-  state            String?
+  id                   String           @id @default(uuid())
+  tenantId             String
+  name                 String
+  phone                String
+  email                String?
+  document             String?
+  address              String?
+  zip                  String?
+  city                 String?
+  state                String?
   // Fiscal recipient address (NF-e 55): optional, only filled when the customer needs NF-e. Never required for normal sales or NFC-e.
-  street           String?
-  addressNumber    String?
-  complement       String?
-  district         String?
-  cityIbge         String?
-  stateRegistration String?
+  street               String?
+  addressNumber        String?
+  complement           String?
+  district             String?
+  cityIbge             String?
+  stateRegistration    String?
   contributorIndicator String?
-  whatsapp         String?
-  notes            String?
-  marketingConsent Boolean          @default(false)
-  loyaltyPoints    Int              @default(0)
-  birthDate        DateTime?        @db.Date
-  active           Boolean          @default(true)
-  createdAt        DateTime         @default(now())
-  updatedAt        DateTime         @updatedAt
-  tenant           Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  orders           Order[]
-  financialEntries FinancialEntry[]
-  loyaltyEntries   LoyaltyEntry[]
+  whatsapp             String?
+  notes                String?
+  marketingConsent     Boolean          @default(false)
+  loyaltyPoints        Int              @default(0)
+  birthDate            DateTime?        @db.Date
+  active               Boolean          @default(true)
+  createdAt            DateTime         @default(now())
+  updatedAt            DateTime         @updatedAt
+  tenant               Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  orders               Order[]
+  financialEntries     FinancialEntry[]
+  loyaltyEntries       LoyaltyEntry[]
 
   @@unique([tenantId, phone])
   @@index([tenantId, name])
@@ -2044,24 +2051,24 @@ model TaxRule {
 // One WhatsApp Web (QR) session per tenant. The session manager (worker/API process) owns the socket and credentials on disk;
 // the API only writes `desired` and reads status/qr, so both processes coordinate through this row.
 model WhatsappSession {
-  tenantId    String    @id
-  status      String    @default("DISCONNECTED")
-  desired     String    @default("DISCONNECTED")
-  qr          String?
-  phone       String?
-  pushName    String?
-  lastError   String?
+  tenantId       String    @id
+  status         String    @default("DISCONNECTED")
+  desired        String    @default("DISCONNECTED")
+  qr             String?
+  phone          String?
+  pushName       String?
+  lastError      String?
   // Written by the manager every ~30 s while the socket is open: proof that something is really looking after this number.
-  heartbeatAt DateTime?
-  connectedAt DateTime?
+  heartbeatAt    DateTime?
+  connectedAt    DateTime?
   // What the socket has really done (not just "connected"): the last frame/event from WhatsApp, the last customer message received and the last message sent.
   lastEventAt    DateTime?
   lastInboundAt  DateTime?
   lastOutboundAt DateTime?
   // Last time someone had the connection screen open: while it is recent the manager keeps renewing expired QR Codes.
-  viewedAt    DateTime?
-  updatedAt   DateTime  @updatedAt
-  tenant      Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  viewedAt       DateTime?
+  updatedAt      DateTime  @updatedAt
+  tenant         Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 }
 
 // WhatsApp credentials and Signal keys of each restaurant, encrypted at rest. Stored in the database (not on the server disk) so pairing survives deploys and restarts.
@@ -2146,6 +2153,109 @@ model WhatsappAutoMessage {
   tenant   Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@id([tenantId, key])
+}
+
+// RM Comunicação 360°: campaigns, birthday sends, WhatsApp report recipients and their schedules.
+// Campaign sending reuses the same outbox (WhatsappMessage) as every other automatic message, so retries,
+// dedup, conversation mirroring and the queue panel are the same for all of them.
+enum MarketingCampaignStatus {
+  DRAFT
+  SCHEDULED
+  ACTIVE
+  PAUSED
+  ENDED
+  CANCELLED
+}
+
+enum CampaignEventStatus {
+  QUEUED
+  SENT
+  FAILED
+  SKIPPED
+}
+
+enum ReportScheduleKind {
+  HOURLY
+  CASH_CLOSE
+  DAILY
+  FINANCIAL
+}
+
+model MarketingCampaign {
+  id                String                   @id @default(uuid())
+  tenantId          String
+  unitId            String?
+  name              String
+  body              String
+  status            MarketingCampaignStatus  @default(DRAFT)
+  // Audience: all opted-in customers by default; minOrders keeps the best customers, daysSinceLastOrder wins back the sleepers.
+  audienceMinOrders Int?
+  audienceDaysSince Int?
+  onlyOptedIn       Boolean                  @default(true)
+  scheduledFor      DateTime?
+  startedAt         DateTime?
+  finishedAt        DateTime?
+  createdByUserId   String?
+  createdAt         DateTime                 @default(now())
+  updatedAt         DateTime                 @updatedAt
+  tenant            Tenant                   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  events            MarketingCampaignEvent[]
+
+  @@index([tenantId, status])
+  @@index([status, scheduledFor])
+}
+
+model MarketingCampaignEvent {
+  id                String              @id @default(uuid())
+  tenantId          String
+  campaignId        String
+  phone             String
+  status            CampaignEventStatus @default(QUEUED)
+  detail            String?
+  whatsappMessageId String?
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+  tenant            Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  campaign          MarketingCampaign   @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  @@unique([campaignId, phone])
+  @@index([tenantId, createdAt])
+}
+
+model ReportRecipient {
+  id        String   @id @default(uuid())
+  tenantId  String
+  unitId    String?
+  name      String
+  phone     String
+  // Report kinds this recipient may receive (HOURLY, CASH_CLOSE, DAILY, FINANCIAL).
+  reports   String[]
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, active])
+}
+
+model ReportSchedule {
+  id           String             @id @default(uuid())
+  tenantId     String
+  unitId       String?
+  name         String
+  kind         ReportScheduleKind
+  frequency    String             @default("DAILY")
+  weekdays     Int[]
+  timeOfDay    String
+  recipientIds String[]
+  active       Boolean            @default(true)
+  lastRunAt    DateTime?
+  lastResult   String?
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+  tenant       Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, active])
 }
 
 // What the AI attendant did for a customer: every tool call, with its arguments and outcome. Operations (WRITE) carry a dedupe key, so the same
@@ -2802,7 +2912,6 @@ model WebhookLog {
   @@index([source, event])
 }
 
-
 model BankAccount {
   id               String           @id @default(uuid())
   tenantId         String
@@ -2871,7 +2980,7 @@ model DdaBoleto {
 // The internal technical homologation lives here; the partner's own commercial approval is recorded separately
 // (`externalStatus`/`externalProtocol`) and never auto-fills the internal one.
 model PartnerSetup {
-  id                String   @id @default(uuid())
+  id                String    @id @default(uuid())
   tenantId          String
   provider          String
   // Establishment identification required by every partner flow.
@@ -2886,22 +2995,22 @@ model PartnerSetup {
   unitId            String?
   storeCode         String?
   // Operational toggles the partner supports (receive orders, send status, sync menu/availability, hours, fees, areas).
-  operations        Json     @default("{}")
+  operations        Json      @default("{}")
   // Internal technical homologation states (see lib/partner-setup.ts): NOT_CONFIGURED … OPERATIONAL.
-  status            String   @default("NOT_CONFIGURED")
+  status            String    @default("NOT_CONFIGURED")
   protocol          String?
   requestedAt       DateTime?
   testedAt          DateTime?
   // The partner's own approval: recorded as an external fact with its evidence, never simulated.
-  externalStatus    String?  // AWAITING_PARTNER, IN_ANALYSIS, APPROVED, REJECTED
+  externalStatus    String? // AWAITING_PARTNER, IN_ANALYSIS, APPROVED, REJECTED
   externalProtocol  String?
   externalNote      String?
   approvedAt        DateTime?
   suspendedAt       DateTime?
   notes             String?
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
-  tenant            Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  tenant            Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([tenantId, provider])
   @@index([tenantId, status])
@@ -2944,19 +3053,19 @@ model PartnerSyncRun {
 // accredited in the directory with a registered client app; until that external accreditation exists the row
 // honestly stays AWAITING_DIRECTORY and nothing pretends to be connected.
 model BankConnection {
-  id           String    @id @default(uuid())
-  tenantId     String
-  institution  String
-  status       String    @default("AWAITING_DIRECTORY") // AWAITING_DIRECTORY, CONSENT_PENDING, ACTIVE, EXPIRED, REVOKED
-  consentId    String?
-  accounts     Json?
-  expiresAt    DateTime?
-  lastSyncAt   DateTime?
-  lastError    String?
-  notes        String?
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
-  tenant       Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  id                String                 @id @default(uuid())
+  tenantId          String
+  institution       String
+  status            String                 @default("AWAITING_DIRECTORY") // AWAITING_DIRECTORY, CONSENT_PENDING, ACTIVE, EXPIRED, REVOKED
+  consentId         String?
+  accounts          Json?
+  expiresAt         DateTime?
+  lastSyncAt        DateTime?
+  lastError         String?
+  notes             String?
+  createdAt         DateTime               @default(now())
+  updatedAt         DateTime               @updatedAt
+  tenant            Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   operationAccounts BankOperationAccount[]
 
   @@unique([tenantId, institution])
@@ -2970,7 +3079,7 @@ model BankProviderConfig {
   tenantId             String
   institution          String
   service              String
-  environment          String    // HOMOLOGATION | PRODUCTION
+  environment          String // HOMOLOGATION | PRODUCTION
   credentialsEnc       String?
   credentialsUpdatedAt DateTime?
   lastTestAt           DateTime?
@@ -2992,7 +3101,7 @@ model BankCredentialFile {
   tenantId    String
   institution String
   service     String
-  environment String    // HOMOLOGATION | PRODUCTION
+  environment String // HOMOLOGATION | PRODUCTION
   fieldKey    String
   fileName    String
   extension   String
@@ -3000,7 +3109,7 @@ model BankCredentialFile {
   sizeBytes   Int
   sha256      String
   contentEnc  String
-  status      String    // VALID | EXPIRING
+  status      String // VALID | EXPIRING
   validFrom   DateTime?
   validTo     DateTime?
   holder      String?
