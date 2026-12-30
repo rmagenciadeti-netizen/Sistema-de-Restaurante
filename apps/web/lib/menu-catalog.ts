@@ -31,6 +31,7 @@ export const reportMenu: MenuItem[] = [
 export const menuGroups: MenuGroup[] = [
   { title: 'Início', icon: '🏠', items: [
     { href: '/dashboard', label: 'Visão geral', icon: '🏠' },
+    { href: '/mobile', label: 'RM Mobile Gerencial', icon: '📱' },
   ] },
   { title: 'Central e Canais Digitais', icon: '🛰️', items: [
     { href: '/command-center', label: 'RM Central', icon: '🛰️' },

@@ -3,14 +3,14 @@ import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { requireAuth, requireTenant } from '../middleware/auth';
 import { FINANCE_ROLES, requireRoles } from '../lib/permissions';
-import { matchStatement, parseOfx, parseStatementCsv } from '../lib/bank-statement';
+import { parseOfx, parseStatementCsv, reconcileStatement } from '../lib/bank-statement';
 
 // Bank reconciliation: compares an imported statement (OFX or CSV) with PAID financial entries and marks the confirmed ones as reconciled.
 // Nothing is created or changed in the ledger itself, so no duplicate entries can appear.
 export const bankReconciliationRoutes = Router();
 bankReconciliationRoutes.use(requireAuth, requireTenant, requireRoles(...FINANCE_ROLES));
 
-const matchSchema = z.object({ format: z.enum(['OFX', 'CSV']), content: z.string().min(10).max(2_000_000), bankAccountId: z.string().uuid().optional(), toleranceDays: z.number().int().min(0).max(10).default(3) });
+const matchSchema = z.object({ format: z.enum(['OFX', 'CSV']), content: z.string().min(10).max(2_000_000), bankAccountId: z.string().uuid().optional(), toleranceDays: z.number().int().min(0).max(10).default(3), maxFeeRate: z.number().min(0).max(1).default(0.15) });
 
 bankReconciliationRoutes.post('/match', async (req, res, next) => {
   try {
@@ -28,12 +28,17 @@ bankReconciliationRoutes.post('/match', async (req, res, next) => {
       select: { id: true, type: true, amount: true, paidAmount: true, settledAt: true, description: true }, orderBy: { settledAt: 'asc' }, take: 10_000,
     });
     const entries = rows.map(row => ({ id: row.id, type: row.type as 'INCOME' | 'EXPENSE', amount: Number(row.paidAmount) || Number(row.amount), date: row.settledAt!.toISOString().slice(0, 10), description: row.description }));
-    const result = matchStatement(lines, entries, toleranceDays);
+    const result = reconcileStatement(lines, entries, { toleranceDays, maxFeeRate: parsed.data.maxFeeRate });
     const byId = new Map(entries.map(entry => [entry.id, entry]));
     return res.json({
-      summary: { lines: lines.length, matched: result.matches.filter(match => match.entryId).length, unmatchedLines: result.matches.filter(match => !match.entryId).length, unmatchedEntries: result.unmatchedEntries.length },
+      summary: {
+        lines: lines.length, matched: result.matches.filter(match => match.entryId).length, unmatchedLines: result.matches.filter(match => !match.entryId).length,
+        unmatchedEntries: result.unmatchedEntries.length, divergences: result.divergences.length,
+        suggested: result.suggestedEntryIds.length,
+      },
       matches: result.matches.map(match => ({ ...match, entry: match.entryId ? byId.get(match.entryId) ?? null : null })),
       unmatchedEntries: result.unmatchedEntries,
+      divergences: result.divergences.map(divergence => ({ ...divergence, entry: divergence.suggestionEntryId ? byId.get(divergence.suggestionEntryId) ?? null : null })),
     });
   } catch (error) { return next(error); }
 });

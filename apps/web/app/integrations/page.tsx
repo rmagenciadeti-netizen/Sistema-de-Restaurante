@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useEffect, useState, type ReactNode } from 'react';
+import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { API_BASE, api, errorMessage, formatDateTime, Integration, ListResponse, storedUser, Unit } from '../../lib/api';
 import { useAutoLoad } from '../../lib/use-auto-load';
@@ -16,6 +16,8 @@ import dynamic from 'next/dynamic';
 
 const TefPanel = dynamic(() => import('../../components/tef/tef-panel').then(module => module.TefPanel), { loading: () => <PanelSkeleton lines={5} /> });
 const MarketplaceCredentialsPanel = dynamic(() => import('../../components/integrations/marketplace-credentials').then(module => module.MarketplaceCredentialsPanel), { loading: () => <PanelSkeleton lines={5} /> });
+const WebhooksPanel = dynamic(() => import('../../components/integrations/webhooks-panel').then(module => module.WebhooksPanel), { loading: () => <PanelSkeleton lines={5} /> });
+const ApiCredentialsPanel = dynamic(() => import('../../components/integrations/api-credentials-panel').then(module => module.ApiCredentialsPanel), { loading: () => <PanelSkeleton lines={5} /> });
 const RmConnectPartnersPanel = dynamic(() => import('../../components/integrations/rm-connect-partners').then(module => module.RmConnectPartnersPanel), { loading: () => <PanelSkeleton lines={5} /> });
 const ChargesPanel = dynamic(() => import('../../components/integrations/charges-panel').then(module => module.ChargesPanel), { loading: () => <PanelSkeleton lines={5} /> });
 const IfoodPartnerPanel = dynamic(() => import('../../components/integrations/ifood-partner').then(module => module.IfoodPartnerPanel), { loading: () => <PanelSkeleton lines={5} /> });
@@ -83,7 +85,7 @@ const PartnerOverviewCard = ({ item, orders, onOpen }: { item: CatalogCardItem; 
     <span className={`flex w-full items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-[11px] font-black uppercase tracking-wide ${ACTION_TONE[action.tone]}`}>
       {action.tone === 'green' && <span className="h-1.5 w-1.5 rounded-full bg-white" aria-hidden="true" />}{action.label}
     </span>
-    <span className="block min-h-[13px] truncate text-[10px] leading-tight text-amber-100/45" title={item.statusLabel}>{item.statusLabel}</span>
+    <span className="block min-h-[13px] break-words text-[10px] leading-tight text-amber-100/45" title={item.statusLabel}>{item.statusLabel}</span>
   </button>;
 };
 
@@ -190,12 +192,18 @@ function IntegrationsContent() {
 
   // Cada item do menu Conectividade aponta para /integrations?tab=… : navegar entre eles quando a página já
   // está montada não recria o componente, então a aba precisa acompanhar a URL (o acesso direto por URL
-  // continua coberto pelo estado inicial). A área correspondente é levada à frente da tela.
+  // continua coberto pelo estado inicial). Ao trocar de aba com a página montada, a área correspondente é
+  // levada à frente da tela; no primeiro carregamento a página permanece no topo.
+  const lastDetailTab = useRef<string | null>(
+    initialTab === 'api' || initialTab === 'payments' || initialTab === 'pos' || initialTab === 'tef' ? initialTab : null,
+  );
   useEffect(() => {
-    if (initialTab === 'api' || initialTab === 'payments' || initialTab === 'pos' || initialTab === 'tef') {
-      setTab(initialTab);
-      window.setTimeout(() => scrollTo('integrations-detail'), 80);
-    }
+    const detailTab = initialTab === 'api' || initialTab === 'payments' || initialTab === 'pos' || initialTab === 'tef' ? initialTab : null;
+    if (!detailTab) { lastDetailTab.current = null; return; }
+    setTab(detailTab);
+    if (lastDetailTab.current === detailTab) return;
+    lastDetailTab.current = detailTab;
+    window.setTimeout(() => scrollTo('integrations-detail'), 80);
   }, [initialTab]);
 
   async function load() {
@@ -498,6 +506,10 @@ function IntegrationsContent() {
             </form>
             <p className="mt-3 text-xs text-slate-400">A chave de entrada aparece uma única vez após a criação. Integrações de entrada são o canal dos ERPs/parceiros (RM Connect Bridge) — marketplaces com API oficial entram pelos adaptadores próprios.</p>
           </section>
+
+          <WebhooksPanel />
+
+          <ApiCredentialsPanel />
 
           <section className={`${panelClass} mb-6`}><h2 className="mb-4 text-lg font-semibold">Integrações ({items.length})</h2><div className="grid gap-3 md:grid-cols-2">{items.map(item => <article key={item.id} className="rounded-lg border border-white/10 bg-white/[0.03] p-4"><div className="flex items-start justify-between gap-3"><div><h3 className="font-semibold">{item.name} <span className="text-xs font-normal text-slate-400">({item.provider})</span> <span className={`text-xs ${item.active ? 'text-emerald-300' : 'text-red-300'}`}>{item.active ? 'ativa' : 'inativa'}</span></h3><p className="mt-1 text-sm text-slate-400">Unidade: {unitName(item.unitId)} · último uso: {formatDateTime(item.lastUsedAt)}</p><p className="mt-1 break-all text-xs text-slate-500">POST {inboundUrl(item.provider)}</p></div><button className={secondaryButtonClass} onClick={() => void toggle(item)}>{item.active ? 'Desativar' : 'Ativar'}</button></div></article>)}</div>{items.length === 0 && <p className="text-slate-400">Nenhuma integração cadastrada.</p>}
             {created && <div className="mt-4 rounded-xl border border-emerald-400/30 bg-emerald-400/10 p-3 text-sm text-emerald-200">Integração <b>{created.name}</b> ({created.provider}) criada. Chave de entrada: <code className="break-all">{created.key}</code> — copie agora, ela não é exibida novamente. <button type="button" className={secondaryButtonClass} onClick={() => void copy(created.key, 'Chave de entrada')}>Copiar chave</button></div>}

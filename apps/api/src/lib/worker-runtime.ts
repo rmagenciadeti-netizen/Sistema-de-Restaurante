@@ -5,6 +5,7 @@ import { ifoodPollTargets, runIfoodPollCycle } from './ifood-poll';
 import { keetaPollTargets, runKeetaPollCycle } from './keeta-poll';
 import { rappiPollTargets, runRappiPollCycle } from './rappi-poll';
 import { releaseDueOrders } from './scheduling';
+import { processDueWebhookDeliveries } from './webhooks';
 import { whatsappProviderFromEnv } from './whatsapp-cloud';
 import { whatsappSessionsMode } from './whatsapp-sessions';
 import { processWhatsappOutbox } from './whatsapp-worker';
@@ -78,6 +79,11 @@ export function createWorkerRuntime(options: WorkerRuntimeOptions) {
       const released = await releaseDueOrders(prisma);
       if (released) log(`scheduled orders released=${released}`);
       return released;
+    });
+    await task('webhooks', async () => {
+      const attempted = await processDueWebhookDeliveries(prisma, 20);
+      if (attempted) log(`webhooks: attempted=${attempted}`);
+      return attempted;
     });
     // Runs beside the loop: with many restaurants the pass takes a while and must not delay the release of scheduled orders.
     if (!automationsRunning && Date.now() - lastAutomations >= automationsEveryMs) {

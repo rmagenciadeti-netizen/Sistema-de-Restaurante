@@ -15,6 +15,7 @@ import { positiveQuantitySchema } from '../lib/money';
 import { ALL_TENANT_ROLES, CASH_ROLES, MANAGEMENT_ROLES, requireRoles, PRODUCTION_ROLES, SALES_ROLES } from '../lib/permissions';
 import { can } from '../lib/access/can';
 import { usersWithPermission } from '../lib/access/resolve';
+import { notifyWebhookEvent } from './webhooks';
 
 export const orderRoutes = Router();
 orderRoutes.use(requireAuth, requireTenant, requireRoles(...ALL_TENANT_ROLES));
@@ -145,6 +146,7 @@ orderRoutes.post('/', requireRoles(...SALES_ROLES), async (req, res, next) => {
       }
       return created;
     });
+    notifyWebhookEvent(tenantId, 'order.created', { orderId: order.id, number: order.number, status: order.status, channel: order.channel, total: Number(order.total), unitId: order.unitId, items: order.items?.map(item => ({ productId: item.productId, quantity: Number(item.quantity), unitPrice: Number(item.unitPrice) })) ?? [] });
     return res.status(201).json(order);
   } catch (error) {
     // Two retries of the same offline request racing each other: the loser gets the order the winner created.
@@ -245,6 +247,7 @@ orderRoutes.patch('/:id/status', requireRoles(...PRODUCTION_ROLES), async (req, 
       return { kind: 'ok', order: updated } as const;
     });
     if (result.kind === 'error') return res.status(result.status).json({ message: result.message });
+    notifyWebhookEvent(tenantId!, result.order.status === OrderStatus.CANCELLED ? 'order.cancelled' : 'order.status_changed', { orderId: result.order.id, number: result.order.number, status: result.order.status, total: Number(result.order.total), unitId: result.order.unitId });
     return res.json(result.order);
   } catch (error) {
     if (error instanceof OrderInventoryError) {

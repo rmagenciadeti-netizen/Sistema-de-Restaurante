@@ -10,6 +10,7 @@ import { applyManualProductStock, checkProductStockDivergence, ProductStockError
 import { serializable } from '../lib/serializable';
 import { productModelRoutes } from './product-models';
 import { syncProductToMarketplaces } from '../lib/marketplace-rm-connect';
+import { notifyWebhookEvent } from './webhooks';
 
 
 export const productRoutes = Router();
@@ -262,6 +263,7 @@ productRoutes.patch('/:id', async (req, res, next) => {
     if (!updated.price.equals(current.price) || (updated.cost?.toString() ?? null) !== (current.cost?.toString() ?? null)) {
       await prisma.priceHistory.create({ data: { tenantId: updated.tenantId, productId: updated.id, price: updated.price, cost: updated.cost, reason: 'PRODUCT_UPDATE', actorUserId: req.auth!.userId } });
     }
+    notifyWebhookEvent(updated.tenantId, 'product.updated', { productId: updated.id, name: updated.name, price: Number(updated.price), active: updated.active, unitId: updated.unitId });
     return res.json(updated);
   } catch (error) { const message = duplicateMessage(error); return message ? res.status(409).json({ message }) : next(error); }
 });

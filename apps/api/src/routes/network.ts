@@ -23,12 +23,12 @@ networkRoutes.get('/comparison', async (req, res, next) => {
     if (from > to) return res.status(400).json({ message: 'Invalid date range' });
     const tenantId = req.auth!.tenantId!;
     const [units, sales, expenses, ingredients] = await Promise.all([
-      prisma.unit.findMany({ where: { tenantId }, select: { id: true, name: true }, orderBy: { name: 'asc' } }),
+      prisma.unit.findMany({ where: { tenantId }, select: { id: true, name: true, kind: true }, orderBy: { name: 'asc' } }),
       prisma.order.groupBy({ by: ['unitId'], where: { tenantId, status: OrderStatus.COMPLETED, createdAt: { gte: from, lte: to } }, _sum: { total: true }, _count: { _all: true } }),
       prisma.financialEntry.groupBy({ by: ['unitId'], where: { tenantId, type: 'EXPENSE', status: 'PAID', settledAt: { gte: from, lte: to } }, _sum: { paidAmount: true } }),
       prisma.ingredient.findMany({ where: { tenantId, active: true, minimumStock: { not: null } }, select: { unitId: true, currentStock: true, minimumStock: true } }),
     ]);
-    const rows = [...units.map(unit => ({ unitId: unit.id as string | null, name: unit.name })), { unitId: null, name: 'Sem unidade (matriz/geral)' }].map(unit => {
+    const rows = [...units.map(unit => ({ unitId: unit.id as string | null, name: unit.name, kind: unit.kind })), { unitId: null, name: 'Sem unidade (matriz/geral)', kind: 'BRANCH' }].map(unit => {
       const sold = sales.find(row => row.unitId === unit.unitId);
       const spent = n(expenses.find(row => row.unitId === unit.unitId)?._sum.paidAmount);
       const revenue = n(sold?._sum.total); const orders = sold?._count._all ?? 0;
@@ -39,3 +39,29 @@ networkRoutes.get('/comparison', async (req, res, next) => {
   } catch (error) { return next(error); }
 });
 
+
+// Franchise royalties: completed sales of FRANCHISE units times the unit's royalty percent for the period.
+networkRoutes.get('/royalties', async (req, res, next) => {
+  try {
+    const query = z.object({ from: z.coerce.date().optional(), to: z.coerce.date().optional() }).safeParse(req.query);
+    if (!query.success) return res.status(400).json({ message: 'Invalid date range' });
+    const now = new Date();
+    const from = query.data.from ?? new Date(now.getFullYear(), now.getMonth(), 1);
+    const to = query.data.to ?? now;
+    if (from > to) return res.status(400).json({ message: 'Invalid date range' });
+    const tenantId = req.auth!.tenantId!;
+    const [units, sales] = await Promise.all([
+      prisma.unit.findMany({ where: { tenantId }, select: { id: true, name: true, kind: true, franchiseeName: true, royaltyPercent: true }, orderBy: { name: 'asc' } }),
+      prisma.order.groupBy({ by: ['unitId'], where: { tenantId, status: OrderStatus.COMPLETED, createdAt: { gte: from, lte: to } }, _sum: { total: true }, _count: { _all: true } }),
+    ]);
+    const rows = units.map(unit => {
+      const sold = sales.find(row => row.unitId === unit.id);
+      const revenue = round2(n(sold?._sum.total));
+      const percent = unit.royaltyPercent === null ? null : n(unit.royaltyPercent);
+      const royaltyDue = unit.kind === 'FRANCHISE' && percent !== null ? round2((revenue * percent) / 100) : 0;
+      return { unitId: unit.id, name: unit.name, kind: unit.kind, franchiseeName: unit.franchiseeName, royaltyPercent: percent, revenue, orders: sold?._count._all ?? 0, royaltyDue };
+    });
+    const franchises = rows.filter(row => row.kind === 'FRANCHISE');
+    return res.json({ period: { from, to }, units: rows, totals: { revenue: round2(rows.reduce((sum, row) => sum + row.revenue, 0)), royaltyDue: round2(franchises.reduce((sum, row) => sum + row.royaltyDue, 0)), franchiseUnits: franchises.length } });
+  } catch (error) { return next(error); }
+});

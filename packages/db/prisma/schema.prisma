@@ -156,6 +156,9 @@ model Unit {
   reservations          Reservation[]
   deliveryZones         DeliveryZone[]
   waiterSharePercent    Decimal                @default(100) @db.Decimal(5, 2)
+  kind                  String                 @default("BRANCH")
+  franchiseeName        String?
+  royaltyPercent        Decimal?               @db.Decimal(5, 2)
   shifts                Shift[]
   paymentCharges        PaymentCharge[]
   fiscalConfig          FiscalUnitConfig?
@@ -3598,4 +3601,87 @@ model PermissionChangeLog {
   @@index([tenantId, targetType, targetId, createdAt])
   @@index([tenantId, permissionKey, createdAt])
   @@index([actorUserId, createdAt])
+}
+
+// Outbound webhooks for partners: each endpoint receives signed events (HMAC-SHA256) with idempotent event ids, retries and delivery history.
+model WebhookEndpoint {
+  id              String            @id @default(uuid())
+  tenantId        String
+  url             String
+  secretSealed    String
+  events          String[]          @default([])
+  description     String?
+  active          Boolean           @default(true)
+  failureCount    Int               @default(0)
+  lastDeliveryAt  DateTime?
+  lastStatusCode  Int?
+  createdByUserId String?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+  deliveries      WebhookDelivery[]
+
+  @@index([tenantId, active])
+}
+
+model WebhookDelivery {
+  id             String          @id @default(uuid())
+  tenantId       String
+  endpointId     String
+  endpoint       WebhookEndpoint @relation(fields: [endpointId], references: [id], onDelete: Cascade)
+  eventType      String
+  eventId        String
+  payload        Json
+  status         String          @default("PENDING")
+  attempts       Int             @default(0)
+  maxAttempts    Int             @default(6)
+  nextAttemptAt  DateTime        @default(now())
+  lastAttemptAt  DateTime?
+  lastStatusCode Int?
+  lastError      String?
+  deliveredAt    DateTime?
+  createdAt      DateTime        @default(now())
+
+  @@unique([endpointId, eventId])
+  @@index([tenantId, createdAt])
+  @@index([status, nextAttemptAt])
+}
+
+// Partner Open API credentials: only the hash and a visible prefix are stored; the secret is shown once on creation/rotation.
+model ApiCredential {
+  id              String          @id @default(uuid())
+  tenantId        String
+  name            String
+  keyPrefix       String
+  keyHash         String          @unique
+  mode            String          @default("LIVE")
+  scopes          String[]        @default([])
+  unitId          String?
+  active          Boolean         @default(true)
+  expiresAt       DateTime?
+  revokedAt       DateTime?
+  lastUsedAt      DateTime?
+  rateLimitPerMin Int             @default(120)
+  createdByUserId String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  logs            ApiRequestLog[]
+
+  @@index([tenantId, active])
+}
+
+model ApiRequestLog {
+  id           String        @id @default(uuid())
+  tenantId     String
+  credentialId String
+  credential   ApiCredential @relation(fields: [credentialId], references: [id], onDelete: Cascade)
+  method       String
+  path         String
+  status       Int
+  latencyMs    Int
+  errorCode    String?
+  requestId    String
+  createdAt    DateTime      @default(now())
+
+  @@index([credentialId, createdAt])
+  @@index([tenantId, createdAt])
 }

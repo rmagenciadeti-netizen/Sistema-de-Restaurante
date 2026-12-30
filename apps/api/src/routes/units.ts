@@ -14,7 +14,7 @@ function unitFilter(req: Request) {
   return { id: { in: auth.homeUnitId ? units.unitIds.filter(id => id === auth.homeUnitId) : [...units.unitIds] } };
 }
 unitRoutes.use(requireAuth, requireTenant, allowRead(ALL_TENANT_ROLES, MANAGEMENT_ROLES));
-const schema = z.object({ name: z.string().min(2).max(100), code: z.string().max(30).optional(), address: z.string().max(500).optional(), serviceFeePercent: z.number().min(0).max(30).multipleOf(0.01).optional(), waiterSharePercent: z.number().min(0).max(100).multipleOf(0.01).optional() });
+const schema = z.object({ name: z.string().min(2).max(100), code: z.string().max(30).optional(), address: z.string().max(500).optional(), serviceFeePercent: z.number().min(0).max(30).multipleOf(0.01).optional(), waiterSharePercent: z.number().min(0).max(100).multipleOf(0.01).optional(), kind: z.enum(['HEADQUARTERS', 'BRANCH', 'FRANCHISE']).optional(), franchiseeName: z.string().trim().max(120).nullable().optional(), royaltyPercent: z.number().min(0).max(100).multipleOf(0.01).nullable().optional() });
 unitRoutes.get('/', async (req, res, next) => {
   try { const items = await prisma.unit.findMany({ where: { tenantId: req.auth!.tenantId!, ...unitFilter(req) }, orderBy: { name: 'asc' } }); return res.json({ items, total: items.length }); }
   catch (error) { return next(error); }

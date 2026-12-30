@@ -164,6 +164,15 @@ export const operation = mod('operation', 'Operação', '🧾', [
       query: [ALL, 'GET /command-center/overview', 'GET /command-center/alerts', 'GET /command-center/services'],
     }),
   ]),
+  menu('operation.mobile', 'RM Mobile Gerencial', [
+    feat('mobile.manager', 'RM Mobile Gerencial', {
+      screens: ['/mobile'],
+      description: 'Painel mobile para empresários e gestores: faturamento, pedidos, ticket, lucro estimado, estoque, caixas, entregas, equipe, tempo real e alertas inteligentes.',
+    }, {
+      view: [MGMT],
+      query: [MGMT, 'GET /mobile/manager'],
+    }),
+  ]),
   menu('operation.alerts', 'Central global de alertas', [
     feat('alerts', 'Central global de alertas (todas as telas)', {
       description: 'Avisos globais em tempo real dentro de qualquer tela do sistema: chamada de garçom/pedir conta pelo QR da mesa, pedidos aguardando aceite, solicitação de atendente humano no WhatsApp e eventos de impressão. O conteúdo de cada bloco respeita a permissão do módulo de origem (mesas, pedidos, WhatsApp, impressão); o feed é a mesma fonte usada pelo RM Central de Comando.',
