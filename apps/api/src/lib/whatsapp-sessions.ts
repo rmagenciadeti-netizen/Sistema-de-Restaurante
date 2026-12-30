@@ -534,11 +534,31 @@ export class WhatsappSessionManager {
 
   // Sends queued messages (automatic notices and staff replies) for tenants whose QR session is connected. A send that fails for a moment (the connection is being
   // re-established) is tried again after a short pause instead of being lost; only a message that cannot ever be sent (not on WhatsApp, template off…) fails at once.
-  async processOutbox(limit = 20) {
+  canSend(tenantId: string): boolean { return Boolean(this.live.get(tenantId)?.connected); }
+  // Nothing may wait forever: a queued message that could not be delivered inside the TTL (number disconnected, session never came back) is closed as FAILED with
+  // the reason visible in the history, instead of sitting in "queued" indefinitely.
+  async expireStaleOutbox(onlyTenantId?: string, limit = 100) {
+    const stale = await this.prisma.whatsappMessage.findMany({
+      where: { status: MessageStatus.QUEUED, toPhone: { not: 'redacted' }, createdAt: { lt: new Date(Date.now() - MESSAGE_TTL_MS) }, ...(onlyTenantId ? { tenantId: onlyTenantId } : {}) },
+      select: { id: true, tenantId: true, payload: true, dedupKey: true }, orderBy: { createdAt: 'asc' }, take: limit,
+    });
+    let expired = 0;
+    for (const message of stale) {
+      const claimed = await this.prisma.whatsappMessage.updateMany({ where: { id: message.id, status: MessageStatus.QUEUED }, data: { status: MessageStatus.FAILED, error: 'EXPIRED_NO_DELIVERY' } });
+      if (claimed.count !== 1) continue;
+      expired += 1;
+      await syncCampaignEventStatus(this.prisma, message, 'FAILED', 'EXPIRED_NO_DELIVERY').catch(() => undefined);
+      const payload = message.payload && typeof message.payload === 'object' ? message.payload as Record<string, unknown> : {};
+      if (typeof payload.chatMessageId === 'string') await this.prisma.whatsappChatMessage.updateMany({ where: { id: payload.chatMessageId, tenantId: message.tenantId, status: 'QUEUED' }, data: { status: 'FAILED', error: 'EXPIRED_NO_DELIVERY' } });
+    }
+    return expired;
+  }
+  async processOutbox(limit = 20, onlyTenantId?: string) {
+    await this.expireStaleOutbox(onlyTenantId).catch(() => 0);
     // A number that has used up its minute is left alone until a later pass (its messages stay queued): waiting here would hold the whole manager loop — every restaurant,
     // the reconnections and the heartbeats — for up to a minute.
     const hasBudget = (tenantId: string) => { const entry = this.live.get(tenantId); return Boolean(entry?.connected) && this.recentSends(entry!).length < MAX_PER_MINUTE; };
-    const tenantIds = this.connectedTenantIds().filter(hasBudget);
+    const tenantIds = (onlyTenantId ? (this.canSend(onlyTenantId) ? [onlyTenantId] : []) : this.connectedTenantIds()).filter(hasBudget);
     if (tenantIds.length === 0) return { sent: 0, failed: 0 };
     const batch = await this.prisma.whatsappMessage.findMany({ where: { status: MessageStatus.QUEUED, tenantId: { in: tenantIds }, toPhone: { not: 'redacted' }, OR: [{ nextAttemptAt: null }, { nextAttemptAt: { lte: new Date() } }] }, orderBy: { createdAt: 'asc' }, take: limit });
     let sent = 0; let failed = 0;
@@ -628,3 +648,9 @@ export function whatsappSessionsMode(env: NodeJS.ProcessEnv = process.env): Sess
 }
 export const runsInApi = (mode = whatsappSessionsMode()) => mode === 'api' || mode === 'auto';
 export const runsInWorker = (mode = whatsappSessionsMode()) => mode === 'worker' || mode === 'auto';
+
+// The manager runs inside the API process by default: manual sends (report, campaign, birthday test…) call it directly so the message leaves now
+// instead of waiting for the next loop pass.
+let activeManager: WhatsappSessionManager | null = null;
+export const setActiveWhatsappManager = (manager: WhatsappSessionManager | null) => { activeManager = manager; };
+export const getActiveWhatsappManager = () => activeManager;

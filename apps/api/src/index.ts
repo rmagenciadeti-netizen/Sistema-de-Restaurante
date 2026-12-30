@@ -12,7 +12,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { UserRole } from '@prisma/client';
 import { authRoutes } from './routes/auth';
 import { prisma } from './lib/prisma';
-import { WhatsappSessionManager, runsInApi } from './lib/whatsapp-sessions';
+import { WhatsappSessionManager, runsInApi, setActiveWhatsappManager } from './lib/whatsapp-sessions';
 import { readWorkerHealth } from './lib/worker-health';
 import { installProcessGuard, processGuardCounts } from './lib/process-guard';
 import { readiness } from './lib/readiness';
@@ -333,6 +333,7 @@ if (require.main === module) {
   let manager: WhatsappSessionManager | null = null;
   if (runsInApi()) {
     manager = new WhatsappSessionManager(prisma);
+    setActiveWhatsappManager(manager);
     manager.start().catch(error => console.error('WhatsApp session manager not started:', error instanceof Error ? error.message : error));
   }
   // No separate worker service (a free plan)? The API runs the worker tasks itself; a running dedicated worker always takes precedence (see lib/worker-runtime.ts).

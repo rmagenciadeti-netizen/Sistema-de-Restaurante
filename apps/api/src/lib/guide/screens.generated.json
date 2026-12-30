@@ -831,6 +831,11 @@
      "label": "RM Autopilot",
      "group": "Central e Canais Digitais",
      "href": "/command-center?tab=autopilot"
+    },
+    {
+     "label": "Monitor de envios 360°",
+     "group": "RM Comunicação",
+     "href": "/command-center?tab=comunicacao"
     }
    ],
    "module": "command-center",
@@ -937,6 +942,21 @@
     },
     {
      "label": "Filtrar alertas por severidade"
+    },
+    {
+     "label": "Período do monitor"
+    },
+    {
+     "label": "Mensagens no período"
+    },
+    {
+     "label": "Enviadas"
+    },
+    {
+     "label": "Na fila (aguardando)"
+    },
+    {
+     "label": "Falhas"
     },
     {
      "label": "Mascote RM Restaurant"

@@ -9,6 +9,13 @@ import { addDaysToDay, BIRTHDAY_DEFAULT_MESSAGE, BIRTHDAY_VARIABLES, buildReport
 import { loadSettings, saveSettingsSection, SETTINGS_SECTIONS } from '../lib/settings';
 import { localParts } from '../lib/scheduling';
 import { normalizeSendTimes, PROMO_DEFAULT_TEMPLATE, promotionLinks, promotionMessageVars, promotionOffers, promotionStatus } from '../lib/marketing-promotions';
+import { dispatchOutboxNow } from '../lib/whatsapp-worker';
+import { whatsappProviderFromEnv } from '../lib/whatsapp-cloud';
+// Manual actions ("Enviar", "Testar") wake the outbox right away and report what really left; the periodic worker stays as the safety net.
+const deliverNow = async (tenantId: string) => dispatchOutboxNow(prisma, tenantId).catch(error => {
+  console.error('immediate outbox dispatch failed', error instanceof Error ? error.message : error);
+  return { sent: 0, failed: 0, pending: -1, channel: 'none' as const };
+});
 
 // RM Comunicação 360° routes: campaigns, birthdays, WhatsApp reports (recipients + schedules + preview).
 // Every endpoint re-checks its submodule against the request's effective modules (license denial already ran).
@@ -145,7 +152,8 @@ waRoutes.post('/campaigns/:id/send', async (req, res, next) => {
     if (existing.status === 'CANCELLED') return res.status(409).json({ message: 'Campaign is cancelled' });
     if (existing.status === 'PAUSED') return res.status(409).json({ message: 'Campaign is paused; resume it before sending' });
     const result = await dispatchCampaign(prisma, req.auth!.tenantId!, existing.id);
-    return res.json({ ok: true, ...result });
+    const delivery = await deliverNow(req.auth!.tenantId!);
+    return res.json({ ok: true, ...result, delivery });
   } catch (error) { return next(error); }
 });
 
@@ -294,7 +302,8 @@ waRoutes.post('/reports/send/:kind', async (req, res, next) => {
     const kind = req.params.kind as ReportKind;
     if (!REPORT_KEYS.includes(kind)) return res.status(400).json({ message: 'Unknown report kind' });
     const queued = await deliverReport(prisma, req.auth!.tenantId!, (req.auth!.unitId as string | null) ?? null, kind, `manual:${Date.now()}`);
-    return res.json({ queued });
+    const delivery = await deliverNow(req.auth!.tenantId!);
+    return res.json({ queued, delivery });
   } catch (error) { return next(error); }
 });
 
@@ -552,8 +561,9 @@ waRoutes.post('/marketing/promotions/:promotionId/schedule', async (req, res, ne
       : await prisma.marketingCampaign.create({ data: { tenantId, promotionId: promotion.id, createdByUserId: req.auth!.userId, ...campaignData } });
     if (input.data.sendNow) {
       const result = await dispatchCampaign(prisma, tenantId, campaign.id);
+      const delivery = await deliverNow(tenantId);
       const after = await prisma.marketingCampaign.findUnique({ where: { id: campaign.id }, select: { id: true, name: true, status: true, scheduledFor: true, startedAt: true, finishedAt: true, clicks: true } });
-      return res.json({ campaign: after, result });
+      return res.json({ campaign: after, result, delivery });
     }
     return res.json({ campaign: { id: campaign.id, name: campaign.name, status: campaign.status, scheduledFor: campaign.scheduledFor, startedAt: campaign.startedAt, finishedAt: campaign.finishedAt, clicks: campaign.clicks } });
   } catch (error) { return next(error); }
@@ -749,7 +759,8 @@ waRoutes.post('/birthdays/send', async (req, res, next) => {
     const settings = await loadSettings(prisma, req.auth!.tenantId!);
     const day = typeof req.query.when === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.query.when) ? req.query.when : undefined;
     const result = await runBirthdaySends(prisma, req.auth!.tenantId!, settings.hours.timezone, new Date(), day, { enabled: true, timeOfDay: '00:00' });
-    return res.json(result);
+    const delivery = await deliverNow(req.auth!.tenantId!);
+    return res.json({ queued: result, delivery });
   } catch (error) { return next(error); }
 });
 
@@ -761,10 +772,12 @@ waRoutes.post('/birthdays/test', async (req, res, next) => {
     const config = { ...defaultBirthdayConfig, ...settings.birthdays };
     const digits = digitsOf(phone);
     const session = await prisma.whatsappSession.findUnique({ where: { tenantId: req.auth!.tenantId! }, select: { status: true } });
-    if (session?.status !== 'CONNECTED') return res.status(409).json({ message: 'WhatsApp session is not connected' });
+    if (session?.status !== 'CONNECTED' && !whatsappProviderFromEnv()) return res.status(409).json({ message: 'WhatsApp session is not connected' });
     const text = renderBirthdayBody(config.message.trim() || BIRTHDAY_DEFAULT_MESSAGE, { nome: 'Cliente', estabelecimento: 'RM Restaurant', data: new Date().toLocaleDateString('pt-BR'), telefone: digits, cidade: '', cupom: config.couponCode, beneficio: config.benefit });
-    await prisma.whatsappMessage.create({ data: { tenantId: req.auth!.tenantId!, toPhone: digits, template: 'birthday_test', dedupKey: `birthday:test:${req.auth!.tenantId!}:${Date.now()}`, payload: { body: text, test: true } } });
-    return res.json({ ok: true, text });
+    // free_text is the template the outbox actually sends; anything else the delivery marks UNKNOWN_TEMPLATE and the test never leaves.
+    await prisma.whatsappMessage.create({ data: { tenantId: req.auth!.tenantId!, toPhone: digits, template: 'free_text', dedupKey: `birthday:test:${digits}:${Date.now()}`, payload: { text, test: true } } });
+    const delivery = await deliverNow(req.auth!.tenantId!);
+    return res.json({ ok: true, text, delivery });
   } catch (error) { return next(error); }
 });
 

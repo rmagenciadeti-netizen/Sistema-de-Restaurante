@@ -27,6 +27,7 @@
   "/command-center": "command-center:view",
   "/command-center?tab=alertas": "command-center:view",
   "/command-center?tab=autopilot": "command-center:view",
+  "/command-center?tab=comunicacao": "command-center:view",
   "/commissions": "commissions:view",
   "/contingency": "fiscal.contingency:view",
   "/coupons": "coupons:view",
