@@ -132,7 +132,7 @@ waRoutes.get('/birthdays', async (req, res, next) => {
   try { if (deny(res, req.auth, 'wa-birthdays')) return;
     const settings = await loadSettings(prisma, req.auth!.tenantId!);
     const day = typeof req.query.when === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.query.when) ? req.query.when : undefined;
-    const queued = await runBirthdaySends(prisma, req.auth!.tenantId!, settings.hours.timezone, new Date(), day);
+    const queued = await runBirthdaySends(prisma, req.auth!.tenantId!, settings.hours.timezone, new Date(), day, { enabled: true, timeOfDay: '00:00' });
     return res.json({ queued });
   } catch (error) { return next(error); }
 });
