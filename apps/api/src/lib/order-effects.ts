@@ -4,6 +4,7 @@ import { earnForOrder, reverseForOrder } from './loyalty';
 import { loadSettings } from './settings';
 import { enqueueOrderNotice, type OrderNoticeKey } from './whatsapp-order-notice';
 import { notifyMarketplaceStatus } from './marketplace-rm-connect';
+import { notifyCourierDispatch } from './wa-comunicacao';
 
 type OrderForEffects = {
   id: string;
@@ -29,6 +30,9 @@ export async function applyStatusSideEffects(tx: Prisma.TransactionClient, order
     await earnForOrder(tx, { id: order.id, tenantId: order.tenantId, customerId: order.customerId, total: order.total }, config);
   }
   if (status === OrderStatus.CANCELLED) {
+    const job = await tx.deliveryJob.findFirst({ where: { orderId: order.id, tenantId: order.tenantId }, select: { courierPhone: true, address: true } });
+    if (job?.courierPhone) await notifyCourierDispatch(order, job.courierPhone, job.address, 'CANCELLED', tx);
+    await tx.deliveryJob.updateMany({ where: { orderId: order.id, tenantId: order.tenantId, status: { not: 'DELIVERED' } }, data: { status: 'CANCELLED' } });
     if (order.customerId) await reverseForOrder(tx, { id: order.id, tenantId: order.tenantId, customerId: order.customerId });
     if (actorUserId !== undefined) {
       await reverseOrderInventory(tx, order, actorUserId);

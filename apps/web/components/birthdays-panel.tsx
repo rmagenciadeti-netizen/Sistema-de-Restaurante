@@ -18,7 +18,7 @@ const DEFAULT_MESSAGE = 'Olá, {{nome}}! 🎉 Hoje é um dia especial! A equipe 
 const VARIABLES: { token: string; label: string; hint: string }[] = [
   { token: '{{nome}}', label: 'nome', hint: 'primeiro nome do cliente' }, { token: '{{estabelecimento}}', label: 'estabelecimento', hint: 'nome do estabelecimento' },
   { token: '{{data}}', label: 'data', hint: 'data do aniversário' }, { token: '{{cupom}}', label: 'cupom', hint: 'cupom configurado' },
-  { token: '{{beneficio}}', label: 'beneficio', hint: 'benefício configurado' }, { token: '{{telefone}}', label: 'telefone', hint: 'WhatsApp do cliente' }, { token: '{{cidade}}', label: 'cidade', hint: 'cidade do cliente' },
+  { token: '{{beneficio}}', label: 'beneficio', hint: 'benefício configurado' }, { token: '{{telefone}}', label: 'telefone', hint: 'telefone da empresa' }, { token: '{{endereco}}', label: 'endereco', hint: 'endereço da empresa' }, { token: '{{cidade}}', label: 'cidade', hint: 'cidade da empresa' },
 ];
 const defaultConfig: BirthdayConfig = { enabled: true, message: DEFAULT_MESSAGE, advanceDays: 0, timeOfDay: '09:00', frequency: 'ANNUAL', couponCode: '', benefit: '' };
 

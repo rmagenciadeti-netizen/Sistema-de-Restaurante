@@ -6,7 +6,7 @@ import { tenantAllowsModule } from './licensing';
 type Db = PrismaClient | Prisma.TransactionClient;
 type Vars = Record<string, string | number | null | undefined>;
 
-export type OrderNoticeKey = 'order_received' | 'order_preparing' | 'order_ready' | 'order_out_for_delivery' | 'order_completed' | 'order_cancelled';
+export type OrderNoticeKey = 'order_received' | 'order_confirmed' | 'order_preparing' | 'order_ready' | 'order_out_for_delivery' | 'order_delivered' | 'order_completed' | 'order_cancelled';
 
 const MAX_ITEM_LINES = 15;
 
@@ -64,7 +64,7 @@ export function orderNoticeVars(order: NoticeOrder, settings: Pick<TenantSetting
 // have to have written first or ever: the order is the relationship. Read from the database so every step says the same, current things (final total, address, courier).
 // Never sent: for orders that came from a marketplace (it notifies its own customers), nor for orders typed in by staff when the PDV switch "Avisar cliente por WhatsApp" is off.
 // The restaurant's own switches (all messages, each message, customers who asked to stop) are applied by enqueueAutoMessage.
-export async function enqueueOrderNotice(db: Db, key: OrderNoticeKey, ref: { id: string; tenantId: string }): Promise<boolean> {
+export async function enqueueOrderNotice(db: Db, key: OrderNoticeKey, ref: { id: string; tenantId: string }, options: { notifyCustomer?: boolean } = {}): Promise<boolean> {
   if (!(await tenantAllowsModule(db, ref.tenantId, 'wa-order-notices'))) return false;
   const order = await db.order.findFirst({
     where: { id: ref.id, tenantId: ref.tenantId },
@@ -78,8 +78,18 @@ export async function enqueueOrderNotice(db: Db, key: OrderNoticeKey, ref: { id:
   });
   if (!order?.customer || order.externalOrder) return false;
   const settings = await loadSettings(db, order.tenantId);
+  const vars = orderNoticeVars({ ...order, customer: order.customer }, settings);
+  // Aviso ao estabelecimento: pedido que chegou sozinho (WhatsApp ou loja on-line), não o digitado pela própria equipe.
+  const alertPhone = settings.whatsapp.orderAlertPhone;
+  if (key === 'order_received' && !order.createdByUserId && alertPhone.replace(/\D/g, '').length >= 10) {
+    const text = `🔔 *Novo pedido ${orderLabel(order)}*\nCliente: ${order.customer.name} (${order.customer.phone})${vars.modalidade}\n\n${vars.itens}\n\n*Total:* ${vars.total}`;
+    await db.whatsappMessage.createMany({ data: [{ tenantId: order.tenantId, orderId: order.id, toPhone: alertPhone, template: 'free_text', dedupKey: `order:${order.id}:alert`, payload: { text } }], skipDuplicates: true });
+  }
+  // Quem já foi respondido na própria conversa não recebe o aviso repetido; o estabelecimento continua sendo avisado acima.
+  if (options.notifyCustomer === false) return false;
   if (order.createdByUserId && !settings.pdv.whatsappNotify) return false;
-  return enqueueAutoMessage(db, { tenantId: order.tenantId, key, phone: order.customer.phone, orderId: order.id, vars: orderNoticeVars({ ...order, customer: order.customer }, settings) });
+  // Cada etapa de um pedido é avisada uma única vez.
+  return enqueueAutoMessage(db, { tenantId: order.tenantId, key, phone: order.customer.phone, orderId: order.id, dedupKey: `order:${order.id}:${key}`, vars });
 }
 
 // Whether the restaurant's WhatsApp number is connected right now and something is really looking after it (the same freshness rule the connection screen uses).

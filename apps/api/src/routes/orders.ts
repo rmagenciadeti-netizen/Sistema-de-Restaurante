@@ -220,6 +220,7 @@ orderRoutes.patch('/:id/status', requireRoles(...PRODUCTION_ROLES), async (req, 
         where: { id: req.params.id, tenantId: tenantId!, ...(unitId ? { unitId } : {}) },
         include: {
           customer: true,
+          deliveryJob: { select: { status: true, dispatchedAt: true } },
           items: {
             include: {
               modifiers: true,
@@ -237,13 +238,17 @@ orderRoutes.patch('/:id/status', requireRoles(...PRODUCTION_ROLES), async (req, 
       if (!order) return { kind: 'error', message: 'Order not found', status: 404 } as const;
       if (!canTransitionOrder(order.status, status.data)) return { kind: 'error', message: 'Invalid order status transition', status: 409 } as const;
       if (order.status === status.data) return { kind: 'ok', order } as const;
+      // Pedido que já saiu não é cancelado por um clique: só a gerência, com o motivo registrado. Entregue não se cancela.
+      const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim().slice(0, 300) : '';
+      if (status.data === OrderStatus.CANCELLED && order.deliveryJob?.status === 'DELIVERED') return { kind: 'error', message: 'Este pedido já foi entregue e não pode ser cancelado.', status: 409 } as const;
+      if (status.data === OrderStatus.CANCELLED && order.deliveryJob?.dispatchedAt && (reason.length < 5 || !MANAGEMENT_ROLES.includes(req.auth!.role))) return { kind: 'error', message: 'O pedido já saiu para entrega: só a gerência pode cancelar, informando o motivo.', status: 409 } as const;
       if (status.data === OrderStatus.CANCELLED && await tx.payment.count({ where: { tenantId: order.tenantId, orderId: order.id, status: 'CONFIRMED' } }) > 0) return { kind: 'error', message: 'Refund confirmed payments before cancelling this order', status: 409 } as const;
 
       if (status.data === OrderStatus.PREPARING && isHeldOrder(order)) return { kind: 'error', message: 'Scheduled order has not been released yet', status: 409 } as const;
       if (status.data === OrderStatus.PREPARING) await consumeOrderInventory(tx, order, userId);
       const updated = await tx.order.update({ where: { id: order.id }, data: { status: status.data } });
       await applyStatusSideEffects(tx, order, status.data, userId);
-      await tx.auditLog.create({ data: { tenantId: order.tenantId, actorUserId: userId, action: 'ORDER_STATUS_CHANGED', entityType: 'Order', entityId: order.id, metadata: { status: status.data } } });
+      await tx.auditLog.create({ data: { tenantId: order.tenantId, actorUserId: userId, action: 'ORDER_STATUS_CHANGED', entityType: 'Order', entityId: order.id, metadata: { status: status.data, origin: 'PANEL', ...(reason ? { reason } : {}) } } });
       return { kind: 'ok', order: updated } as const;
     });
     if (result.kind === 'error') return res.status(result.status).json({ message: result.message });

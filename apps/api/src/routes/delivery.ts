@@ -84,7 +84,7 @@ deliveryRoutes.post('/', async (req, res, next) => {
       const courier = await findActiveCourier(req, courierId); if (!courier) return res.status(400).json({ message: 'Entregador inválido ou inativo.' });
       Object.assign(data, { courierName: courier.name, courierPhone: courier.phone ?? undefined });
     }
-    const job = await prisma.deliveryJob.create({ data: { ...data, courierId, tenantId, unitId: order.unitId } }); return res.status(201).json(job);
+    const job = await prisma.deliveryJob.create({ data: { ...data, courierId, tenantId, unitId: order.unitId } }); if (job.courierPhone) await notifyCourierChange(order.id, null, job.courierPhone, job.address); return res.status(201).json(job);
   }
   catch (error) { return next(error); }
 });
@@ -99,13 +99,22 @@ deliveryRoutes.patch('/:id/courier', async (req, res, next) => {
       const courier = await findActiveCourier(req, input.data.courierId); if (!courier) return res.status(400).json({ message: 'Entregador inválido ou inativo.' });
       data = { courierId: courier.id, courierName: courier.name, courierPhone: courier.phone };
     }
-    return res.json(await prisma.deliveryJob.update({ where: { id: job.id }, data }));
+    const updated = await prisma.deliveryJob.update({ where: { id: job.id }, data });
+    if (data.courierPhone !== job.courierPhone) await notifyCourierChange(job.orderId, job.courierPhone, data.courierPhone, job.address);
+    return res.json(updated);
   } catch (error) { return next(error); }
 });
+// Avisa o novo entregador e libera o anterior; nunca bloqueia a operação.
+async function notifyCourierChange(orderId: string, previous: string | null, next: string | null, address: string | null) {
+  const order = await prisma.order.findUnique({ where: { id: orderId }, include: { customer: { select: { name: true, phone: true } } } }).catch(() => null);
+  if (!order) return;
+  if (previous) await notifyCourierDispatch(order, previous, address, 'REMOVED');
+  if (next) await notifyCourierDispatch(order, next, address);
+}
 // Built from the order and its delivery (address, courier) by the same code that writes every other step of an order; a failure here never blocks the dispatch.
 const notifyOutForDelivery = (order: { id: string; tenantId: string }) => enqueueOrderNotice(prisma, 'order_out_for_delivery', order).then(() => undefined).catch(() => undefined);
 deliveryRoutes.patch('/:id/status', async (req, res, next) => {
-  try { const status = z.nativeEnum(DeliveryStatus).safeParse(req.body?.status); if (!status.success) return res.status(400).json({ message: 'Invalid delivery status' }); const job = await prisma.deliveryJob.findFirst({ where: { id: req.params.id, tenantId: req.auth!.tenantId!, ...(req.auth!.unitId ? { unitId: req.auth!.unitId } : {}) } }); if (!job) return res.status(404).json({ message: 'Delivery job not found' }); const updated = await prisma.deliveryJob.update({ where: { id: job.id }, data: { status: status.data, ...(status.data === 'PICKED_UP' ? { dispatchedAt: new Date() } : {}), ...(status.data === 'DELIVERED' ? { deliveredAt: new Date(), payout: await courierPayout(job) } : {}) } }); if (status.data === 'PICKED_UP' && job.status !== 'PICKED_UP') { const order = await prisma.order.findUnique({ where: { id: job.orderId }, include: { customer: { select: { name: true, phone: true } } } }); if (order) { await notifyOutForDelivery(order); await notifyMarketplaceStatus(prisma, order.id, 'DISPATCHED'); notifyCourierDispatch(order, job.courierPhone, job.address).catch(() => undefined); } } return res.json(updated); }
+  try { const status = z.nativeEnum(DeliveryStatus).safeParse(req.body?.status); if (!status.success) return res.status(400).json({ message: 'Invalid delivery status' }); const job = await prisma.deliveryJob.findFirst({ where: { id: req.params.id, tenantId: req.auth!.tenantId!, ...(req.auth!.unitId ? { unitId: req.auth!.unitId } : {}) } }); if (!job) return res.status(404).json({ message: 'Delivery job not found' }); if (status.data !== job.status && (job.status === 'DELIVERED' || job.status === 'CANCELLED' || (await prisma.order.findUnique({ where: { id: job.orderId }, select: { status: true } }))?.status === 'CANCELLED')) return res.status(409).json({ message: 'Entrega encerrada ou pedido cancelado não muda mais de situação.' }); const updated = await prisma.deliveryJob.update({ where: { id: job.id }, data: { status: status.data, ...(status.data === 'PICKED_UP' ? { dispatchedAt: new Date() } : {}), ...(status.data === 'DELIVERED' ? { deliveredAt: new Date(), payout: await courierPayout(job) } : {}) } }); if (status.data === 'PICKED_UP' && job.status !== 'PICKED_UP') { const order = await prisma.order.findUnique({ where: { id: job.orderId }, include: { customer: { select: { name: true, phone: true } } } }); if (order) { await notifyOutForDelivery(order); await notifyMarketplaceStatus(prisma, order.id, 'DISPATCHED'); notifyCourierDispatch(order, job.courierPhone, job.address).catch(() => undefined); } } if (status.data === 'DELIVERED' && job.status !== 'DELIVERED') await enqueueOrderNotice(prisma, 'order_delivered', { id: job.orderId, tenantId: job.tenantId }).catch(() => undefined); return res.json(updated); }
   catch (error) { return next(error); }
 });
 // One step from the order board: creates the delivery when the order has none, sets the courier and marks it as out for delivery.
@@ -128,11 +137,13 @@ deliveryRoutes.post('/orders/:orderId/dispatch', async (req, res, next) => {
     const address = input.data.address || current?.address || undefined;
     const data = { ...courier, ...(address ? { address } : {}), status: 'PICKED_UP' as const, dispatchedAt: new Date() };
     const job = current ? await prisma.deliveryJob.update({ where: { id: current.id }, data }) : await prisma.deliveryJob.create({ data: { ...data, tenantId, unitId: order.unitId, orderId: order.id } });
+    // Trocou o entregador já avisado: o anterior é liberado.
+    if (current?.courierPhone && current.courierPhone !== courier.courierPhone) await notifyCourierDispatch(order, current.courierPhone, address, 'REMOVED');
     if (current?.status !== 'PICKED_UP') {
       await notifyOutForDelivery(order);
       await notifyMarketplaceStatus(prisma, order.id, 'DISPATCHED');
       notifyCourierDispatch(order, courier.courierPhone, address).catch(() => undefined);
-    }
+    } else if (current.courierPhone !== courier.courierPhone) await notifyCourierDispatch(order, courier.courierPhone, address);
     return res.status(current ? 200 : 201).json(job);
   } catch (error) { return next(error); }
 });

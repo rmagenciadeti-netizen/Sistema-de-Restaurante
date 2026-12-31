@@ -18,11 +18,12 @@ services:
       - { key: JWT_SECRET, sync: false }
       - { key: MFA_ENCRYPTION_KEY, sync: false }
       - { key: FISCAL_ENCRYPTION_KEY, sync: false }
-      # IA: opcional aqui. O provedor/modelo/chave podem ser definidos no RM Painel Admin › Serviços da plataforma (chave criptografada no banco).
-      - { key: AI_PROVIDER, sync: false }
+      # Inteligência do RM: servidor de inferência próprio (docs/INTELIGENCIA-PROPRIA.md). Pode ser definido aqui ou no RM Painel Admin. Provedores externos são recusados.
       - { key: AI_API_KEY, sync: false }
       - { key: AI_MODEL, sync: false }
       - { key: AI_BASE_URL, sync: false }
+      - { key: RM_AI_ALLOWED_HOSTS, sync: false }
+      - { key: RM_AI_TIMEOUT_MS, sync: false }
       - { key: AI_CONFIG_ENCRYPTION_KEY, sync: false }      # opcional; protegendo a chave de IA salva no banco (padrão MFA_ENCRYPTION_KEY)
       # E-mail (recuperação de senha, contratos e automações) e WhatsApp Cloud API: opcionais; vazios desligam o canal.
       - { key: SMTP_HOST, sync: false }
@@ -83,7 +84,8 @@ services:
       - { key: AI_CONFIG_ENCRYPTION_KEY, fromService: { type: web, name: rm-restaurant-api, envVarKey: AI_CONFIG_ENCRYPTION_KEY } }
       - { key: INTEGRATION_ENCRYPTION_KEY, fromService: { type: web, name: rm-restaurant-api, envVarKey: INTEGRATION_ENCRYPTION_KEY } }
       # Opcionais (a IA do painel admin fica no banco e vale mesmo sem estas): preencha no painel da Render só se usar variáveis de ambiente.
-      - { key: AI_PROVIDER, sync: false }
       - { key: AI_API_KEY, sync: false }
       - { key: AI_MODEL, sync: false }
       - { key: AI_BASE_URL, sync: false }
+      - { key: RM_AI_ALLOWED_HOSTS, sync: false }
+      - { key: RM_AI_TIMEOUT_MS, sync: false }

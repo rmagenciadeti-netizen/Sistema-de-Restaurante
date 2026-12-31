@@ -39,6 +39,8 @@ import { contractRoutes } from './routes/contracts';
 import { publicContractRoutes } from './routes/public-contracts';
 import { planRoutes } from './routes/plans';
 import { commercialRoutes } from './routes/commercial';
+import { siteRoutes } from './routes/site';
+import { siteAdminRoutes } from './routes/site-admin';
 import { intelligenceRoutes } from './routes/intelligence';
 import { profitRoutes } from './routes/profit';
 import { pricingRoutes } from './routes/pricing';
@@ -125,13 +127,13 @@ app.use(cors({
   origin: (origin, callback) => { if (!origin || originAllowed(origin)) return callback(null, true); return callback(new OriginNotAllowedError()); },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'X-Unit-Id', 'X-CSRF-Token', 'X-API-Key', 'X-Request-Id'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Unit-Id', 'X-CSRF-Token', 'X-API-Key', 'X-Request-Id', 'Idempotency-Key', 'X-Checkout-Token', 'Asaas-Access-Token'],
   maxAge: 600,
 }));
 const productImagePath = new RegExp(`^/store/[^/]+/(?:products/[^/]+/image|image/(?:${STORE_IMAGE_KINDS.join('|')}))$`);
 const limiterMessage = { message: 'Too many requests. Try again later.' };
 const printAgentPaths = '/print-agent';
-const machinePaths = ['/print-agent', '/public', '/inbound', '/payments/webhook', '/open'];
+const machinePaths = ['/print-agent', '/public', '/inbound', '/payments/webhook', '/open', '/site', '/site-admin'];
 // The print agent polls continuously from the restaurant network, so it has its own budget instead of the shared API one.
 // The browser reaches the API through the Next proxy, so every user shares one IP: signed-in staff are limited per user (a screen makes several calls and
 // the order monitor polls), while callers without a valid session keep the strict per-IP budget.
@@ -305,6 +307,8 @@ app.use('/api/v1/financial-categories', financialCategoryRoutes);
 app.use('/api/v1/cover-events', coverEventRoutes);
 app.use('/api/v1/tax-rules', taxRuleRoutes);
 app.use('/api/v1/inbound', inboundRoutes);
+app.use('/api/v1/site', siteRoutes);
+app.use('/api/v1/site-admin', siteAdminRoutes);
 app.use((_req, res) => res.status(404).json({ message: 'Not found' }));
 app.use((error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
   if (error instanceof OriginNotAllowedError) return res.status(403).json({ message: 'Origin not allowed' });

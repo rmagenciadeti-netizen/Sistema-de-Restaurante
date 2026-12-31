@@ -194,7 +194,9 @@ export const SETTINGS_SECTIONS = {
     botEnabled: z.boolean().default(false), autoMessagesEnabled: z.boolean().default(true),
     greetingCooldownHours: z.number().int().min(1).max(168).default(12), handoffMinutes: z.number().int().min(5).max(1440).default(120),
     replyOutsideHours: z.boolean().default(true), aiFallback: z.boolean().default(false),
-    replyDelaySeconds: z.number().int().min(0).max(10).default(2), humanizeTyping: z.boolean().default(true), menuFooter: z.string().max(200).default(''),
+    replyDelaySeconds: z.number().int().min(0).max(10).default(0), humanizeTyping: z.boolean().default(false), menuFooter: z.string().max(200).default(''),
+    // Número do estabelecimento avisado quando entra um pedido pelo WhatsApp ou pela loja on-line (vazio = não avisar).
+    orderAlertPhone: z.string().trim().max(30).default(''),
     agent: whatsappAgentSection.default(whatsappAgentSection.parse({})),
   }),
   // Automatic birthday greetings (RM Comunicação 360°). The message supports the same variables the panel shows.

@@ -11,3 +11,14 @@
 - NUNCA diga que salvou sem receber confirmacao da ferramenta.
 - Se uma ferramenta falhar, identifique o erro e tente corrigir.
 - Preserve o codigo existente e nao substitua arquivos inteiros desnecessariamente.
+
+# PROTOCOLO ANTI-LOOP E CONTINUIDADE (vale para todo o RM Restaurant)
+
+- Nao repetir comando que falhou, travou ou nao avancou: antes, ver o resultado, se o processo segue ativo e a causa; se repetir nao resolve, mudar a estrategia. Nunca 5 chamadas identicas seguidas, nem disfarcadas com mudancas irrelevantes.
+- Nao criar lacos de espera (Start-Sleep, timeout, ping). Aguardar o processo pelo mecanismo proprio, com tempo limite, e conferir saida e codigo de encerramento. Nao iniciar outro processo igual enquanto o anterior estiver ativo.
+- Nao ler o mesmo arquivo mais de 5 vezes: guardar o conteudo e reutilizar.
+- Erro de ferramenta nao encerra a tarefa: preservar o que foi feito, verificar execucao parcial e seguir por outro caminho.
+- Sem autorizacao expressa: nada de git reset --hard, git clean -fd, git gc, git prune, git push --force, apagar branches/commits ou descartar alteracoes locais e arquivos nao rastreados.
+- Teste ou build que falhou so roda de novo depois de corrigir a causa. Nao desabilitar testes nem declarar sucesso com testes incompletos.
+- Pedir intervencao do usuario somente em bloqueio externo real (credencial, permissao, servico fora do ar, aprovacao), dizendo o que foi tentado e a unica acao necessaria.
+- Ao concluir, informar: o que foi executado, arquivos modificados, erros e solucoes, testes que passaram e falharam, commit e hash, publicacao no GitHub e pendencias. Tarefa interrompida nao e tarefa concluida.

@@ -116,9 +116,10 @@ test('WhatsApp bot, QR session manager and panel API', { skip: !enabled }, async
     let received = '';
     setAiProvider({ name: 'fake', answer: async ({ system, question }) => { received = `${system}\n${question}`; return question.includes('casamento') ? 'Isso eu não sei. [ATENDENTE]' : 'Fazemos sim, consulte a gerência para valores!'; } });
     await saveSettingsSection(prisma, tenant.id, 'whatsapp', { botEnabled: true, aiFallback: true });
-    // The shared AI gate applies here too: without the company's consent the customer's text is not sent to the model.
+    // The shared AI gate applies here too: switched off, the customer's text is not given to the model.
+    await saveSettingsSection(prisma, tenant.id, 'ai', { ...(await loadSettings(prisma, tenant.id)).ai, externalEnabled: false });
     assert.equal((await say('vocês fazem festa de aniversário infantil?', '5566777776666@s.whatsapp.net', '5566777776666', 'Ana')).intent, 'fallback'); assert.equal(received, '');
-    await saveSettingsSection(prisma, tenant.id, 'ai', { ...(await loadSettings(prisma, tenant.id)).ai, externalConsent: true });
+    await saveSettingsSection(prisma, tenant.id, 'ai', { ...(await loadSettings(prisma, tenant.id)).ai, externalEnabled: true });
     const ai = await say('vocês fazem festa de aniversário infantil?', '5566777776666@s.whatsapp.net', '5566777776666', 'Ana');
     assert.equal(ai.intent, 'ai');
     assert.match(joined(ai), /Fazemos sim/);

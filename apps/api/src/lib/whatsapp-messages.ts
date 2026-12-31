@@ -1,5 +1,5 @@
 // Default texts of the automatic WhatsApp messages. Tenants override `body`/`enabled` in WhatsappAutoMessage.
-export type AutoMessageKey = 'welcome' | 'out_of_hours' | 'fallback' | 'handoff' | 'order_received' | 'order_preparing' | 'order_ready' | 'order_out_for_delivery' | 'order_completed' | 'order_cancelled' | 'reservation_confirmed';
+export type AutoMessageKey = 'welcome' | 'out_of_hours' | 'fallback' | 'handoff' | 'order_received' | 'order_confirmed' | 'order_preparing' | 'order_ready' | 'order_out_for_delivery' | 'order_delivered' | 'order_completed' | 'order_cancelled' | 'reservation_confirmed';
 
 export type AutoMessageDef = { key: AutoMessageKey; title: string; description: string; variables: string[]; defaultBody: string; defaultEnabled: boolean; kind: 'bot' | 'order' };
 
@@ -15,6 +15,10 @@ export const AUTO_MESSAGES: AutoMessageDef[] = [
   // The order messages go to the phone registered on the order, at every step, even if the customer never wrote to the restaurant (see lib/whatsapp-order-notice.ts).
   { key: 'order_received', kind: 'order', title: 'Pedido recebido', description: 'Enviada quando o pedido é registrado, com os itens, a forma de entrega e o total.', variables: ['nome', 'pedido', 'total', 'restaurante', 'agendado', 'itens', 'modalidade', 'taxa', 'previsao'], defaultEnabled: true,
     defaultBody: 'Olá, {{nome}}! Recebemos seu pedido *{{pedido}}* no {{restaurante}}. 🍽️{{agendado}}{{modalidade}}{{previsao}}\n\n*Itens*\n{{itens}}\n\n{{taxa}}*Total:* {{total}}\n\nVamos manter você informado por aqui a cada etapa.' },
+  { key: 'order_confirmed', kind: 'order', title: 'Pedido confirmado', description: 'Enviada quando o estabelecimento aceita um pedido que aguardava confirmação.', variables: ['nome', 'pedido', 'restaurante', 'previsao', 'itens', 'total'], defaultEnabled: true,
+    defaultBody: '{{nome}}, seu pedido *{{pedido}}* foi confirmado pelo {{restaurante}}! 👍{{previsao}}' },
+  { key: 'order_delivered', kind: 'order', title: 'Pedido entregue', description: 'Enviada quando o entregador confirma a entrega.', variables: ['nome', 'pedido', 'restaurante', 'itens', 'total'], defaultEnabled: true,
+    defaultBody: '{{nome}}, seu pedido *{{pedido}}* foi entregue. Bom apetite! 😋' },
   { key: 'order_preparing', kind: 'order', title: 'Em preparo', description: 'Enviada quando a cozinha começa o preparo.', variables: ['nome', 'pedido', 'restaurante', 'previsao', 'itens', 'total'], defaultEnabled: true,
     defaultBody: '{{nome}}, seu pedido *{{pedido}}* já está em preparo! 👨‍🍳{{previsao}}' },
   { key: 'order_ready', kind: 'order', title: 'Pedido pronto', description: 'Enviada quando o pedido fica pronto (diz se é para retirar ou se aguarda o entregador).', variables: ['nome', 'pedido', 'restaurante', 'proximo', 'itens', 'total'], defaultEnabled: true,

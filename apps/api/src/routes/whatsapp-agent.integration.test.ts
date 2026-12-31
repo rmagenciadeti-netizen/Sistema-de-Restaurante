@@ -357,12 +357,12 @@ test('WhatsApp AI attendant: autonomous conversations with real tools, memory, s
     await turn(gil, 'oi', [say('Olá!')]);
     assert.deepEqual(provider.seen[0].tools!.map(tool => tool.name).filter(n => /reserv|order/.test(n)), [], 'switched-off abilities are absent');
     assert.ok(provider.seen[0].tools!.some(tool => tool.name === 'request_human_handoff'));
-    // no consent / agent off / budget used: the classic bot answers and the model is never called
+    // AI switched off / agent off / budget used: the classic bot answers and the model is never called
     await saveSettingsSection(prisma, tenant.id, 'whatsapp', { ...(await loadSettings(prisma, tenant.id)).whatsapp, agent: { ...(await loadSettings(prisma, tenant.id)).whatsapp.agent, allowReservations: true, allowOrders: true, maxOrderTotal: 500 } });
-    await saveSettingsSection(prisma, tenant.id, 'ai', { ...(await loadSettings(prisma, tenant.id)).ai, externalConsent: false });
+    await saveSettingsSection(prisma, tenant.id, 'ai', { ...(await loadSettings(prisma, tenant.id)).ai, externalEnabled: false });
     provider.seen = []; o = await turn(gil, 'qual o horário de vocês?', []);
     assert.equal(o.intent, 'hours'); assert.equal(provider.seen.length, 0);
-    await saveSettingsSection(prisma, tenant.id, 'ai', { ...(await loadSettings(prisma, tenant.id)).ai, externalConsent: true, limits: { ...(await loadSettings(prisma, tenant.id)).ai.limits, llmCallsWhatsappDay: 0 } });
+    await saveSettingsSection(prisma, tenant.id, 'ai', { ...(await loadSettings(prisma, tenant.id)).ai, externalEnabled: true, limits: { ...(await loadSettings(prisma, tenant.id)).ai.limits, llmCallsWhatsappDay: 0 } });
     o = await turn(gil, 'cardápio', []); assert.equal(o.intent, 'menu_items', 'budget used up: the classic bot still serves the menu');
     await saveSettingsSection(prisma, tenant.id, 'ai', { ...(await loadSettings(prisma, tenant.id)).ai, limits: { ...(await loadSettings(prisma, tenant.id)).ai.limits, llmCallsWhatsappDay: 2000 } });
     // compliance commands stay deterministic

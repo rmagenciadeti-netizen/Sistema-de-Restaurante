@@ -34,14 +34,14 @@ export default function IntelligenceCenterPage() {
   const available = list?.available ?? [];
   const visibleTabs = tabs.filter(item => (item.key !== 'usage' || canSeeUsage) && (item.key !== 'diagnosis' || available.some(domain => domain.key === 'management')));
   return <AppShell title="RM Intelligence">
-    <PageHeader title="RM INTELLIGENCE — Central de Inteligência Empresarial" subtitle="A SUPER IA coordena especialistas independentes, consulta só os necessários e respeita a sua permissão e a licença contratada. Os números vêm do sistema; a IA externa só explica." />
+    <PageHeader title="RM INTELLIGENCE — Central de Inteligência Empresarial" subtitle="A SUPER IA coordena especialistas independentes, consulta só os necessários e respeita a sua permissão e a licença contratada. Os números vêm do sistema; a IA do RM só explica." />
     {error && <Notice message={error} />}
     <Tabs tabs={[...visibleTabs]} value={tab} onChange={setTab} label="Seções da central" />
     {tab === 'overview' && (!list ? <p className="text-sm text-slate-500">Carregando…</p> : <>
       {available.length === 0 && <EmptyState icon="🔒" title="Nenhum especialista disponível para o seu perfil" hint="Solicite autorização ao administrador responsável." />}
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{available.map(domain => <Link key={domain.key} href={`/ai/${domain.key}`} className={`${panelClass} block transition hover:-translate-y-0.5`}><p className="text-2xl">{domain.icon}</p><h3 className="mt-1 font-semibold">{domain.name}</h3><p className="mt-1 text-sm text-slate-600">{domain.description}</p><p className="mt-2 text-xs text-brand-700">Abrir painel →</p></Link>)}</div>
       {list.unavailable.length > 0 && <div className="mt-6 space-y-2">{list.unavailable.map(item => <Notice key={item.key} message={item.reason} />)}</div>}
-      <p className="mt-6 text-xs text-slate-500">IA externa: {list.external.providerConfigured ? (list.external.consent && list.external.enabled ? 'ativa (com consentimento da empresa)' : 'configurada, aguardando consentimento/habilitação da empresa') : 'não configurada neste ambiente'}. As análises determinísticas funcionam em qualquer caso.</p>
+      <p className="mt-6 text-xs text-slate-500">IA do RM: {list.external.providerConfigured ? (list.external.enabled ? 'ativa (modelo próprio)' : 'desativada para este estabelecimento') : 'modelo ainda não configurado neste ambiente'}. As análises determinísticas funcionam em qualquer caso.</p>
     </>)}
     {tab === 'assistant' && <>
       <PeriodBar from={from} to={to} setFrom={setFrom} setTo={setTo} unit={unit} setUnit={setUnit} units={units} />

@@ -228,7 +228,7 @@ export async function quoteDraft(ctx: ToolContext): Promise<{ ok: true; quote: D
       if (zones === 0) deliveryFee = 0;
       else if (ctx.memory.delivery.zoneId) {
         const zone = await ctx.db.deliveryZone.findFirst({ where: { id: ctx.memory.delivery.zoneId, tenantId: ctx.tenantId, active: true } });
-        if (zone) { deliveryFee = Number(zone.fee); zoneId = zone.id; if (zone.minOrder && goods < Number(zone.minOrder)) warnings.push(`Pedido mínimo para ${zone.name}: ${money(zone.minOrder)}.`); } else missing.push('bairro/região de entrega');
+        if (zone) { deliveryFee = Number(zone.fee); zoneId = zone.id; if (zone.minOrder && goods < Number(zone.minOrder)) warnings.push(`Pedido mínimo para ${zone.name}: ${money(zone.minOrder)} em produtos (sem a taxa de entrega). Faltam ${money(Number(zone.minOrder) - goods)}.`); } else missing.push('bairro/região de entrega');
       } else {
         // Free delivery for an unregistered neighborhood: only when the owner turned it on and the name does not resemble any registered one (that is confirmed first).
         const said = ctx.memory.delivery.neighborhood;
@@ -248,7 +248,19 @@ export async function quoteDraft(ctx: ToolContext): Promise<{ ok: true; quote: D
   return { ok: true, quote: { lines, subtotal, discount, coupon, couponProblem: couponProblemText, deliveryFee, total: deliveryFee === null ? null : Number((goods + deliveryFee).toFixed(2)), goods, warnings, missing, zoneId, deliveryFeeOverride: override, unmappedDelivery: unmapped, paymentMethodId, paymentMethodName } };
 }
 
+// Apresentação única do carrinho (atendente local e IA): itens iguais aparecem uma vez, com a quantidade somada.
+export function cartLines(lines: DraftQuote['lines']): string[] {
+  const grouped = new Map<string, DraftQuote['lines'][number]>();
+  for (const line of lines) {
+    const key = JSON.stringify([line.name, line.options, line.notes, line.weightKg]);
+    const same = grouped.get(key);
+    grouped.set(key, same ? { ...same, quantity: same.quantity + line.quantity, total: same.total + line.total } : line);
+  }
+  return [...grouped.values()].map(line => `${line.quantity}${line.weightKg ? ` (${line.weightKg} kg)` : 'x'} ${line.name}${line.options.length ? ` [${line.options.join(', ')}]` : ''}${line.notes ? ` (${line.notes})` : ''} — ${money(line.total)}`);
+}
+
 const draftView = (ctx: ToolContext, quote: DraftQuote) => ({
+  cartText: cartLines(quote.lines).join('\n'),
   lines: quote.lines, subtotal: quote.subtotal, discount: quote.discount, coupon: quote.coupon, couponProblem: quote.couponProblem, deliveryFee: quote.deliveryFee, estimatedTotal: quote.total,
   fulfillment: ctx.memory.order.fulfillment ?? null, address: ctx.memory.delivery.address ?? null, region: ctx.memory.delivery.zoneName ?? ctx.memory.delivery.neighborhood ?? null,
   payment: quote.paymentMethodName ?? ctx.memory.payment.methodName ?? null, changeFor: ctx.memory.payment.changeFor ?? null, notes: ctx.memory.order.notes ?? null, scheduledFor: ctx.memory.order.scheduledFor ? describeInstant(new Date(ctx.memory.order.scheduledFor), tzOf(ctx)).human : null,

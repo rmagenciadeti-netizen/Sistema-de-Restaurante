@@ -35,10 +35,11 @@ test('AI gateway', { skip: !enabled, timeout: 120_000 }, async t => {
   setAiProvider({ name: 'fake', answer: async () => { calls++; return `resposta ${calls}`; } });
   clearCache(); resetBreaker();
 
-  await t.test('no consent: nothing leaves; with consent: metered once, reused afterwards, estimated tokens flagged', async () => {
+  await t.test('switched off: nothing is sent; switched on: metered once, reused afterwards, estimated tokens flagged', async () => {
+    await saveSettingsSection(prisma, tenant.id, 'ai', { ...(await loadSettings(prisma, tenant.id)).ai, externalEnabled: false });
     const refused = await callModel({ ...base1, ctx: ctx(u1.id) });
     assert.equal(refused.ok, false); assert.equal(calls, 0);
-    await saveSettingsSection(prisma, tenant.id, 'ai', { ...(await loadSettings(prisma, tenant.id)).ai, externalConsent: true });
+    await saveSettingsSection(prisma, tenant.id, 'ai', { ...(await loadSettings(prisma, tenant.id)).ai, externalEnabled: true });
     const first = await callModel({ ...base1, ctx: ctx(u1.id) });
     assert.ok(first.ok && first.source === 'model' && first.usage?.estimated === true, 'a provider that reports no tokens yields ESTIMATED tokens, flagged as such');
     const again = await callModel({ ...base1, ctx: ctx(u1.id) });
@@ -66,11 +67,11 @@ test('AI gateway', { skip: !enabled, timeout: 120_000 }, async t => {
     const refined = await refineMappingWithAi({ tables, mapping, profiles, gate: { tenantId: tenant.id, unitId: null, userId: admin.id } });
     assert.equal(await prisma.aiUsageEvent.count({ where: { tenantId: tenant.id, module: 'migration', kind: 'LLM' } }), before + 1, 'the call is metered in the same table as every other model call');
     assert.equal(refined.applied, 0, 'an answer that is not the expected JSON is ignored: nothing is applied from it'); assert.ok(refined.warnings.length > 0);
-    // Without consent the mapping falls back to the deterministic rules and sends nothing.
-    await saveSettingsSection(prisma, tenant.id, 'ai', { ...(await loadSettings(prisma, tenant.id)).ai, externalConsent: false });
+    // With the AI switched off the mapping falls back to the deterministic rules and sends nothing.
+    await saveSettingsSection(prisma, tenant.id, 'ai', { ...(await loadSettings(prisma, tenant.id)).ai, externalEnabled: false });
     const denied = await refineMappingWithAi({ tables, mapping, profiles, cache: {}, gate: { tenantId: tenant.id, unitId: null, userId: admin.id } });
-    assert.ok(denied.warnings.some(item => /consentimento/.test(item))); assert.equal(calls, callsBefore + 1);
-    await saveSettingsSection(prisma, tenant.id, 'ai', { ...(await loadSettings(prisma, tenant.id)).ai, externalConsent: true });
+    assert.ok(denied.warnings.some(item => /desativada/.test(item)), JSON.stringify(denied.warnings)); assert.equal(calls, callsBefore + 1);
+    await saveSettingsSection(prisma, tenant.id, 'ai', { ...(await loadSettings(prisma, tenant.id)).ai, externalEnabled: true });
   });
 
   await t.test('estimate (no call, no recording) and before/after comparison; cashier gets no financial specialist', async () => {

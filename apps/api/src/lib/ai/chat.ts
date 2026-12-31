@@ -1,5 +1,5 @@
-// Provider-neutral chat with tool calling. The agent talks only in these types; the adapters below translate them to the wire format of each provider
-// (OpenAI-compatible chat-completions and Anthropic Messages), so switching provider or model never changes how the attendant works.
+// Chat with tool calling, independent of the model being served. The agent talks only in these types; the functions below translate them to the
+// chat-completions protocol spoken by the RM inference server, so swapping the model never changes how the attendant works.
 export type ToolSpec = { name: string; description: string; parameters: Record<string, unknown> };
 export type ToolCall = { id: string; name: string; arguments: Record<string, unknown>; parseError?: string };
 export type ChatMessage =
@@ -21,7 +21,7 @@ export function parseToolArguments(raw: unknown): { arguments: Record<string, un
   } catch { return { arguments: {}, parseError: 'arguments are not valid JSON' }; }
 }
 
-// ---- OpenAI-compatible (OpenAI, Gemini, Groq, OpenRouter, GitHub Models, Ollama, vLLM, ...) ----
+// ---- Chat-completions protocol (llama.cpp, Ollama, LocalAI, vLLM) ----
 export function toOpenAiMessages(system: string, messages: ChatMessage[]) {
   const out: Record<string, unknown>[] = [{ role: 'system', content: system }];
   for (const message of messages) {
@@ -49,57 +49,3 @@ export function parseOpenAiResponse(body: unknown, fallbackModel: string): ChatR
   const finish: ChatFinish = calls.length ? 'tool_calls' : choice?.finish_reason === 'length' ? 'length' : choice?.finish_reason === 'stop' || choice?.finish_reason == null ? 'stop' : 'other';
   return { text: text || null, toolCalls: calls, finish, model: data.model || fallbackModel, inputTokens: data.usage?.prompt_tokens ?? null, outputTokens: data.usage?.completion_tokens ?? null };
 }
-
-// ---- Anthropic Messages ----
-type AnthropicBlock = Record<string, unknown>;
-export function toAnthropicMessages(messages: ChatMessage[]) {
-  const out: { role: 'user' | 'assistant'; content: AnthropicBlock[] }[] = [];
-  // The API requires alternating roles: consecutive user turns and consecutive tool results share one message.
-  const push = (role: 'user' | 'assistant', blocks: AnthropicBlock[]) => {
-    if (blocks.length === 0) return;
-    const last = out[out.length - 1];
-    if (last && last.role === role) last.content.push(...blocks); else out.push({ role, content: [...blocks] });
-  };
-  for (const message of messages) {
-    if (message.role === 'user') push('user', message.content.trim() ? [{ type: 'text', text: message.content }] : []);
-    else if (message.role === 'assistant') {
-      const blocks: AnthropicBlock[] = [];
-      if (message.content?.trim()) blocks.push({ type: 'text', text: message.content });
-      for (const call of message.toolCalls ?? []) blocks.push({ type: 'tool_use', id: call.id, name: call.name, input: call.arguments });
-      push('assistant', blocks);
-    } else push('user', [{ type: 'tool_result', tool_use_id: message.toolCallId, content: message.content }]);
-  }
-  // Tool results must come before any text of the same user turn.
-  for (const message of out) if (message.role === 'user') message.content.sort((a, b) => Number(b.type === 'tool_result') - Number(a.type === 'tool_result'));
-  return out;
-}
-export const toAnthropicTools = (tools: ToolSpec[]) => tools.map(tool => ({ name: tool.name, description: tool.description, input_schema: tool.parameters }));
-
-type AnthropicBody = { content?: Array<{ type?: string; text?: string; id?: string; name?: string; input?: unknown }>; stop_reason?: string | null; usage?: { input_tokens?: number; output_tokens?: number }; model?: string };
-export function parseAnthropicResponse(body: unknown, fallbackModel: string): ChatResponse {
-  const data = asObject(body) as AnthropicBody;
-  const blocks = data.content ?? [];
-  const calls = blocks.filter(block => block.type === 'tool_use' && block.name).map((block, index) => {
-    const args = parseToolArguments(block.input);
-    return { id: block.id || `toolu_${index}`, name: String(block.name), arguments: args.arguments, ...(args.parseError ? { parseError: args.parseError } : {}) };
-  });
-  const text = blocks.filter(block => block.type === 'text').map(block => block.text ?? '').join('').trim();
-  const finish: ChatFinish = calls.length ? 'tool_calls' : data.stop_reason === 'max_tokens' ? 'length' : data.stop_reason === 'end_turn' || data.stop_reason === 'stop_sequence' || data.stop_reason == null ? 'stop' : 'other';
-  return { text: text || null, toolCalls: calls, finish, model: data.model || fallbackModel, inputTokens: data.usage?.input_tokens ?? null, outputTokens: data.usage?.output_tokens ?? null };
-}
-
-// Some OpenAI-compatible models reject `max_tokens` (newer OpenAI families want `max_completion_tokens`) or a custom temperature. The first rejection teaches
-// the adapter, once per endpoint and model, so every later call goes through. Only the rejection reason is read; nothing else of the body is kept.
-export type OpenAiQuirks = { tokenParam: 'max_tokens' | 'max_completion_tokens'; temperature: boolean };
-const quirks = new Map<string, OpenAiQuirks>();
-export const quirksFor = (baseUrl: string, model: string): OpenAiQuirks => quirks.get(`${baseUrl}|${model}`) ?? { tokenParam: 'max_tokens', temperature: true };
-export function learnQuirks(baseUrl: string, model: string, rejection: string): boolean {
-  const current = quirksFor(baseUrl, model);
-  const next = { ...current };
-  if (/max_completion_tokens/i.test(rejection) && current.tokenParam !== 'max_completion_tokens') next.tokenParam = 'max_completion_tokens';
-  else if (/temperature/i.test(rejection) && current.temperature) next.temperature = false;
-  if (next.tokenParam === current.tokenParam && next.temperature === current.temperature) return false;
-  quirks.set(`${baseUrl}|${model}`, next);
-  return true;
-}
-export const resetQuirks = () => quirks.clear();

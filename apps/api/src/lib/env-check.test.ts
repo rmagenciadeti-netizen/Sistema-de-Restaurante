@@ -59,7 +59,7 @@ test('a worker pointing at Neon is refused: Supabase is the only official databa
 });
 
 test('worker warnings: missing store URL and half-configured optional channels', () => {
-  const result = checkWorkerEnv({ ...worker, RM_RESTAURANT_URL: '', WHATSAPP_TOKEN: 'x', AI_API_KEY: 'y' } as NodeJS.ProcessEnv);
+  const result = checkWorkerEnv({ ...worker, RM_RESTAURANT_URL: '', WHATSAPP_TOKEN: 'x', AI_MODEL: 'y' } as NodeJS.ProcessEnv);
   assert.equal(result.errors.length, 0);
-  assert.deepEqual(result.warnings.map(w => w.split(':')[0].split(' ')[0]).sort(), ['AI_API_KEY', 'RM_RESTAURANT_URL', 'WHATSAPP_TOKEN,']);
+  assert.deepEqual(result.warnings.map(w => w.split(':')[0].split(' ')[0]).sort(), ['AI_BASE_URL', 'RM_RESTAURANT_URL', 'WHATSAPP_TOKEN,']);
 });

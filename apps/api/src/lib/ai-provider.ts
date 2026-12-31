@@ -1,6 +1,7 @@
 import type { PrismaClient } from '@prisma/client';
 import { openWith, sealWith } from './secret-box';
-import { learnQuirks, parseAnthropicResponse, parseOpenAiResponse, quirksFor, toAnthropicMessages, toAnthropicTools, toOpenAiMessages, toOpenAiTools, type ChatRequest, type ChatResponse } from './ai/chat';
+import { parseOpenAiResponse, toOpenAiMessages, toOpenAiTools, type ChatMessage, type ChatRequest, type ChatResponse } from './ai/chat';
+import { isControlledUrl } from './ai/inference-host';
 
 export type AiRequest = { system: string; question: string; model?: string; maxTokens?: number };
 export type AiAnswer = { text: string; model: string; inputTokens: number | null; outputTokens: number | null };
@@ -11,33 +12,51 @@ export interface AiProvider { readonly name: string; answer(request: AiRequest):
 
 type Config = { apiKey: string; model: string; baseUrl: string; fetchImpl?: typeof fetch; timeoutMs?: number };
 
-// Universal provider catalog. `openai` kind covers every OpenAI-compatible chat-completions endpoint (OpenAI, Gemini, Groq, OpenRouter, Ollama, vLLM…);
-// `anthropic` uses the Anthropic Messages API. The model is always chosen by the administrator; defaults are only suggestions.
+// The RM runs its own inference: the only provider is an open-weights model served on infrastructure the RM controls (llama.cpp, Ollama, LocalAI,
+// vLLM — all speak the same chat-completions protocol). No conversation is sent to a third-party AI service; the model can be swapped at will.
 export const AI_PRESETS = {
-  openai: { label: 'OpenAI', kind: 'openai', baseUrl: 'https://api.openai.com/v1', suggestedModel: 'gpt-4o-mini' },
-  anthropic: { label: 'Anthropic (Claude)', kind: 'anthropic', baseUrl: 'https://api.anthropic.com', suggestedModel: 'claude-3-5-haiku-latest' },
-  gemini: { label: 'Google Gemini', kind: 'openai', baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai', suggestedModel: 'gemini-2.0-flash' },
-  groq: { label: 'Groq', kind: 'openai', baseUrl: 'https://api.groq.com/openai/v1', suggestedModel: 'llama-3.3-70b-versatile' },
-  openrouter: { label: 'OpenRouter', kind: 'openai', baseUrl: 'https://openrouter.ai/api/v1', suggestedModel: 'openai/gpt-4o-mini' },
-  custom: { label: 'Outro (compatível com OpenAI)', kind: 'openai', baseUrl: '', suggestedModel: '' },
+  rm: { label: 'RM Inteligência (modelo próprio)', baseUrl: 'http://127.0.0.1:8080/v1', suggestedModel: 'qwen3-4b' },
 } as const;
 export type AiProviderKey = keyof typeof AI_PRESETS;
 export const isProviderKey = (value: string): value is AiProviderKey => value in AI_PRESETS;
 
-// Adapter for any OpenAI-compatible chat-completions endpoint. The caller must send only data the restaurant already publishes (menu, hours...).
-export class OpenAiCompatibleProvider implements AiProvider {
-  readonly name: string;
-  constructor(private readonly config: Config, name = 'openai-compatible') { this.name = name; }
+// Self-hosted inference on CPU is far slower than a GPU: the operator raises this on the server instead of changing code.
+export const inferenceTimeoutMs = (env: NodeJS.ProcessEnv = process.env) => Math.max(5_000, Number(env.RM_AI_TIMEOUT_MS) || 40_000);
+
+// A self-hosted server reuses what it already processed only up to the first byte that changed, and chat templates put the tool definitions right after
+// the system text. So the fixed rules stay in the system message and everything that changes from message to message (clock, memory, knowledge) travels
+// with the conversation: on CPU this is the difference between reprocessing the whole prompt and only the few new lines.
+const CONTEXT_MARK = '\n\nCONTEXTO AGORA\n';
+export function cacheFriendly(system: string, messages: ChatMessage[]): { system: string; messages: ChatMessage[] } {
+  const at = system.indexOf(CONTEXT_MARK);
+  // The customer's latest message (not an internal correction): everything before it is already in the server's cache.
+  const latest = messages.reduce((found, message, index) => (message.role === 'user' && !message.content.startsWith('[SISTEMA') ? index : found), -1);
+  if (at < 0 || latest < 0) return { system, messages };
+  const context = system.slice(at + 2);
+  return { system: system.slice(0, at), messages: messages.map((message, index) => (index === latest && message.role === 'user' ? { role: 'user', content: `[SISTEMA — não é o cliente]\n${context}\n[FIM DO SISTEMA]\n\n${message.content}` } : message)) };
+}
+
+// Adapter for the RM inference server. The address is checked here too, so no path (panel, environment, script) can reach a third party.
+export class SelfHostedProvider implements AiProvider {
+  readonly name = 'rm';
+  constructor(private readonly config: Config) {
+    if (!isControlledUrl(config.baseUrl)) throw new Error('AI_ENDPOINT_NOT_CONTROLLED');
+  }
+
+  private post(body: Record<string, unknown>, timeoutMs: number) {
+    return (this.config.fetchImpl ?? fetch)(`${this.config.baseUrl.replace(/\/$/, '')}/chat/completions`, {
+      method: 'POST', redirect: 'error',
+      headers: { ...(this.config.apiKey ? { authorization: `Bearer ${this.config.apiKey}` } : {}), 'content-type': 'application/json' },
+      // Models with a "thinking" mode answer directly: on this workload the extra tokens only add latency.
+      body: JSON.stringify({ ...body, chat_template_kwargs: { enable_thinking: false } }),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  }
 
   async answer(request: AiRequest): Promise<string | null> { return (await this.answerDetailed(request))?.text ?? null; }
 
   async answerDetailed({ system, question, model, maxTokens }: AiRequest): Promise<AiAnswer | null> {
-    const response = await (this.config.fetchImpl ?? fetch)(`${this.config.baseUrl.replace(/\/$/, '')}/chat/completions`, {
-      method: 'POST',
-      headers: { authorization: `Bearer ${this.config.apiKey}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ model: model ?? this.config.model, temperature: 0.2, max_tokens: maxTokens ?? 400, messages: [{ role: 'system', content: system }, { role: 'user', content: question }] }),
-      signal: AbortSignal.timeout(this.config.timeoutMs ?? 15_000),
-    });
+    const response = await this.post({ model: model ?? this.config.model, temperature: 0.2, max_tokens: maxTokens ?? 400, messages: [{ role: 'system', content: system }, { role: 'user', content: question }] }, this.config.timeoutMs ?? inferenceTimeoutMs());
     if (!response.ok) throw new Error(`AI provider error ${response.status}`);
     const body = await response.json().catch(() => ({})) as { choices?: Array<{ message?: { content?: string } }>; usage?: { prompt_tokens?: number; completion_tokens?: number } };
     const text = body.choices?.[0]?.message?.content?.trim();
@@ -46,76 +65,27 @@ export class OpenAiCompatibleProvider implements AiProvider {
 
   async chat(request: ChatRequest): Promise<ChatResponse> {
     const model = request.model ?? this.config.model;
-    const baseUrl = this.config.baseUrl.replace(/\/$/, '');
-    for (let attempt = 0; attempt < 3; attempt += 1) {
-      const quirk = quirksFor(baseUrl, model);
-      const response = await (this.config.fetchImpl ?? fetch)(`${baseUrl}/chat/completions`, {
-        method: 'POST',
-        headers: { authorization: `Bearer ${this.config.apiKey}`, 'content-type': 'application/json' },
-        body: JSON.stringify({
-          model, [quirk.tokenParam]: request.maxTokens ?? 700, ...(quirk.temperature ? { temperature: request.temperature ?? 0.3 } : {}),
-          messages: toOpenAiMessages(request.system, request.messages),
-          ...(request.tools?.length ? { tools: toOpenAiTools(request.tools), tool_choice: 'auto' } : {}),
-        }),
-        signal: AbortSignal.timeout(request.timeoutMs ?? this.config.timeoutMs ?? 30_000),
-      });
-      if (response.status === 400 && attempt < 2 && learnQuirks(baseUrl, model, await response.text().catch(() => ''))) continue;
-      if (!response.ok) throw new Error(`AI provider error ${response.status}`);
-      return parseOpenAiResponse(await response.json().catch(() => ({})), model);
-    }
-    throw new Error('AI provider error 400');
-  }
-}
-
-export class AnthropicProvider implements AiProvider {
-  readonly name = 'anthropic';
-  constructor(private readonly config: Config) {}
-
-  async answer(request: AiRequest): Promise<string | null> { return (await this.answerDetailed(request))?.text ?? null; }
-
-  async answerDetailed({ system, question, model, maxTokens }: AiRequest): Promise<AiAnswer | null> {
-    const response = await (this.config.fetchImpl ?? fetch)(`${this.config.baseUrl.replace(/\/$/, '')}/v1/messages`, {
-      method: 'POST',
-      headers: { 'x-api-key': this.config.apiKey, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-      body: JSON.stringify({ model: model ?? this.config.model, max_tokens: maxTokens ?? 400, temperature: 0.2, system, messages: [{ role: 'user', content: question }] }),
-      signal: AbortSignal.timeout(this.config.timeoutMs ?? 15_000),
-    });
+    const layout = cacheFriendly(request.system, request.messages);
+    const response = await this.post({
+      model, max_tokens: request.maxTokens ?? 700, temperature: request.temperature ?? 0.3, messages: toOpenAiMessages(layout.system, layout.messages),
+      ...(request.tools?.length ? { tools: toOpenAiTools(request.tools), tool_choice: 'auto' } : {}),
+    }, request.timeoutMs ?? this.config.timeoutMs ?? inferenceTimeoutMs());
     if (!response.ok) throw new Error(`AI provider error ${response.status}`);
-    const body = await response.json().catch(() => ({})) as { content?: Array<{ type?: string; text?: string }>; usage?: { input_tokens?: number; output_tokens?: number } };
-    const text = body.content?.filter(part => part.type === 'text').map(part => part.text ?? '').join('').trim();
-    return text ? { text: text.slice(0, 1600), model: model ?? this.config.model, inputTokens: body.usage?.input_tokens ?? null, outputTokens: body.usage?.output_tokens ?? null } : null;
-  }
-
-  async chat(request: ChatRequest): Promise<ChatResponse> {
-    const model = request.model ?? this.config.model;
-    const response = await (this.config.fetchImpl ?? fetch)(`${this.config.baseUrl.replace(/\/$/, '')}/v1/messages`, {
-      method: 'POST',
-      headers: { 'x-api-key': this.config.apiKey, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-      body: JSON.stringify({
-        model, max_tokens: request.maxTokens ?? 700, temperature: request.temperature ?? 0.3, system: request.system, messages: toAnthropicMessages(request.messages),
-        ...(request.tools?.length ? { tools: toAnthropicTools(request.tools) } : {}),
-      }),
-      signal: AbortSignal.timeout(request.timeoutMs ?? this.config.timeoutMs ?? 30_000),
-    });
-    if (!response.ok) throw new Error(`AI provider error ${response.status}`);
-    return parseAnthropicResponse(await response.json().catch(() => ({})), model);
+    // A body that times out or is not JSON is a failure, never an "empty answer".
+    return parseOpenAiResponse(await response.json(), model);
   }
 }
 
-export type ProviderSettings = { provider: AiProviderKey; apiKey: string; model: string; baseUrl?: string | null; fetchImpl?: typeof fetch; timeoutMs?: number };
-export function buildProvider({ provider, apiKey, model, baseUrl, fetchImpl, timeoutMs }: ProviderSettings): AiProvider {
-  const preset = AI_PRESETS[provider];
-  const config: Config = { apiKey, model, baseUrl: baseUrl || preset.baseUrl, fetchImpl, timeoutMs };
-  return preset.kind === 'anthropic' ? new AnthropicProvider(config) : new OpenAiCompatibleProvider(config, provider === 'openai' || provider === 'custom' ? 'openai-compatible' : provider);
+export type ProviderSettings = { provider?: AiProviderKey; apiKey?: string; model: string; baseUrl?: string | null; fetchImpl?: typeof fetch; timeoutMs?: number };
+export function buildProvider({ apiKey, model, baseUrl, fetchImpl, timeoutMs }: ProviderSettings): AiProvider {
+  return new SelfHostedProvider({ apiKey: apiKey ?? '', model, baseUrl: baseUrl || AI_PRESETS.rm.baseUrl, fetchImpl, timeoutMs });
 }
 
-// Environment configuration: AI_API_KEY and AI_MODEL are required; AI_PROVIDER (openai|anthropic|gemini|groq|openrouter|custom) picks the preset and
-// AI_BASE_URL overrides the endpoint (any OpenAI-compatible server). Without AI_PROVIDER, AI_BASE_URL decides (default OpenAI).
+// Environment configuration: AI_BASE_URL (the RM inference server) and AI_MODEL; AI_API_KEY only when that server asks for one.
 export function aiProviderFromEnv(env: NodeJS.ProcessEnv = process.env): AiProvider | null {
-  const { AI_API_KEY: apiKey, AI_MODEL: model, AI_BASE_URL: baseUrl, AI_PROVIDER: kind } = env;
-  if (!apiKey || !model) return null;
-  const provider: AiProviderKey = kind && isProviderKey(kind) ? kind : 'openai';
-  return buildProvider({ provider, apiKey, model, baseUrl });
+  const { AI_API_KEY: apiKey, AI_MODEL: model, AI_BASE_URL: baseUrl } = env;
+  if (!model || !baseUrl || !isControlledUrl(baseUrl, env)) return null;
+  return buildProvider({ apiKey, model, baseUrl });
 }
 
 // ---- Platform configuration chosen by the master admin (stored encrypted in the database; the key never leaves the server) ----
@@ -154,6 +124,6 @@ export type AiSource = 'injected' | 'platform' | 'environment' | 'none';
 export function aiSource(env: NodeJS.ProcessEnv = process.env): { source: AiSource; provider: string | null; model: string | null; baseUrl: string | null; validatedAt: Date | null; lastError: string | null } {
   if (override !== undefined) return { source: override ? 'injected' : 'none', provider: override?.name ?? null, model: null, baseUrl: null, validatedAt: null, lastError: null };
   if (stored) return { source: 'platform', provider: stored.provider, model: stored.model, baseUrl: stored.baseUrl, validatedAt: stored.validatedAt, lastError: stored.lastError };
-  if (aiProviderFromEnv(env)) return { source: 'environment', provider: env.AI_PROVIDER && isProviderKey(env.AI_PROVIDER) ? env.AI_PROVIDER : 'openai', model: env.AI_MODEL ?? null, baseUrl: env.AI_BASE_URL ?? null, validatedAt: null, lastError: null };
+  if (aiProviderFromEnv(env)) return { source: 'environment', provider: 'rm', model: env.AI_MODEL ?? null, baseUrl: env.AI_BASE_URL ?? null, validatedAt: null, lastError: null };
   return { source: 'none', provider: null, model: null, baseUrl: null, validatedAt: null, lastError: null };
 }

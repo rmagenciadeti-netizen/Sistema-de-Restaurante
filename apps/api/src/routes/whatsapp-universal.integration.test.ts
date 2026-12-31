@@ -155,7 +155,7 @@ test('universal WhatsApp (QR) and AI provider: persistence, leader election, lic
     assert.ok(!overview.text.includes('qr-a')); assert.notEqual((await call('GET', '/tenants/whatsapp/sessions', adminA)).status, 200);
   });
 
-  await t.test('AI provider chosen in the platform panel: encrypted key, real test call, honest status, OpenAI-compatible and Anthropic', async () => {
+  await t.test('RM inference server chosen in the platform panel: external providers refused, encrypted key, real test call, honest status', async () => {
     const seen: { url: string; headers: IncomingMessage['headers']; body: any }[] = [];
     const provider = createServer((request, response) => {
       let raw = ''; request.on('data', chunk => { raw += chunk; });
@@ -174,9 +174,10 @@ test('universal WhatsApp (QR) and AI provider: persistence, leader election, lic
       assert.equal((await call('GET', '/platform/ai', adminA)).status, 403, 'restaurants cannot read or change it');
       assert.equal((await call('GET', '/platform/ai', masterToken)).body.status, 'NOT_CONFIGURED');
       assert.equal((await call('POST', '/platform/ai/test', masterToken)).status, 409, 'no provider: no pretending');
-      assert.equal((await call('PUT', '/platform/ai', masterToken, { provider: 'custom', model: 'mm', apiKey: 'sk-good-key-123' })).status, 400, 'custom needs an endpoint');
-      assert.equal((await call('PUT', '/platform/ai', masterToken, { provider: 'custom', model: 'mm', baseUrl: 'ftp://x', apiKey: 'sk-good-key-123' })).status, 400);
-      const saved = await call('PUT', '/platform/ai', masterToken, { provider: 'custom', model: 'test-model', baseUrl: `${host}/v1`, apiKey: 'sk-good-key-123' });
+      assert.equal((await call('PUT', '/platform/ai', masterToken, { provider: 'rm', model: 'mm' })).status, 400, 'the server address is required');
+      for (const body of [{ provider: 'openai', baseUrl: `${host}/v1` }, { provider: 'rm', baseUrl: 'https://api.openai.com/v1' }, { provider: 'rm', baseUrl: 'https://openrouter.ai/api/v1' }, { provider: 'rm', baseUrl: 'ftp://x' }])
+        assert.equal((await call('PUT', '/platform/ai', masterToken, { model: 'mm', ...body })).status, 400, JSON.stringify(body));
+      const saved = await call('PUT', '/platform/ai', masterToken, { provider: 'rm', model: 'test-model', baseUrl: `${host}/v1`, apiKey: 'sk-good-key-123' });
       assert.equal(saved.status, 200, saved.text); assert.equal(saved.body.status, 'CONFIGURED_UNVERIFIED'); assert.equal(saved.body.source, 'platform');
       assert.ok(!saved.text.includes('sk-good-key-123'), 'the key is never returned');
       assert.ok(!(await prisma.platformAiConfig.findUniqueOrThrow({ where: { id: 'default' } })).apiKeyEnc.includes('sk-good-key-123'), 'stored sealed');
@@ -186,12 +187,8 @@ test('universal WhatsApp (QR) and AI provider: persistence, leader election, lic
       assert.equal((await call('GET', '/platform/ai', masterToken)).body.status, 'VERIFIED');
       const { currentAiProvider } = await import('../lib/ai-provider');
       assert.equal(await currentAiProvider()!.answer({ system: 's', question: 'q' }), 'OK', 'the system now uses it');
-      // Anthropic uses its own API shape.
-      assert.equal((await call('PUT', '/platform/ai', masterToken, { provider: 'anthropic', model: 'claude-test', baseUrl: host })).status, 200, 'changing the model keeps the stored key');
-      assert.equal((await call('POST', '/platform/ai/test', masterToken)).body.ok, true);
-      const anthropic = seen.at(-1)!; assert.equal(anthropic.url, '/v1/messages'); assert.equal(anthropic.headers['x-api-key'], 'sk-good-key-123'); assert.equal(anthropic.headers['anthropic-version'], '2023-06-01'); assert.equal(anthropic.body.system, 'Você é um verificador de conexão.');
       // A wrong key is reported as a failure, without echoing anything from the provider.
-      assert.equal((await call('PUT', '/platform/ai', masterToken, { provider: 'custom', model: 'mm', baseUrl: `${host}/v1`, apiKey: 'sk-wrong-key-999' })).status, 200);
+      assert.equal((await call('PUT', '/platform/ai', masterToken, { provider: 'rm', model: 'mm', baseUrl: `${host}/v1`, apiKey: 'sk-wrong-key-999' })).status, 200);
       const failed = await call('POST', '/platform/ai/test', masterToken);
       assert.equal(failed.status, 502); assert.ok(!failed.text.includes('sk-wrong'));
       const status = await call('GET', '/platform/ai', masterToken); assert.equal(status.body.status, 'FAILED'); assert.ok(!status.text.includes('sk-wrong'));

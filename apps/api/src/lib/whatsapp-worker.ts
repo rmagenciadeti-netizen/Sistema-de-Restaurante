@@ -55,7 +55,10 @@ export async function dispatchOutboxNow(client: PrismaClient, tenantId: string):
     const result = await manager.processOutbox(50, tenantId);
     sent += result.sent; failed += result.failed;
   } else {
-    const provider = whatsappProviderFromEnv();
+    // Um número pareado por QR Code nunca é desviado para a Cloud API (que recusaria as mensagens sem template).
+    const usesQr = whatsappProviderFromEnv() ? (await client.whatsappSession.findUnique({ where: { tenantId }, select: { desired: true } }))?.desired === 'CONNECTED' : false;
+    const provider = usesQr ? null : whatsappProviderFromEnv();
+    if (usesQr) channel = 'qr';
     if (provider) {
       channel = 'cloud';
       const result = await processWhatsappOutbox(client, provider, 50, { tenantIds: [tenantId] });

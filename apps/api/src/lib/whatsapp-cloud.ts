@@ -10,29 +10,35 @@ export class WhatsappCloudProvider implements WhatsappProvider {
   constructor(private readonly config: CloudConfig) {}
 
   async send(message: OutboundMessage): Promise<{ providerRef: string }> {
+    const payload = (message.payload && typeof message.payload === 'object' ? message.payload : {}) as Record<string, unknown>;
+    // Texto livre (campanha, aniversário, relatório, resposta do atendente) vai como "text", nunca como template.
+    const freeText = !this.config.templates[message.template] && typeof payload.text === 'string' && payload.text.trim() ? payload.text.trim() : null;
     const template = this.config.templates[message.template];
-    if (!template) throw new Error(`TEMPLATE_NOT_CONFIGURED: No WhatsApp template configured for "${message.template}"`);
+    if (!template && !freeText) throw new Error(`TEMPLATE_NOT_CONFIGURED: No WhatsApp template configured for "${message.template}"`);
     
     // Normalize phone number for WhatsApp Cloud API
     const normalizedPhone = toWhatsappDigits(message.toPhone);
     if (!normalizedPhone) throw new Error(`PHONE_NORMALIZATION_FAILED: Invalid phone number "${message.toPhone}"`);
     
-    const payload = (message.payload && typeof message.payload === 'object' ? message.payload : {}) as Record<string, unknown>;
-    const parameters = template.params.map(key => ({ type: 'text', text: String(payload[key] ?? '') }));
+    const parameters = template ? template.params.map(key => ({ type: 'text', text: String(payload[key] ?? '') })) : [];
+    const content = template
+      ? { type: 'template', template: { name: template.name, language: { code: template.language }, ...(parameters.length ? { components: [{ type: 'body', parameters }] } : {}) } }
+      : { type: 'text', text: { body: freeText } };
     const response = await (this.config.fetchImpl ?? fetch)(`https://graph.facebook.com/${this.config.apiVersion ?? 'v21.0'}/${this.config.phoneNumberId}/messages`, {
       method: 'POST',
       headers: { authorization: `Bearer ${this.config.token}`, 'content-type': 'application/json' },
       body: JSON.stringify({
         messaging_product: 'whatsapp',
         to: normalizedPhone,
-        type: 'template',
-        template: { name: template.name, language: { code: template.language }, ...(parameters.length ? { components: [{ type: 'body', parameters }] } : {}) },
+        ...content,
       }),
     });
-    const body = await response.json().catch(() => ({})) as { messages?: Array<{ id: string }>; error?: { message?: string } };
+    const body = await response.json().catch(() => ({})) as { messages?: Array<{ id: string }>; error?: { message?: string; code?: number; error_data?: { details?: string } } };
     if (!response.ok || !body.messages?.[0]?.id) {
+      // Código e detalhe originais da Meta ficam registrados para o diagnóstico.
       const errorMsg = body.error?.message ?? 'no message id returned';
-      throw new Error(`WhatsApp API error ${response.status}: ${errorMsg}`);
+      const extra = [body.error?.code ? `code ${body.error.code}` : '', body.error?.error_data?.details ?? ''].filter(Boolean).join(': ');
+      throw new Error(`WhatsApp API error ${response.status}: ${errorMsg}${extra ? ` (${extra})` : ''}`);
     }
     return { providerRef: body.messages[0].id };
   }

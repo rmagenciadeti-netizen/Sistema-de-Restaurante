@@ -35,8 +35,7 @@ export function UsagePanel() {
       <h3 className="mb-2 font-semibold">Limites diários (usados hoje / limite)</h3>
       <p className="text-sm text-slate-700">Estabelecimento {data.limits.tenant.used}/{data.limits.tenant.limit} ·{data.limits.unit ? ` Unidade ${data.limits.unit.used}/${data.limits.unit.limit} ·` : ''} Você {data.limits.user.used}/{data.limits.user.limit}. Provedor: {data.provider.configured ? `${data.provider.name} (${data.provider.model ?? 'modelo padrão'}${data.provider.simpleModel ? `; econômico: ${data.provider.simpleModel}` : ''})` : 'não configurado — somente análises determinísticas'}.</p>
       {isAdmin && <div className="mt-4 space-y-3">
-        <Toggle label="Autorizo o envio de dados agregados e sem dados pessoais a um provedor externo de IA" hint="Opt-in da empresa (LGPD). Sem isso o modelo nunca é chamado." checked={data.settings.externalConsent} onChange={value => void save({ externalConsent: value })} />
-        <Toggle label="IA externa habilitada" hint="Desligue para manter só as análises determinísticas." checked={data.settings.externalEnabled} onChange={value => void save({ externalEnabled: value })} />
+        <Toggle label="IA generativa habilitada" hint="O modelo é hospedado pelo RM: nenhum dado vai a provedores externos. Desligue para manter só o atendente local e as análises determinísticas." checked={data.settings.externalEnabled} onChange={value => void save({ externalEnabled: value })} />
         <div className="grid gap-3 md:grid-cols-5">
           <Field label="Chamadas/dia — unidade" type="number" min="0" value={limits.llmCallsPerUnitDay} onChange={event => setLimits({ ...limits, llmCallsPerUnitDay: event.target.value })} />
           <Field label="Chamadas/dia — estabelecimento" type="number" min="0" value={limits.llmCallsPerTenantDay} onChange={event => setLimits({ ...limits, llmCallsPerTenantDay: event.target.value })} />

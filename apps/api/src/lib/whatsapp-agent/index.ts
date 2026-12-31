@@ -21,8 +21,8 @@ const GAP_MARK_MS = 3 * 3_600_000;
 export async function agentGate(env: BotEnv): Promise<{ available: true } | { available: false; reason: string }> {
   if (!env.settings.whatsapp.agent.enabled) return { available: false, reason: 'O atendente de IA está desligado nas configurações.' };
   const provider = currentAiProvider();
-  if (!provider) return { available: false, reason: 'Nenhum provedor de IA configurado na plataforma.' };
-  if (!provider.chat) return { available: false, reason: 'O provedor de IA configurado não oferece conversa com ferramentas.' };
+  if (!provider) return { available: false, reason: 'O modelo de IA do RM ainda não está configurado na plataforma.' };
+  if (!provider.chat) return { available: false, reason: 'O modelo de IA configurado não oferece conversa com ferramentas.' };
   const availability = await modelAvailability({ tenantId: env.tenantId, unitId: env.unitId, userId: null }, env.settings, AGENT_MODULE);
   return availability.available ? { available: true } : { available: false, reason: availability.reason ?? 'IA indisponível no momento.' };
 }

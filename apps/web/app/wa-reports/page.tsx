@@ -82,8 +82,11 @@ export default function ReportsPage() {
   async function sendNow(kind: string) {
     setNotice(null);
     try {
-      const result = await api<{ queued: number }>(`/whatsapp/comunicacao/reports/send/${kind}`, { method: 'POST' });
-      setNotice({ text: result.queued > 0 ? `${kindLabel(kind)}: ${result.queued} mensagem(ns) na fila para os destinatários com permissão.` : `Nenhum destinatário ativo com permissão para "${kindLabel(kind)}".`, kind: 'success' });
+      const result = await api<{ queued: number; report: { sent: number; failed: number; reason: string | null } }>(`/whatsapp/comunicacao/reports/send/${kind}`, { method: 'POST' });
+      const { sent, failed, reason } = result.report;
+      if (result.queued === 0) setNotice({ text: `Nenhum destinatário ativo com permissão para "${kindLabel(kind)}".`, kind: 'error' });
+      else if (sent === result.queued) setNotice({ text: `${kindLabel(kind)}: ${sent} mensagem(ns) enviada(s).`, kind: 'success' });
+      else setNotice({ text: `${kindLabel(kind)}: ${sent} enviada(s), ${failed} com falha, ${result.queued - sent - failed} aguardando envio.${reason ? ` Motivo: ${reason}` : ''}`, kind: 'error' });
     } catch (e) { fail(e, 'Erro ao enviar relatório'); }
   }
 

@@ -3,6 +3,7 @@ import type { PrismaClient } from '@prisma/client';
 import type { ChatMessage, ToolCall } from '../ai/chat';
 import { callChat } from '../ai/gateway';
 import { AGENT_MODULE } from '../ai/usage';
+import { inferenceTimeoutMs } from '../ai-provider';
 import { renderTemplate } from '../whatsapp-messages';
 import type { BotEnv } from '../whatsapp-bot';
 import { chunkMessage, matchScore, normalizeText } from '../whatsapp-text';
@@ -21,7 +22,7 @@ const MAX_CALLS_PER_STEP = 6;
 const MAX_CALLS_PER_TURN = 14;
 // Generous for hosted models (a call takes seconds); raise both for slow or self-hosted ones.
 const TURN_BUDGET_MS = Math.max(15_000, Number(process.env.WHATSAPP_AGENT_TURN_BUDGET_MS) || 75_000);
-const CALL_TIMEOUT_MS = Math.max(5_000, Number(process.env.WHATSAPP_AGENT_CALL_TIMEOUT_MS) || 40_000);
+const CALL_TIMEOUT_MS = Math.max(5_000, Number(process.env.WHATSAPP_AGENT_CALL_TIMEOUT_MS) || inferenceTimeoutMs());
 const RESULT_LIMIT = 7000;
 
 export type ActionRecord = { tool: string; kind: ToolKind | 'PROPOSAL'; ok: boolean; args: unknown; result: unknown; summary: string; dedupeKey?: string; durationMs: number; duplicate?: boolean };

@@ -15,6 +15,7 @@ import { AUTO_MESSAGES, autoMessageDef } from '../lib/whatsapp-messages';
 import { loadBotEnv } from '../lib/whatsapp-bot';
 import { botStateSchema, respond } from '../lib/whatsapp-router';
 import { moduleDenied } from '../lib/licensing';
+import { whatsappMonitor } from '../lib/whatsapp-monitor';
 
 export const whatsappRoutes = Router();
 whatsappRoutes.use(requireAuth, requireTenant, requireRoles(...CASH_ROLES));
@@ -121,7 +122,7 @@ whatsappRoutes.get('/stats', async (req, res, next) => {
       prisma.whatsappUnanswered.count({ where: { tenantId } }),
       prisma.whatsappMessage.count({ where: { tenantId, status: 'QUEUED' } }),
     ]);
-    return res.json({ conversations, inboundToday, botRepliesToday, handoffOpen, unanswered, outboundQueued });
+    return res.json({ conversations, inboundToday, botRepliesToday, handoffOpen, unanswered, outboundQueued, monitor: await whatsappMonitor(prisma, tenantId) });
   } catch (error) { return next(error); }
 });
 
@@ -291,7 +292,7 @@ whatsappRoutes.get('/agent/status', async (req, res, next) => {
     const ai = env.settings.ai;
     return res.json({
       enabled: env.settings.whatsapp.agent.enabled, botEnabled: env.settings.whatsapp.botEnabled, available: gate.available, reason: gate.available ? null : gate.reason,
-      provider: source.provider, model: source.model, providerConfigured: source.source !== 'none', toolCalling: Boolean(currentAiProvider()?.chat), consent: ai.externalConsent, externalEnabled: ai.externalEnabled,
+      provider: source.provider, model: source.model, providerConfigured: source.source !== 'none', toolCalling: Boolean(currentAiProvider()?.chat), externalEnabled: ai.externalEnabled,
       usage: { callsToday: calls, dailyLimit: ai.limits.llmCallsWhatsappDay }, operationsToday, handoffOpen,
       mode: gate.available && env.settings.whatsapp.botEnabled ? 'AI' : env.settings.whatsapp.botEnabled ? 'CLASSIC' : 'OFF',
       // Structured counters/durations of this process (intent, tools, fallback, handoff, orders) — no customer content.

@@ -1,4 +1,4 @@
-import generated from './access-screens.generated.json';
+import generated from './access-screens.generated.json' with { type: 'json' };
 import type { AccessSummary } from './types-access';
 
 // Screens and permissions as the web app sees them. The map comes from the API catalog (scripts/generate-access-screens.mjs); the API enforces every rule on the

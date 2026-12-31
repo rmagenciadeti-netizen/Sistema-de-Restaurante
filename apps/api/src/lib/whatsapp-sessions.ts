@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { MessageStatus, Prisma, PrismaClient } from '@prisma/client';
 import { loadSettings } from './settings';
 import { NOT_FAILED, answerInbound, applyDeliveryStatus, findOrCreateConversation, markInboundProcessed, markOutboundFailed, markOutboundSent, queueOutbound, recordOutbound, storeInbound, type InboundInput, type StoredInbound } from './whatsapp-inbound';
-import { isOptedOut, renderStored, toWhatsappDigits } from './whatsapp-auto';
+import { isOptedOut, phoneVariants, renderStored, toWhatsappDigits } from './whatsapp-auto';
 import { ACCOUNT_CODE_TEMPLATE, accessCodeText, CODE_WINDOW_MS } from './account-code';
 import { autoMessageDef } from './whatsapp-messages';
 import { effectiveModules, globallyBlockedModules, licenseDenial } from './licensing';
@@ -235,6 +235,11 @@ export class WhatsappSessionManager {
     return denied;
   }
 
+  // Histórico de conexões e quedas para o painel de monitoramento; falhar aqui nunca afeta a sessão.
+  private async connectionEvent(tenantId: string, action: string, code?: number | null) {
+    await this.prisma.auditLog.create({ data: { tenantId, action, entityType: 'WhatsappSession', entityId: tenantId, metadata: { code: code ?? null } } }).catch(() => undefined);
+  }
+
   private async setSession(tenantId: string, data: Prisma.WhatsappSessionUpdateInput) {
     await this.prisma.whatsappSession.update({ where: { tenantId }, data }).catch(() => undefined);
   }
@@ -252,6 +257,7 @@ export class WhatsappSessionManager {
         onOpen: info => {
           entry.connected = true; entry.unconfirmedCloses = 0; entry.progressAt = entry.heartbeatAt = Date.now(); this.failures.delete(tenantId);
           this.log(`tenant ${tenantId} connected as ${info.phone}`);
+          void this.connectionEvent(tenantId, 'WHATSAPP_CONNECTION_OPENED');
           void this.setSession(tenantId, { status: 'CONNECTED', qr: null, phone: info.phone, pushName: info.name, connectedAt: new Date(), heartbeatAt: new Date(), lastEventAt: new Date(), lastError: null });
           void resumeRecoverableOutbox(this.prisma, tenantId).catch(error => this.log(`could not resume failed messages: ${error instanceof Error ? error.message : String(error)}`));
         },
@@ -305,6 +311,7 @@ export class WhatsappSessionManager {
     if (this.closing || this.live.get(tenantId) !== entry) return;
     this.live.delete(tenantId);
     await entry.transport.stop().catch(() => undefined);
+    if (entry.connected) void this.connectionEvent(tenantId, 'WHATSAPP_CONNECTION_CLOSED', info.code ?? null);
     this.log(`tenant ${tenantId} connection closed (code=${info.code ?? 'n/a'} wasConnected=${entry.connected}${info.loggedOut ? ' loggedOut' : ''}${info.error ? ` reason="${redact(info.error).slice(0, 120)}"` : ''})`);
     if (info.loggedOut) {
       await wipeAllAuth(this.prisma, tenantId); this.failures.delete(tenantId); this.retryAt.delete(tenantId);
@@ -364,7 +371,8 @@ export class WhatsappSessionManager {
       const waitedMs = sentAtMs ? Math.max(0, Date.now() - sentAtMs) : 0;
       this.log(`tenant ${tenantId} customer message stored${message.offline ? ' (it was waiting while offline)' : ''}${waitedMs > 60_000 ? ` waited=${Math.round(waitedMs / 1000)}s` : ''}`);
       if (waitedMs > answerMaxAgeMs()) { entry.counters.stale += 1; await markInboundProcessed(this.prisma, tenantId, saved.rowId); this.log(`tenant ${tenantId} message is too old to be answered by the robot; it stays in the conversation for the staff`); return; }
-      await this.settle(entry, message.jid); await this.handle(tenantId, entry, input, saved, message.jid);
+      const receivedAt = Date.now() - waitedMs;
+      await this.settle(entry, message.jid); await this.handle(tenantId, entry, input, saved, message.jid, receivedAt);
     });
   }
 
@@ -382,15 +390,19 @@ export class WhatsappSessionManager {
   // People type in pieces ("quero reservar" ... "pra 4 pessoas"): wait a moment for the rest of the burst and for any piece still being stored, so the customer gets
   // one answer to everything they said. Outside the concurrency limit: waiting never holds a slot the AI attendant could use.
   private async settle(entry: Live, jid: string) {
-    const wait = Math.max(0, Number(process.env.WHATSAPP_BATCH_WAIT_MS ?? 1000) || 0);
+    const wait = Math.max(0, Number(process.env.WHATSAPP_BATCH_WAIT_MS ?? 500) || 0);
     if (wait > 0) await this.sleep(wait);
     await entry.storing.get(jid);
   }
 
   // Answering (the AI attendant can take seconds) takes one of the few concurrency slots; delivering (the per-minute budget, the typing pause) never holds one.
-  private async handle(tenantId: string, entry: Live, input: InboundInput, stored: StoredInbound, jid: string) {
+  private async handle(tenantId: string, entry: Live, input: InboundInput, stored: StoredInbound, jid: string, receivedAt?: number) {
     const ids = await this.withSlot(() => this.answer(tenantId, entry, input, stored, jid));
-    if (ids.length > 0) await this.deliver(tenantId, entry, jid, ids);
+    if (ids.length === 0) return;
+    // Um pedido pode ter sido criado nesta resposta: os avisos dele saem já.
+    this.wake();
+    await this.deliver(tenantId, entry, jid, ids, receivedAt);
+    if (receivedAt) this.log(`tenant ${tenantId} answered in ${Date.now() - receivedAt}ms (arrival to sent)`);
   }
 
   // Answers one stored customer message. The replies are written to the conversation first (status QUEUED) and only then is the customer message counted as handled:
@@ -412,14 +424,17 @@ export class WhatsappSessionManager {
 
   // Sends replies that are already written to the conversation, in order. A failure keeps the reply queued (another try follows) and holds back the ones after it,
   // so the customer never receives the second answer before the first.
-  private async deliver(tenantId: string, entry: Live, jid: string, rowIds: string[]) {
+  private async deliver(tenantId: string, entry: Live, jid: string, rowIds: string[], receivedAt?: number) {
     const settings = await loadSettings(this.prisma, tenantId);
     for (const rowId of rowIds) {
       const row = await this.prisma.whatsappChatMessage.findFirst({ where: { id: rowId, tenantId, status: 'QUEUED' }, select: { id: true, body: true, externalId: true, attempts: true } });
       if (!row) continue;
       await this.throttle(entry);
-      const typingMs = settings.whatsapp.humanizeTyping ? Math.min(4000, 600 + row.body.length * 15) : 0;
-      if (settings.whatsapp.replyDelaySeconds > 0) await this.sleep(settings.whatsapp.replyDelaySeconds * 1000);
+      // O atraso configurado é um tempo MÍNIMO contado da chegada da mensagem, nunca somado ao processamento.
+      const elapsed = receivedAt ? Date.now() - receivedAt : Number.POSITIVE_INFINITY;
+      const typingMs = settings.whatsapp.humanizeTyping && elapsed < 2000 ? Math.min(800, 2000 - elapsed) : 0;
+      const pause = settings.whatsapp.replyDelaySeconds * 1000 - elapsed - typingMs;
+      if (pause > 0) await this.sleep(pause);
       let id: string | null;
       try {
         id = await entry.transport.sendText(jid, row.body, { typingMs, messageId: row.externalId ?? undefined });
@@ -556,14 +571,46 @@ export class WhatsappSessionManager {
     }
     return expired;
   }
-  async processOutbox(limit = 20, onlyTenantId?: string) {
+  // Uma passagem por vez: o laço do gerenciador e um "Enviar" manual lendo a mesma linha QUEUED enviariam a mensagem duas vezes.
+  private outboxChain: Promise<unknown> = Promise.resolve();
+  processOutbox(limit = 20, onlyTenantId?: string): Promise<{ sent: number; failed: number }> {
+    const run = this.outboxChain.then(() => this.drainOutbox(limit, onlyTenantId));
+    this.outboxChain = run.catch(() => undefined);
+    return run;
+  }
+
+  // Chamado assim que algo é gravado na fila, para não esperar o próximo ciclo.
+  wake(): void {
+    if (this.running && this.leader) void this.processOutbox().catch(error => this.log(`outbox error: ${error instanceof Error ? error.message : String(error)}`));
+  }
+
+  // Endereço WhatsApp do destinatário: a conversa que já existe com esse número vale mais que uma consulta; a consulta tenta com e sem o nono dígito.
+  private async addressOf(tenantId: string, entry: Live, phone: string): Promise<string | null> {
+    const variants = phoneVariants(phone);
+    const known = await this.prisma.whatsappConversation.findFirst({ where: { tenantId, phone: { in: variants } }, orderBy: { lastMessageAt: 'desc' }, select: { jid: true } });
+    if (known?.jid && /@(s\.whatsapp\.net|lid)$/.test(known.jid)) return known.jid;
+    let failure: unknown = null;
+    for (const digits of variants) {
+      try { const jid = await entry.transport.resolveJid(digits); if (jid) return jid; }
+      catch (error) { failure = error; }
+    }
+    if (failure) throw failure;
+    return null;
+  }
+
+  private async drainOutbox(limit: number, onlyTenantId?: string) {
     await this.expireStaleOutbox(onlyTenantId).catch(() => 0);
     // A number that has used up its minute is left alone until a later pass (its messages stay queued): waiting here would hold the whole manager loop — every restaurant,
     // the reconnections and the heartbeats — for up to a minute.
     const hasBudget = (tenantId: string) => { const entry = this.live.get(tenantId); return Boolean(entry?.connected) && this.recentSends(entry!).length < MAX_PER_MINUTE; };
     const tenantIds = (onlyTenantId ? (this.canSend(onlyTenantId) ? [onlyTenantId] : []) : this.connectedTenantIds()).filter(hasBudget);
     if (tenantIds.length === 0) return { sent: 0, failed: 0 };
-    const batch = await this.prisma.whatsappMessage.findMany({ where: { status: MessageStatus.QUEUED, tenantId: { in: tenantIds }, toPhone: { not: 'redacted' }, OR: [{ nextAttemptAt: null }, { nextAttemptAt: { lte: new Date() } }] }, orderBy: { createdAt: 'asc' }, take: limit });
+    const due: Prisma.WhatsappMessageWhereInput = { status: MessageStatus.QUEUED, tenantId: { in: tenantIds }, toPhone: { not: 'redacted' }, OR: [{ nextAttemptAt: null }, { nextAttemptAt: { lte: new Date() } }] };
+    // Mensagens manuais, de pedido e de conversa passam na frente de disparos em massa.
+    const bulk: Prisma.WhatsappMessageWhereInput[] = [{ dedupKey: { startsWith: 'campaign:' } }, { dedupKey: { startsWith: 'birthday:' } }];
+    const urgent = await this.prisma.whatsappMessage.findMany({ where: { AND: [due, { OR: [{ dedupKey: null }, { NOT: { OR: bulk } }] }] }, orderBy: { createdAt: 'asc' }, take: limit });
+    const rest = urgent.length < limit ? await this.prisma.whatsappMessage.findMany({ where: { AND: [due, { OR: bulk }] }, orderBy: { createdAt: 'asc' }, take: limit - urgent.length }) : [];
+    const batch = [...urgent, ...rest];
     let sent = 0; let failed = 0;
     // The conversation shows the same fate as the outbox: a staff message typed in the panel is a chat message from the moment it is queued.
     const linkedChat = (message: { tenantId: string; payload: unknown }) => { const payload = message.payload && typeof message.payload === 'object' ? message.payload as Record<string, unknown> : {}; return typeof payload.chatMessageId === 'string' ? payload.chatMessageId : null; };
@@ -581,7 +628,8 @@ export class WhatsappSessionManager {
       const startedAt = message.requeuedAt ?? message.createdAt;
       if (Date.now() - startedAt.getTime() > MESSAGE_TTL_MS) { await fail(message, 'EXPIRED'); continue; }
       const payload = (message.payload && typeof message.payload === 'object' ? message.payload : {}) as Record<string, unknown>;
-      const freeText = message.template === 'free_text';
+      // Linhas antigas com outro nome de template mas com o texto pronto (ex.: birthday_test) saem como texto livre.
+      const freeText = message.template === 'free_text' || (!autoMessageDef(message.template) && message.template !== ACCOUNT_CODE_TEMPLATE && typeof payload.text === 'string');
       let body: string;
       if (freeText) body = String(payload.text ?? '').trim();
       else if (message.template === ACCOUNT_CODE_TEMPLATE) {
@@ -610,7 +658,7 @@ export class WhatsappSessionManager {
           continue;
         }
         
-        jid = knownJid ?? await entry.transport.resolveJid(normalizedPhone);
+        jid = knownJid ?? await this.addressOf(message.tenantId, entry, message.toPhone);
         if (!jid) { await fail(message, 'NOT_ON_WHATSAPP'); continue; }
         if (!hasBudget(message.tenantId)) continue;
         entry.sentAt.push(Date.now());

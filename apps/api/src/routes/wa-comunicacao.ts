@@ -5,7 +5,7 @@ import { prisma } from '../lib/prisma';
 import { requireAuth, requireTenant } from '../middleware/auth';
 import { moduleDenied, moduleDeniedAny } from '../lib/licensing';
 import { MANAGEMENT_ROLES, requireRoles } from '../lib/permissions';
-import { addDaysToDay, BIRTHDAY_DEFAULT_MESSAGE, BIRTHDAY_VARIABLES, buildReportText, CAMPAIGN_VARIABLES, campaignAudience, defaultBirthdayConfig, deliverReport, digitsOf, dispatchCampaign, nextCampaignRun, renderBirthdayBody, renderCampaignBody, REPORT_KINDS, runBirthdaySends, type BirthdayConfig, type ReportKind } from '../lib/wa-comunicacao';
+import { addDaysToDay, BIRTHDAY_DEFAULT_MESSAGE, BIRTHDAY_VARIABLES, buildReportText, CAMPAIGN_VARIABLES, campaignAudience, companyVars, defaultBirthdayConfig, deliverReport, digitsOf, dispatchCampaign, nextCampaignRun, renderBirthdayBody, renderCampaignBody, REPORT_KINDS, runBirthdaySends, type BirthdayConfig, type ReportKind } from '../lib/wa-comunicacao';
 import { loadSettings, saveSettingsSection, SETTINGS_SECTIONS } from '../lib/settings';
 import { localParts } from '../lib/scheduling';
 import { normalizeSendTimes, PROMO_DEFAULT_TEMPLATE, promotionLinks, promotionMessageVars, promotionOffers, promotionStatus } from '../lib/marketing-promotions';
@@ -304,9 +304,14 @@ waRoutes.post('/reports/send/:kind', async (req, res, next) => {
   try { if (deny(res, req.auth, 'wa-reports')) return;
     const kind = req.params.kind as ReportKind;
     if (!REPORT_KEYS.includes(kind)) return res.status(400).json({ message: 'Unknown report kind' });
-    const queued = await deliverReport(prisma, req.auth!.tenantId!, (req.auth!.unitId as string | null) ?? null, kind, `manual:${Date.now()}`);
+    const slot = `manual:${Date.now()}`;
+    const queued = await deliverReport(prisma, req.auth!.tenantId!, (req.auth!.unitId as string | null) ?? null, kind, slot);
     const delivery = await deliverNow(req.auth!.tenantId!);
-    return res.json({ queued, delivery });
+    // O resultado informado é o das mensagens deste relatório, não o da fila inteira.
+    const rows = await prisma.whatsappMessage.findMany({ where: { tenantId: req.auth!.tenantId!, dedupKey: { startsWith: `rsched:${slot}:` } }, select: { status: true, errorCode: true, error: true } });
+    const failure = rows.find(row => row.status === 'FAILED' || row.error);
+    const report = { sent: rows.filter(row => row.status === 'SENT').length, failed: rows.filter(row => row.status === 'FAILED').length, reason: failure ? describeDeliveryError(failure.errorCode ?? failure.error).message : null };
+    return res.json({ queued, delivery, report });
   } catch (error) { return next(error); }
 });
 
@@ -668,7 +673,7 @@ waRoutes.post('/marketing/preview', async (req, res, next) => {
     const tenantId = req.auth!.tenantId!;
     const settings = await loadSettings(prisma, tenantId);
     const vars: Record<string, string> = {
-      nome: 'Maria Silva', estabelecimento: settings.company.tradeName || settings.company.legalName || 'RM Restaurant', telefone: '11999990000', cidade: 'São Paulo',
+      ...companyVars(settings.company), nome: 'Maria Silva',
       cupom: input.data.coupon, beneficio: input.data.benefit, data: new Date().toLocaleDateString('pt-BR'),
     };
     if (input.data.kind === 'campaign' && input.data.promotionId) {
@@ -750,7 +755,7 @@ const birthdayPreviewHandler = async (req: import('express').Request, res: impor
     const message = (typeof incoming.message === 'string' ? incoming.message : config.message).trim() || BIRTHDAY_DEFAULT_MESSAGE;
     const couponCode = typeof incoming.couponCode === 'string' ? incoming.couponCode : config.couponCode;
     const benefit = typeof incoming.benefit === 'string' ? incoming.benefit : config.benefit;
-    const text = renderBirthdayBody(message, { nome: 'Maria', estabelecimento: settings.company.tradeName || settings.company.legalName || 'RM Restaurant', data: new Date().toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }), telefone: '11999990000', cidade: 'São Paulo', cupom: couponCode, beneficio: benefit });
+    const text = renderBirthdayBody(message, { ...companyVars(settings.company), nome: 'Maria', data: new Date().toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }), cupom: couponCode, beneficio: benefit });
     return res.json({ text });
   } catch (error) { return next(error); }
 };
@@ -776,7 +781,7 @@ waRoutes.post('/birthdays/test', async (req, res, next) => {
     const digits = digitsOf(phone);
     const session = await prisma.whatsappSession.findUnique({ where: { tenantId: req.auth!.tenantId! }, select: { status: true } });
     if (session?.status !== 'CONNECTED' && !whatsappProviderFromEnv()) return res.status(409).json({ message: 'WhatsApp session is not connected' });
-    const text = renderBirthdayBody(config.message.trim() || BIRTHDAY_DEFAULT_MESSAGE, { nome: 'Cliente', estabelecimento: 'RM Restaurant', data: new Date().toLocaleDateString('pt-BR'), telefone: digits, cidade: '', cupom: config.couponCode, beneficio: config.benefit });
+    const text = renderBirthdayBody(config.message.trim() || BIRTHDAY_DEFAULT_MESSAGE, { ...companyVars(settings.company), nome: 'Cliente', data: new Date().toLocaleDateString('pt-BR'), cupom: config.couponCode, beneficio: config.benefit });
     // free_text is the template the outbox actually sends; anything else the delivery marks UNKNOWN_TEMPLATE and the test never leaves.
     await prisma.whatsappMessage.create({ data: { tenantId: req.auth!.tenantId!, toPhone: digits, template: 'free_text', dedupKey: `birthday:test:${digits}:${Date.now()}`, payload: { text, test: true } } });
     const delivery = await deliverNow(req.auth!.tenantId!);

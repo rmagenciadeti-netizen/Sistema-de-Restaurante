@@ -1,6 +1,7 @@
 import { OrderStatus, Prisma } from '@prisma/client';
 import { enqueueProductionPrints } from './print-queue';
 import { ORDER_INCLUDE } from './order-engine-shared';
+import { enqueueOrderNotice } from './whatsapp-order-notice';
 import type { TenantSettingsData } from './settings';
 
 export type ScheduleConfig = TenantSettingsData['scheduling'];
@@ -51,6 +52,8 @@ export async function releaseOrder(tx: Prisma.TransactionClient, orderId: string
   if (claimed.count !== 1) return false;
   const order = await tx.order.findUniqueOrThrow({ where: { id: orderId }, include: ORDER_INCLUDE });
   await enqueueProductionPrints(tx, order, { onlyAutoPrint: true });
+  // Pedido que aguardava confirmação e foi aceito por uma pessoa: o cliente é avisado (liberação automática de agendado não conta).
+  if (order.holdReason && actorUserId) await enqueueOrderNotice(tx, 'order_confirmed', { id: orderId, tenantId });
   await tx.auditLog.create({ data: { tenantId, actorUserId, action: 'ORDER_RELEASED', entityType: 'Order', entityId: orderId, metadata: { scheduledFor: order.scheduledFor?.toISOString() ?? null } } });
   return true;
 }

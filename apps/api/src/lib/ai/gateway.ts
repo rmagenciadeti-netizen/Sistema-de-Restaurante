@@ -6,8 +6,9 @@ import { cached, cacheKey } from './cache';
 import { AGENT_MODULE, limitStatus, recordUsage } from './usage';
 import type { ChatFinish, ChatMessage, ToolCall, ToolSpec } from './chat';
 
-// The single door to the external language model. Every caller (SUPER IA specialists, RM Assistente, WhatsApp bot, migration mapping) goes through it, so consent, the on/off switch,
+// The single door to the language model the RM hosts. Every caller (SUPER IA specialists, RM Assistente, WhatsApp attendant, migration mapping) goes through it, so the on/off switch,
 // persistent limits (company, unit, user, module), the circuit breaker, reuse and consumption metering are enforced in one place and nowhere else.
+// No external-provider consent applies: inference runs on infrastructure the RM controls (see inference-host.ts).
 export type ModelCtx = { tenantId: string; unitId?: string | null; userId?: string | null };
 
 const breaker = { failures: 0, openUntil: 0 };
@@ -25,10 +26,9 @@ export function effectiveLimits(settings: TenantSettingsData) {
 
 export async function modelGate(ctx: ModelCtx, settings: TenantSettingsData, module: string, operation = 'narrative') {
   const provider = currentAiProvider();
-  if (!provider) return { ok: false as const, reason: 'IA generativa não configurada: o administrador da plataforma precisa informar o provedor, o modelo e a chave (RM Painel Admin › Provedor de IA). As análises determinísticas continuam disponíveis.' };
-  if (!settings.ai.externalConsent) return { ok: false as const, reason: 'A empresa ainda não autorizou o envio de dados a um provedor externo de IA (consentimento em Configurações da IA).' };
-  if (!settings.ai.externalEnabled) return { ok: false as const, reason: 'A IA externa está desativada para este estabelecimento.' };
-  if (Date.now() < breaker.openUntil) return { ok: false as const, reason: 'O provedor de IA está temporariamente indisponível (proteção contra falhas repetidas); tente em instantes.' };
+  if (!provider) return { ok: false as const, reason: 'IA generativa não configurada: o administrador da plataforma precisa informar o servidor de inferência e o modelo do RM (RM Painel Admin › Inteligência do RM). As análises determinísticas continuam disponíveis.' };
+  if (!settings.ai.externalEnabled) return { ok: false as const, reason: 'A IA generativa está desativada para este estabelecimento.' };
+  if (Date.now() < breaker.openUntil) return { ok: false as const, reason: 'O modelo de IA está temporariamente indisponível (proteção contra falhas repetidas); tente em instantes.' };
   const status = await limitStatus(ctx.tenantId, ctx.userId ?? '', module, effectiveLimits(settings), ctx.unitId ?? null);
   if (status.blocked) {
     await recordUsage({ tenantId: ctx.tenantId, unitId: ctx.unitId, userId: ctx.userId, module, operation, kind: 'BLOCKED_LIMIT', ok: false, errorCode: status.blocked });
@@ -42,7 +42,7 @@ export async function modelGate(ctx: ModelCtx, settings: TenantSettingsData, mod
 // Read-only twin of modelGate for the pre-call estimate: says whether a model call would be allowed now, without recording anything.
 export async function modelAvailability(ctx: ModelCtx, settings: TenantSettingsData, module: string) {
   const provider = currentAiProvider();
-  const reason = !provider ? 'Provedor de IA não configurado neste ambiente.' : !settings.ai.externalConsent ? 'Sem consentimento da empresa para IA externa.' : !settings.ai.externalEnabled ? 'IA externa desativada.' : Date.now() < breaker.openUntil ? 'Provedor temporariamente indisponível.' : null;
+  const reason = !provider ? 'Modelo de IA do RM não configurado neste ambiente.' : !settings.ai.externalEnabled ? 'IA generativa desativada.' : Date.now() < breaker.openUntil ? 'Modelo temporariamente indisponível.' : null;
   const status = await limitStatus(ctx.tenantId, ctx.userId ?? '', module, effectiveLimits(settings), ctx.unitId ?? null);
   return { available: !reason && !status.blocked, reason: reason ?? (status.blocked ? `Limite diário atingido (${status.blocked}).` : null), limits: status };
 }
@@ -93,7 +93,7 @@ export async function callModel(input: ModelCall): Promise<ModelResult> {
     // No automatic retry: the failed call may already have been billed.
     breakerFailed();
     await recordUsage({ tenantId: input.ctx.tenantId, unitId: input.ctx.unitId, userId: input.ctx.userId, module: input.module, operation: input.operation, kind: 'ERROR', provider: gate.provider.name, ok: false, latencyMs: Date.now() - started, errorCode: 'PROVIDER_FAILED' });
-    return { ok: false, reason: 'O provedor de IA não respondeu agora.', code: 'FAILED' };
+    return { ok: false, reason: 'O modelo de IA não respondeu agora.', code: 'FAILED' };
   }
 }
 
@@ -112,7 +112,7 @@ export async function callChat(input: ChatCall): Promise<ChatResult> {
   const gate = await modelGate(input.ctx, settings, input.module, input.operation);
   if (!gate.ok) return { ok: false, reason: gate.reason, code: 'NOT_AVAILABLE' };
   const provider = gate.provider;
-  if (!provider.chat) return { ok: false, reason: 'O provedor de IA configurado não oferece conversa com ferramentas.', code: 'UNSUPPORTED' };
+  if (!provider.chat) return { ok: false, reason: 'O modelo de IA configurado não oferece conversa com ferramentas.', code: 'UNSUPPORTED' };
   const size = input.system.length + JSON.stringify(input.messages).length;
   if (size > input.maxChars) {
     await recordUsage({ tenantId: input.ctx.tenantId, unitId: input.ctx.unitId, userId: input.ctx.userId, module: input.module, operation: input.operation, kind: 'DENIED', ok: false, errorCode: 'INPUT_TOO_LARGE' });
@@ -130,6 +130,6 @@ export async function callChat(input: ChatCall): Promise<ChatResult> {
   } catch {
     breakerFailed();
     await recordUsage({ tenantId: input.ctx.tenantId, unitId: input.ctx.unitId, userId: input.ctx.userId, module: input.module, operation: input.operation, kind: 'ERROR', provider: provider.name, ok: false, latencyMs: Date.now() - started, errorCode: 'PROVIDER_FAILED' });
-    return { ok: false, reason: 'O provedor de IA não respondeu agora.', code: 'FAILED' };
+    return { ok: false, reason: 'O modelo de IA não respondeu agora.', code: 'FAILED' };
   }
 }
