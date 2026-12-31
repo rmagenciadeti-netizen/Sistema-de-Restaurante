@@ -1354,6 +1354,9 @@
     },
     {
      "label": "Mascote RM Restaurant"
+    },
+    {
+     "label": "Fechar edição do plano"
     }
    ],
    "buttons": [
@@ -1366,19 +1369,25 @@
     "Criar campanha",
     "Salvar conteúdo",
     "Enviar mídia",
+    "Fechar",
+    "Cancelar",
+    "Voltar",
     "Editar",
     "Publicar",
     "Despublicar",
-    "Fechar",
-    "Criar planos iniciais ausentes",
     "Publicar no site",
+    "EDITAR",
+    "Criar planos iniciais ausentes",
     "Enviar",
     "Aprovar",
     "Recusar",
-    "Cancelar",
     "Conciliar",
     "Reprocessar liberação",
-    "Configurar"
+    "Configurar",
+    "save",
+    "Salvando...",
+    "Salvar alterações",
+    "Aguarde..."
    ]
   },
   {
@@ -1908,6 +1917,12 @@
      "label": "Relatório do entregador"
     },
     {
+     "label": "Link do RM Entregador"
+    },
+    {
+     "label": "Localização do entregador"
+    },
+    {
      "label": "Nome"
     },
     {
@@ -1933,7 +1948,11 @@
     "Buscar",
     "Adicionar",
     "Fechar",
+    "Copiar link",
     "Relatório",
+    "Link do entregador",
+    "Localização",
+    "Revogar link",
     "Editar",
     "Excluir",
     "Salvando…",
@@ -4630,6 +4649,12 @@
      "label": "Mascote RM Restaurant"
     },
     {
+     "label": "RM Robô IA"
+    },
+    {
+     "label": "Pergunta ao RM Robô IA"
+    },
+    {
      "label": "Operação de balcão"
     },
     {
@@ -4677,6 +4702,8 @@
     "Desfazer cobrança",
     "SIM — EMITIR DOCUMENTO FISCAL",
     "NÃO — REGISTRAR SEM EMISSÃO FISCAL",
+    "...",
+    "Perguntar",
     "Validando…",
     "Liberar",
     "Enviando…",
