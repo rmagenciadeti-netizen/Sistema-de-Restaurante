@@ -8,6 +8,7 @@ export type SitePageView = {
 export type PlanView = {
   planId: string; key: string; slug: string; name: string; headline?: string | null; description?: string | null; benefits?: string[];
   highlight?: string | null; trialDays?: number; maxUnits?: number | null; maxUsers?: number | null; activationFee: number;
+  setupFee?: number; conditions?: string | null; originalPrice?: number | null; promoPrice?: number | null;
   prices: Record<string, number>; modules: { key: string; name: string; description?: string; category?: string; optional?: boolean }[]; version?: number;
 };
 export type BootstrapView = {

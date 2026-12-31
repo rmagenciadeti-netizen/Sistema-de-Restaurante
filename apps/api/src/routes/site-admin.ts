@@ -194,7 +194,10 @@ siteAdminRoutes.get('/plans/publication', handle(async (_req, res) => {
     const latest = plan.publications[0] ?? null;
     const published = plan.publications.find(item => item.unpublishedAt === null) ?? null;
     const snapshot = published?.snapshot as { modules?: unknown[]; prices?: Record<string, number> } | undefined;
-    const dirty = Boolean(published) && (plan.updatedAt > (published?.publishedAt ?? new Date(0)) || JSON.stringify(snapshot?.prices ?? {}) !== JSON.stringify(Object.fromEntries(plan.prices.map(price => [price.period, Number(price.amount)]))));
+    const snapshotPrices = snapshot?.prices ?? {};
+    const currentPrices = Object.fromEntries(plan.prices.map(price => [price.period, Number(price.amount)]));
+    const pricesDiffer = Object.keys(currentPrices).length !== Object.keys(snapshotPrices).length || Object.entries(currentPrices).some(([period, amount]) => Number(snapshotPrices[period]) !== amount);
+    const dirty = Boolean(published) && (plan.updatedAt.getTime() > (published?.publishedAt ?? new Date(0)).getTime() + 1000 || pricesDiffer);
     return { id: plan.id, key: plan.key, name: plan.name, headline: plan.headline, description: plan.description, status: plan.status, active: plan.active, publishedAt: plan.publishedAt, publishedVersion: published?.version ?? null, latestVersion: latest?.version ?? null, dirty: Boolean(published) && dirty, priceCount: plan.prices.length, moduleCount: plan.modules.length, history: plan.publications.map(item => ({ version: item.version, publishedAt: item.publishedAt, unpublishedAt: item.unpublishedAt })) };
   }) });
 }));

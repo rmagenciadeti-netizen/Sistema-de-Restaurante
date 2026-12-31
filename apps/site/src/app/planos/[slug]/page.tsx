@@ -18,6 +18,10 @@ export default async function PlanDetailPage({ params }: Props) {
   const data = await getPlan(slug);
   if (!data?.plan) notFound();
   const plan = data.plan;
+  const monthly = plan.prices?.MONTHLY ?? 0;
+  const promo = plan.promoPrice && plan.promoPrice > 0 ? plan.promoPrice : null;
+  const shown = promo && promo !== monthly ? promo : monthly;
+  const strike = plan.originalPrice && plan.originalPrice > shown ? plan.originalPrice : promo && promo !== monthly && monthly > promo ? monthly : null;
   return (
     <section className="rm-section">
       <div className="mx-auto grid max-w-6xl gap-10 px-4 sm:px-6 lg:grid-cols-[1.2fr_0.8fr]">
@@ -31,11 +35,14 @@ export default async function PlanDetailPage({ params }: Props) {
         </div>
         <aside className="rm-card h-fit p-6 lg:sticky lg:top-24">
           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#d8b25a]">Investimento</p>
-          <div className="mt-3 flex items-baseline gap-1"><span className="rm-display text-4xl tabular-nums">{money(plan.prices?.MONTHLY ?? 0)}</span><span className="text-sm text-[#a79f91]">/mês</span></div>
+          <div className="mt-3 flex items-baseline gap-2"><span className="rm-display text-4xl tabular-nums">{money(shown)}</span>{strike ? <span className="text-sm text-[#a79f91] line-through">{money(strike)}</span> : null}<span className="text-sm text-[#a79f91]">/mês</span></div>
           {plan.prices?.ANNUAL ? <p className="mt-1 text-sm text-[#a79f91]">ou {money(plan.prices.ANNUAL)}/ano</p> : null}
           <p className="mt-3 text-sm text-[#c9c1b2]">Implantação: <strong className="text-[#f0d58f]">{money(plan.activationFee)}</strong></p>
+          {plan.setupFee ? <p className="mt-1 text-sm text-[#c9c1b2]">Setup: <strong className="text-[#f0d58f]">{money(plan.setupFee)}</strong></p> : null}
           {plan.trialDays ? <p className="mt-1 text-sm text-[#c9c1b2]">{plan.trialDays} dias de teste</p> : null}
           {plan.maxUnits ? <p className="mt-1 text-sm text-[#c9c1b2]">Até {plan.maxUnits} unidades</p> : null}
+          {plan.maxUsers ? <p className="mt-1 text-sm text-[#c9c1b2]">Até {plan.maxUsers} usuários</p> : null}
+          {plan.conditions ? <p className="mt-3 whitespace-pre-line text-xs leading-relaxed text-[#a79f91]">{plan.conditions}</p> : null}
           <Link href={`/checkout/${plan.slug}`} className="rm-btn rm-btn-primary mt-6 w-full">Contratar agora</Link>
           <Link href="/demonstracao" className="rm-btn rm-btn-ghost mt-2 w-full">Falar com especialista</Link>
           <p className="mt-4 text-xs leading-relaxed text-[#8f8779]">Pagamento processado pelo provedor configurado. A conta é liberada somente após a confirmação do pagamento.</p>

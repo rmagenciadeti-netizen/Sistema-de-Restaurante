@@ -15,13 +15,16 @@ function CtaButtons({ primary, secondary }: { primary?: { label: string; href: s
 export function PlanCard({ plan }: { plan: PlanView }) {
   const monthly = plan.prices?.MONTHLY ?? 0;
   const annual = plan.prices?.ANNUAL;
+  const promo = plan.promoPrice && plan.promoPrice > 0 ? plan.promoPrice : null;
+  const shown = promo && promo !== monthly ? promo : monthly;
+  const strike = plan.originalPrice && plan.originalPrice > shown ? plan.originalPrice : promo && promo !== monthly && monthly > promo ? monthly : null;
   return (
     <article className={`rm-card relative flex flex-col p-6 ${plan.highlight ? "ring-1 ring-[#d8b25a]/55" : ""}`}>
-      {plan.highlight && <span className="absolute -top-3 left-6 rounded-full bg-[#d8b25a] px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-black">Mais escolhido</span>}
+      {plan.highlight && <span className="absolute -top-3 left-6 rounded-full bg-[#d8b25a] px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-black">{plan.highlight}</span>}
       <h3 className="rm-display text-2xl">{plan.name}</h3>
       <p className="mt-2 min-h-[44px] text-sm leading-relaxed text-[#a79f91]">{plan.headline || plan.description}</p>
       <div className="mt-5 border-t border-white/10 pt-5">
-        <div className="flex items-baseline gap-1"><span className="rm-display text-4xl tabular-nums">{money(monthly)}</span><span className="text-sm text-[#a79f91]">/mês</span></div>
+        <div className="flex items-baseline gap-2"><span className="rm-display text-4xl tabular-nums">{money(shown)}</span>{strike ? <span className="text-sm text-[#a79f91] line-through">{money(strike)}</span> : null}<span className="text-sm text-[#a79f91]">/mês</span></div>
         {annual ? <p className="mt-1 text-xs text-[#a79f91]">ou {money(annual)}/ano</p> : null}
         <p className="mt-2 text-xs text-[#c9c1b2]">Implantação: <strong className="font-semibold text-[#f0d58f]">{money(plan.activationFee)}</strong>{plan.trialDays ? ` · ${plan.trialDays} dias de teste` : ""}</p>
       </div>

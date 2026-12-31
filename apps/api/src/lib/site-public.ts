@@ -9,7 +9,7 @@ const json = (value: unknown) => JSON.parse(JSON.stringify(value)) as Prisma.Inp
 export type PlanSnapshot = {
   planId: string; key: string; slug: string; name: string; headline: string | null; description: string | null;
   benefits: string[]; highlight: string | null; displayOrder: number; trialDays: number; maxUnits: number | null; maxUsers: number | null;
-  activationFee: number; setupFee: number; conditions: string | null;
+  activationFee: number; setupFee: number; conditions: string | null; originalPrice: number | null; promoPrice: number | null;
   prices: Record<string, number>;
   modules: { key: string; name: string; description: string; category: string; optional: boolean; priceOverride: number | null; standalone: boolean; dependsOn: string[] }[];
 };
@@ -114,7 +114,8 @@ export function planSnapshotOf(plan: SaaSPlan & { prices: PlanPrice[]; modules: 
   return {
     planId: plan.id, key: plan.key, slug: plan.publicSlug ?? plan.key, name: plan.name, headline: plan.headline, description: plan.description,
     benefits: plan.benefits, highlight: plan.highlight, displayOrder: plan.displayOrder, trialDays: plan.trialDays, maxUnits: plan.maxUnits, maxUsers: plan.maxUsers,
-    activationFee: money(plan.activationFee), setupFee: money(plan.setupFee), conditions: plan.conditions, prices,
+    activationFee: money(plan.activationFee), setupFee: money(plan.setupFee), conditions: plan.conditions,
+    originalPrice: plan.originalPrice === null ? null : money(plan.originalPrice), promoPrice: plan.promoPrice === null ? null : money(plan.promoPrice), prices,
     modules: [...plan.modules].sort((a, b) => (a.moduleKey < b.moduleKey ? -1 : a.moduleKey > b.moduleKey ? 1 : 0)).map(item => {
       const info = moduleInfo.get(item.moduleKey);
       return { key: item.moduleKey, name: info?.name ?? item.moduleKey, description: info?.description ?? '', category: info?.category ?? 'Geral', optional: item.optional, priceOverride: item.priceOverride === null ? null : money(item.priceOverride), standalone: info?.standalone ?? true, dependsOn: info?.dependsOn ?? [] };
