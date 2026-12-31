@@ -64,7 +64,7 @@ export function orderNoticeVars(order: NoticeOrder, settings: Pick<TenantSetting
 // have to have written first or ever: the order is the relationship. Read from the database so every step says the same, current things (final total, address, courier).
 // Never sent: for orders that came from a marketplace (it notifies its own customers), nor for orders typed in by staff when the PDV switch "Avisar cliente por WhatsApp" is off.
 // The restaurant's own switches (all messages, each message, customers who asked to stop) are applied by enqueueAutoMessage.
-export async function enqueueOrderNotice(db: Db, key: OrderNoticeKey, ref: { id: string; tenantId: string }): Promise<boolean> {
+export async function enqueueOrderNotice(db: Db, key: OrderNoticeKey, ref: { id: string; tenantId: string }, options: { notifyCustomer?: boolean } = {}): Promise<boolean> {
   if (!(await tenantAllowsModule(db, ref.tenantId, 'wa-order-notices'))) return false;
   const order = await db.order.findFirst({
     where: { id: ref.id, tenantId: ref.tenantId },
@@ -85,6 +85,8 @@ export async function enqueueOrderNotice(db: Db, key: OrderNoticeKey, ref: { id:
     const text = `🔔 *Novo pedido ${orderLabel(order)}*\nCliente: ${order.customer.name} (${order.customer.phone})${vars.modalidade}\n\n${vars.itens}\n\n*Total:* ${vars.total}`;
     await db.whatsappMessage.createMany({ data: [{ tenantId: order.tenantId, orderId: order.id, toPhone: alertPhone, template: 'free_text', dedupKey: `order:${order.id}:alert`, payload: { text } }], skipDuplicates: true });
   }
+  // Quem já foi respondido na própria conversa não recebe o aviso repetido; o estabelecimento continua sendo avisado acima.
+  if (options.notifyCustomer === false) return false;
   if (order.createdByUserId && !settings.pdv.whatsappNotify) return false;
   // Cada etapa de um pedido é avisada uma única vez.
   return enqueueAutoMessage(db, { tenantId: order.tenantId, key, phone: order.customer.phone, orderId: order.id, dedupKey: `order:${order.id}:${key}`, vars });

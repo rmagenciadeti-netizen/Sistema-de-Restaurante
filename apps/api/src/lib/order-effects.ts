@@ -32,6 +32,7 @@ export async function applyStatusSideEffects(tx: Prisma.TransactionClient, order
   if (status === OrderStatus.CANCELLED) {
     const job = await tx.deliveryJob.findFirst({ where: { orderId: order.id, tenantId: order.tenantId }, select: { courierPhone: true, address: true } });
     if (job?.courierPhone) await notifyCourierDispatch(order, job.courierPhone, job.address, 'CANCELLED', tx);
+    await tx.deliveryJob.updateMany({ where: { orderId: order.id, tenantId: order.tenantId, status: { not: 'DELIVERED' } }, data: { status: 'CANCELLED' } });
     if (order.customerId) await reverseForOrder(tx, { id: order.id, tenantId: order.tenantId, customerId: order.customerId });
     if (actorUserId !== undefined) {
       await reverseOrderInventory(tx, order, actorUserId);

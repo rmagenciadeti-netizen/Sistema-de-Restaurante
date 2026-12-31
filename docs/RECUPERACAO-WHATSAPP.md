@@ -37,6 +37,16 @@ Comprovação apenas local (testes automatizados com PostgreSQL). Nenhum envio r
 5. Enviar o teste de aniversário e um relatório para um número autorizado.
 6. Conferir o bloco Monitoramento: sem alertas e sem falhas.
 
+## Conversa real de 30/12/2026 (atendente local)
+
+Regressão em `whatsapp-real-conversation.integration.test.ts`.
+
+- Sabores e tamanhos diferentes viram itens separados; vários comandos na mesma frase são todos executados; consulta do carrinho por linguagem natural; pedido de ajuda chama uma pessoa.
+- Cancelamento: entregue não cancela; saiu para entrega só com a gerência e motivo; a maquininha não cancela pedido que já saiu.
+- A origem do cancelamento do pedido #4 em produção está no histórico (AuditLog, ações `ORDER_STATUS_CHANGED` e `ORDER_CANCELLED_BY_MARKETPLACE`); não havia rotina automática de cancelamento no código.
+- Caminho com IA: apenas instruções novas no prompt, sem homologação com modelo real.
+- Não reproduzido: bloqueio por pedido mínimo (R$ 25 com mínimo de R$ 20 é aceito no teste).
+
 ## Configuração necessária
 Em WhatsApp, informar o número que recebe o aviso de novo pedido.
 

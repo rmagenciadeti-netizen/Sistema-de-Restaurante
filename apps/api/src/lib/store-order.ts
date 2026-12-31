@@ -119,7 +119,7 @@ export async function placeStoreOrder(db: PrismaClient, input: StoreOrderInput) 
           metadata: { fulfillment: input.fulfillment, address: input.address ?? null, notes: input.notes ?? null, document, payment: method ? { name: method.name, equivalent: method.equivalent, changeFor: input.changeFor ?? null } : null, autoAccept: settings.store.autoAccept, held: holdForConfirmation, adultConfirmed: settings.store.minorControl ? input.adultConfirmed === true : null, ...(origin.label ? { origin: origin.label } : {}), ...(origin.unmappedNeighborhood ? { unmappedNeighborhood: origin.unmappedNeighborhood, deliveryFeeRule: 'FREE_UNMAPPED' } : {}) },
         },
       });
-      if (origin.notifyCustomer !== false) await enqueueOrderNotice(tx, 'order_received', created);
+      await enqueueOrderNotice(tx, 'order_received', created, { notifyCustomer: origin.notifyCustomer !== false });
       return { ...created, total, deliveryFee, autoAccept: settings.store.autoAccept, duplicate: false as const };
     });
   } catch (error) {

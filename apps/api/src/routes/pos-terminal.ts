@@ -153,13 +153,15 @@ posTerminalRoutes.post('/orders/:id/cancel', requireRoles(...MANAGEMENT_ROLES), 
   try {
     const { tenantId, unitId, userId } = req.auth!;
     const result = await serializable(prisma, async tx => {
-      const order = await tx.order.findFirst({ where: { id: req.params.id, tenantId: tenantId!, ...(unitId ? { unitId } : {}) }, include: { customer: true } });
+      const order = await tx.order.findFirst({ where: { id: req.params.id, tenantId: tenantId!, ...(unitId ? { unitId } : {}) }, include: { customer: true, deliveryJob: { select: { status: true } } } });
       if (!order) return { status: 404 as const, message: 'Pedido não encontrado.' };
+      if (order.deliveryJob?.status === 'PICKED_UP' || order.deliveryJob?.status === 'DELIVERED') return { status: 409 as const, message: 'O pedido já saiu para entrega e não pode ser cancelado pela maquininha.' };
       if (order.status === OrderStatus.CANCELLED) return { status: 200 as const, order, duplicate: true };
       if (order.status === OrderStatus.COMPLETED) return { status: 409 as const, message: 'Pedidos finalizados devem usar devolução de estoque.' };
       if (await tx.payment.count({ where: { tenantId: order.tenantId, orderId: order.id, status: 'CONFIRMED' } }) > 0) return { status: 409 as const, message: 'Estorne os pagamentos confirmados antes de cancelar.' };
       const updated = await tx.order.update({ where: { id: order.id }, data: { status: OrderStatus.CANCELLED } });
       await applyStatusSideEffects(tx, order, OrderStatus.CANCELLED, userId);
+      await tx.auditLog.create({ data: { tenantId: order.tenantId, actorUserId: userId, action: 'ORDER_STATUS_CHANGED', entityType: 'Order', entityId: order.id, metadata: { status: 'CANCELLED', origin: 'POS_TERMINAL' } } });
       return { status: 200 as const, order: updated, duplicate: false };
     });
     if (result.status !== 200) return res.status(result.status).json({ message: result.message });
