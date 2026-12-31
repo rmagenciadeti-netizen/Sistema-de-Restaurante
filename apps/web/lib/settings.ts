@@ -19,7 +19,7 @@ export type TenantSettings = {
   orders: { resetCounterDaily: boolean };
   appearance: { mode: 'LIGHT' | 'DARK' | 'AUTO'; primary: 'GOLD' | 'BLUE' | 'GREEN' | 'RED' | 'YELLOW' | 'PURPLE' | 'ORANGE'; sidebar: 'BLACK' | 'WHITE' | 'GRAY' | 'GRAPHITE' | 'NAVY' | 'FOREST'; allowUserOverride: boolean };
   menuLayout: { hidden: string[] };
-  whatsapp: { botEnabled: boolean; autoMessagesEnabled: boolean; greetingCooldownHours: number; handoffMinutes: number; replyOutsideHours: boolean; aiFallback: boolean; replyDelaySeconds: number; humanizeTyping: boolean; menuFooter: string; agent: WhatsappAgentSettings };
+  whatsapp: { botEnabled: boolean; autoMessagesEnabled: boolean; greetingCooldownHours: number; handoffMinutes: number; replyOutsideHours: boolean; aiFallback: boolean; replyDelaySeconds: number; humanizeTyping: boolean; menuFooter: string; orderAlertPhone: string; agent: WhatsappAgentSettings };
   orderStatuses: { items: { key: string; title: string; active: boolean }[] };
 };
 export type SettingsSectionName = keyof TenantSettings;

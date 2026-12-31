@@ -470,10 +470,10 @@ export async function buildReportText(db: PrismaClient, tenantId: string, unitId
 
 // Delivers one report kind to every active recipient allowed to receive it. Used by the schedule runner below and
 // by the cash-close hook. The slot (schedule+day, or cash-close id) keeps the dedup key unique per run.
-export async function deliverReport(db: PrismaClient, tenantId: string, unitId: string | null, kind: ReportKind, slot: string) {
+export async function deliverReport(db: PrismaClient, tenantId: string, unitId: string | null, kind: ReportKind, slot: string, recipientIds?: string[]) {
   const [settings, recipients] = await Promise.all([
     loadSettings(db, tenantId),
-    db.reportRecipient.findMany({ where: { tenantId, active: true, reports: { has: kind } } }),
+    db.reportRecipient.findMany({ where: { tenantId, active: true, reports: { has: kind }, ...(recipientIds?.length ? { id: { in: recipientIds } } : {}) } }),
   ]);
   let queued = 0;
   for (const recipient of recipients) {
@@ -530,7 +530,7 @@ export async function runReportSchedules(db: PrismaClient, now = new Date(), ten
       const alreadyRan = schedule.lastRunAt ? scheduleSlotFor(schedule.kind, schedule.timeOfDay, schedule.lastRunAt, timeZone)?.slot === due.slot : false;
       if (alreadyRan) continue;
       const slot = `${schedule.id}:${due.slot}`;
-      const queued = await deliverReport(db, schedule.tenantId, schedule.unitId, schedule.kind as ReportKind, slot);
+      const queued = await deliverReport(db, schedule.tenantId, schedule.unitId, schedule.kind as ReportKind, slot, schedule.recipientIds);
       sent += queued;
       await db.reportSchedule.update({ where: { id: schedule.id }, data: { lastRunAt: now, lastResult: `${queued} mensagem(ns) na fila` } });
     } catch (error) { console.error('report schedule error', schedule.tenantId, schedule.id, error instanceof Error ? error.message : error); }
@@ -543,22 +543,27 @@ export async function runReportSchedules(db: PrismaClient, now = new Date(), ten
 export async function notifyCourierDispatch(order: {
   tenantId: string; id: string; code?: string | null; total: Prisma.Decimal | number | string | null; deliveryJob?: { address?: string | null; courierName?: string | null } | null;
   customer?: { name: string | null; phone: string | null } | null;
-}, courierPhone: string | null | undefined, customerAddress: string | null | undefined) {
+}, courierPhone: string | null | undefined, customerAddress: string | null | undefined, event: 'ASSIGNED' | 'REMOVED' | 'CANCELLED' = 'ASSIGNED', db: Db = prisma) {
   const digits = courierPhone ? digitsOf(courierPhone) : '';
   if (digits.length < 10) return false;
   try {
-    if (!(await tenantAllowsModule(prisma, order.tenantId, 'wa-order-notices'))) return false;
-    const settings = await loadSettings(prisma, order.tenantId);
+    if (!(await tenantAllowsModule(db, order.tenantId, 'wa-order-notices'))) return false;
+    const settings = await loadSettings(db, order.tenantId);
     if (!settings.whatsapp.autoMessagesEnabled) return false;
     const total = brl(order.total ?? 0);
     const label = order.code ? `#${order.code}` : `#${order.id.slice(0, 8)}`;
     const customer = order.customer?.name?.trim() || 'cliente';
     const address = (customerAddress || order.deliveryJob?.address || '').trim();
-    const text = `🛵 *Nova entrega* ${label}\n\nCliente: ${customer}\nEndereço: ${address || 'verificar no painel'}\nValor: ${total}\n\nBom trabalho!`;
-    await prisma.whatsappMessage.create({ data: { tenantId: order.tenantId, toPhone: courierPhone as string, template: 'free_text', dedupKey: `courier:${order.id}`, payload: { text } } });
+    const text = event === 'CANCELLED' ? `❌ *Entrega cancelada* ${label}\n\nNão é preciso sair para este pedido.`
+      : event === 'REMOVED' ? `ℹ️ A entrega ${label} foi passada para outro entregador.`
+      : `🛵 *Nova entrega* ${label}\n\nCliente: ${customer}\nEndereço: ${address || 'verificar no painel'}\nValor: ${total}\n\nBom trabalho!`;
+    // Uma vez por pedido, entregador e evento. Quem volta a receber a mesma entrega é avisado de novo.
+    const key = `courier:${order.id}:${digits}`;
+    if (event !== 'ASSIGNED' && !(await db.whatsappMessage.findFirst({ where: { tenantId: order.tenantId, dedupKey: key }, select: { id: true } }))) return false;
+    if (event === 'REMOVED') await db.whatsappMessage.updateMany({ where: { tenantId: order.tenantId, dedupKey: key }, data: { dedupKey: null } });
+    await db.whatsappMessage.createMany({ data: [{ tenantId: order.tenantId, orderId: order.id, toPhone: courierPhone as string, template: 'free_text', dedupKey: event === 'ASSIGNED' ? key : event === 'CANCELLED' ? `${key}:cancelled` : null, payload: { text } }], skipDuplicates: true });
     return true;
   } catch (error) {
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') return true; // already notified for this order
     console.error('courier notify failed', order.tenantId, order.id, error instanceof Error ? error.message : error);
     return false;
   }

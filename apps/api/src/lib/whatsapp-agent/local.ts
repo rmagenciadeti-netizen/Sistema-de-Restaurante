@@ -405,6 +405,13 @@ function groupQuestion(product: MenuProduct, group: MenuGroup, already: string[]
       const own = terms.length > 0 && (counted ? !/^(com|sem)$/.test(connector) : !/^(com|sem|de)$/.test(connector)) && (counted || list.some(namesProduct));
       if (parts.length === 0 || own) parts.push(part); else if (terms.length > 0 || /\b(com|sem)\b/.test(part)) parts[parts.length - 1] += ` ${part}`;
     }
+    // "Dois pastéis de queijo e três de carne": o trecho sem produto ("três de carne") herda o produto do trecho anterior.
+    for (let index = 1; index < parts.length; index += 1) {
+      const list = parts[index].split(' ');
+      if (list[1] !== 'de' || !(/^\d{1,3}$/.test(list[0]) || isNumberWord(list[0])) || pickAmbiguous(rankMenu(products, termsOf(list))).length > 0) continue;
+      const base = termsOf(parts[index - 1].split(/\s+de\s+/)[0].split(' '));
+      if (base.length) parts[index] = `${list[0]} ${base.join(' ')} ${list.slice(1).join(' ')}`;
+    }
     const known = parts.filter(part => pickAmbiguous(rankMenu(products, termsOf(part.split(' ')))).length > 0);
     return known.length > 0 && parts.every(part => termsOf(part.split(' ')).length > 0) ? parts.slice(0, 10) : [];
   }
@@ -592,14 +599,20 @@ function groupQuestion(product: MenuProduct, group: MenuGroup, already: string[]
       const group = product?.groups.find(item => item.id === state.groupId);
       if (!product || !group) { clearLocal(); return 'again'; }
       // "Um de cada" answering "Qual sabor?": one line of the item for every available option of the group.
-      if (/\bde cada\b/.test(flat) && group.max === 1 && group.options.length >= 2) {
+      // "Dois de queijo e três de carne": cada trecho traz a própria quantidade e o próprio sabor, e vira uma linha do carrinho.
+      const portions = group.max === 1 ? raw.split(/[,;+\n]|\s+e\s+|\s+mais\s+/i).map(piece => {
+        const list = canonicalWords(piece); const found = pickOptions(group, list, list.join(' '), false);
+        return { quantity: quantityIn(list), option: found.length === 1 ? found[0] : null };
+      }).filter((portion): portion is { quantity: number; option: MenuGroup['options'][number] } => Boolean(portion.quantity && portion.option)) : [];
+      const each = /\bde cada\b/.test(flat) && group.max === 1 && group.options.length >= 2;
+      if (each || portions.length >= 2) {
         const otherGroups = state.optionIds.filter(id => !group.options.some(option => option.id === id));
-        const quantity = Math.max(1, Math.min(99, state.quantity ?? 1));
+        const same = Math.max(1, Math.min(99, state.quantity ?? 1));
         const weightKg = state.weightKg; const swapLineId = state.swapLineId; const remove = state.remove;
-        const options = group.options.slice(0, 12);
-        const labels = options.map(option => describeChoice(product, [...otherGroups, option.id], quantity, weightKg));
+        const lines = each ? group.options.slice(0, 12).map(option => ({ option, quantity: same })) : portions.map(portion => ({ option: portion.option, quantity: Math.min(99, portion.quantity) }));
+        const labels = lines.map(line => describeChoice(product, [...otherGroups, line.option.id], line.quantity, weightKg));
         let failed: string | null = null;
-        for (const option of options) {
+        for (const { option, quantity } of lines) {
           const added = await invoke('update_order_draft', { addItems: [{ productId: product.id, quantity, ...(weightKg ? { weightKg } : {}), optionIds: [...new Set([...otherGroups, option.id])], ...(remove.length ? { removeIngredients: remove } : {}) }] });
           if (!added.ok) { failed = added.error?.message ?? 'tente de novo.'; break; }
         }
@@ -610,6 +623,9 @@ function groupQuestion(product: MenuProduct, group: MenuGroup, already: string[]
       }
       const picked = pickOptions(group, words.filter(word => !HALF_OPTION_STOP.has(word)), flat);
       if (picked.length) {
+        // "Quero três pastéis de carne" respondendo "Qual sabor?": a quantidade dita agora vale. Um número sozinho continua sendo a opção da lista.
+        const said = ordinalIndex(flat) === null && !HALF_SIGNAL.test(flat) ? quantityIn(words) : null;
+        if (said) state.quantity = Math.min(99, said);
         const before = state.optionIds.filter(id => group.options.some(option => option.id === id));
         const merged = [...new Set([...before, ...picked.map(option => option.id)])];
         if (merged.length > group.max) return finish('local_order', `Em ${group.name.toLowerCase()} de ${product.name} dá para escolher no máximo ${group.max} opção(ões). ${groupQuestion(product, group, before)}`);

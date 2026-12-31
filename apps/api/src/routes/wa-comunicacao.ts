@@ -304,9 +304,14 @@ waRoutes.post('/reports/send/:kind', async (req, res, next) => {
   try { if (deny(res, req.auth, 'wa-reports')) return;
     const kind = req.params.kind as ReportKind;
     if (!REPORT_KEYS.includes(kind)) return res.status(400).json({ message: 'Unknown report kind' });
-    const queued = await deliverReport(prisma, req.auth!.tenantId!, (req.auth!.unitId as string | null) ?? null, kind, `manual:${Date.now()}`);
+    const slot = `manual:${Date.now()}`;
+    const queued = await deliverReport(prisma, req.auth!.tenantId!, (req.auth!.unitId as string | null) ?? null, kind, slot);
     const delivery = await deliverNow(req.auth!.tenantId!);
-    return res.json({ queued, delivery });
+    // O resultado informado é o das mensagens deste relatório, não o da fila inteira.
+    const rows = await prisma.whatsappMessage.findMany({ where: { tenantId: req.auth!.tenantId!, dedupKey: { startsWith: `rsched:${slot}:` } }, select: { status: true, errorCode: true, error: true } });
+    const failure = rows.find(row => row.status === 'FAILED' || row.error);
+    const report = { sent: rows.filter(row => row.status === 'SENT').length, failed: rows.filter(row => row.status === 'FAILED').length, reason: failure ? describeDeliveryError(failure.errorCode ?? failure.error).message : null };
+    return res.json({ queued, delivery, report });
   } catch (error) { return next(error); }
 });
 

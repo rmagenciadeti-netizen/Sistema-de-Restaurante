@@ -12,7 +12,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { UserRole } from '@prisma/client';
 import { authRoutes } from './routes/auth';
 import { prisma } from './lib/prisma';
-import { WhatsappSessionManager, runsInApi, setActiveWhatsappManager } from './lib/whatsapp-sessions';
+import { WhatsappSessionManager, getActiveWhatsappManager, runsInApi, setActiveWhatsappManager } from './lib/whatsapp-sessions';
 import { readWorkerHealth } from './lib/worker-health';
 import { installProcessGuard, processGuardCounts } from './lib/process-guard';
 import { readiness } from './lib/readiness';
@@ -248,6 +248,11 @@ app.use('/api/v1/production', productionRoutes);
 app.use('/api/v1/orders', orderRoutes);
 app.use('/api/v1/pos-terminal', posTerminalRoutes);
 app.use('/api/v1/inventory', inventoryRoutes);
+// Toda alteração concluída (status do pedido, resposta no painel, entrega, disparo) acorda a fila do WhatsApp, já com a transação gravada.
+app.use('/api/v1', (req, res, next) => {
+  if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS') res.on('finish', () => { if (res.statusCode < 400) getActiveWhatsappManager()?.wake(); });
+  next();
+});
 app.use('/api/v1/cash', cashRoutes);
 app.use('/api/v1/delivery', deliveryRoutes);
 app.use('/api/v1/whatsapp', whatsappRoutes);

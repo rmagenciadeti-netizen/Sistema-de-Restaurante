@@ -1,7 +1,7 @@
 export type DeliveryErrorCode =
   | 'DISCONNECTED' | 'TIMEOUT' | 'INVALID_NUMBER' | 'RATE_LIMIT' | 'AUTH' | 'REJECTED'
   | 'EXPIRED' | 'OPT_OUT' | 'DISABLED' | 'EMPTY_MESSAGE' | 'UNKNOWN_TEMPLATE' | 'UNKNOWN'
-  | 'TEMPLATE_NOT_CONFIGURED' | 'PHONE_NORMALIZATION_FAILED';
+  | 'TEMPLATE_NOT_CONFIGURED' | 'PHONE_NORMALIZATION_FAILED' | 'BAD_REQUEST' | 'OUTSIDE_WINDOW';
 
 export type DeliveryErrorInfo = { code: DeliveryErrorCode; message: string; guidance: string; recoverable: boolean };
 
@@ -19,6 +19,8 @@ const DEFINITIONS: Record<DeliveryErrorCode, { message: string; guidance: string
   UNKNOWN_TEMPLATE: { message: 'O tipo da mensagem não foi reconhecido pelo sistema.', guidance: 'Crie a mensagem novamente ou atualize o sistema.', recoverable: false },
   TEMPLATE_NOT_CONFIGURED: { message: 'O template WhatsApp necessário não está configurado no provedor.', guidance: 'Configure o template no Meta Business Manager e adicione a chave no WHATSAPP_TEMPLATES.', recoverable: false },
   PHONE_NORMALIZATION_FAILED: { message: 'O número do destinatário não pôde ser normalizado para o formato WhatsApp.', guidance: 'Verifique se o telefone tem DDD válido (ex.: 11 99999-9999) e tente novamente.', recoverable: false },
+  BAD_REQUEST: { message: 'O WhatsApp rejeitou a requisição (bad-request) ao consultar o número ou enviar a mensagem.', guidance: 'Confira o DDD e o número do destinatário. Se o número estiver certo, reconecte em WhatsApp → Conexão e reenvie.', recoverable: true },
+  OUTSIDE_WINDOW: { message: 'A API oficial só aceita mensagem livre até 24 horas depois da última mensagem do cliente.', guidance: 'Para iniciar a conversa, use um template aprovado pela Meta.', recoverable: false },
   UNKNOWN: { message: 'A causa do erro não foi identificada.', guidance: 'Tente novamente pela área NÃO ENVIADAS. Se o erro continuar, confira a conexão do WhatsApp.', recoverable: true },
 };
 
@@ -40,6 +42,12 @@ export function classifyDeliveryError(raw: string | null | undefined): DeliveryE
   if (/UNKNOWN_TEMPLATE/i.test(text)) return 'UNKNOWN_TEMPLATE';
   if (/NO (WHATSAPP )?TEMPLATE|TEMPLATE_NOT_CONFIGURED|TEMPLATE NOT (FOUND|CONFIGURED|DEFINED|EXISTS)|TEMPLATE_MISSING/i.test(text)) return 'TEMPLATE_NOT_CONFIGURED';
   
+  // Códigos da biblioteca/API que chegam com hífen ou número e antes caíam em UNKNOWN.
+  if (/\b131047\b|RE-?ENGAGEMENT/i.test(text)) return 'OUTSIDE_WINDOW';
+  if (/BAD-REQUEST/i.test(text)) return 'BAD_REQUEST';
+  if (/RATE-OVERLIMIT/i.test(text)) return 'RATE_LIMIT';
+  if (/NOT-AUTHORIZED/i.test(text)) return 'AUTH';
+
   // Phone normalization failures
   if (/INVALID.{0,16}(NUMBER|PHONE|JID|RECIPIENT)|NUMBER.{0,16}INVALID|NOT ON WHATSAPP|NOT REGISTERED|NO ACCOUNT|EXISTS.{0,3}FALSE|BAD NUMBER|WRONG NUMBER|PHONE.?NUMBER/i.test(text)) return 'INVALID_NUMBER';
   if (/PHONE NORMALIZ|NORMALIZA.*PHONE|TOWHATSAPPDIGITS|DIGITSOF.*FAIL/i.test(text)) return 'PHONE_NORMALIZATION_FAILED';
@@ -70,5 +78,5 @@ export function isRecoverableMessage(message: { errorCode?: string | null; error
 
 // Whether the message still deserves an automatic retry after this failed attempt.
 export function automaticRetryAllowed(code: DeliveryErrorCode): boolean {
-  return code !== 'OPT_OUT' && code !== 'DISABLED' && code !== 'EMPTY_MESSAGE' && code !== 'UNKNOWN_TEMPLATE' && code !== 'INVALID_NUMBER' && code !== 'AUTH' && code !== 'REJECTED' && code !== 'TEMPLATE_NOT_CONFIGURED' && code !== 'PHONE_NORMALIZATION_FAILED';
+  return code !== 'OPT_OUT' && code !== 'DISABLED' && code !== 'EMPTY_MESSAGE' && code !== 'UNKNOWN_TEMPLATE' && code !== 'INVALID_NUMBER' && code !== 'AUTH' && code !== 'REJECTED' && code !== 'TEMPLATE_NOT_CONFIGURED' && code !== 'PHONE_NORMALIZATION_FAILED' && code !== 'OUTSIDE_WINDOW';
 }
