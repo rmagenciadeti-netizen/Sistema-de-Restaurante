@@ -1,0 +1,3 @@
+production:
+  branch: main
+  require_pr: false
