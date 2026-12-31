@@ -12,7 +12,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { UserRole } from '@prisma/client';
 import { authRoutes } from './routes/auth';
 import { prisma } from './lib/prisma';
-import { WhatsappSessionManager, getActiveWhatsappManager, runsInApi, setActiveWhatsappManager } from './lib/whatsapp-sessions';
+import { WhatsappSessionManager, runsInApi, setActiveWhatsappManager } from './lib/whatsapp-sessions';
 import { readWorkerHealth } from './lib/worker-health';
 import { installProcessGuard, processGuardCounts } from './lib/process-guard';
 import { readiness } from './lib/readiness';
@@ -39,6 +39,8 @@ import { contractRoutes } from './routes/contracts';
 import { publicContractRoutes } from './routes/public-contracts';
 import { planRoutes } from './routes/plans';
 import { commercialRoutes } from './routes/commercial';
+import { siteRoutes } from './routes/site';
+import { siteAdminRoutes } from './routes/site-admin';
 import { intelligenceRoutes } from './routes/intelligence';
 import { profitRoutes } from './routes/profit';
 import { pricingRoutes } from './routes/pricing';
@@ -125,13 +127,13 @@ app.use(cors({
   origin: (origin, callback) => { if (!origin || originAllowed(origin)) return callback(null, true); return callback(new OriginNotAllowedError()); },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'X-Unit-Id', 'X-CSRF-Token', 'X-API-Key', 'X-Request-Id'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Unit-Id', 'X-CSRF-Token', 'X-API-Key', 'X-Request-Id', 'Idempotency-Key', 'X-Checkout-Token', 'Asaas-Access-Token'],
   maxAge: 600,
 }));
 const productImagePath = new RegExp(`^/store/[^/]+/(?:products/[^/]+/image|image/(?:${STORE_IMAGE_KINDS.join('|')}))$`);
 const limiterMessage = { message: 'Too many requests. Try again later.' };
 const printAgentPaths = '/print-agent';
-const machinePaths = ['/print-agent', '/public', '/inbound', '/payments/webhook', '/open'];
+const machinePaths = ['/print-agent', '/public', '/inbound', '/payments/webhook', '/open', '/site', '/site-admin'];
 // The print agent polls continuously from the restaurant network, so it has its own budget instead of the shared API one.
 // The browser reaches the API through the Next proxy, so every user shares one IP: signed-in staff are limited per user (a screen makes several calls and
 // the order monitor polls), while callers without a valid session keep the strict per-IP budget.
@@ -248,11 +250,6 @@ app.use('/api/v1/production', productionRoutes);
 app.use('/api/v1/orders', orderRoutes);
 app.use('/api/v1/pos-terminal', posTerminalRoutes);
 app.use('/api/v1/inventory', inventoryRoutes);
-// Toda alteração concluída (status do pedido, resposta no painel, entrega, disparo) acorda a fila do WhatsApp, já com a transação gravada.
-app.use('/api/v1', (req, res, next) => {
-  if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS') res.on('finish', () => { if (res.statusCode < 400) getActiveWhatsappManager()?.wake(); });
-  next();
-});
 app.use('/api/v1/cash', cashRoutes);
 app.use('/api/v1/delivery', deliveryRoutes);
 app.use('/api/v1/whatsapp', whatsappRoutes);
@@ -310,6 +307,8 @@ app.use('/api/v1/financial-categories', financialCategoryRoutes);
 app.use('/api/v1/cover-events', coverEventRoutes);
 app.use('/api/v1/tax-rules', taxRuleRoutes);
 app.use('/api/v1/inbound', inboundRoutes);
+app.use('/api/v1/site', siteRoutes);
+app.use('/api/v1/site-admin', siteAdminRoutes);
 app.use((_req, res) => res.status(404).json({ message: 'Not found' }));
 app.use((error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
   if (error instanceof OriginNotAllowedError) return res.status(403).json({ message: 'Origin not allowed' });

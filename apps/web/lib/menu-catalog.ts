@@ -1,4 +1,4 @@
-import { canOpen } from './access';
+import { canOpen } from './access.ts';
 import type { AccessSummary } from './types-access';
 
 export type MenuItem = { href: string; label: string; icon: string; masterOnly?: boolean };
@@ -201,6 +201,24 @@ export const menuGroups: MenuGroup[] = [
     { href: '/commercial?tab=billing', label: 'Cobranças e financeiro', icon: '🧾', masterOnly: true },
     { href: '/commercial?tab=reports', label: 'Relatórios comerciais', icon: '📑', masterOnly: true },
     { href: '/commercial?tab=history', label: 'Auditoria comercial', icon: '🛡️', masterOnly: true },
+  ] },
+  { title: 'Gestão Comercial e do Site', icon: '💼', items: [
+    { href: '/commercial-site?tab=overview', label: 'Visão geral comercial', icon: '📈', masterOnly: true },
+    { href: '/commercial-site?tab=site', label: 'Gestão do site', icon: '🌐', masterOnly: true },
+    { href: '/commercial-site?tab=plans', label: 'Planos e publicação', icon: '💎', masterOnly: true },
+    { href: '/commercial-site?tab=modules', label: 'Catálogo de módulos', icon: '🧩', masterOnly: true },
+    { href: '/commercial-site?tab=customers', label: 'Clientes e contratos', icon: '👥', masterOnly: true },
+    { href: '/commercial-site?tab=proposals', label: 'Propostas', icon: '📝', masterOnly: true },
+    { href: '/commercial-site?tab=contracts', label: 'Contratos', icon: '📑', masterOnly: true },
+    { href: '/commercial-site?tab=payments', label: 'Pagamentos', icon: '💳', masterOnly: true },
+    { href: '/commercial-site?tab=gateways', label: 'Gateways e cobrança', icon: '🏦', masterOnly: true },
+    { href: '/commercial-site?tab=marketing', label: 'Marketing', icon: '📣', masterOnly: true },
+    { href: '/commercial-site?tab=leads', label: 'Leads e CRM', icon: '🎯', masterOnly: true },
+    { href: '/commercial-site?tab=coupons', label: 'Cupons', icon: '🏷️', masterOnly: true },
+    { href: '/commercial-site?tab=media', label: 'Biblioteca de mídia', icon: '🖼️', masterOnly: true },
+    { href: '/commercial-site?tab=content', label: 'Conteúdo do site', icon: '✍️', masterOnly: true },
+    { href: '/commercial-site?tab=settings', label: 'Configurações do site', icon: '⚙️', masterOnly: true },
+    { href: '/commercial-site?tab=reports', label: 'Relatórios comerciais', icon: '📊', masterOnly: true },
   ] },
   { title: 'Administração da plataforma', icon: '🏢', items: [
     { href: '/companies', label: 'Empresas', icon: '🏢', masterOnly: true },

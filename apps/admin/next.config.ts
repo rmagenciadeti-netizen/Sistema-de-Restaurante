@@ -16,7 +16,7 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
-  allowedDevOrigins: ["*.vercel.run", "*.p6.mlaiworld.com"],
+  allowedDevOrigins: ["*.vercel.run", "*.p6.mlaiworld.com", "*.p3.mlaiworld.com"],
   reactStrictMode: true,
   poweredByHeader: false,
   // Migration files are uploaded through the /api-proxy rewrite (the API enforces its own 20 MB limit).

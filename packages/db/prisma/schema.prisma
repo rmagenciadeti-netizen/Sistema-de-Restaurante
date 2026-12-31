@@ -29,6 +29,7 @@ model Tenant {
   printers             Printer[]
   products             Product[]
   webhookLogs          WebhookLog[]
+  commercialCheckouts  CommercialCheckout[]
 
   productUnitPrices      ProductUnitPrice[]
   productStockMovements  ProductStockMovement[]
@@ -1771,15 +1772,20 @@ model SaaSPlan {
   originalPrice Decimal?        @db.Decimal(12, 2)
   promoPrice    Decimal?        @db.Decimal(12, 2)
   conditions    String?
+  publishedAt   DateTime?
+  publicSlug    String?
   createdAt     DateTime        @default(now())
   updatedAt     DateTime        @updatedAt
   modules       PlanModule[]
   prices        PlanPrice[]
   licenses      TenantLicense[]
   invoices      SaaSInvoice[]
+  publications  PlanPublication[]
+  proposals     CommercialProposal[]
 
   @@index([active, name])
   @@index([status, displayOrder])
+  @@index([publishedAt])
 }
 
 model PlanModule {
@@ -2729,6 +2735,9 @@ model SaaSInvoice {
   notes            String?
   createdBy        String?
   paidBy           String?
+  attempts         Int                    @default(0)
+  lastAttemptAt    DateTime?
+  overdueAt        DateTime?
   cancelledAt      DateTime?
   cancelReason     String?
   createdAt        DateTime               @default(now())
@@ -2803,21 +2812,36 @@ model SupportMessage {
 
 // Interested restaurants captured by the public demo/onboarding form.
 model SaaSLead {
-  id        String     @id @default(uuid())
-  name      String
-  company   String
-  email     String
-  phone     String
-  city      String?
-  interest  String?
-  message   String?
-  kind      String     @default("DEMO")
-  status    LeadStatus @default(NEW)
-  notes     String?
-  createdAt DateTime   @default(now())
-  updatedAt DateTime   @updatedAt
+  id              String                    @id @default(uuid())
+  name            String
+  company         String
+  email           String
+  phone           String
+  city            String?
+  interest        String?
+  message         String?
+  kind            String                    @default("DEMO")
+  status          LeadStatus                @default(NEW)
+  notes           String?
+  // CRM comercial do site: funil de vendas em 10 etapas com origem e atribuicao de campanha.
+  stage           String                    @default("NEW")
+  segment         String?
+  planInterest    String?
+  source          String?
+  medium          String?
+  campaign        String?
+  landingPath     String?
+  companyDocument String?
+  convertedAt     DateTime?
+  lostReason      String?
+  createdAt       DateTime                  @default(now())
+  updatedAt       DateTime                  @updatedAt
+  interactions    SaaSLeadInteraction[]
+  proposals       CommercialProposal[]
 
   @@index([status, createdAt])
+  @@index([stage, createdAt])
+  @@index([email])
 }
 
 // RM Smart Migration: one session per import of an external system into a single restaurant (tenant).
@@ -3878,4 +3902,302 @@ model ApiRequestLog {
 
   @@index([credentialId, createdAt])
   @@index([tenantId, createdAt])
+}
+
+// ============================================================================
+// RM Restaurant Evolution — site comercial, gestao comercial e cobranca
+// ============================================================================
+
+model SitePage {
+  id               String       @id @default(uuid())
+  slug             String       @unique
+  kind             String       @default("CUSTOM")
+  title            String
+  eyebrow          String?
+  headline         String?
+  subheadline      String?
+  seoTitle         String?
+  seoDescription   String?
+  draftContent     Json         @default("{}")
+  publishedContent Json?
+  status           CatalogStatus @default(DRAFT)
+  version          Int          @default(1)
+  publishedVersion Int?
+  publishedAt      DateTime?
+  updatedById      String?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  @@index([kind, status])
+}
+
+model SiteSetting {
+  key         String   @id
+  group       String   @default("general")
+  value       Json
+  updatedById String?
+  updatedAt   DateTime @updatedAt
+}
+
+model SiteMedia {
+  id           String   @id @default(uuid())
+  filename     String
+  mime         String
+  size         Int
+  width        Int?
+  height       Int?
+  alt          String   @default("")
+  title        String?
+  data         Bytes
+  uploadedById String?
+  createdAt    DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+model PlanPublication {
+  id            String    @id @default(uuid())
+  planId        String
+  version       Int
+  snapshot      Json
+  publishedById String?
+  publishedAt   DateTime  @default(now())
+  unpublishedAt DateTime?
+  plan          SaaSPlan  @relation(fields: [planId], references: [id], onDelete: Cascade)
+
+  @@unique([planId, version])
+  @@index([planId, unpublishedAt])
+}
+
+model CommercialCheckout {
+  id                 String            @id @default(uuid())
+  protocol           String            @unique
+  idempotencyKey     String?           @unique
+  requestHash        String?
+  status             String            @default("PENDING_PAYMENT")
+  planId             String?
+  planPublicationId  String?
+  planSnapshot       Json
+  company            Json
+  segment            String?
+  contactName        String
+  email              String
+  phone              String
+  document           String
+  adminName          String
+  adminEmail         String
+  adminPasswordHash  String
+  billingPeriod      BillingPeriod     @default(MONTHLY)
+  installFee         Decimal           @default(0) @db.Decimal(12, 2)
+  monthlyPrice       Decimal           @db.Decimal(12, 2)
+  discount           Decimal           @default(0) @db.Decimal(12, 2)
+  totalDue           Decimal           @db.Decimal(12, 2)
+  couponCode         String?
+  couponId           String?
+  paymentMethod      String?
+  provider           String?
+  providerChargeId   String?
+  acceptedTerms      Boolean           @default(false)
+  acceptedTermsAt    DateTime?
+  termsVersion       String?
+  accessToken        String?
+  contractId         String?
+  invoiceId          String?
+  tenantId           String?
+  proposalId         String?
+  lastError          String?
+  paidAt             DateTime?
+  provisionedAt      DateTime?
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+  charges            GatewayCharge[]
+  tenant             Tenant?           @relation(fields: [tenantId], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@index([email])
+  @@index([tenantId])
+}
+
+model PaymentProviderConfig {
+  id               String                @id @default(uuid())
+  provider         String
+  environment      String                @default("SANDBOX")
+  enabled          Boolean               @default(false)
+  methods          String[]              @default([])
+  status           String                @default("NOT_CONFIGURED")
+  publicKey        String?
+  credentials      Json?
+  capabilities     Json                  @default("{}")
+  webhookSecretHint String?
+  lastTestAt       DateTime?
+  lastTestMessage  String?
+  lastTestOk       Boolean?
+  createdAt        DateTime              @default(now())
+  updatedAt        DateTime              @updatedAt
+  logs             PaymentProviderLog[]
+
+  @@unique([provider, environment])
+}
+
+model PaymentProviderLog {
+  id        String   @id @default(uuid())
+  provider  String
+  environment String
+  action    String
+  outcome   String   @default("OK")
+  httpStatus Int?
+  summary   String?
+  error     String?
+  durationMs Int?
+  configId  String?
+  config    PaymentProviderConfig? @relation(fields: [configId], references: [id], onDelete: SetNull)
+  createdAt DateTime @default(now())
+
+  @@index([provider, createdAt])
+}
+
+model GatewayCharge {
+  id           String               @id @default(uuid())
+  checkoutId   String?
+  invoiceId    String?
+  provider     String
+  environment  String
+  externalId   String
+  method       String
+  amount       Decimal              @db.Decimal(12, 2)
+  status       String               @default("PENDING")
+  dueDate      DateTime?
+  pixPayload   String?
+  pixQrCode    String?
+  boletoUrl    String?
+  invoiceUrl   String?
+  rawResponse  Json?
+  paidAt       DateTime?
+  createdAt    DateTime             @default(now())
+  updatedAt    DateTime             @updatedAt
+  checkout     CommercialCheckout?  @relation(fields: [checkoutId], references: [id], onDelete: SetNull)
+
+  @@unique([provider, externalId])
+  @@index([checkoutId])
+}
+
+model GatewayWebhookEvent {
+  id               String    @id @default(uuid())
+  provider         String
+  eventId          String
+  eventType        String?
+  payload          Json
+  processed        Boolean   @default(false)
+  processingResult String?
+  processedAt      DateTime?
+  createdAt        DateTime  @default(now())
+
+  @@unique([provider, eventId])
+  @@index([provider, processed])
+}
+
+model CommercialProposal {
+  id                 String        @id @default(uuid())
+  number             Int           @unique @default(autoincrement())
+  token              String        @unique
+  status             String        @default("DRAFT")
+  leadId             String?
+  company            String
+  contactName        String
+  email              String
+  phone              String
+  segment            String?
+  planId             String?
+  planVersion        Int?
+  planSnapshot       Json
+  billingPeriod      BillingPeriod @default(MONTHLY)
+  installFee         Decimal       @default(0) @db.Decimal(12, 2)
+  monthlyPrice       Decimal       @db.Decimal(12, 2)
+  discount           Decimal       @default(0) @db.Decimal(12, 2)
+  totalFirstPayment  Decimal       @db.Decimal(12, 2)
+  couponCode         String?
+  notes              String?
+  validUntil         DateTime?
+  sentAt             DateTime?
+  viewedAt           DateTime?
+  acceptedAt         DateTime?
+  checkoutId         String?
+  createdById        String?
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+  lead               SaaSLead?     @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  plan               SaaSPlan?     @relation(fields: [planId], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+}
+
+model SaaSLeadInteraction {
+  id           String    @id @default(uuid())
+  leadId       String
+  kind         String    @default("NOTE")
+  description  String
+  fromStage    String?
+  toStage      String?
+  actorUserId  String?
+  createdAt    DateTime  @default(now())
+  lead         SaaSLead  @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@index([leadId, createdAt])
+}
+
+model SiteMarketingCampaign {
+  id           String                 @id @default(uuid())
+  name         String
+  channel      String
+  objective    String?
+  status       String                 @default("PLANNED")
+  budgetMonthly Decimal?              @db.Decimal(12, 2)
+  spent        Decimal                @default(0) @db.Decimal(12, 2)
+  startsAt     DateTime?
+  endsAt       DateTime?
+  segment      String?
+  utmSource    String?
+  utmMedium    String?
+  utmCampaign  String?
+  notes        String?
+  createdById  String?
+  createdAt    DateTime               @default(now())
+  updatedAt    DateTime               @updatedAt
+  contents     SiteMarketingContent[]
+
+  @@index([status, startsAt])
+}
+
+model SiteMarketingContent {
+  id           String                 @id @default(uuid())
+  title        String
+  kind         String                 @default("POST")
+  channel      String
+  body         String
+  status       String                 @default("IDEA")
+  scheduledAt  DateTime?
+  publishedAt  DateTime?
+  campaignId   String?
+  segment      String?
+  keywords     String[]               @default([])
+  aiGenerated  Boolean                @default(false)
+  createdById  String?
+  createdAt    DateTime               @default(now())
+  updatedAt    DateTime               @updatedAt
+  campaign     SiteMarketingCampaign? @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+
+  @@index([status, scheduledAt])
+}
+
+model MarketingIntegration {
+  id               String    @id @default(uuid())
+  provider         String    @unique
+  status           String    @default("PENDING_CREDENTIALS")
+  accountId        String?
+  config           Json      @default("{}")
+  credentials      Json?
+  lastCheckAt      DateTime?
+  lastCheckMessage String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
 }

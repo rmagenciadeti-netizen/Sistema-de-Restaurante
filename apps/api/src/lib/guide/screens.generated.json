@@ -1192,6 +1192,106 @@
    ]
   },
   {
+   "href": "/commercial-site",
+   "menu": [],
+   "module": null,
+   "title": "Gestão Comercial e do Site",
+   "subtitle": "Site comercial, planos publicados, propostas, checkouts, provedores de pagamento, leads e marketing em um único painel.",
+   "tabs": [
+    "Visão geral",
+    "Gestão do site",
+    "Planos e publicação",
+    "Catálogo de módulos",
+    "Clientes e assinaturas",
+    "Propostas",
+    "Contratos",
+    "Checkouts e pagamentos",
+    "Integrações financeiras",
+    "Marketing",
+    "Leads e funil",
+    "Cupons",
+    "Mídia",
+    "Conteúdo",
+    "Configurações",
+    "Relatórios",
+    "Coroa atual (RM)",
+    "Chapéu de chef (antigo)",
+    "Robô RM",
+    "Logo do estabelecimento"
+   ],
+   "fields": [
+    {
+     "label": "Páginas publicadas"
+    },
+    {
+     "label": "Leads novos"
+    },
+    {
+     "label": "Propostas abertas"
+    },
+    {
+     "label": "Checkouts pendentes"
+    },
+    {
+     "label": "Contratações (mês)"
+    },
+    {
+     "label": "Receita confirmada (mês)"
+    },
+    {
+     "label": "Checkouts (mês)"
+    },
+    {
+     "label": "Provedores prontos",
+     "hint": "Demais aguardam credenciais/homologação"
+    },
+    {
+     "label": "Campanhas"
+    },
+    {
+     "label": "Orçamento mensal"
+    },
+    {
+     "label": "Conteúdos"
+    },
+    {
+     "label": "Checkouts no mês"
+    },
+    {
+     "label": "Contratações no mês"
+    },
+    {
+     "label": "Conversão"
+    },
+    {
+     "label": "Áreas comerciais"
+    },
+    {
+     "label": "Mascote RM Restaurant"
+    }
+   ],
+   "buttons": [
+    "Tentar novamente",
+    "Salvar rascunho",
+    "Criar proposta",
+    "Salvar configuração",
+    "Testar conexão",
+    "Criar campanha",
+    "Salvar conteúdo",
+    "Enviar mídia",
+    "Editar",
+    "Publicar",
+    "Despublicar",
+    "Fechar",
+    "Criar planos iniciais ausentes",
+    "Publicar no site",
+    "Enviar",
+    "Conciliar",
+    "Reprocessar liberação",
+    "Configurar"
+   ]
+  },
+  {
    "href": "/commissions",
    "menu": [
     {
