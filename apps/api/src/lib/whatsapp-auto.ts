@@ -13,6 +13,7 @@ const isBrazilianNationalNumber = (digits: string): boolean => {
   return false;
 };
 
+
 /**
  * Normaliza telefone brasileiro para o formato WhatsApp (55 + DDD + número).
  * Aceita: 11999999999, 5511999999999, (11) 99999-9999, 99999-9999, etc.
@@ -53,6 +54,7 @@ export type AutoMessageContext = { restaurant: string; vars: Record<string, stri
 export async function enqueueAutoMessage(db: Db, args: { tenantId: string; key: string; phone: string | null | undefined; orderId?: string | null; vars: Record<string, string | number | null | undefined> }): Promise<boolean> {
   const def = autoMessageDef(args.key);
   if (!def || !args.phone || args.phone.replace(/\D/g, '').length < 8) return false;
+
 
   const [settings, override, tenant] = await Promise.all([
     loadSettings(db, args.tenantId),
