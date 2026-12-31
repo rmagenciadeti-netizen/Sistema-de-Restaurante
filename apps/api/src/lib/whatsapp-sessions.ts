@@ -602,7 +602,16 @@ export class WhatsappSessionManager {
       try {
         // A reply typed in the panel already knows the exact WhatsApp address of the conversation (a private-number customer has no phone to look up).
         const knownJid = typeof payload.jid === 'string' && /^[0-9]+(:[0-9]+)?@(s\.whatsapp\.net|lid)$/.test(payload.jid) ? payload.jid : null;
-        jid = knownJid ?? await entry.transport.resolveJid(toWhatsappDigits(message.toPhone));
+        
+        // Normalize phone number for WhatsApp (QR path uses Baileys JID resolution)
+        const normalizedPhone = toWhatsappDigits(message.toPhone);
+        if (!normalizedPhone || normalizedPhone === message.toPhone.replace(/\D/g, '')) {
+          // Fallback triggered: normalization failed, phone is invalid
+          await fail(message, 'PHONE_NORMALIZATION_FAILED');
+          continue;
+        }
+        
+        jid = knownJid ?? await entry.transport.resolveJid(normalizedPhone);
         if (!jid) { await fail(message, 'NOT_ON_WHATSAPP'); continue; }
         if (!hasBudget(message.tenantId)) continue;
         entry.sentAt.push(Date.now());

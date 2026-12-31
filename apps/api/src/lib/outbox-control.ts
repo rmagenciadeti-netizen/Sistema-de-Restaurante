@@ -111,7 +111,7 @@ export async function requeueCampaignEvents(client: PrismaClient, tenantId: stri
   return result.count;
 }
 
-const SESSION_BACK_CODES = new Set(['DISCONNECTED', 'AUTH', 'TIMEOUT', 'RATE_LIMIT', 'EXPIRED']);
+const SESSION_BACK_CODES = new Set<DeliveryErrorCode>(['DISCONNECTED', 'AUTH', 'TIMEOUT', 'RATE_LIMIT', 'EXPIRED']);
 
 // When the WhatsApp session comes (back) online, failures caused by being offline are put back in the queue and the
 // manager/worker sends them without the user clicking anything. Permanent failures stay untouched.
