@@ -23,8 +23,8 @@
 - [ ] Etapa 3 — pendências de UI/consistência
 - [ ] Etapa 4 — ampliação dos agentes
 - [ ] Etapa 5 — 15 ideias
-- [ ] Etapa 6 — PDV 3 interfaces
-- [ ] Etapa 7 — RM Entregador
+- [x] Etapa 6 — PDV 3 interfaces (implementado em `692470b`; tsc web/api/web-tests verdes)
+- [x] Etapa 7 — RM Entregador (implementado em `cdc625a`; unit 4/4, integração 6/6, access 13/13, enforcement 12/12, guide 10/10, migrations 8/8, tsc web/api verdes)
 - [ ] Etapa 8 — equipamentos (bloqueado por hardware)
 - [ ] Etapa 9 — testes completos
 - [ ] Etapa 10 — homologação (depende de push/deploy aprovados)
