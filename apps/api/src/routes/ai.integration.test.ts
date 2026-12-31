@@ -202,8 +202,9 @@ test('SUPER IA RM Intelligence: routing, specialists vs reference data, permissi
     const provider: AiProvider = { name: 'fake', answer: async () => null, answerDetailed: async request => { seen.push(request); if (fail) throw new Error('provider down'); return { text: 'Resumo gerado.', model: request.model ?? 'x', inputTokens: 200, outputTokens: 30 }; } };
     setAiProvider(provider);
     const ask = (question: string, extra: Record<string, unknown> = {}) => call('POST', '/ai/ask', admin.token, { question, useAi: true, unitId: U1.id, ...extra });
-    const noConsent = await ask('Como estão as vendas?'); assert.equal(noConsent.body.ai, null); assert.match(noConsent.body.aiNote, /consentimento|autorizou/); assert.equal(seen.length, 0, 'no external call without the company opt-in');
-    assert.equal((await call('PUT', '/ai/settings', admin.token, { externalConsent: true, limits: { llmCallsPerTenantDay: 3, llmCallsPerUserDay: 3, llmCallsPerModuleDay: 3 } })).body.ai.externalConsent, true);
+    assert.equal((await call('PUT', '/ai/settings', admin.token, { externalEnabled: false })).status, 200);
+    const switchedOff = await ask('Como estão as vendas?'); assert.equal(switchedOff.body.ai, null); assert.match(switchedOff.body.aiNote, /desativada/); assert.equal(seen.length, 0, 'switched off: the model is not called');
+    assert.equal((await call('PUT', '/ai/settings', admin.token, { externalEnabled: true, limits: { llmCallsPerTenantDay: 3, llmCallsPerUserDay: 3, llmCallsPerModuleDay: 3 } })).body.ai.externalEnabled, true);
     assert.ok(await prisma.auditLog.findFirst({ where: { tenantId: A.id, action: 'AI_SETTINGS_UPDATED' } }));
     const first = await ask('Como estão as vendas?'); assert.equal(first.body.ai.text, 'Resumo gerado.'); assert.equal(seen.length, 1); assert.equal(seen[0].model, 'model-small', 'single-domain question → economical model');
     const payload = `${seen[0].system}${seen[0].question}`; assert.ok(!payload.includes('Maria Cliente') && !payload.includes('11999990001'), 'no personal data is sent'); assert.ok(payload.includes('"revenue":136') || payload.includes('"revenue": 136'), 'the model receives computed facts, not tables');

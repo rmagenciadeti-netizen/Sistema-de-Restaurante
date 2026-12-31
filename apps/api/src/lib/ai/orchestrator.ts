@@ -104,7 +104,7 @@ async function narrate(ctx: AiContext, settings: TenantSettingsData, domains: Do
     // No automatic retry: the failed call may already have been billed. The deterministic analysis is returned instead.
     breakerFailed();
     await recordUsage({ tenantId: ctx.tenantId, unitId: ctx.unitId, userId: ctx.userId, module, operation: 'narrative', kind: 'ERROR', provider: gate.provider.name, ok: false, latencyMs: Date.now() - started, errorCode: 'PROVIDER_FAILED' });
-    return { text: null, note: 'O provedor de IA não respondeu; a análise determinística acima continua válida.', usage: null };
+    return { text: null, note: 'O modelo de IA não respondeu; a análise determinística acima continua válida.', usage: null };
   }
 }
 

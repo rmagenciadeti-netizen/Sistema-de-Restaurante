@@ -2,7 +2,7 @@
 // DATABASE_URL (a LOCAL, migrated database — never production), runs conversations through the same code path as a real WhatsApp message, prints every
 // message and every tool the model used, and verifies what really happened in the database. Nothing is sent to WhatsApp.
 //
-//   AGENT_LIVE_API_KEY=... [AGENT_LIVE_BASE_URL=https://models.github.ai/inference] [AGENT_LIVE_MODEL=openai/gpt-4.1-mini] \
+//   [AGENT_LIVE_BASE_URL=http://127.0.0.1:8080/v1] [AGENT_LIVE_MODEL=qwen3-4b] [AGENT_LIVE_API_KEY=...] \
 //   DATABASE_URL=postgresql://.../local_db node --import tsx apps/api/scripts/agent-live-check.ts [scenario ...]
 import { randomBytes } from 'node:crypto';
 import { prisma } from '../src/lib/prisma';
@@ -11,11 +11,10 @@ import { saveSettingsSection, loadSettings } from '../src/lib/settings';
 import { processInbound, recordOutbound } from '../src/lib/whatsapp-inbound';
 import { loadMemory } from '../src/lib/whatsapp-agent';
 
-const key = process.env.AGENT_LIVE_API_KEY;
-if (!key) { console.error('Set AGENT_LIVE_API_KEY (and optionally AGENT_LIVE_BASE_URL / AGENT_LIVE_MODEL).'); process.exit(2); }
+const key = process.env.AGENT_LIVE_API_KEY; // only when the RM inference server asks for one
 if (/neon\.tech|supabase\.(co|com)|render\.com|amazonaws\.com/i.test(process.env.DATABASE_URL ?? '')) { console.error('Refusing to run against a remote database.'); process.exit(2); }
-const baseUrl = process.env.AGENT_LIVE_BASE_URL ?? 'https://models.github.ai/inference';
-const model = process.env.AGENT_LIVE_MODEL ?? 'openai/gpt-4.1-mini';
+const baseUrl = process.env.AGENT_LIVE_BASE_URL ?? 'http://127.0.0.1:8080/v1';
+const model = process.env.AGENT_LIVE_MODEL ?? 'qwen3-4b';
 const wanted = process.argv.slice(2);
 const sfx = randomBytes(3).toString('hex');
 const pause = Number(process.env.AGENT_LIVE_PAUSE_MS ?? 0);
@@ -24,7 +23,7 @@ const check = (name: string, ok: boolean) => { checks.push({ name, ok }); consol
 const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
 
 async function main() {
-  const live = buildProvider({ provider: 'custom', apiKey: key!, model, baseUrl });
+  const live = buildProvider({ apiKey: key, model, baseUrl });
   const probe = await live.chat!({ system: 'Responda em uma palavra.', messages: [{ role: 'user', content: 'Diga: ok' }], maxTokens: 16 }).catch(error => ({ text: null, toolCalls: [], inputTokens: null, error: String(error) }));
   if (!probe.text && probe.inputTokens === null) { console.error(`${baseUrl} did not return a chat completion (${'error' in probe ? probe.error : 'empty or unexpected body'}). Check AGENT_LIVE_BASE_URL, the key and the model.`); process.exit(2); }
   setAiProvider(live);

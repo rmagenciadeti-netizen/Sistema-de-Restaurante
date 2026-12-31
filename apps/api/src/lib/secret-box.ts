@@ -10,7 +10,7 @@ export function sealWith(purpose: string, envNames: string[], plain: string): st
 }
 export function openWith(purpose: string, envNames: string[], payload: string): string {
   const [version, iv, tag, data] = payload.split(':');
-  if (version !== 'v1' || !iv || !tag || !data) throw new Error('INVALID_SEALED_PAYLOAD');
+  if (version !== 'v1' || !iv || !tag || data === undefined) throw new Error('INVALID_SEALED_PAYLOAD');
   const decipher = crypto.createDecipheriv('aes-256-gcm', deriveKey(purpose, envNames), Buffer.from(iv, 'base64'));
   decipher.setAuthTag(Buffer.from(tag, 'base64'));
   return Buffer.concat([decipher.update(Buffer.from(data, 'base64')), decipher.final()]).toString('utf8');

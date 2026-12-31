@@ -78,7 +78,7 @@
    ],
    "module": null,
    "title": "RM INTELLIGENCE — Central de Inteligência Empresarial",
-   "subtitle": "A SUPER IA coordena especialistas independentes, consulta só os necessários e respeita a sua permissão e a licença contratada. Os números vêm do sistema; a IA externa só explica.",
+   "subtitle": "A SUPER IA coordena especialistas independentes, consulta só os necessários e respeita a sua permissão e a licença contratada. Os números vêm do sistema; a IA do RM só explica.",
    "tabs": [
     "🧭 Visão geral",
     "🧠 Assistente central",
@@ -112,8 +112,8 @@
      "label": "Pergunte à SUPER IA RM Intelligence"
     },
     {
-     "label": "Pedir explicação por IA externa",
-     "hint": "Só envia números agregados e exige o consentimento da empresa."
+     "label": "Pedir explicação à IA do RM",
+     "hint": "Usa o modelo hospedado pelo RM, com números agregados."
     }
    ],
    "buttons": [
@@ -4577,7 +4577,7 @@
    "menu": [],
    "module": null,
    "title": "Serviços da plataforma",
-   "subtitle": "Provedor de IA e monitoramento do WhatsApp (QR Code) de todos os restaurantes. Chaves ficam criptografadas no servidor e nunca são exibidas.",
+   "subtitle": "Inteligência própria do RM e monitoramento do WhatsApp (QR Code) de todos os restaurantes. Chaves ficam criptografadas no servidor e nunca são exibidas.",
    "tabs": [
     "Coroa atual (RM)",
     "Chapéu de chef (antigo)",
@@ -4586,25 +4586,16 @@
    ],
    "fields": [
     {
-     "label": "Provedor"
-    },
-    {
      "label": "Modelo"
     },
     {
-     "label": "custom"
+     "label": "Endereço do servidor de inferência"
     },
     {
-     "label": "Endereço da API (https)"
+     "label": "Nova chave do servidor (em branco mantém a atual)"
     },
     {
-     "label": "Endereço da API (opcional)"
-    },
-    {
-     "label": "Nova chave de API (deixe em branco para manter a atual)"
-    },
-    {
-     "label": "Chave de API"
+     "label": "Chave do servidor (opcional)"
     },
     {
      "label": "Sessões"

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { AnthropicProvider, OpenAiCompatibleProvider } from '../ai-provider';
-import { learnQuirks, parseAnthropicResponse, parseOpenAiResponse, resetQuirks, toAnthropicMessages, toOpenAiMessages, type ChatMessage } from './chat';
+import { cacheFriendly, SelfHostedProvider } from '../ai-provider';
+import { parseOpenAiResponse, toOpenAiMessages, type ChatMessage } from './chat';
 
 const tools = [{ name: 'search_menu', description: 'x', parameters: { type: 'object', properties: { query: { type: 'string' } } } }];
 const convo: ChatMessage[] = [
@@ -10,7 +10,7 @@ const convo: ChatMessage[] = [
   { role: 'tool', toolCallId: 'c1', name: 'search_menu', content: '{"ok":true}' }, { role: 'tool', toolCallId: 'c2', name: 'quote_delivery', content: '{"ok":true}' },
 ];
 
-test('OpenAI wire format: tool calls, tool results and response parsing (invalid JSON arguments are reported, not thrown)', () => {
+test('chat-completions wire format: tool calls, tool results and response parsing (invalid JSON arguments are reported, not thrown)', () => {
   const wire = toOpenAiMessages('SYS', convo) as any[];
   assert.deepEqual(wire.map(m => m.role), ['system', 'user', 'user', 'assistant', 'tool', 'tool']);
   assert.equal(wire[3].tool_calls[0].function.arguments, '{"query":"hambúrguer"}');
@@ -21,36 +21,26 @@ test('OpenAI wire format: tool calls, tool results and response parsing (invalid
   assert.equal(parseOpenAiResponse({ choices: [{ finish_reason: 'stop', message: { content: ' Olá! ' } }] }, 'f').text, 'Olá!');
 });
 
-test('Anthropic wire format: alternating roles, grouped tool results, tool_use parsing', () => {
-  const wire = toAnthropicMessages(convo);
-  assert.deepEqual(wire.map(m => m.role), ['user', 'assistant', 'user']);
-  assert.equal(wire[0].content.length, 2, 'consecutive customer messages share one turn');
-  assert.deepEqual(wire[1].content.map(b => b.type), ['tool_use', 'tool_use']);
-  assert.deepEqual(wire[2].content.map(b => b.type), ['tool_result', 'tool_result']);
-  const parsed = parseAnthropicResponse({ stop_reason: 'tool_use', content: [{ type: 'text', text: 'vou ver' }, { type: 'tool_use', id: 't1', name: 'search_menu', input: { query: 'x' } }], usage: { input_tokens: 5, output_tokens: 3 } }, 'claude');
-  assert.equal(parsed.finish, 'tool_calls'); assert.equal(parsed.toolCalls[0].id, 't1'); assert.equal(parsed.text, 'vou ver');
+test('the changing context travels with the conversation, so the server reuses the fixed rules and tools between messages', () => {
+  const layout = cacheFriendly('REGRAS\n\nCONTEXTO AGORA\n- hora 10:00', [{ role: 'user', content: 'oi' }, { role: 'assistant', content: 'olá' }, { role: 'user', content: 'quero pedir' }]);
+  assert.equal(layout.system, 'REGRAS');
+  assert.equal((layout.messages[0] as { content: string }).content, 'oi', 'older messages keep the same bytes, so they stay cached');
+  assert.match((layout.messages[2] as { content: string }).content, /CONTEXTO AGORA\n- hora 10:00[\s\S]*quero pedir$/);
+  assert.equal(cacheFriendly('sem marcador', convo).messages, convo);
 });
 
-test('providers send tools and survive models that reject max_tokens or temperature (learned once per model)', async () => {
-  resetQuirks();
-  const bodies: any[] = [];
-  const fetchImpl = (async (_url: string, init: { body: string }) => {
-    const body = JSON.parse(init.body); bodies.push(body);
-    if ('max_tokens' in body) return new Response(JSON.stringify({ error: { message: "Unsupported parameter: 'max_tokens'. Use 'max_completion_tokens' instead." } }), { status: 400 });
-    if ('temperature' in body) return new Response(JSON.stringify({ error: { message: "Unsupported value: 'temperature' does not support 0.3 with this model." } }), { status: 400 });
-    return new Response(JSON.stringify({ model: 'gpt-x', choices: [{ finish_reason: 'stop', message: { content: 'ok' } }], usage: { prompt_tokens: 1, completion_tokens: 1 } }), { status: 200 });
+test('the adapter sends tools, never follows redirects and reports server errors', async () => {
+  let sent: any; let redirect: unknown; let auth: string | null = null;
+  const fetchImpl = (async (_url: string, init: RequestInit) => {
+    sent = JSON.parse(String(init.body)); redirect = init.redirect; auth = new Headers(init.headers).get('authorization');
+    return new Response(JSON.stringify({ model: 'qwen', choices: [{ finish_reason: 'stop', message: { content: 'ok' } }], usage: { prompt_tokens: 1, completion_tokens: 1 } }), { status: 200 });
   }) as unknown as typeof fetch;
-  const provider = new OpenAiCompatibleProvider({ apiKey: 'k', model: 'gpt-x', baseUrl: 'https://x.example/v1', fetchImpl });
-  const answer = await provider.chat({ system: 's', messages: [{ role: 'user', content: 'oi' }], tools });
-  assert.equal(answer.text, 'ok');
-  assert.ok(bodies.at(-1).max_completion_tokens && !('max_tokens' in bodies.at(-1)) && !('temperature' in bodies.at(-1)));
-  assert.equal(bodies.at(-1).tools[0].function.name, 'search_menu');
-  const before = bodies.length; await provider.chat({ system: 's', messages: [{ role: 'user', content: 'oi' }] });
-  assert.equal(bodies.length, before + 1, 'learned: the next call is accepted at once');
-  assert.equal(learnQuirks('u', 'm', 'something unrelated'), false);
-  await assert.rejects(new OpenAiCompatibleProvider({ apiKey: 'k', model: 'm', baseUrl: 'https://x.example/v1', fetchImpl: (async () => new Response('{}', { status: 401 })) as unknown as typeof fetch }).chat({ system: 's', messages: [{ role: 'user', content: 'oi' }] }), /AI provider error 401/);
-  let sent: any;
-  const anthropic = new AnthropicProvider({ apiKey: 'k', model: 'claude', baseUrl: 'https://a.example', fetchImpl: (async (_u: string, init: { body: string }) => { sent = JSON.parse(init.body); return new Response(JSON.stringify({ stop_reason: 'end_turn', content: [{ type: 'text', text: 'oi' }] }), { status: 200 }); }) as unknown as typeof fetch });
-  assert.equal((await anthropic.chat({ system: 'S', messages: [{ role: 'user', content: 'oi' }], tools })).text, 'oi');
-  assert.equal(sent.system, 'S'); assert.equal(sent.tools[0].input_schema.type, 'object');
+  const provider = new SelfHostedProvider({ apiKey: '', model: 'qwen', baseUrl: 'http://10.0.0.5:8080/v1', fetchImpl });
+  assert.equal((await provider.chat({ system: 's', messages: [{ role: 'user', content: 'oi' }], tools })).text, 'ok');
+  assert.equal(sent.tools[0].function.name, 'search_menu');
+  assert.equal(redirect, 'error', 'a redirect could leave the RM network');
+  assert.equal(auth, null, 'no key, no authorization header');
+  assert.deepEqual(sent.chat_template_kwargs, { enable_thinking: false });
+  const bad = new SelfHostedProvider({ apiKey: 'k', model: 'm', baseUrl: 'http://127.0.0.1:1/v1', fetchImpl: (async () => new Response('{}', { status: 503 })) as unknown as typeof fetch });
+  await assert.rejects(bad.chat({ system: 's', messages: [{ role: 'user', content: 'oi' }] }), /AI provider error 503/);
 });

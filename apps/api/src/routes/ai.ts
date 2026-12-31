@@ -39,7 +39,7 @@ aiRoutes.get('/domains', guard(async (req, res) => {
     else if (access.reason === 'LICENSE') unavailable.push({ key: domain.key, name: domain.name, reason: access.message });
   }
   const settings = await loadSettings(prisma, ctx.tenantId);
-  return res.json({ available, unavailable, unit: ctx.unitId, canSelectUnit: !ctx.boundUnitId && ctx.access.has('network:query'), external: { providerConfigured: Boolean(currentAiProvider()), consent: settings.ai.externalConsent, enabled: settings.ai.externalEnabled } });
+  return res.json({ available, unavailable, unit: ctx.unitId, canSelectUnit: !ctx.boundUnitId && ctx.access.has('network:query'), external: { providerConfigured: Boolean(currentAiProvider()), enabled: settings.ai.externalEnabled } });
 }));
 
 const periodQuery = z.object({ from: z.string().optional(), to: z.string().optional() });

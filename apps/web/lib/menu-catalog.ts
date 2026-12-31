@@ -174,7 +174,7 @@ export const menuGroups: MenuGroup[] = [
   ] },
   { title: 'Integração e Migração', icon: '🔄', items: [
     { href: '/migrations', label: 'Migração de dados (RM Smart Migration)', icon: '🧭', masterOnly: true },
-    { href: '/platform-services', label: 'Provedor de IA e WhatsApp', icon: '🔌', masterOnly: true },
+    { href: '/platform-services', label: 'Inteligência do RM e WhatsApp', icon: '🔌', masterOnly: true },
   ] },
   { title: 'Gestão de contratos', icon: '📜', items: [
     { href: '/contracts', label: 'Todos os contratos', icon: '📜', masterOnly: true },

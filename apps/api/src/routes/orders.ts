@@ -220,7 +220,7 @@ orderRoutes.patch('/:id/status', requireRoles(...PRODUCTION_ROLES), async (req, 
         where: { id: req.params.id, tenantId: tenantId!, ...(unitId ? { unitId } : {}) },
         include: {
           customer: true,
-          deliveryJob: { select: { status: true } },
+          deliveryJob: { select: { status: true, dispatchedAt: true } },
           items: {
             include: {
               modifiers: true,
@@ -241,7 +241,7 @@ orderRoutes.patch('/:id/status', requireRoles(...PRODUCTION_ROLES), async (req, 
       // Pedido que já saiu não é cancelado por um clique: só a gerência, com o motivo registrado. Entregue não se cancela.
       const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim().slice(0, 300) : '';
       if (status.data === OrderStatus.CANCELLED && order.deliveryJob?.status === 'DELIVERED') return { kind: 'error', message: 'Este pedido já foi entregue e não pode ser cancelado.', status: 409 } as const;
-      if (status.data === OrderStatus.CANCELLED && order.deliveryJob?.status === 'PICKED_UP' && (reason.length < 5 || !MANAGEMENT_ROLES.includes(req.auth!.role))) return { kind: 'error', message: 'O pedido já saiu para entrega: só a gerência pode cancelar, informando o motivo.', status: 409 } as const;
+      if (status.data === OrderStatus.CANCELLED && order.deliveryJob?.dispatchedAt && (reason.length < 5 || !MANAGEMENT_ROLES.includes(req.auth!.role))) return { kind: 'error', message: 'O pedido já saiu para entrega: só a gerência pode cancelar, informando o motivo.', status: 409 } as const;
       if (status.data === OrderStatus.CANCELLED && await tx.payment.count({ where: { tenantId: order.tenantId, orderId: order.id, status: 'CONFIRMED' } }) > 0) return { kind: 'error', message: 'Refund confirmed payments before cancelling this order', status: 409 } as const;
 
       if (status.data === OrderStatus.PREPARING && isHeldOrder(order)) return { kind: 'error', message: 'Scheduled order has not been released yet', status: 409 } as const;

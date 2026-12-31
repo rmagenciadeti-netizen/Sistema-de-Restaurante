@@ -64,7 +64,7 @@ intelligenceRoutes.post('/ask', async (req, res, next) => {
     const fineGrained = (reply.intent === 'ANALYTICS' || reply.intent === 'OPERATIONAL') && !reply.denied;
     return res.json({
       intent: reply.intent === 'UNKNOWN' ? 'UNKNOWN' : fineGrained ? reply.topic : reply.intent, answer: reply.reply, limitations: reply.notes, suggestions: reply.suggestions, context: reply.context,
-      source: 'Dados registrados do próprio estabelecimento; nenhuma IA externa é usada.', generatedAt: reply.generatedAt,
+      source: 'Dados registrados do próprio estabelecimento; nenhum provedor externo de IA é usado.', generatedAt: reply.generatedAt,
     });
   } catch (error) { return next(error); }
 });
@@ -144,6 +144,6 @@ intelligenceRoutes.post('/business', async (req, res, next) => {
       else if (result.text) ai = { text: result.text, provider: provider?.name ?? 'ia', usage: result.usage };
       else aiNote = 'A IA não retornou resposta; use o diagnóstico acima.';
     }
-    return res.json({ generatedAt: insights.now, diagnosis, ai, aiNote, aiAvailable: Boolean(provider) && settings.ai.externalConsent && settings.ai.externalEnabled, aiRemainingToday: await aiRemaining(scope, req.auth!.userId, settings), source: 'Dados reais do estabelecimento. A narrativa de IA, quando ativa, recebe apenas números agregados.' });
+    return res.json({ generatedAt: insights.now, diagnosis, ai, aiNote, aiAvailable: Boolean(provider) && settings.ai.externalEnabled, aiRemainingToday: await aiRemaining(scope, req.auth!.userId, settings), source: 'Dados reais do estabelecimento. A narrativa de IA, quando ativa, recebe apenas números agregados.' });
   } catch (error) { return next(error); }
 });

@@ -54,7 +54,7 @@ export function AskBox({ domain, from, to, unit, placeholder }: { domain?: AiDom
       <Field label={domain ? 'Pergunte a este especialista' : 'Pergunte à SUPER IA RM Intelligence'} placeholder={placeholder} maxLength={300} value={question} onChange={event => setQuestion(event.target.value)} />
       <div className="flex flex-wrap items-center gap-4"><button className={buttonClass} disabled={busy}>{busy ? 'Consultando…' : 'Perguntar'}</button>
         <button type="button" className={secondaryButtonClass} onClick={() => void estimateCall()}>Estimar consumo</button>
-        <Toggle label="Pedir explicação por IA externa" hint="Só envia números agregados e exige o consentimento da empresa." checked={useAi} onChange={setUseAi} /></div>
+        <Toggle label="Pedir explicação à IA do RM" hint="Usa o modelo hospedado pelo RM, com números agregados." checked={useAi} onChange={setUseAi} /></div>
     </form>
     {estimate && <p className="mt-2 text-xs text-slate-600">{estimate}</p>}
     {error && <div className="mt-3"><Notice message={error} /></div>}

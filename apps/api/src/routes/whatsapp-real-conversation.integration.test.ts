@@ -126,6 +126,9 @@ test('conversa real: sabores, edição do carrinho, consulta, etapas, mínimo, a
     const job = order.deliveryJob ?? await prisma.deliveryJob.create({ data: { tenantId: tenant.id, unitId: order.unitId, orderId: order.id } });
     assert.equal(await call(`/delivery/${job.id}/status`, 'PICKED_UP'), 200);
     assert.equal(await call(`/orders/${order.id}/status`, 'CANCELLED'), 409, 'saiu para entrega: não cancela');
+    assert.equal(await call(`/delivery/${job.id}/status`, 'ASSIGNED'), 200);
+    assert.equal(await call(`/orders/${order.id}/status`, 'CANCELLED'), 409, 'voltar a situação da entrega não libera o cancelamento');
+    assert.equal(await call(`/delivery/${job.id}/status`, 'PICKED_UP'), 200);
     assert.equal(await call(`/delivery/${job.id}/status`, 'DELIVERED'), 200);
     assert.equal(await call(`/orders/${order.id}/status`, 'CANCELLED'), 409, 'entregue: não cancela');
     assert.equal(await call(`/orders/${order.id}/status`, 'COMPLETED'), 200);

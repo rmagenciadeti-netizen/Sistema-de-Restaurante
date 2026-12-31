@@ -68,7 +68,7 @@ export function checkWorkerEnv(env: NodeJS.ProcessEnv): EnvReport {
   if (env.WHATSAPP_TEMPLATES) { try { JSON.parse(env.WHATSAPP_TEMPLATES); } catch { errors.push('WHATSAPP_TEMPLATES: deve ser um JSON válido.'); } }
   const cloudSettings = [env.WHATSAPP_TOKEN, env.WHATSAPP_PHONE_NUMBER_ID, env.WHATSAPP_TEMPLATES].filter(Boolean).length;
   if (cloudSettings > 0 && cloudSettings < 3) warnings.push('WHATSAPP_TOKEN, WHATSAPP_PHONE_NUMBER_ID e WHATSAPP_TEMPLATES devem ser definidos juntos; a API oficial do WhatsApp ficará desligada.');
-  if (Boolean(env.AI_API_KEY) !== Boolean(env.AI_MODEL)) warnings.push('AI_API_KEY e AI_MODEL devem ser definidos juntos; a IA por variáveis de ambiente ficará desligada (a configuração do painel admin continua valendo).');
+  if (Boolean(env.AI_BASE_URL) !== Boolean(env.AI_MODEL)) warnings.push('AI_BASE_URL e AI_MODEL devem ser definidos juntos; a IA por variáveis de ambiente ficará desligada (a configuração do painel admin continua valendo).');
   return { errors, warnings };
 }
 
