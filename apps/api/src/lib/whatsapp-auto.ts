@@ -7,6 +7,12 @@ type Db = PrismaClient | Prisma.TransactionClient;
 
 export const last8 = (phone: string) => phone.replace(/\D/g, '').slice(-8);
 
+const isBrazilianNationalNumber = (digits: string): boolean => {
+  if (digits.length === 10) return /^[1-9][1-9]\d{8}$/.test(digits);
+  if (digits.length === 11) return /^[1-9][1-9]9\d{8}$/.test(digits);
+  return false;
+};
+
 /**
  * Normaliza telefone brasileiro para o formato WhatsApp (55 + DDD + número).
  * Aceita: 11999999999, 5511999999999, (11) 99999-9999, 99999-9999, etc.
@@ -14,38 +20,11 @@ export const last8 = (phone: string) => phone.replace(/\D/g, '').slice(-8);
  */
 export function normalizePhoneBR(phone: string): string {
   const digits = phone.replace(/\D/g, '');
-  
-  // Remove código de país se já estiver presente (55)
-  let clean = digits.startsWith('55') ? digits.slice(2) : digits;
-  
-  // Validações de comprimento brasileiro
-  // Celular: 11 dígitos (DDD + 9xxxxxxxx)
-  // Fixo: 10 dígitos (DDD + xxxxxxxx)
-  if (clean.length === 11) {
-    // Verifica se o 3º dígito é 9 (celular brasileiro padrão)
-    const ddd = clean.slice(0, 2);
-    const numero = clean.slice(2);
-    if (!/^[1-9][1-9]$/.test(ddd)) return ''; // DDD inválido
-    if (numero[0] !== '9') return ''; // Não é celular padrão
-    return `55${clean}`;
-  }
-  
-  if (clean.length === 10) {
-    // Fixo: DDD + 8 dígitos
-    const ddd = clean.slice(0, 2);
-    if (!/^[1-9][1-9]$/.test(ddd)) return '';
-    return `55${clean}`;
-  }
-  
-  // Se já tem 13 dígitos (55 + DDD + 9xxxxxxxx), valida
-  if (clean.length === 13 && clean.startsWith('55')) {
-    const without55 = clean.slice(2);
-    if (without55.length === 11 && without55[2] === '9') {
-      const ddd = without55.slice(0, 2);
-      if (/^[1-9][1-9]$/.test(ddd)) return clean;
-    }
-  }
-  
+
+  // Nacional (DDD + fixo/celular) ou já com DDI 55; o nacional é testado primeiro
+  // para que um número local com DDD 55 não perca o 55.
+  if (isBrazilianNationalNumber(digits)) return `55${digits}`;
+  if (digits.startsWith('55') && isBrazilianNationalNumber(digits.slice(2))) return digits;
   return '';
 }
 
@@ -74,11 +53,7 @@ export type AutoMessageContext = { restaurant: string; vars: Record<string, stri
 export async function enqueueAutoMessage(db: Db, args: { tenantId: string; key: string; phone: string | null | undefined; orderId?: string | null; vars: Record<string, string | number | null | undefined> }): Promise<boolean> {
   const def = autoMessageDef(args.key);
   if (!def || !args.phone || args.phone.replace(/\D/g, '').length < 8) return false;
-  
-  // Validate phone normalization early
-  const normalizedPhone = normalizePhoneBR(args.phone);
-  if (!normalizedPhone) return false;
-  
+
   const [settings, override, tenant] = await Promise.all([
     loadSettings(db, args.tenantId),
     db.whatsappAutoMessage.findUnique({ where: { tenantId_key: { tenantId: args.tenantId, key: args.key } } }),
@@ -94,7 +69,6 @@ export async function enqueueAutoMessage(db: Db, args: { tenantId: string; key: 
 
 export const orderLabel = (order: { number?: number | null; code: string }) => (order.number ? `#${order.number}` : order.code);
 export const brl = (value: Prisma.Decimal | number | string) => `R$ ${Number(value).toFixed(2).replace('.', ',')}`;
-
 export function scheduledSuffix(scheduledFor: Date | null | undefined, timeZone: string) {
   return scheduledFor ? ` Agendado para ${formatLocal(scheduledFor, timeZone)}.` : '';
 }

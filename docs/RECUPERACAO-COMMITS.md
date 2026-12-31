@@ -30,3 +30,39 @@ Método: cada commit foi comparado com todo o histórico alcançável por `git p
 - **Histórico:** nenhum commit foi apagado, resetado ou reescrito; os objetos seguem no
   repositório até o `git gc` padrão.
 - Este documento é apenas técnico: não altera nenhum comportamento do sistema.
+
+## Consolidação de 30/12/2026 — branches remotos e checkpoints
+
+Base remota: `origin/main` = `600d835e` ("final whatsapp"). A `main` local tinha 27 commits
+próprios (documentação/convenções) em relação à base `85d8fbc`; os históricos foram unificados
+com `git merge --no-ff origin/main` sem conflitos. O código resultante é igual ao de
+`origin/main`; a única diferença de conteúdo é `.mlai/CONVENTIONS.md` (mantido da `main` local).
+
+Auditoria dos 26 branches remotos fora da `main` (comparação por conteúdo, não por nome):
+
+- `mini-code/3d0ca827-d51` (`a20e87ac`, RM Bancário/Conexão Bancária): 38 dos 64 arquivos são
+  idsênticos aos da `main`; os 26 restantes foram superados por versões posteriores já na `main`
+  (credenciamento bancário com `BankCredentialFile`, migration idempotente, catálogo de acesso,
+  configurações, PDV, menu e guia). Nenhuma alteração exclusiva pendente.
+- `mini-code/fix-p3018-bank-credential-files` (`e9d9bab1`): migration idempotente
+  `20261229123000_bank_credential_files` e `scripts/prisma-baseline.mjs` já presentes na `main`
+  (diferença apenas de linhas em branco finais).
+- `feat/bancos-pj-nome-fantasia`: ancestral direto da `main`.
+- `feat/conexao-bancaria-2.0-pj`: logos oficiais brutos superados pelos logos tratados da
+  rodada 22/23 já na `main` (`bradesco.png`, `c6.png`, `inter-empresas.png`, `pagbank.webp` etc.).
+- `feat/integradores-logos-oficiais` e `fix/rodada-16-ci-estabilidade-api`: conteúdo idêntico
+  ao da `main` (blobs iguais para logos, componentes e scripts); sobras no branch são SVGs
+  antigos substituídos e artefatos.
+- Demais 21 branches (17/11–02/12, histórico anterior ao snapshot de 22/12: WhatsApp, loja
+  virtual, banners/modelos, contratos, licenças, RM Connect etc.): todos os arquivos e recursos
+  existem na `main`; únicos arquivos exclusivos são componentes antigos removidos
+  (`edit-dialog.tsx`, `table-account.tsx`, `lib/guide.ts`) e SVGs substituídos. Correções de
+  WhatsApp/pareamento/outbox, deps (`node-forge 1.4.4`, `cross-spawn 7.1.2`) e testes de
+  regressão já estão na `main`.
+- Referências `resgate/*`: não existem no repositório local nem no remoto.
+- Checkpoints locais (`.git/mlai-checkpoints`, 42 refs) e backup
+  `backup-etapa2-20261229T183727Z`: sem conteúdo exclusivo além de estados anteriores já
+  commitados.
+
+Backup criado antes da integração: tag `backup/pre-recuperacao-20261230` em `bba50ae`.
+Estado local não commitado preservado no commit `3d5b660` (sem descarte de alterações).

@@ -18,9 +18,8 @@ test('sends an approved template with ordered body parameters and returns the pr
 
 test('unknown templates and API errors are surfaced instead of being treated as sent', async () => {
   const failing = new WhatsappCloudProvider({ token: 't', phoneNumberId: '1', templates, fetchImpl: (async () => new Response(JSON.stringify({ error: { message: 'Invalid token' } }), { status: 401 })) as typeof fetch });
-  // Use a valid Brazilian phone number so normalization passes and the API error is tested
-  await assert.rejects(failing.send({ id: '1', tenantId: 't', toPhone: '5511999990001', template: 'order_ready', payload: {} }), /401.*Invalid token/);
-  await assert.rejects(failing.send({ id: '1', tenantId: 't', toPhone: '5511999990001', template: 'missing', payload: {} }), /TEMPLATE_NOT_CONFIGURED/);
+  await assert.rejects(failing.send({ id: '1', tenantId: 't', toPhone: '1', template: 'order_ready', payload: {} }), /401.*Invalid token/);
+  await assert.rejects(failing.send({ id: '1', tenantId: 't', toPhone: '1', template: 'missing', payload: {} }), /No WhatsApp template/);
 });
 
 test('provider is only created when fully configured', () => {
