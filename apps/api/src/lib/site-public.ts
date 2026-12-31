@@ -82,11 +82,12 @@ export async function ensureInitialPlans() {
       if (current && current.prices.length === 0 && current.publications.length === 0 && !current.publishedAt) {
         const modules = seed.modules.filter(key => known.has(key));
         await prisma.saaSPlan.update({ where: { id: current.id }, data: {
-          name: current.name, headline: current.headline ?? seed.headline, description: current.description ?? seed.description, benefits: current.benefits.length ? current.benefits : seed.benefits, highlight: current.highlight ?? seed.highlight ?? null,
+          name: seed.name, headline: seed.headline, description: seed.description, benefits: seed.benefits, highlight: seed.highlight ?? null,
           displayOrder: current.displayOrder || seed.displayOrder, activationFee: seed.activationFee, trialDays: seed.trialDays, maxUnits: seed.maxUnits, maxUsers: seed.maxUsers,
           publicSlug: current.publicSlug ?? seed.key,
           prices: { create: [{ period: BillingPeriod.MONTHLY, amount: seed.monthly }, ...(seed.annual ? [{ period: BillingPeriod.ANNUAL, amount: seed.annual }] : [])] },
         } });
+        await prisma.planModule.deleteMany({ where: { planId: current.id, ...(modules.length ? { moduleKey: { notIn: modules } } : {}) } });
         if (modules.length) await prisma.planModule.createMany({ data: modules.map(moduleKey => ({ planId: current.id, moduleKey, optional: false })), skipDuplicates: true });
         const totalModules = await prisma.planModule.count({ where: { planId: current.id } });
         if (totalModules > 0) await publishPlan(current.id, undefined);
@@ -114,7 +115,7 @@ export function planSnapshotOf(plan: SaaSPlan & { prices: PlanPrice[]; modules: 
     planId: plan.id, key: plan.key, slug: plan.publicSlug ?? plan.key, name: plan.name, headline: plan.headline, description: plan.description,
     benefits: plan.benefits, highlight: plan.highlight, displayOrder: plan.displayOrder, trialDays: plan.trialDays, maxUnits: plan.maxUnits, maxUsers: plan.maxUsers,
     activationFee: money(plan.activationFee), setupFee: money(plan.setupFee), conditions: plan.conditions, prices,
-    modules: plan.modules.map(item => {
+    modules: [...plan.modules].sort((a, b) => (a.moduleKey < b.moduleKey ? -1 : a.moduleKey > b.moduleKey ? 1 : 0)).map(item => {
       const info = moduleInfo.get(item.moduleKey);
       return { key: item.moduleKey, name: info?.name ?? item.moduleKey, description: info?.description ?? '', category: info?.category ?? 'Geral', optional: item.optional, priceOverride: item.priceOverride === null ? null : money(item.priceOverride), standalone: info?.standalone ?? true, dependsOn: info?.dependsOn ?? [] };
     }),
