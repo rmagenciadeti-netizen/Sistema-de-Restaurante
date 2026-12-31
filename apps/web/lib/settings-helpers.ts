@@ -77,13 +77,14 @@ export const replaceDaySlots = (slots: Slot[], day: number, next: Slot[]): Slot[
 export const invalidSlots = (slots: Slot[]) => slots.filter(slot => !slot.start || !slot.end || slot.start >= slot.end);
 export const slotSummary = (slots: Slot[]) => (slots.length === 0 ? 'Sem horários' : slots.map(slot => `${slot.start}–${slot.end}`).join(' · '));
 
-export type PdvModel = 'CLASSIC' | 'PREMIUM';
+export type PdvModel = 'CLASSIC' | 'ROBOT' | 'PREMIUM';
 export type BrandLogoRole = 'PDV' | 'RECEIPT' | 'FISCAL';
 export type BrandPlacement = 'PDV' | 'RECEIPT' | 'FISCAL' | 'STORE' | 'MENU' | 'LINK';
 
-// Which PDV screen the establishment loads. Anything other than PREMIUM keeps the original PDV (safe default for older settings).
+// Which PDV screen the establishment loads. Anything other than PREMIUM/ROBOT keeps the basic PDV (safe default for older settings).
 export function pdvModelOf(settings: { pdv?: { model?: string | null } | null } | null | undefined): PdvModel {
-  return settings?.pdv?.model === 'PREMIUM' ? 'PREMIUM' : 'CLASSIC';
+  const model = settings?.pdv?.model;
+  return model === 'PREMIUM' || model === 'ROBOT' ? model : 'CLASSIC';
 }
 
 // Image kind used for a logo slot: the slot's own image when uploaded, else the store logo, else none.
