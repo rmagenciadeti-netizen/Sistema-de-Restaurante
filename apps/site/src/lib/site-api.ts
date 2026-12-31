@@ -1,3 +1,5 @@
+import { cache } from "react";
+
 export type SiteSection = { id?: string; type: string; [key: string]: any };
 export type SitePageView = {
   slug: string; kind: string; title: string; eyebrow?: string | null; headline?: string | null; subheadline?: string | null;
@@ -26,10 +28,10 @@ export async function apiGet<T>(path: string): Promise<T | null> {
   }
 }
 
-export async function getBootstrap() { return apiGet<BootstrapView>("/site/bootstrap"); }
-export async function getPage(slug: string) { return apiGet<{ page: SitePageView }>(`/site/pages?slug=${encodeURIComponent(slug)}`); }
-export async function getPlans() { return apiGet<{ items: PlanView[] }>("/site/plans"); }
-export async function getPlan(slug: string) { return apiGet<{ plan: PlanView }>(`/site/plans/${encodeURIComponent(slug)}`); }
+export const getBootstrap = cache(async () => apiGet<BootstrapView>("/site/bootstrap"));
+export const getPage = cache(async (slug: string) => apiGet<{ page: SitePageView }>(`/site/pages?slug=${encodeURIComponent(slug)}`));
+export const getPlans = cache(async () => apiGet<{ items: PlanView[] }>("/site/plans"));
+export const getPlan = cache(async (slug: string) => apiGet<{ plan: PlanView }>(`/site/plans/${encodeURIComponent(slug)}`));
 
 export const money = (value: number | string | null | undefined) => Number(value ?? 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 export const dateBr = (value: string | Date | null | undefined) => value ? new Date(value).toLocaleDateString("pt-BR") : "";

@@ -171,3 +171,88 @@ test('commercial site: published plans, lead, idempotent checkout, webhook and p
     assert.equal(await prisma.tenant.count({ where: { id: tenantId } }), 1, 'duplicate webhook must not provision twice');
   });
 });
+
+
+test('commercial admin console contracts: overview, reports, page CMS and proposals', { skip: !enabled }, async t => {
+  process.env.JWT_SECRET = 'c'.repeat(32);
+  process.env.DEV_DISABLE_MFA = 'true';
+  const { app } = await import('../index');
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>(resolve => server.once('listening', resolve));
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/v1`;
+  const call = async (method: string, path: string, body?: unknown) => {
+    const response = await fetch(base + path, { method, headers: { ...(body ? { 'content-type': 'application/json' } : {}), authorization: `Bearer ${masterToken}` }, body: body ? JSON.stringify(body) : undefined });
+    return { status: response.status, body: (await response.json().catch(() => null)) as any };
+  };
+  const id = suffix();
+  const master = await prisma.user.create({ data: { name: 'Master Console', email: `master-console-${id}@test.local`, passwordHash: 'x', role: UserRole.MASTER_ADMIN } });
+  const masterToken = signAccessToken({ userId: master.id, tenantId: null, unitId: null, role: UserRole.MASTER_ADMIN });
+  const pageSlug = `pagina-teste-${id}`;
+  const proposalEmail = `proposta-${id}@test.local`;
+  t.after(async () => {
+    await new Promise<void>(resolve => server.close(() => resolve()));
+    await prisma.sitePage.deleteMany({ where: { slug: pageSlug } });
+    await prisma.commercialProposal.deleteMany({ where: { email: proposalEmail } });
+    await prisma.auditLog.deleteMany({ where: { actorUserId: master.id } });
+    await prisma.user.deleteMany({ where: { id: master.id } });
+    await prisma.$disconnect();
+  });
+
+  await t.test('overview returns page counts object and providers array used by the console cards', async () => {
+    const overview = await call('GET', '/site-admin/overview');
+    assert.equal(overview.status, 200);
+    assert.equal(typeof overview.body.pages, 'object');
+    assert.ok(!Array.isArray(overview.body.pages));
+    assert.equal(typeof (overview.body.pages.ACTIVE ?? 0), 'number');
+    assert.ok(Array.isArray(overview.body.providers));
+    for (const provider of overview.body.providers) assert.equal(typeof provider.provider, 'string');
+  });
+
+  await t.test('reports series uses month and paid keys rendered by the reports table', async () => {
+    const reports = await call('GET', '/site-admin/reports');
+    assert.equal(reports.status, 200);
+    assert.ok(Array.isArray(reports.body.series));
+    assert.ok(reports.body.series.length >= 1);
+    const row = reports.body.series[reports.body.series.length - 1];
+    assert.match(row.month, /^\d{4}-\d{2}$/);
+    assert.equal(typeof row.paid, 'number');
+    assert.equal(typeof row.checkouts, 'number');
+  });
+
+  await t.test('page CMS creates, edits, publishes to the public site and unpublishes', async () => {
+    const created = await call('POST', '/site-admin/pages', { slug: pageSlug, kind: 'CUSTOM', title: 'Página de teste' });
+    assert.equal(created.status, 201, JSON.stringify(created.body));
+    const updated = await call('PUT', `/site-admin/pages/${created.body.page.id}`, { title: 'Página de teste editada', headline: 'Título público', draftContent: { sections: [{ type: 'text', value: 'Conteúdo real' }] } });
+    assert.equal(updated.status, 200);
+    assert.equal(updated.body.page.draftContent.sections[0].value, 'Conteúdo real');
+    const hidden = await call('GET', `/site/pages?slug=${pageSlug}`);
+    assert.equal(hidden.status, 404);
+    const published = await call('POST', `/site-admin/pages/${created.body.page.id}/publish`);
+    assert.equal(published.status, 200);
+    assert.equal(published.body.page.status, 'ACTIVE');
+    const visible = await call('GET', `/site/pages?slug=${pageSlug}`);
+    assert.equal(visible.status, 200);
+    assert.equal(visible.body.page.title, 'Página de teste editada');
+    assert.equal(visible.body.page.content.sections[0].value, 'Conteúdo real');
+    const unpublished = await call('POST', `/site-admin/pages/${created.body.page.id}/unpublish`);
+    assert.equal(unpublished.status, 200);
+    assert.equal((await call('GET', `/site/pages?slug=${pageSlug}`)).status, 404);
+  });
+
+  await t.test('proposal accepts the flat console payload, lists company as text and updates status', async () => {
+    await call('GET', '/site/bootstrap');
+    const plan = await prisma.saaSPlan.findFirstOrThrow({ where: { status: 'ACTIVE' }, orderBy: { displayOrder: 'asc' } });
+    const created = await call('POST', '/site-admin/proposals', { planId: plan.id, billingPeriod: 'MONTHLY', company: 'Restaurante Console', contactName: 'João Teste', email: proposalEmail, phone: '11999990000', discount: 0 });
+    assert.equal(created.status, 201, JSON.stringify(created.body));
+    assert.match(created.body.proposal.link, /\/proposta\//);
+    const list = await call('GET', '/site-admin/proposals');
+    assert.equal(list.status, 200);
+    const item = list.body.items.find((row: { id: string }) => row.id === created.body.proposal.id);
+    assert.ok(item);
+    assert.equal(item.company, 'Restaurante Console');
+    assert.equal(typeof item.plan.name, 'string');
+    const accepted = await call('PATCH', `/site-admin/proposals/${created.body.proposal.id}`, { status: 'ACCEPTED' });
+    assert.equal(accepted.status, 200);
+    assert.equal(accepted.body.proposal.status, 'ACCEPTED');
+  });
+});

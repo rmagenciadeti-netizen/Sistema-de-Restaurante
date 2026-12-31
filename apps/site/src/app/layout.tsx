@@ -42,6 +42,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
               {NAV_LINKS.map(link => <Link key={link.href} href={link.href} className="rounded-full px-3.5 py-2 text-sm text-[#c9c1b2] transition hover:bg-white/5 hover:text-[#f4efe4]">{link.label}</Link>)}
             </nav>
             <div className="flex items-center gap-2">
+              <a href={`${(process.env.NEXT_PUBLIC_WEB_URL ?? "https://sistema-de-restaurante-smoky.vercel.app").replace(/\/$/, "")}/login`} className="hidden min-h-11 items-center rounded-full px-3 text-sm text-[#c9c1b2] transition hover:bg-white/5 hover:text-[#f4efe4] sm:inline-flex">Entrar</a>
               <Link href="/demonstracao" className="rm-btn rm-btn-ghost hidden min-h-10 px-4 text-sm sm:inline-flex">Demonstração</Link>
               <Link href="/planos" className="rm-btn rm-btn-primary hidden min-h-10 px-4 text-sm sm:inline-flex">Contratar on-line</Link>
               <MobileMenu links={NAV_LINKS} />
@@ -59,7 +60,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
             <div><h2 className="text-xs font-semibold uppercase tracking-[0.2em] text-[#d8b25a]">Segmentos</h2><ul className="mt-4 grid grid-cols-2 gap-2 text-sm text-[#c9c1b2]">{["restaurantes", "pizzarias", "hamburguerias", "pastelarias", "lanchonetes", "delivery", "franquias"].map(slug => <li key={slug}><Link href={`/${slug}`} className="hover:text-white">{slug[0].toUpperCase() + slug.slice(1)}</Link></li>)}</ul></div>
             <div><h2 className="text-xs font-semibold uppercase tracking-[0.2em] text-[#d8b25a]">Institucional</h2><ul className="mt-4 space-y-2 text-sm text-[#c9c1b2]"><li><Link href="/demonstracao" className="hover:text-white">Solicitar demonstração</Link></li><li><Link href="/contato" className="hover:text-white">Contato</Link></li><li><Link href="/faq" className="hover:text-white">Perguntas frequentes</Link></li><li><Link href="/privacidade" className="hover:text-white">Privacidade</Link></li><li><Link href="/termos" className="hover:text-white">Termos de uso</Link></li></ul></div>
           </div>
-          <div className="border-t border-white/10 py-5 text-center text-xs text-[#7f776b]">© {new Date().getFullYear()} RM Restaurant Evolution. Todos os direitos reservados.</div>
+          <div className="border-t border-white/10 py-5 text-center text-xs text-[#a79f91]">© {new Date().getFullYear()} RM Restaurant Evolution. Todos os direitos reservados.</div>
         </footer>
       </body>
     </html>

@@ -58,19 +58,21 @@ function Notice({ error, success }: { error?: string; success?: string }) {
 }
 
 function OverviewTab() {
-  const { data, error, loading, reload } = useLoad<{ metrics: Record<string, number>; pages: number; checkoutsPending: number; leadsNew: number; proposalsOpen: number; providers: { ready: number; pending: number } }>('/site-admin/overview');
+  const { data, error, loading, reload } = useLoad<{ metrics: Record<string, number>; pages: Record<string, number>; checkoutsPending: number; leadsNew: number; proposalsOpen: number; providers: { provider: string; name: string; environment: string; status: string; lastTestOk: boolean | null }[] }>('/site-admin/overview');
   if (loading) return <PanelSkeleton lines={6} />;
   if (error) return <div><Notice error={error} /><button className="rm-btn-secondary rounded-lg border px-4 py-2 text-sm" onClick={reload}>Tentar novamente</button></div>;
   const m = data?.metrics ?? {};
+  const providers = data?.providers ?? [];
+  const providersReady = providers.filter(item => ['CONFIGURED', 'CONNECTED'].includes(item.status)).length;
   return <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-    <StatCard label="Páginas publicadas" value={data?.pages ?? 0} icon="🌐" />
+    <StatCard label="Páginas publicadas" value={data?.pages?.ACTIVE ?? 0} icon="🌐" />
     <StatCard label="Leads novos" value={data?.leadsNew ?? 0} icon="👤" />
     <StatCard label="Propostas abertas" value={data?.proposalsOpen ?? 0} icon="📄" />
     <StatCard label="Checkouts pendentes" value={data?.checkoutsPending ?? 0} icon="💳" />
     <StatCard label="Contratações (mês)" value={m.provisionedThisMonth ?? 0} icon="🏪" />
     <StatCard label="Receita confirmada (mês)" value={formatMoney(m.revenueThisMonth ?? 0)} icon="💰" />
     <StatCard label="Checkouts (mês)" value={m.checkoutsThisMonth ?? 0} icon="🧾" />
-    <StatCard label="Provedores prontos" value={`${data?.providers?.ready ?? 0} / ${(data?.providers?.ready ?? 0) + (data?.providers?.pending ?? 0)}`} hint="Demais aguardam credenciais/homologação" icon="🏦" />
+    <StatCard label="Provedores prontos" value={`${providersReady} / ${providers.length}`} hint="Demais aguardam credenciais/homologação" icon="🏦" />
   </div>;
 }
 
@@ -79,6 +81,14 @@ function SiteTab() {
   const [selected, setSelected] = useState<any>(null);
   const [form, setForm] = useState({ title: '', headline: '', subheadline: '', seoTitle: '', seoDescription: '', draftContent: '' });
   const [feedback, setFeedback] = useState<{ error?: string; success?: string }>({});
+  const [newPage, setNewPage] = useState({ slug: '', kind: 'CUSTOM', title: '' });
+  const create = async (event: React.FormEvent) => {
+    event.preventDefault(); setFeedback({});
+    try {
+      await api('/site-admin/pages', { method: 'POST', body: { slug: newPage.slug, kind: newPage.kind, title: newPage.title } });
+      setNewPage({ slug: '', kind: 'CUSTOM', title: '' }); setFeedback({ success: 'Página criada como rascunho.' }); await reload();
+    } catch (cause) { setFeedback({ error: errorMessage(cause, 'Falha ao criar página.') }); }
+  };
   const open = (page: any) => { setSelected(page); setForm({ title: page.title ?? '', headline: page.headline ?? '', subheadline: page.subheadline ?? '', seoTitle: page.seoTitle ?? '', seoDescription: page.seoDescription ?? '', draftContent: JSON.stringify(page.draftContent ?? { sections: [] }, null, 2) }); setFeedback({}); };
   const save = async (event: React.FormEvent) => {
     event.preventDefault(); setFeedback({});
@@ -97,6 +107,15 @@ function SiteTab() {
   return <div className="grid gap-4">
     <Notice {...feedback} />
     {error && <Notice error={error} />}
+    <form onSubmit={create} className="rounded-2xl border border-slate-200 bg-white p-4">
+      <h3 className="font-semibold">Nova página</h3>
+      <div className="mt-3 grid gap-3 sm:grid-cols-4">
+        <label className="text-sm">Título<input required minLength={2} className="mt-1 w-full rounded-lg border px-3 py-2" value={newPage.title} onChange={e => setNewPage({ ...newPage, title: e.target.value })} /></label>
+        <label className="text-sm">Slug<input required pattern="[a-z0-9]+(?:-[a-z0-9]+)*(?:/[a-z0-9]+(?:-[a-z0-9]+)*)?" placeholder="ex: sobre-nos" className="mt-1 w-full rounded-lg border px-3 py-2" value={newPage.slug} onChange={e => setNewPage({ ...newPage, slug: e.target.value })} /></label>
+        <label className="text-sm">Tipo<select className="mt-1 w-full rounded-lg border px-3 py-2" value={newPage.kind} onChange={e => setNewPage({ ...newPage, kind: e.target.value })}><option value="CUSTOM">Página institucional</option><option value="LANDING">Landing</option><option value="LEGAL">Legal</option></select></label>
+        <div className="flex items-end"><button type="submit" className="w-full rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white">Criar página</button></div>
+      </div>
+    </form>
     <DataTable columns={[{ label: 'Página' }, { label: 'Tipo' }, { label: 'Status' }, { label: 'Atualizada' }, { label: 'Ações' }]}>
       {(data?.items ?? []).map(page => <tr key={page.id} className="border-t border-slate-100">
         <td className="px-3 py-2"><p className="font-medium">{page.title}</p><p className="text-xs text-slate-500">/{page.slug}</p></td>
@@ -158,11 +177,12 @@ function ProposalsTab() {
   const create = async (event: React.FormEvent) => {
     event.preventDefault(); setFeedback({});
     try {
-      const result = await api<{ proposal: any }>('/site-admin/proposals', { method: 'POST', body: { planId: form.planId, billingPeriod: form.billingPeriod, company: { tradeName: form.company, legalName: form.company }, contactName: form.contactName, email: form.email, phone: form.phone, discount: Number(form.discount) || 0, validUntil: form.validUntil ? new Date(form.validUntil).toISOString() : null, notes: form.notes || null } });
+      const result = await api<{ proposal: any }>('/site-admin/proposals', { method: 'POST', body: { planId: form.planId, billingPeriod: form.billingPeriod, company: form.company, contactName: form.contactName, email: form.email, phone: form.phone, discount: Number(form.discount) || 0, ...(form.validUntil ? { validUntil: new Date(form.validUntil).toISOString() } : {}), ...(form.notes.trim() ? { notes: form.notes.trim() } : {}) } });
       setLink(result.proposal.link); setFeedback({ success: `Proposta criada: ${result.proposal.link}` }); await reload();
     } catch (cause) { setFeedback({ error: errorMessage(cause, 'Falha ao criar proposta.') }); }
   };
   const send = async (id: string) => { try { const result = await api<{ proposal: any }>(`/site-admin/proposals/${id}/send`, { method: 'POST' }); setLink(result.proposal.link); setFeedback({ success: 'Proposta marcada como enviada.' }); await reload(); } catch (cause) { setFeedback({ error: errorMessage(cause, 'Falha ao enviar.') }); } };
+  const setStatus = async (id: string, status: 'ACCEPTED' | 'REJECTED' | 'CANCELLED') => { setFeedback({}); try { await api(`/site-admin/proposals/${id}`, { method: 'PATCH', body: { status } }); setFeedback({ success: status === 'ACCEPTED' ? 'Proposta aprovada.' : status === 'REJECTED' ? 'Proposta recusada.' : 'Proposta cancelada.' }); await reload(); } catch (cause) { setFeedback({ error: errorMessage(cause, 'Falha ao atualizar status.') }); } };
   return <div className="grid gap-4">
     <Notice {...feedback} />{error && <Notice error={error} />}
     <form onSubmit={create} className="rounded-2xl border border-slate-200 bg-white p-4">
@@ -183,9 +203,9 @@ function ProposalsTab() {
     {link && <p className="text-xs">Link público: <a className="break-all text-brand-700 underline" href={link} target="_blank" rel="noreferrer">{link}</a></p>}
     {loading ? <PanelSkeleton /> : <DataTable columns={[{ label: 'Proposta' }, { label: 'Empresa' }, { label: 'Plano' }, { label: 'Status' }, { label: 'Ações' }]}>
       {(data?.items ?? []).map(item => <tr key={item.id} className="border-t border-slate-100">
-        <td className="px-3 py-2 text-xs font-mono">{item.number}</td><td className="px-3 py-2">{item.company?.tradeName || item.company?.legalName}<p className="text-xs text-slate-500">{item.contactName} · {item.email}</p></td>
-        <td className="px-3 py-2 text-xs">{item.plan?.name} · {item.billingPeriod === 'ANNUAL' ? 'Anual' : 'Mensal'}</td><td className="px-3 py-2"><Badge>{item.status}</Badge></td>
-        <td className="px-3 py-2"><div className="flex flex-wrap gap-1.5"><button type="button" onClick={() => send(item.id)} className="rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs text-white">Enviar</button><a href={item.link} target="_blank" rel="noreferrer" className="rounded-lg border px-2.5 py-1.5 text-xs">Abrir link</a></div></td>
+        <td className="px-3 py-2 text-xs font-mono">{item.number}</td><td className="px-3 py-2">{item.company}<p className="text-xs text-slate-500">{item.contactName} · {item.email}</p></td>
+        <td className="px-3 py-2 text-xs">{item.plan?.name} · {item.billingPeriod === 'ANNUAL' ? 'Anual' : 'Mensal'}</td><td className="px-3 py-2"><Badge tone={item.status === 'ACCEPTED' || item.status === 'CONVERTED' ? 'success' : item.status === 'REJECTED' || item.status === 'CANCELLED' || item.status === 'EXPIRED' ? 'danger' : 'neutral'}>{item.status}</Badge></td>
+        <td className="px-3 py-2"><div className="flex flex-wrap gap-1.5"><button type="button" onClick={() => send(item.id)} className="rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs text-white">Enviar</button><a href={item.link} target="_blank" rel="noreferrer" className="rounded-lg border px-2.5 py-1.5 text-xs">Abrir link</a>{['DRAFT', 'SENT', 'VIEWED', 'NEGOTIATION'].includes(item.status) && <><button type="button" onClick={() => setStatus(item.id, 'ACCEPTED')} className="rounded-lg border px-2.5 py-1.5 text-xs">Aprovar</button><button type="button" onClick={() => setStatus(item.id, 'REJECTED')} className="rounded-lg border px-2.5 py-1.5 text-xs">Recusar</button><button type="button" onClick={() => setStatus(item.id, 'CANCELLED')} className="rounded-lg border px-2.5 py-1.5 text-xs">Cancelar</button></>}</div></td>
       </tr>)}
     </DataTable>}
     {!loading && !data?.items?.length && !error && <EmptyState title="Nenhuma proposta ainda" hint="Crie a primeira proposta no formulário acima." />}
@@ -201,7 +221,7 @@ function PaymentsTab() {
     <Notice {...feedback} />{error && <Notice error={error} />}
     <DataTable columns={[{ label: 'Protocolo' }, { label: 'Empresa' }, { label: 'Valor' }, { label: 'Status' }, { label: 'Criado' }, { label: 'Ações' }]}>
       {(data?.items ?? []).map(item => <tr key={item.id} className="border-t border-slate-100">
-        <td className="px-3 py-2 font-mono text-xs">{item.protocol}</td><td className="px-3 py-2">{item.companyName}<p className="text-xs text-slate-500">{item.companyEmail}</p></td>
+        <td className="px-3 py-2 font-mono text-xs">{item.protocol}</td><td className="px-3 py-2">{item.company}<p className="text-xs text-slate-500">{item.email}</p></td>
         <td className="px-3 py-2 tabular-nums">{formatMoney(item.totalDue)}</td><td className="px-3 py-2"><Badge tone={item.status === 'PROVISIONED' ? 'success' : item.status === 'FAILED' ? 'danger' : 'neutral'}>{item.status}</Badge>{item.lastError && <p className="mt-1 max-w-xs text-xs text-red-600">{item.lastError}</p>}</td>
         <td className="px-3 py-2 text-xs">{formatDateTime(item.createdAt)}</td>
         <td className="px-3 py-2"><div className="flex flex-wrap gap-1.5">{item.status === 'AWAITING_PROVIDER' || item.status === 'PENDING_PAYMENT' ? <button type="button" onClick={() => act(`/site-admin/checkouts/${item.id}/reconcile`, 'Cobrança consultada no provedor.')} className="rounded-lg border px-2.5 py-1.5 text-xs">Conciliar</button> : null}{item.status === 'FAILED' || (item.status === 'PAID') ? <button type="button" onClick={() => act(`/site-admin/checkouts/${item.id}/retry-provision`, 'Provisionamento reprocessado.')} className="rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs text-white">Reprocessar liberação</button> : null}</div></td>
@@ -235,8 +255,8 @@ function GatewaysTab() {
     <Notice {...feedback} />{error && <Notice error={error} />}
     <p className="text-sm text-slate-600">Somente provedores homologados podem ser ativados. Credenciais são armazenadas cifradas e nunca são exibidas por completo.</p>
     <div className="grid gap-3 md:grid-cols-2">{(data?.providers ?? []).map(provider => <div key={`${provider.provider}-${provider.environment}`} className="rounded-2xl border border-slate-200 bg-white p-4">
-      <div className="flex items-start justify-between gap-2"><div><p className="font-semibold">{provider.name || provider.provider}</p><p className="text-xs text-slate-500">{provider.environment === 'PRODUCTION' ? 'Produção' : 'Sandbox'}</p></div><Badge tone={provider.status === 'CONFIGURED' ? 'success' : provider.status === 'PENDING_HOMOLOGATION' ? 'warning' : 'neutral'}>{provider.status === 'CONFIGURED' ? 'Configurado' : provider.status === 'PENDING_HOMOLOGATION' ? 'Aguarda homologação' : 'Aguardando credenciais'}</Badge></div>
-      {provider.pendingReason && <p className="mt-2 text-xs text-slate-500">{provider.pendingReason}</p>}
+      <div className="flex items-start justify-between gap-2"><div><p className="font-semibold">{provider.name || provider.provider}</p><p className="text-xs text-slate-500">{provider.environment === 'PRODUCTION' ? 'Produção' : 'Sandbox'}</p></div><Badge tone={['CONFIGURED', 'CONNECTED'].includes(provider.status) ? 'success' : provider.status === 'ERROR' ? 'danger' : provider.status === 'PENDING_HOMOLOGATION' || provider.status === 'PENDING_CREDENTIALS' ? 'warning' : 'neutral'}>{['CONFIGURED', 'CONNECTED'].includes(provider.status) ? 'Configurado' : provider.status === 'PENDING_HOMOLOGATION' ? 'Aguarda homologação' : provider.status === 'PENDING_CREDENTIALS' ? 'Aguardando credenciais' : provider.status === 'ERROR' ? 'Falha de conexão' : provider.status}</Badge></div>
+      {provider.lastTestMessage && !provider.lastTestOk && <p className="mt-2 text-xs text-slate-500">{provider.lastTestMessage}</p>}
       <button type="button" onClick={() => pick(provider)} className="mt-3 rounded-lg border px-3 py-1.5 text-xs font-medium">Configurar</button>
     </div>)}</div>
     {selected && <form onSubmit={save} className="rounded-2xl border border-slate-200 bg-white p-4">
@@ -250,7 +270,7 @@ function GatewaysTab() {
       </div>
       <div className="mt-3 flex flex-wrap gap-2"><button type="submit" className="rounded-lg bg-slate-900 px-4 py-2 text-sm text-white">Salvar configuração</button><button type="button" onClick={test} disabled={!selected.enabled} className="rounded-lg border px-4 py-2 text-sm disabled:opacity-50">Testar conexão</button><button type="button" onClick={() => setSelected(null)} className="rounded-lg border px-4 py-2 text-sm">Fechar</button></div>
     </form>}
-    <details className="rounded-2xl border border-slate-200 bg-white p-4"><summary className="cursor-pointer text-sm font-semibold">Logs recentes do provedor ({logs.data?.items?.length ?? 0})</summary><div className="mt-3 grid gap-2 text-xs">{(logs.data?.items ?? []).map(item => <div key={item.id} className="rounded-lg border border-slate-100 p-2"><span className="font-mono">{item.provider}</span> · {item.action} · {item.status} · {formatDateTime(item.createdAt)}{item.error && <p className="text-red-600">{item.error}</p>}</div>)}</div></details>
+    <details className="rounded-2xl border border-slate-200 bg-white p-4"><summary className="cursor-pointer text-sm font-semibold">Logs recentes do provedor ({logs.data?.items?.length ?? 0})</summary><div className="mt-3 grid gap-2 text-xs">{(logs.data?.items ?? []).map(item => <div key={item.id} className="rounded-lg border border-slate-100 p-2"><span className="font-mono">{item.provider}</span> · {item.action} · {item.outcome} · {formatDateTime(item.createdAt)}{item.error && <p className="text-red-600">{item.error}</p>}</div>)}</div></details>
   </div>;
 }
 
@@ -352,7 +372,7 @@ function ReportsTab() {
   if (error) return <div><Notice error={error} /><button type="button" onClick={reload} className="rounded-lg border px-3 py-2 text-sm">Tentar novamente</button></div>;
   return <div className="grid gap-4">
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"><StatCard label="Checkouts no mês" value={data?.metrics?.checkoutsThisMonth ?? 0} icon="🧾" /><StatCard label="Contratações no mês" value={data?.metrics?.provisionedThisMonth ?? 0} icon="🏪" /><StatCard label="Receita confirmada (mês)" value={formatMoney(data?.metrics?.revenueThisMonth ?? 0)} icon="💰" /><StatCard label="Conversão" value={`${data?.metrics?.conversionRate ?? 0}%`} icon="📈" /></div>
-    <DataTable columns={[{ label: 'Período' }, { label: 'Checkouts' }, { label: 'Contratações' }, { label: 'Receita' }]}>{(data?.series ?? []).map(row => <tr key={row.period} className="border-t border-slate-100"><td className="px-3 py-2 text-xs font-mono">{row.period}</td><td className="px-3 py-2 tabular-nums">{row.checkouts}</td><td className="px-3 py-2 tabular-nums">{row.provisioned}</td><td className="px-3 py-2 tabular-nums">{formatMoney(row.revenue ?? 0)}</td></tr>)}</DataTable>
+    <DataTable columns={[{ label: 'Período' }, { label: 'Checkouts' }, { label: 'Contratações' }, { label: 'Receita' }]}>{(data?.series ?? []).map(row => <tr key={row.month} className="border-t border-slate-100"><td className="px-3 py-2 text-xs font-mono">{row.month}</td><td className="px-3 py-2 tabular-nums">{row.checkouts}</td><td className="px-3 py-2 tabular-nums">{row.provisioned}</td><td className="px-3 py-2 tabular-nums">{formatMoney(row.paid ?? 0)}</td></tr>)}</DataTable>
   </div>;
 }
 

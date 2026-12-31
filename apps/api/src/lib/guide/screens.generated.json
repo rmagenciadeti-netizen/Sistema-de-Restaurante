@@ -1272,6 +1272,7 @@
    ],
    "buttons": [
     "Tentar novamente",
+    "Criar página",
     "Salvar rascunho",
     "Criar proposta",
     "Salvar configuração",
@@ -1286,6 +1287,9 @@
     "Criar planos iniciais ausentes",
     "Publicar no site",
     "Enviar",
+    "Aprovar",
+    "Recusar",
+    "Cancelar",
     "Conciliar",
     "Reprocessar liberação",
     "Configurar"

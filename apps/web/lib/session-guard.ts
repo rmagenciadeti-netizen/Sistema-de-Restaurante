@@ -1,7 +1,7 @@
-import { NextResponse, type NextRequest } from 'next/server';
-import { canOpen } from './access';
-import { isMasterOnlyPath, isPublicPath } from './route-kinds';
-import type { AccessSummary } from './types-access';
+import { NextResponse, type NextRequest } from 'next/server.js';
+import { canOpen } from './access.ts';
+import { isMasterOnlyPath, isPublicPath } from './route-kinds.ts';
+import type { AccessSummary } from './types-access.ts';
 
 export { isMasterOnlyPath, isPublicPath };
 
