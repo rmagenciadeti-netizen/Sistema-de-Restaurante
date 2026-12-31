@@ -6,6 +6,7 @@ import { UserRole } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { signAccessToken } from '../middleware/auth';
 import { getTemplate } from '../lib/contracts/template';
+import { INITIAL_PLANS } from '../lib/site-defaults';
 
 // Needs a migrated PostgreSQL database (RUN_DB_TESTS=1).
 const enabled = process.env.RUN_DB_TESTS === '1';
@@ -77,6 +78,9 @@ test('commercial site: published plans, lead, idempotent checkout, webhook and p
     const slugs = boot.body.plans.map((plan: { slug: string }) => plan.slug);
     for (const slug of ['rm-start', 'rm-professional', 'rm-evolution', 'rm-enterprise']) assert.ok(slugs.includes(slug), `missing published plan ${slug}`);
     const start = boot.body.plans.find((plan: { slug: string }) => plan.slug === 'rm-start');
+    const startSeed = INITIAL_PLANS.find(plan => plan.key === 'rm-start')!;
+    assert.equal(start.description, startSeed.description);
+    assert.deepEqual(start.modules.map((mod: { key: string }) => mod.key).sort(), [...startSeed.modules].sort());
     assert.ok(start.modules.length > 0);
     assert.ok(Number(start.activationFee) >= 0);
     const one = await call('GET', '/site/plans/rm-start');

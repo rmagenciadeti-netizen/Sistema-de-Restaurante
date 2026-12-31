@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
-const target = () => (process.env.API_INTERNAL_URL ?? process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:4000/api/v1").replace(/\/$/, "");
+const target = () => (process.env.API_INTERNAL_URL ?? process.env.NEXT_PUBLIC_API_URL ?? (process.env.NODE_ENV === "production" ? "https://rm-restaurant-api.onrender.com/api/v1" : "http://127.0.0.1:4000/api/v1")).replace(/\/$/, "");
 
 async function forward(request: NextRequest, context: { params: Promise<{ path: string[] }> }) {
   const { path } = await context.params;

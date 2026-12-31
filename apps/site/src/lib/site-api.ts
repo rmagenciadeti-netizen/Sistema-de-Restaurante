@@ -16,7 +16,7 @@ export type BootstrapView = {
   pages: { slug: string; kind: string; title: string; headline?: string | null; updatedAt?: string | null }[]; plans: PlanView[];
 };
 
-export const apiBase = () => (process.env.API_INTERNAL_URL ?? process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:4000/api/v1").replace(/\/$/, "");
+export const apiBase = () => (process.env.API_INTERNAL_URL ?? process.env.NEXT_PUBLIC_API_URL ?? (process.env.NODE_ENV === "production" ? "https://rm-restaurant-api.onrender.com/api/v1" : "http://127.0.0.1:4000/api/v1")).replace(/\/$/, "");
 
 export async function apiGet<T>(path: string): Promise<T | null> {
   try {
