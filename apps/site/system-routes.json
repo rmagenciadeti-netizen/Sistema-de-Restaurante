@@ -1,0 +1,13 @@
+[
+  "acesso-negado", "ai", "ai-core", "admin", "app", "assinar", "audit", "bank-reconciliation", "banking", "bi",
+  "birthdays", "bulk-adjust", "carriers", "cash", "catalog", "categories", "category-hours", "change-password",
+  "comandas", "command-center", "commercial", "commercial-site", "commissions", "companies", "contingency", "contracts",
+  "coupons", "couriers", "cover-events", "crm", "cst-map", "customers", "dashboard", "delivery", "demo", "downloads",
+  "employees", "financial", "financial-categories", "fiscal", "fiscal-xmls", "forgot-password", "history", "homologations",
+  "integrations", "intelligence", "inventory", "kds", "licenses", "loja", "login", "logout", "m", "marketing",
+  "migrations", "mobile", "modules", "monitor", "natures", "network", "order-statuses", "orders", "payment-methods", "pdv",
+  "plans", "platform-services", "pricing", "production", "products", "profit", "promotions", "provisioning", "purchasing",
+  "received-invoices", "reconciliation", "releases", "reports", "reservations", "reset-password", "scale-file",
+  "schedule-settings", "scheduled", "settings", "shifts", "signatures", "store", "support", "tables", "tax-rules",
+  "units", "users", "wa-reports", "whatsapp", "zero-falhas"
+]
