@@ -12,7 +12,7 @@ import { SEVERITY_TONE, type AiAsk, type AiDomainList } from '../../lib/types-ai
 import dynamic from 'next/dynamic';
 const UsagePanel = dynamic(() => import('../../components/ai/usage-panel').then(module => module.UsagePanel), { loading: () => <PanelSkeleton lines={5} /> });
 
-const tabs = [{ key: 'overview', label: '🧭 Visão geral' }, { key: 'assistant', label: '🧠 Assistente central' }, { key: 'diagnosis', label: '🩺 Diagnóstico integrado' }, { key: 'usage', label: '📊 Consumo e controles' }] as const;
+const tabs = [{ key: 'overview', label: '🧭 Visão geral' }, { key: 'assistant', label: '🧠 Assistente central' }, { key: 'teacher', label: '🎓 Modo Professor' }, { key: 'diagnosis', label: '🩺 Diagnóstico integrado' }, { key: 'usage', label: '📊 Consumo e controles' }] as const;
 type Tab = (typeof tabs)[number]['key'];
 
 export default function IntelligenceCenterPage() {
@@ -20,6 +20,13 @@ export default function IntelligenceCenterPage() {
   const [list, setList] = useState<AiDomainList | null>(null); const [error, setError] = useState('');
   const [from, setFrom] = useState(monthAgo); const [to, setTo] = useState(today); const [unit, setUnit] = useState(''); const [units, setUnits] = useState<Unit[] | null>(null);
   const [diagnosis, setDiagnosis] = useState<AiAsk | null>(null); const [busy, setBusy] = useState(false);
+  const [teacherQuestion, setTeacherQuestion] = useState(''); const [teacherBusy, setTeacherBusy] = useState(false);
+  const [teacherAnswer, setTeacherAnswer] = useState<{ answer: string; summary: string; references: { id: string; title: string; category: string }[] } | null>(null);
+  async function askTeacher(event: React.FormEvent) {
+    event.preventDefault(); setTeacherBusy(true); setError('');
+    try { setTeacherAnswer(await api<{ answer: string; summary: string; references: { id: string; title: string; category: string }[] }>('/ai/teacher/ask', { method: 'POST', body: JSON.stringify({ question: teacherQuestion }) })); }
+    catch (cause) { setError(errorMessage(cause, 'Falha ao perguntar ao Modo Professor')); } finally { setTeacherBusy(false); }
+  }
   const [history, setHistory] = useState<{ id: string; title: string; updatedAt: string }[]>([]);
   const canSeeUsage = useCan()('intelligence.usage:query');
   useEffect(() => {
@@ -47,6 +54,20 @@ export default function IntelligenceCenterPage() {
       <PeriodBar from={from} to={to} setFrom={setFrom} setTo={setTo} unit={unit} setUnit={setUnit} units={units} />
       <AskBox from={from} to={to} unit={unit} placeholder="Ex.: Qual o faturamento por canal? Quais insumos estão em risco?" />
       <section className={panelClass}><h3 className="mb-2 font-semibold">Seu histórico</h3>{history.length === 0 ? <p className="text-sm text-slate-500">Nenhuma conversa ainda.</p> : <ul className="space-y-1 text-sm">{history.map(item => <li key={item.id} className="flex items-center justify-between gap-2 border-b border-slate-100 py-1"><span className="truncate">{item.title}</span><span className="flex shrink-0 items-center gap-2 text-xs text-slate-500">{formatDateTime(item.updatedAt)}<button className={secondaryButtonClass} onClick={async () => { await api(`/ai/conversations/${item.id}`, { method: 'DELETE' }); setHistory(history.filter(row => row.id !== item.id)); }}>Excluir</button></span></li>)}</ul>}<p className="mt-2 text-xs text-slate-500">O histórico é privado (por empresa e usuário) e removido automaticamente após o período de retenção.</p></section>
+    </>}
+    {tab === 'teacher' && <>
+      <section className={panelClass}>
+        <h3 className="mb-2 font-semibold">🎓 Modo Professor RM</h3>
+        <p className="mb-3 text-sm text-slate-600">Aprenda a usar o RM Restaurant passo a passo: pergunte sobre um módulo, um processo ou uma boa prática e receba explicação, exemplo e resumo.</p>
+        <form onSubmit={askTeacher} className="flex flex-wrap gap-2">
+          <input className="min-w-[240px] flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm" placeholder="Ex.: Como funciona o RM Vendedor IA no WhatsApp?" required value={teacherQuestion} onChange={event => setTeacherQuestion(event.target.value)} />
+          <button className={buttonClass} disabled={teacherBusy}>{teacherBusy ? 'Explicando…' : 'Perguntar'}</button>
+        </form>
+        {teacherAnswer && <div className="mt-4 space-y-3">
+          <div className="whitespace-pre-line rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-800">{teacherAnswer.answer}</div>
+          {teacherAnswer.references.length > 0 && <p className="text-xs text-slate-500">Fontes da base do RM: {teacherAnswer.references.map(ref => ref.title).join(' · ')}</p>}
+        </div>}
+      </section>
     </>}
     {tab === 'diagnosis' && <>
       <PeriodBar from={from} to={to} setFrom={setFrom} setTo={setTo} unit={unit} setUnit={setUnit} units={units} />

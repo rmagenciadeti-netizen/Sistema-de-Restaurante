@@ -33,7 +33,7 @@ export function UsagePanel() {
     </div>
     <section className={panelClass}>
       <h3 className="mb-2 font-semibold">Limites diários (usados hoje / limite)</h3>
-      <p className="text-sm text-slate-700">Estabelecimento {data.limits.tenant.used}/{data.limits.tenant.limit} ·{data.limits.unit ? ` Unidade ${data.limits.unit.used}/${data.limits.unit.limit} ·` : ''} Você {data.limits.user.used}/{data.limits.user.limit}. Provedor: {data.provider.configured ? `${data.provider.name} (${data.provider.model ?? 'modelo padrão'}${data.provider.simpleModel ? `; econômico: ${data.provider.simpleModel}` : ''})` : 'não configurado — somente análises determinísticas'}.</p>
+      <p className="text-sm text-slate-700">Estabelecimento {data.limits.tenant.used}/{data.limits.tenant.limit} ·{data.limits.unit ? ` Unidade ${data.limits.unit.used}/${data.limits.unit.limit} ·` : ''} Você {data.limits.user.used}/{data.limits.user.limit}. IA do RM: {data.provider.configured ? 'disponível' : 'não configurada — somente análises determinísticas'}.</p>
       {isAdmin && <div className="mt-4 space-y-3">
         <Toggle label="IA generativa habilitada" hint="O modelo é hospedado pelo RM: nenhum dado vai a provedores externos. Desligue para manter só o atendente local e as análises determinísticas." checked={data.settings.externalEnabled} onChange={value => void save({ externalEnabled: value })} />
         <div className="grid gap-3 md:grid-cols-5">

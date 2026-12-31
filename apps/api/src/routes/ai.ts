@@ -12,6 +12,7 @@ import { DOMAINS, DOMAIN_BY_KEY, domainPermission } from '../lib/ai/domains';
 import { resolveUnit } from '../lib/ai/scope';
 import { limitStatus, usageComparison, usageSummary } from '../lib/ai/usage';
 import { AiAccessError, type AiContext, type DomainKey } from '../lib/ai/types';
+import { askAgent } from '../lib/ai-core/engine';
 
 export const aiRoutes = Router();
 aiRoutes.use(requireAuth, requireTenant);
@@ -62,6 +63,17 @@ aiRoutes.get('/domains/:key/export.csv', guard(async (req, res) => {
   await prisma.auditLog.create({ data: { tenantId: ctx.tenantId, actorUserId: ctx.userId, action: 'AI_EXPORT_CSV', entityType: 'AiDomain', entityId: domain.key, metadata: { unitId: ctx.unitId, from: period.from.toISOString(), to: period.to.toISOString() } } });
   res.setHeader('Content-Type', 'text/csv; charset=utf-8'); res.setHeader('Content-Disposition', `attachment; filename="rm-${domain.key}-${period.from.toISOString().slice(0, 10)}_${period.to.toISOString().slice(0, 10)}.csv"`); res.setHeader('Cache-Control', 'no-store');
   return res.send(specialistCsv(domain.name, results));
+}));
+
+// Modo Professor: o agente professor explica o RM a partir da base de conhecimento; usa o modelo quando
+// disponível e cai para a resposta determinística da base quando não há modelo habilitado.
+aiRoutes.post('/teacher/ask', guard(async (req, res) => {
+  const body = z.object({ question: z.string().trim().min(3).max(1_000), useModel: z.boolean().default(true) }).safeParse(req.body);
+  if (!body.success) return res.status(400).json({ message: 'Escreva uma pergunta de 3 a 1000 caracteres.' });
+  const ctx = await contextOf(req);
+  const result = await askAgent({ tenantId: ctx.tenantId, userId: ctx.userId, unitId: ctx.unitId, agentKey: 'professor', operation: 'teacher_ask', question: body.data.question, useModel: body.data.useModel });
+  if (!result.ok) return res.status(result.code === 'AGENT_NOT_AVAILABLE' ? 404 : 409).json({ message: result.reason ?? 'Modo Professor indisponível.', code: result.code });
+  return res.json({ answer: result.answer, summary: result.summary, references: result.references, source: result.source, runId: result.runId });
 }));
 
 aiRoutes.post('/ask', guard(async (req, res) => {

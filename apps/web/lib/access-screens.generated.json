@@ -365,6 +365,7 @@
   "intelligence.stock:export": "Análise inteligente de estoque — Exportar",
   "intelligence.stock:query": "Análise inteligente de estoque — Consultar",
   "intelligence.stock:view": "Análise inteligente de estoque — Visualizar",
+  "intelligence.teacher:query": "Modo Professor RM — Consultar",
   "intelligence.usage:query": "Consumo e custo da IA — Consultar",
   "intelligence.waste:export": "Inteligência de desperdícios — Exportar",
   "intelligence.waste:query": "Inteligência de desperdícios — Consultar",

@@ -34,6 +34,9 @@ export const intelligence = mod('intelligence', 'RM Inteligência', '🧠', [
     feat('intelligence.assistant', 'RM Assistente', { screens: ['/intelligence?tab=assistant'], description: 'Conversa e ensina o uso do sistema. As respostas com números dependem das permissões de dados de quem pergunta.' }, {
       view: [ALL], query: { legacy: ALL, routes: ['POST /assistant/chat'], label: 'Conversar com o RM Assistente' },
     }),
+    feat('intelligence.teacher', 'Modo Professor RM', { description: 'Explica o RM Restaurant passo a passo a partir da base de conhecimento do RM, com exemplos e revisão.' }, {
+      query: { legacy: ALL, routes: ['POST /ai/teacher/ask'], label: 'Perguntar ao Modo Professor' },
+    }),
     feat('intelligence.classic', 'Painéis clássicos e diagnóstico de negócios', { screens: ['/intelligence', '/intelligence?tab=sales', '/intelligence?tab=stock', '/intelligence?tab=business'] }, {
       view: [FIN], query: [FIN, 'GET /intelligence/summary', 'GET /intelligence/stock', 'POST /intelligence/ask', 'POST /intelligence/business'],
     }),

@@ -77,6 +77,7 @@ import { networkRoutes } from './routes/network';
 import { guideRoutes } from './routes/guide';
 import { assistantRoutes } from './routes/assistant';
 import { platformAiRoutes } from './routes/platform-ai';
+import { aiCoreRoutes } from './routes/ai-core';
 import { bankReconciliationRoutes } from './routes/bank-reconciliation';
 import { publicRoutes } from './routes/public';
 import { customerRoutes } from './routes/customers';
@@ -269,6 +270,7 @@ app.use('/api/v1/network', networkRoutes);
 app.use('/api/v1/guide', guideRoutes);
 app.use('/api/v1/assistant', assistantRoutes);
 app.use('/api/v1/platform/ai', platformAiRoutes);
+app.use('/api/v1/platform/ai-core', aiCoreRoutes);
 app.use('/api/v1/bank-reconciliation', bankReconciliationRoutes);
 app.use('/api/v1/public/leads', leadPublicRoutes);
 // Electronic signature pages: the individual token in the path is the credential (see routes/public-contracts.ts).

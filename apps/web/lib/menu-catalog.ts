@@ -176,6 +176,9 @@ export const menuGroups: MenuGroup[] = [
     { href: '/migrations', label: 'Migração de dados (RM Smart Migration)', icon: '🧭', masterOnly: true },
     { href: '/platform-services', label: 'Inteligência do RM e WhatsApp', icon: '🔌', masterOnly: true },
   ] },
+  { title: 'RM AI Core', icon: '🤖', items: [
+    { href: '/ai-core', label: 'Central de Inteligência Artificial (RM AI Core)', icon: '🤖', masterOnly: true },
+  ] },
   { title: 'Gestão de contratos', icon: '📜', items: [
     { href: '/contracts', label: 'Todos os contratos', icon: '📜', masterOnly: true },
     { href: '/contracts?tab=DRAFT', label: 'Em elaboração', icon: '📝', masterOnly: true },

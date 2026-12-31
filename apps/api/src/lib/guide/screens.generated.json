@@ -82,6 +82,7 @@
    "tabs": [
     "🧭 Visão geral",
     "🧠 Assistente central",
+    "🎓 Modo Professor",
     "🩺 Diagnóstico integrado",
     "📊 Consumo e controles",
     "Coroa atual (RM)",
@@ -120,8 +121,93 @@
     "Tentar novamente",
     "Excluir",
     "Estimar consumo",
-    "Consultando…",
-    "Perguntar"
+    "Explicando…",
+    "Perguntar",
+    "Consultando…"
+   ]
+  },
+  {
+   "href": "/ai-core",
+   "menu": [],
+   "module": null,
+   "title": "Central de Inteligência Artificial — RM AI Core",
+   "subtitle": "Conexões externas, servidores, agentes por restaurante, memória, conhecimento, homologação, execuções e consumo. Uso exclusivo do administrador master; chaves nunca são exibidas.",
+   "tabs": [
+    "Coroa atual (RM)",
+    "Chapéu de chef (antigo)",
+    "Robô RM",
+    "Logo do estabelecimento"
+   ],
+   "fields": [
+    {
+     "label": "Agentes provisionados"
+    },
+    {
+     "label": "Conexões externas"
+    },
+    {
+     "label": "Conteúdos na base"
+    },
+    {
+     "label": "Execuções (24 h)"
+    },
+    {
+     "label": "Nome"
+    },
+    {
+     "label": "Endereço (https://...)"
+    },
+    {
+     "label": "Modelo (opcional)"
+    },
+    {
+     "label": "Chave de API (opcional, fica criptografada)"
+    },
+    {
+     "label": "Host"
+    },
+    {
+     "label": "Endpoint de saúde (opcional)"
+    },
+    {
+     "label": "Resumo da mudança"
+    },
+    {
+     "label": "Título"
+    },
+    {
+     "label": "Chamadas"
+    },
+    {
+     "label": "Tokens"
+    },
+    {
+     "label": "Custo estimado"
+    },
+    {
+     "label": "Mascote RM Restaurant"
+    }
+   ],
+   "buttons": [
+    "Cadastrar conexão",
+    "Cadastrar servidor",
+    "Salvar conteúdo",
+    "Tentar novamente",
+    "Provisionar todas as empresas",
+    "Testar",
+    "Desconectar",
+    "Remover",
+    "Verificar",
+    "Carregar agentes",
+    "Provisionar empresa",
+    "Reativar",
+    "Pausar",
+    "Versões",
+    "Criar candidata",
+    "Homologar",
+    "Publicar",
+    "Reverter",
+    "Filtrar"
    ]
   },
   {

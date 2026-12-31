@@ -12,6 +12,7 @@ import { loadSettings, saveSettingsSection, SETTINGS_SECTIONS } from '../lib/set
 import { formatCnpj, isValidCnpj, onlyDigits } from '../lib/cnpj';
 import { actorOf } from '../lib/contracts/actor';
 import { syncAddendum } from '../lib/contracts/addendum';
+import { provisionTenant } from '../lib/ai-core/provisioning';
 
 export const tenantRoutes = Router();
 tenantRoutes.use(requireAuth, requireMaster);
@@ -152,6 +153,7 @@ tenantRoutes.post('/', async (req, res, next) => {
             await tx.auditLog.create({ data: { actorUserId: req.auth!.userId, tenantId: tenant.id, action: 'TENANT_CREATED', entityType: 'Tenant', entityId: tenant.id } });
       return { tenant, unit, admin: { id: user.id, name: user.name, email: user.email }, provisioning: publicProvisioning(provisioning) };
     }, { maxWait: 10000, timeout: 30000 });
+    await provisionTenant({ tenantId: created.tenant.id, actorUserId: req.auth!.userId, trigger: 'TENANT_CREATED' }).catch(() => null);
     return res.status(201).json(created);
 
   } catch (error) {
@@ -324,6 +326,7 @@ tenantRoutes.put('/:id/license', async (req, res, next) => {
       return license;
     });
     invalidateBlockedModules();
+    await provisionTenant({ tenantId: tenant.id, actorUserId: req.auth!.userId, trigger: 'LICENSE_UPDATED' }).catch(() => null);
     // A module released to a company that already signed a contract becomes a pending addendum (never throws: the license change above stays).
     const addendum = await syncAddendum({ tenantId: tenant.id, actor: await actorOf(req), source: 'LICENSE_UPDATED', reason: reason ?? null });
     return res.json({ license: result, modules: wanted, addendum });
@@ -374,6 +377,7 @@ tenantRoutes.put('/:id/modules', async (req, res, next) => {
       await tx.auditLog.create({ data: { actorUserId: req.auth!.userId, tenantId: tenant.id, action: 'TENANT_MODULES_UPDATED', entityType: 'Tenant', entityId: tenant.id, metadata: { reason: parsed.data.reason ?? null, licenseStatus: parsed.data.status ?? null, validUntil: parsed.data.validUntil ?? undefined, before, after: wanted, added: wanted.filter(key => !before.includes(key)), removed: before.filter(key => !wanted.includes(key)) } } });
     });
     invalidateBlockedModules();
+    await provisionTenant({ tenantId: tenant.id, actorUserId: req.auth!.userId, trigger: 'MODULES_UPDATED' }).catch(() => null);
     const addendum = await syncAddendum({ tenantId: tenant.id, actor: await actorOf(req), source: 'TENANT_MODULES_UPDATED', reason: parsed.data.reason ?? null });
     return res.json({ modules: wanted, addendum });
   } catch (error) { return next(error); }

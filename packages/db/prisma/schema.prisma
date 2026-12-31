@@ -44,6 +44,11 @@ model Tenant {
   tefTransactions        TefTransaction[]
   aiUsageEvents          AiUsageEvent[]
   aiConversations        AiConversation[]
+  aiCoreAgents           AiCoreAgent[]
+  aiCoreAgentMemories    AiCoreAgentMemory[]
+  aiCoreAgentRuns        AiCoreAgentRun[]
+  aiCoreKnowledge        AiCoreKnowledge[]
+  aiCoreProvisionings    AiCoreProvisioning[]
   deliveryJobs           DeliveryJob[]
   whatsappMessages       WhatsappMessage[]
   financialEntries       FinancialEntry[]
@@ -4200,4 +4205,198 @@ model MarketingIntegration {
   lastCheckMessage String?
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
+}
+
+// RM AI Core: centralized artificial-intelligence administration for the master panel
+// (external connections, servers, per-restaurant agents, memory, knowledge and execution logs).
+model AiCoreConnection {
+  id            String    @id @default(uuid())
+  name          String
+  kind          String    @default("EXTERNAL_GATEWAY")
+  endpoint      String
+  protocol      String    @default("OPENAI_COMPATIBLE")
+  model         String?
+  apiKeyEnc     String?
+  apiKeyHint    String?
+  status        String    @default("DISCONNECTED")
+  authStatus    String    @default("NOT_TESTED")
+  lastContactAt DateTime?
+  lastError     String?
+  lastErrorAt   DateTime?
+  version       String?
+  capabilities  Json      @default("{}")
+  settings      Json      @default("{}")
+  homologatedAt DateTime?
+  createdById   String?
+  updatedById   String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  events        AiCoreConnectionEvent[]
+  agents        AiCoreAgent[]
+
+  @@index([status])
+  @@index([kind])
+}
+
+model AiCoreConnectionEvent {
+  id           String           @id @default(uuid())
+  connectionId String
+  connection   AiCoreConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  action       String
+  ok           Boolean          @default(true)
+  detail       String?
+  latencyMs    Int?
+  actorUserId  String?
+  createdAt    DateTime         @default(now())
+
+  @@index([connectionId, createdAt])
+}
+
+model AiCoreServer {
+  id          String    @id @default(uuid())
+  name        String
+  role        String    @default("GATEWAY")
+  host        String
+  endpoint    String?
+  status      String    @default("UNKNOWN")
+  version     String?
+  health      Json      @default("{}")
+  lastSeenAt  DateTime?
+  notes       String?
+  createdById String?
+  updatedById String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([role])
+  @@index([status])
+}
+
+model AiCoreAgent {
+  id            String             @id @default(uuid())
+  tenantId      String
+  tenant        Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  key           String
+  name          String
+  category      String             @default("ESPECIALISTA")
+  module        String?
+  channel       String             @default("WEB")
+  status        String             @default("PROVISIONED")
+  version       Int                @default(1)
+  systemPrompt  String?
+  model         String?
+  tools         Json               @default("[]")
+  permissions   Json               @default("[]")
+  config        Json               @default("{}")
+  connectionId  String?
+  connection    AiCoreConnection?  @relation(fields: [connectionId], references: [id], onDelete: SetNull)
+  homologatedAt DateTime?
+  lastRunAt     DateTime?
+  lastError     String?
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+  versions      AiCoreAgentVersion[]
+  memories      AiCoreAgentMemory[]
+  runs          AiCoreAgentRun[]
+
+  @@unique([tenantId, key])
+  @@index([tenantId, status])
+  @@index([connectionId])
+}
+
+model AiCoreAgentVersion {
+  id            String       @id @default(uuid())
+  agentId       String
+  agent         AiCoreAgent  @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  version       Int
+  changeType    String       @default("PROMPT")
+  systemPrompt  String?
+  model         String?
+  tools         Json         @default("[]")
+  permissions   Json         @default("[]")
+  config        Json         @default("{}")
+  status        String       @default("CANDIDATE")
+  summary       String?
+  createdById   String?
+  homologatedAt DateTime?
+  publishedAt   DateTime?
+  createdAt     DateTime     @default(now())
+
+  @@unique([agentId, version])
+  @@index([agentId, status])
+}
+
+model AiCoreAgentMemory {
+  id        String      @id @default(uuid())
+  tenantId  String
+  tenant    Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  agentId   String
+  agent     AiCoreAgent @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  scope     String      @default("CONTEXT")
+  key       String
+  content   String
+  weight    Int         @default(1)
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+
+  @@unique([agentId, scope, key])
+  @@index([tenantId, agentId])
+}
+
+model AiCoreAgentRun {
+  id           String       @id @default(uuid())
+  tenantId     String
+  tenant       Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  agentId      String?
+  agent        AiCoreAgent? @relation(fields: [agentId], references: [id], onDelete: SetNull)
+  agentKey     String
+  operation    String
+  status       String       @default("SUCCESS")
+  question     String?
+  answer       String?
+  toolsUsed    Json         @default("[]")
+  provider     String?
+  model        String?
+  inputTokens  Int?
+  outputTokens Int?
+  latencyMs    Int?
+  error        String?
+  userId       String?
+  createdAt    DateTime     @default(now())
+
+  @@index([tenantId, createdAt])
+  @@index([agentId, createdAt])
+  @@index([status, createdAt])
+}
+
+model AiCoreKnowledge {
+  id          String   @id @default(uuid())
+  tenantId    String?
+  tenant      Tenant?  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  title       String
+  category    String   @default("GERAL")
+  content     String
+  tags        Json     @default("[]")
+  version     Int      @default(1)
+  active      Boolean  @default(true)
+  createdById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([tenantId, category])
+}
+
+model AiCoreProvisioning {
+  id         String    @id @default(uuid())
+  tenantId   String
+  tenant     Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  status     String    @default("COMPLETED")
+  modules    Json      @default("[]")
+  agents     Json      @default("[]")
+  error      String?
+  trigger    String    @default("MANUAL")
+  startedAt  DateTime  @default(now())
+  finishedAt DateTime?
+
+  @@index([tenantId, startedAt])
 }
