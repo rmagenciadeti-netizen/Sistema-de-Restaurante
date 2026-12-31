@@ -13,10 +13,8 @@ import { addAddress, touch } from '../memory';
 import { defineTool, type ToolContext, type ToolDef } from '../types';
 import { consumePending, requireConfirmation } from './confirm';
 import { clip, describeInstant, fail, loadMyOrders, money, needPhone, num, ok, orderChangeability, orderRef, orderStatusTitle, tzOf, verifiedPhone, type OrderRow } from './common';
-import { buildItem, explainOrderError, loadAgentMenu, orderDraftSchema, quoteDraft, type DraftQuote } from './menu';
+import { buildItem, cartLines, explainOrderError, loadAgentMenu, orderDraftSchema, quoteDraft } from './menu';
 import { track } from '../telemetry';
-
-const lineText = (line: DraftQuote['lines'][number]) => `${line.quantity}${line.weightKg ? ` (${line.weightKg} kg)` : 'x'} ${line.name}${line.options.length ? ` [${line.options.join(', ')}]` : ''}${line.notes ? ` (${line.notes})` : ''} — ${money(line.total)}`;
 
 const orderView = (ctx: ToolContext, order: OrderRow) => {
   const change = orderChangeability(ctx, order);
@@ -58,7 +56,7 @@ export const placeOrder = defineTool({
     if (ctx.agent.maxOrderTotal > 0 && total > ctx.agent.maxOrderTotal) { track('order.failed', { stage: 'limit', code: 'ORDER_ABOVE_LIMIT' }); return fail('ORDER_ABOVE_LIMIT', `Pedidos acima de ${money(ctx.agent.maxOrderTotal)} precisam ser fechados por um atendente. Chame request_human_handoff com o resumo do pedido.`); }
     const when = d.scheduledFor ? describeInstant(new Date(d.scheduledFor), tzOf(ctx)).human : null;
     const summary = [
-      ...q.lines.map(lineText), `Subtotal: ${money(q.subtotal)}`,
+      ...cartLines(q.lines), `Subtotal: ${money(q.subtotal)}`,
       ...(q.coupon ? [`Cupom ${q.coupon.code}: −${money(q.coupon.discount)}`] : []),
       ...(q.couponProblem ? [`O cupom informado NÃO foi aplicado: ${q.couponProblem} Diga isso ao cliente.`] : []),
       d.fulfillment === 'DELIVERY' ? `Entrega em: ${ctx.memory.delivery.address}${ctx.memory.delivery.zoneName ? ` (${ctx.memory.delivery.zoneName})` : ''} — taxa ${q.deliveryFee === 0 ? 'grátis' : money(q.deliveryFee ?? 0)}` : 'Retirada no local',

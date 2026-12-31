@@ -13,7 +13,7 @@ import { toolsFor } from './tools';
 import { allows, orderBlockers } from './capabilities';
 import { rememberCustomer } from './customer';
 import { matchZones } from './zones';
-import { isUnpriced, loadAgentMenu, quoteDraft, type MenuGroup, type MenuProduct } from './tools/menu';
+import { cartLines, isUnpriced, loadAgentMenu, quoteDraft, type MenuGroup, type MenuProduct } from './tools/menu';
 import { catalogItemOf } from './tools/menu';
 import { catalogAliasesFor, catalogCovers, isCatalogWord, namesProduct, productKind, rankCatalog, tokenSimilarity } from './catalog-search';
 import { CATALOG_STOPWORDS } from './catalog-lexicon';
@@ -268,14 +268,7 @@ async function runClause(args: LocalSellerArgs): Promise<LocalSellerResult> {
     const quoted = await quoteDraft(ctx);
     if (!quoted.ok) return { ok: false, lines: [], totals: [], short: '', missing: [] };
     const q = quoted.quote; const draft = memory.order;
-    // Itens com o mesmo produto, sabor, tamanho e observação aparecem uma vez, com a quantidade somada.
-    const grouped = new Map<string, (typeof q.lines)[number]>();
-    for (const line of q.lines) {
-      const key = JSON.stringify([line.name, line.options, line.notes, line.weightKg]);
-      const same = grouped.get(key);
-      grouped.set(key, same ? { ...same, quantity: same.quantity + line.quantity, total: same.total + line.total } : line);
-    }
-    const lines = [...grouped.values()].map(line => `${line.quantity}${line.weightKg ? ` (${line.weightKg} kg)` : 'x'} ${line.name}${line.options.length ? ` [${line.options.join(', ')}]` : ''}${line.notes ? ` (${line.notes})` : ''} — ${brl(line.total)}`);
+    const lines = cartLines(q.lines);
     const totals: string[] = [`Subtotal: ${brl(q.subtotal)}`];
     if (q.discount > 0) totals.push(`Desconto${q.coupon ? ` (${q.coupon.code})` : ''}: −${brl(q.discount)}`);
     if (draft.fulfillment === 'DELIVERY') totals.push(`Entrega${memory.delivery.zoneName ? ` (${memory.delivery.zoneName})` : ''}: ${q.deliveryFee === 0 ? 'grátis' : q.deliveryFee === null ? 'a confirmar' : brl(q.deliveryFee)}`);
@@ -298,6 +291,7 @@ const HALF_SIGNAL = /\b(meio a meio|meia a meia|metade|dois sabores|2 sabores|me
 const HALF_OPTION_STOP = new Set(['meia', 'meio', 'metade', 'sabores', 'sabor', 'dois', 'duas', 'inteira', 'inteiro', 'pizza']);
 
 function groupQuestion(product: MenuProduct, group: MenuGroup, already: string[] = []): string {
+    const label = group.name.split(' — ')[0].toLowerCase();
     const remaining = group.options.filter(option => !already.includes(option.id));
     const list = (remaining.length ? remaining : group.options).slice(0, 10);
     const options = list.map(option => `${option.name}${option.price ? ` (+${brl(option.price)})` : ''}`).join(', ');
@@ -307,7 +301,7 @@ function groupQuestion(product: MenuProduct, group: MenuGroup, already: string[]
       return `Já anotei ${chosen}. Qual o outro ${group.name.toLowerCase()} do ${product.name}?${rule} Temos: ${options}.`;
     }
     const rule = group.pricingMode === 'HIGHEST' ? ' (vale o maior valor)' : group.pricingMode === 'AVERAGE' ? ' (média dos escolhidos)' : '';
-    return `Qual ${group.name.toLowerCase()} do ${product.name}?${rule} Temos: ${options}.`;
+    return `Qual ${label} do ${product.name}?${rule} Temos: ${options}.`;
   }
   function addonQuestion(product: MenuProduct, groups: MenuGroup[]): string {
     const options = groups.slice(0, 3).flatMap(group => group.options.slice(0, 6)).map(option => `${option.name}${option.price ? ` (+${brl(option.price)})` : ''}`).join(', ');
@@ -440,7 +434,10 @@ function groupQuestion(product: MenuProduct, group: MenuGroup, already: string[]
         const before = pickOptions(group, previous.split(' '), previous, false); const said = pickOptions(group, list, part, false);
         return before.length === 1 && said.length === 1 && before[0].id !== said[0].id;
       }));
-      if (otherFlavor) parts.push(`um ${base.join(' ')} ${part}`);
+      // Cardápio com um produto por sabor: "de queijo" depois de "pastel de carne" é outro produto.
+      const named = base.length ? pickOne(rankMenu(products, [...base, ...terms]))?.id : undefined;
+      const otherProduct = Boolean(named && named !== pickOne(rankMenu(products, termsOf(previous.split(' '))))?.id);
+      if (otherFlavor || otherProduct) parts.push(`um ${base.join(' ')} ${part}`);
       else if (parts.length === 0 || own) parts.push(part); else if (terms.length > 0 || /\b(com|sem)\b/.test(part)) parts[parts.length - 1] += ` ${part}`;
     }
     // "Dois pastéis de queijo e três de carne": o trecho sem produto ("três de carne") herda o produto do trecho anterior.
@@ -615,6 +612,11 @@ function groupQuestion(product: MenuProduct, group: MenuGroup, already: string[]
       const quantity = (ordinal === null ? quantityIn(words) : null) ?? state.quantity ?? 1;
       if (ordinal !== null && candidates[ordinal]) return startProduct(candidates[ordinal], meaningful, { swapLineId: state.swapLineId, quantity });
       if (wantsThatOne(flat) && candidates.length === 1) return startProduct(candidates[0], meaningful, { swapLineId: state.swapLineId, quantity });
+      const several = splitItems(candidates);
+      if (several.length > 1 && new Set(several.map(part => pickOne(rankMenu(candidates, termsOf(part.split(' '))))?.id).filter(Boolean)).size > 1) {
+        clearLocal(); memory.order.queue = several; memory.order.updatedAt = touch(now);
+        return serveNextItem();
+      }
       const chosen = pickOne(rankMenu(candidates, meaningful));
       if (chosen) return startProduct(chosen, meaningful, { swapLineId: state.swapLineId, quantity });
       // "Carne" with two meat options in the list: keep only those and ask again.
@@ -1188,6 +1190,7 @@ function groupQuestion(product: MenuProduct, group: MenuGroup, already: string[]
       const summary = await cartReply(`Claro${who}! Aqui está o seu pedido:`, { full: true, askNext: false });
       return finish('local_cart', `${summary}\n\n${await nextStepQuestion()}`);
     }
+    if (/^(sim|sim quero|quero sim|claro|claro que sim)$/.test(flat) && memory.order.items.length === 0 && !memory.local.awaiting && memory.pending.length === 0 && !args.classicFlow) return finish('local_order', `Que bom${who}! 😊 O que você gostaria de pedir?`);
     // 5. conversa social: cumprimento, "tudo bem?", agradecimento, "ok"...
     if (isGreetingOnly(text) || (words.length > 0 && words.length <= 6 && words.every(word => SOCIAL_WORDS.has(word)))) return socialReply();
     // 6. "sim" para um carrinho que já está completo fecha o pedido

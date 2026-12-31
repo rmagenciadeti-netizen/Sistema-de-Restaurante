@@ -47,6 +47,19 @@ Regressão em `whatsapp-real-conversation.integration.test.ts`.
 - Caminho com IA: apenas instruções novas no prompt, sem homologação com modelo real.
 - Não reproduzido: bloqueio por pedido mínimo (R$ 25 com mínimo de R$ 20 é aceito no teste).
 
+## Evidências de produção (consulta somente leitura, 30/12/2026)
+
+- Pedido #4: cancelado às 22:39:04 (horário de MT) pela rota de status do painel, por um usuário com perfil ADMIN, com a entrega em `PICKED_UP`. Os registros não dizem se foi clique intencional. Desde o `c71d3529` o painel pede o motivo.
+- Pedido mínimo: o bairro Gnoato exige R$ 20,00 em produtos; o carrinho tinha R$ 15,00 (R$ 25,00 com a taxa). A regra estava certa; a mensagem agora explica.
+- Atendimento com IA: **nunca esteve ativo**. Não há provedor configurado, não há consentimento de IA externa no restaurante e não há uso registrado nos últimos 7 dias. Quem atende é o atendente local.
+- A arquitetura de IA já existe (`whatsapp-agent/agent.ts`, ferramentas, memória, verificação de valores, atendente humano); falta ligar e homologar.
+
+## Para ligar a IA
+
+1. Administrador da plataforma: configurar provedor, modelo e chave de IA.
+2. Restaurante: aceitar o uso de IA externa nas configurações de IA.
+3. Homologar com o simulador do WhatsApp e depois com um número autorizado.
+
 ## Configuração necessária
 Em WhatsApp, informar o número que recebe o aviso de novo pedido.
 
