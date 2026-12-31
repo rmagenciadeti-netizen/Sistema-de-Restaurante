@@ -178,6 +178,9 @@ registerProviders();
 const healthBase = () => ({ service: 'rm-restaurant-api', version: '1.0.0', commit: process.env.RENDER_GIT_COMMIT?.slice(0, 7) ?? null, uptimeSeconds: Math.round(process.uptime()), unhandledRejections: processGuardCounts().unhandledRejections });
 // Liveness: the process is answering. Never touches the database, so a dependency hiccup does not make the host kill a
 // server that is running fine.
+app.get('/api/v1', (_req, res) => {
+  res.json({ service: 'rm-restaurant-api', version: '1.0.0', status: 'ok', health: '/api/v1/health' });
+});
 app.get('/api/v1/health/live', (_req, res) => res.json({ status: 'ok' }));
 // Readiness — also the host health check (/api/v1/health): 200 only when the database accepts a trivial query; 503 with
 // database.ok=false otherwise (never a healthy 200 for an instance that cannot serve its users). The probe has a short

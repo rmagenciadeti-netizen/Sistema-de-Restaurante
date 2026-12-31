@@ -42,7 +42,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
               {NAV_LINKS.map(link => <Link key={link.href} href={link.href} className="rounded-full px-3.5 py-2 text-sm text-[#c9c1b2] transition hover:bg-white/5 hover:text-[#f4efe4]">{link.label}</Link>)}
             </nav>
             <div className="flex items-center gap-2">
-              <a href={`${(process.env.NEXT_PUBLIC_WEB_URL ?? "https://sistema-de-restaurante-smoky.vercel.app").replace(/\/$/, "")}/login`} className="hidden min-h-11 items-center rounded-full px-3 text-sm text-[#c9c1b2] transition hover:bg-white/5 hover:text-[#f4efe4] sm:inline-flex">Entrar</a>
+              <a href="/login" className="hidden min-h-11 items-center rounded-full px-3 text-sm text-[#c9c1b2] transition hover:bg-white/5 hover:text-[#f4efe4] sm:inline-flex">Entrar</a>
               <Link href="/demonstracao" className="rm-btn rm-btn-ghost hidden min-h-10 px-4 text-sm sm:inline-flex">Demonstração</Link>
               <Link href="/planos" className="rm-btn rm-btn-primary hidden min-h-10 px-4 text-sm sm:inline-flex">Contratar on-line</Link>
               <MobileMenu links={NAV_LINKS} />
