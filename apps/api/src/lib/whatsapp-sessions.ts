@@ -604,8 +604,8 @@ export class WhatsappSessionManager {
         const knownJid = typeof payload.jid === 'string' && /^[0-9]+(:[0-9]+)?@(s\.whatsapp\.net|lid)$/.test(payload.jid) ? payload.jid : null;
         
         // Normalize phone number for WhatsApp (QR path uses Baileys JID resolution)
-        const normalizedPhone = toWhatsappDigits(message.toPhone);
-        if (!normalizedPhone) {
+        const normalizedPhone = knownJid ? '' : toWhatsappDigits(message.toPhone);
+        if (!knownJid && !normalizedPhone) {
           await fail(message, 'PHONE_NORMALIZATION_FAILED');
           continue;
         }
