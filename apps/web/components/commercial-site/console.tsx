@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { AppShell } from '../app-shell';
 import { Badge as UiBadge, DataTable, EmptyState, PageHeader, PanelSkeleton, StatCard, Tabs } from '../ui';
 import { api as apiFetch, errorMessage, formatDateTime, formatMoney } from '../../lib/api';
+import { PlanEditModal } from './plan-edit-modal';
 
 type BadgeTone = NonNullable<ComponentProps<typeof UiBadge>['tone']>;
 const BADGE_TONES: Record<string, BadgeTone> = { success: 'green', danger: 'red', warning: 'amber' };
@@ -149,22 +150,50 @@ function SiteTab() {
 function PlansTab() {
   const { data, error, loading, reload } = useLoad<{ items: any[] }>('/site-admin/plans/publication');
   const [feedback, setFeedback] = useState<{ error?: string; success?: string }>({});
+  const [editing, setEditing] = useState<{ id: string; name: string; published: boolean } | null>(null);
   const act = async (path: string, message: string) => {
     setFeedback({});
     try { await api(path, { method: 'POST' }); setFeedback({ success: message }); await reload(); } catch (cause) { setFeedback({ error: errorMessage(cause, 'Falha na ação.') }); }
   };
   if (loading) return <PanelSkeleton lines={5} />;
+  const actions = (plan: any, wrap: boolean) => (
+    <div className={`flex items-center gap-1.5 ${wrap ? 'flex-wrap' : 'flex-nowrap'}`}>
+      <button type="button" onClick={() => act(`/site-admin/plans/${plan.id}/publish`, `${plan.name} publicado no site.`)} className="rm-plan-btn rm-plan-btn-publish">Publicar no site</button>
+      {plan.publishedVersion && <button type="button" onClick={() => act(`/site-admin/plans/${plan.id}/unpublish`, `${plan.name} removido do site.`)} className="rm-plan-btn rm-plan-btn-unpublish">Despublicar</button>}
+      <button type="button" onClick={() => { setFeedback({}); setEditing({ id: plan.id, name: plan.name, published: Boolean(plan.publishedVersion) }); }} className="rm-plan-btn rm-plan-btn-edit">EDITAR</button>
+    </div>
+  );
   return <div className="grid gap-4">
     <Notice {...feedback} />{error && <Notice error={error} />}
-    <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm text-slate-600">Publique a versão atual do plano para o site comercial. Edite preços, módulos e benefícios em <Link href="/plans" className="font-medium text-brand-700 underline">Planos e preços</Link>.</p><button type="button" onClick={() => act('/site-admin/plans/seed-initial', 'Planos iniciais verificados/criados.')} className="rounded-lg border px-3 py-2 text-xs font-medium">Criar planos iniciais ausentes</button></div>
-    <DataTable columns={[{ label: 'Plano' }, { label: 'Versão publicada' }, { label: 'Status' }, { label: 'Ações' }]}>
-      {(data?.items ?? []).map(plan => <tr key={plan.id} className="border-t border-slate-100">
-        <td className="px-3 py-2"><p className="font-medium">{plan.name}</p><p className="text-xs text-slate-500">{plan.moduleCount} módulos · {plan.priceCount} preços</p></td>
-        <td className="px-3 py-2 text-xs">{plan.publishedVersion ? `v${plan.publishedVersion} · ${formatDateTime(plan.publishedAt)}` : 'Não publicado'}</td>
-        <td className="px-3 py-2"><Badge tone={plan.publishedVersion ? 'success' : 'neutral'}>{plan.publishedVersion ? 'Publicado' : 'Rascunho'}</Badge>{plan.dirty && <span className="ml-1 text-xs text-amber-600">mudanças não publicadas</span>}</td>
-        <td className="px-3 py-2"><div className="flex gap-2"><button type="button" onClick={() => act(`/site-admin/plans/${plan.id}/publish`, `${plan.name} publicado no site.`)} className="rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-white">Publicar no site</button>{plan.publishedVersion && <button type="button" onClick={() => act(`/site-admin/plans/${plan.id}/unpublish`, `${plan.name} removido do site.`)} className="rounded-lg border px-2.5 py-1.5 text-xs">Despublicar</button>}</div></td>
-      </tr>)}
-    </DataTable>
+    <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm text-slate-600">Publique a versão atual do plano para o site comercial. Use <strong>Editar</strong> para alterar preços, módulos, funcionalidades e limites de cada plano. O catálogo completo fica em <Link href="/plans" className="font-medium text-brand-700 underline">Planos e preços</Link>.</p><button type="button" onClick={() => act('/site-admin/plans/seed-initial', 'Planos iniciais verificados/criados.')} className="rounded-lg border px-3 py-2 text-xs font-medium">Criar planos iniciais ausentes</button></div>
+    <div className="hidden md:block">
+      <DataTable columns={[{ label: 'Plano' }, { label: 'Versão publicada' }, { label: 'Status' }, { label: 'Ações' }]}>
+        {(data?.items ?? []).map(plan => <tr key={plan.id} className="border-t border-slate-100">
+          <td className="px-3 py-2"><p className="font-medium">{plan.name}</p><p className="text-xs text-slate-500">{plan.moduleCount} módulos · {plan.priceCount} preços</p></td>
+          <td className="px-3 py-2 text-xs">{plan.publishedVersion ? `v${plan.publishedVersion} · ${formatDateTime(plan.publishedAt)}` : 'Não publicado'}</td>
+          <td className="px-3 py-2"><Badge tone={plan.publishedVersion ? 'success' : 'neutral'}>{plan.publishedVersion ? 'Publicado' : 'Rascunho'}</Badge>{plan.dirty && <span className="mt-1 block text-xs text-amber-600">mudanças não publicadas</span>}</td>
+          <td className="px-3 py-2">{actions(plan, false)}</td>
+        </tr>)}
+      </DataTable>
+    </div>
+    <div className="grid gap-3 md:hidden">
+      {(data?.items ?? []).map(plan => <article key={plan.id} className="rounded-2xl border border-brand-500/40 bg-white p-4">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div><p className="font-semibold">{plan.name}</p><p className="text-xs text-slate-500">{plan.moduleCount} módulos · {plan.priceCount} preços</p></div>
+          <Badge tone={plan.publishedVersion ? 'success' : 'neutral'}>{plan.publishedVersion ? 'Publicado' : 'Rascunho'}</Badge>
+        </div>
+        <p className="mt-2 text-xs text-slate-500">{plan.publishedVersion ? `v${plan.publishedVersion} · ${formatDateTime(plan.publishedAt)}` : 'Não publicado'}</p>
+        {plan.dirty && <p className="mt-1 text-xs text-amber-600">mudanças não publicadas</p>}
+        <div className="mt-3">{actions(plan, true)}</div>
+      </article>)}
+    </div>
+    {editing && <PlanEditModal
+      planId={editing.id}
+      planName={editing.name}
+      published={editing.published}
+      onSaved={message => { setFeedback({ success: message }); }}
+      onClose={() => { setEditing(null); void reload(); }}
+    />}
   </div>;
 }
 

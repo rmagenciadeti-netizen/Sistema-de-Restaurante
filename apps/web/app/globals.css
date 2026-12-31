@@ -580,3 +580,48 @@ main select { text-overflow: ellipsis; }
   .rm-pdv *, .rm-pdv *::before, .rm-pdv *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
 @media print { .pdv-print-hide, .rm-pdv { display: none !important; } }
+
+/* Modal de edição de plano: esconde o conteúdo de fundo para não competir com o diálogo */
+html.rm-plan-modal-open .rm-canvas { visibility: hidden; }
+html.rm-plan-modal-open .rm-plan-modal { visibility: visible; }
+
+/* Botões da área Planos e publicação (Black Gold Premium) */
+.rm-plan-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem;
+  border-radius: 0.65rem; padding: 0.45rem 0.7rem; min-height: 2.25rem;
+  font-size: 0.75rem; font-weight: 600; line-height: 1.1; white-space: nowrap;
+  cursor: pointer; transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease, transform 0.12s ease;
+}
+.rm-plan-btn:focus-visible { outline: 2px solid #d8b25a; outline-offset: 2px; }
+.rm-plan-btn:active:not(:disabled) { transform: translateY(1px); }
+.rm-plan-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.rm-plan-btn-publish,
+.rm-plan-btn-unpublish {
+  background-color: #0b0a08; color: #ffffff; border: 1px solid #0b0a08;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+.rm-plan-btn-publish:hover:not(:disabled),
+.rm-plan-btn-unpublish:hover:not(:disabled) { background-color: #211d15; border-color: #d8b25a; color: #ffffff; }
+.rm-plan-btn-edit {
+  background: linear-gradient(180deg, #211c12 0%, #0b0a08 100%); color: #f0d58f;
+  border: 1px solid rgba(216, 178, 90, 0.7);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 3px 10px rgba(0, 0, 0, 0.22);
+}
+.rm-plan-btn-edit:hover:not(:disabled) {
+  background: linear-gradient(180deg, #2d2517 0%, #14110b 100%); color: #ffffff; border-color: #f0d58f;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 6px 16px rgba(216, 178, 90, 0.28);
+}
+.rm-plan-btn-gold {
+  background: linear-gradient(180deg, #efd38f 0%, #d8b25a 100%); color: #14110a;
+  border: 1px solid #d8b25a; box-shadow: 0 4px 14px rgba(216, 178, 90, 0.24);
+}
+.rm-plan-btn-gold:hover:not(:disabled) { background: linear-gradient(180deg, #f6dda0 0%, #e2be68 100%); color: #0b0a08; border-color: #f0d58f; }
+.rm-plan-btn-outline { background-color: transparent; color: #e8d8b0; border: 1px solid rgba(216, 178, 90, 0.5); }
+.rm-plan-btn-outline:hover:not(:disabled) { background-color: rgba(216, 178, 90, 0.14); color: #ffffff; border-color: #d8b25a; }
+.rm-plan-btn-ghost { background-color: transparent; color: #cbb98d; border: 1px solid rgba(216, 178, 90, 0.35); }
+.rm-plan-btn-ghost:hover:not(:disabled) { background-color: rgba(216, 178, 90, 0.12); color: #ffffff; border-color: #d8b25a; }
+[data-theme='light'] .rm-plan-btn-publish,
+[data-theme='light'] .rm-plan-btn-unpublish { background-color: #0b0a08; color: #ffffff; }
+[data-theme='light'] .rm-plan-btn-edit { color: #f0d58f; }
+[data-theme='light'] .rm-plan-btn-ghost { color: #8a6a23; border-color: rgba(138, 106, 35, 0.45); }
+[data-theme='light'] .rm-plan-btn-ghost:hover:not(:disabled) { color: #0b0a08; background-color: rgba(216, 178, 90, 0.18); }
