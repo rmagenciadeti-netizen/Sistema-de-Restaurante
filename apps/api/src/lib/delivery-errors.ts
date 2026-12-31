@@ -36,9 +36,9 @@ export function classifyDeliveryError(raw: string | null | undefined): DeliveryE
   const upper = text.toUpperCase();
   if (isDeliveryErrorCode(upper)) return upper;
   
-  // Template not configured / template missing - specific detection
-  if (/NO TEMPLATE|TEMPLATE NOT (FOUND|CONFIGURED|DEFINED|EXISTS)|UNKNOWN TEMPLATE|TEMPLATE_MISSING|TEMPLATE_ERROR|"template"/i.test(text)) return 'TEMPLATE_NOT_CONFIGURED';
+  // Template not configured in the provider: specific messages only, never every error that mentions a template.
   if (/UNKNOWN_TEMPLATE/i.test(text)) return 'UNKNOWN_TEMPLATE';
+  if (/NO (WHATSAPP )?TEMPLATE|TEMPLATE_NOT_CONFIGURED|TEMPLATE NOT (FOUND|CONFIGURED|DEFINED|EXISTS)|TEMPLATE_MISSING/i.test(text)) return 'TEMPLATE_NOT_CONFIGURED';
   
   // Phone normalization failures
   if (/INVALID.{0,16}(NUMBER|PHONE|JID|RECIPIENT)|NUMBER.{0,16}INVALID|NOT ON WHATSAPP|NOT REGISTERED|NO ACCOUNT|EXISTS.{0,3}FALSE|BAD NUMBER|WRONG NUMBER|PHONE.?NUMBER/i.test(text)) return 'INVALID_NUMBER';

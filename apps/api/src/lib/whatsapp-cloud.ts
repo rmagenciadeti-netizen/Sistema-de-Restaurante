@@ -1,5 +1,5 @@
 import type { OutboundMessage, WhatsappProvider } from './whatsapp-worker';
-import { normalizePhoneBR } from './whatsapp-auto';
+import { toWhatsappDigits } from './whatsapp-auto';
 
 export type TemplateConfig = { name: string; language: string; params: string[] };
 export type CloudConfig = { token: string; phoneNumberId: string; templates: Record<string, TemplateConfig>; apiVersion?: string; fetchImpl?: typeof fetch };
@@ -14,7 +14,7 @@ export class WhatsappCloudProvider implements WhatsappProvider {
     if (!template) throw new Error(`TEMPLATE_NOT_CONFIGURED: No WhatsApp template configured for "${message.template}"`);
     
     // Normalize phone number for WhatsApp Cloud API
-    const normalizedPhone = normalizePhoneBR(message.toPhone);
+    const normalizedPhone = toWhatsappDigits(message.toPhone);
     if (!normalizedPhone) throw new Error(`PHONE_NORMALIZATION_FAILED: Invalid phone number "${message.toPhone}"`);
     
     const payload = (message.payload && typeof message.payload === 'object' ? message.payload : {}) as Record<string, unknown>;
