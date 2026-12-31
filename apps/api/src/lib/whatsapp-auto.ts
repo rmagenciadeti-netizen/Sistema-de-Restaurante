@@ -6,8 +6,55 @@ import { formatLocal } from './whatsapp-text';
 type Db = PrismaClient | Prisma.TransactionClient;
 
 export const last8 = (phone: string) => phone.replace(/\D/g, '').slice(-8);
-// Customer phones are stored without a guaranteed country code; WhatsApp needs one (Brazil by default).
-export const toWhatsappDigits = (phone: string) => { const digits = phone.replace(/\D/g, ''); return digits.length === 10 || digits.length === 11 ? `55${digits}` : digits; };
+
+/**
+ * Normaliza telefone brasileiro para o formato WhatsApp (55 + DDD + número).
+ * Aceita: 11999999999, 5511999999999, (11) 99999-9999, 99999-9999, etc.
+ * Retorna string normalizada ou string vazia se inválido.
+ */
+export function normalizePhoneBR(phone: string): string {
+  const digits = phone.replace(/\D/g, '');
+  
+  // Só remove o código do país quando o tamanho confirma que 55 é DDI (12 ou 13 dígitos);
+  // um número local com DDD 55 tem 10 ou 11 dígitos e precisa manter o 55.
+  let clean = (digits.length === 12 || digits.length === 13) && digits.startsWith('55') ? digits.slice(2) : digits;
+  
+  // Validações de comprimento brasileiro
+  // Celular: 11 dígitos (DDD + 9xxxxxxxx)
+  // Fixo: 10 dígitos (DDD + xxxxxxxx)
+  if (clean.length === 11) {
+    // Verifica se o 3º dígito é 9 (celular brasileiro padrão)
+    const ddd = clean.slice(0, 2);
+    const numero = clean.slice(2);
+    if (!/^[1-9][1-9]$/.test(ddd)) return ''; // DDD inválido
+    if (numero[0] !== '9') return ''; // Não é celular padrão
+    return `55${clean}`;
+  }
+  
+  if (clean.length === 10) {
+    // Fixo: DDD + 8 dígitos
+    const ddd = clean.slice(0, 2);
+    if (!/^[1-9][1-9]$/.test(ddd)) return '';
+    return `55${clean}`;
+  }
+  
+
+  
+  return '';
+}
+
+/**
+ * Compatibilidade: mantém a função antiga mas usa a nova normalização
+ */
+export const toWhatsappDigits = (phone: string): string => {
+  const normalized = normalizePhoneBR(phone);
+  if (!normalized) {
+    // Fallback: comportamento antigo para não quebrar fluxos existentes
+    const digits = phone.replace(/\D/g, '');
+    return digits.length === 10 || digits.length === 11 ? `55${digits}` : digits;
+  }
+  return normalized;
+};
 
 export async function isOptedOut(db: Db, tenantId: string, phone: string): Promise<boolean> {
   if (last8(phone).length < 8) return false;
@@ -21,6 +68,8 @@ export type AutoMessageContext = { restaurant: string; vars: Record<string, stri
 export async function enqueueAutoMessage(db: Db, args: { tenantId: string; key: string; phone: string | null | undefined; orderId?: string | null; vars: Record<string, string | number | null | undefined> }): Promise<boolean> {
   const def = autoMessageDef(args.key);
   if (!def || !args.phone || args.phone.replace(/\D/g, '').length < 8) return false;
+  
+  
   const [settings, override, tenant] = await Promise.all([
     loadSettings(db, args.tenantId),
     db.whatsappAutoMessage.findUnique({ where: { tenantId_key: { tenantId: args.tenantId, key: args.key } } }),
