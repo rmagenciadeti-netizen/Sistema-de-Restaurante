@@ -44,7 +44,8 @@ test('RM Smart Migration backup: generation, storage, integrity, real restore in
   const restoreDb = `rmbk_restore_${id}`;
   const restoreUrl = new URL(mainUrl); restoreUrl.pathname = `/${restoreDb}`;
   await prisma.$executeRawUnsafe(`CREATE DATABASE ${q(restoreDb)}`);
-  execFileSync('npx', ['prisma', 'migrate', 'deploy'], { cwd: join(__dirname, '../../../../packages/db'), env: { ...process.env, DATABASE_URL: restoreUrl.toString() }, stdio: 'pipe' });
+  // Chama o CLI do Prisma pelo próprio Node: "npx" não é executável direto no Windows.
+  execFileSync(process.execPath, [require.resolve('prisma/build/index.js'), 'migrate', 'deploy'], { cwd: join(__dirname, '../../../../packages/db'), env: { ...process.env, DATABASE_URL: restoreUrl.toString(), DIRECT_URL: restoreUrl.toString() }, stdio: 'pipe' });
   const restoreClient = new PrismaClient({ datasources: { db: { url: restoreUrl.toString() } } });
 
   const mkTenant = (label: string) => prisma.tenant.create({ data: { name: `${label} ${id}`, slug: `${label.toLowerCase()}-${id}`, status: 'ACTIVE' } });

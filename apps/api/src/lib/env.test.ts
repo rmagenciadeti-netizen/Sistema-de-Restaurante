@@ -12,7 +12,7 @@ test('API environment loads the root file without overriding existing values', (
     const lib = join(cwd, 'src/lib');
     mkdirSync(lib, { recursive: true });
     copyFileSync(join(__dirname, 'env.ts'), join(lib, 'env.ts'));
-    symlinkSync(resolve(dirname(require.resolve('dotenv')), '../..'), join(root, 'node_modules'), 'dir');
+    symlinkSync(resolve(dirname(require.resolve('dotenv')), '../..'), join(root, 'node_modules'), 'junction');
     writeFileSync(join(root, '.env'), 'RM_ENV_LOADER_TEST=root\n');
     const env = { ...process.env };
     delete env.RM_ENV_LOADER_TEST;

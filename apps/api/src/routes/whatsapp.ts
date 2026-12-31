@@ -15,6 +15,7 @@ import { AUTO_MESSAGES, autoMessageDef } from '../lib/whatsapp-messages';
 import { loadBotEnv } from '../lib/whatsapp-bot';
 import { botStateSchema, respond } from '../lib/whatsapp-router';
 import { moduleDenied } from '../lib/licensing';
+import { whatsappMonitor } from '../lib/whatsapp-monitor';
 
 export const whatsappRoutes = Router();
 whatsappRoutes.use(requireAuth, requireTenant, requireRoles(...CASH_ROLES));
@@ -121,7 +122,7 @@ whatsappRoutes.get('/stats', async (req, res, next) => {
       prisma.whatsappUnanswered.count({ where: { tenantId } }),
       prisma.whatsappMessage.count({ where: { tenantId, status: 'QUEUED' } }),
     ]);
-    return res.json({ conversations, inboundToday, botRepliesToday, handoffOpen, unanswered, outboundQueued });
+    return res.json({ conversations, inboundToday, botRepliesToday, handoffOpen, unanswered, outboundQueued, monitor: await whatsappMonitor(prisma, tenantId) });
   } catch (error) { return next(error); }
 });
 

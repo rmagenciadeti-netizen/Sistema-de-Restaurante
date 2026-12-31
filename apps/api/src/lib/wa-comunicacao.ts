@@ -68,8 +68,20 @@ export async function syncCampaignEventStatus(db: Db, message: { tenantId: strin
 // Generic variable rendering shared by campaign and birthday messages. A known variable with an empty value is
 // dropped together with its trailing comma/space so the sentence still reads naturally (no leftover "{{cupom}}").
 export const BIRTHDAY_DEFAULT_MESSAGE = 'Olá, {{nome}}! 🎉 Hoje é um dia especial! A equipe do {{estabelecimento}} deseja um Feliz Aniversário!';
-export const BIRTHDAY_VARIABLES = ['nome', 'estabelecimento', 'data', 'cupom', 'beneficio', 'telefone', 'cidade'] as const;
-export const CAMPAIGN_VARIABLES = ['nome', 'estabelecimento', 'telefone', 'cidade', 'cupom', 'beneficio', 'promocao', 'produtos', 'preco_original', 'preco_promocional', 'desconto', 'link_pedido', 'link_cardapio'] as const;
+export const BIRTHDAY_VARIABLES = ['nome', 'estabelecimento', 'data', 'cupom', 'beneficio', 'telefone', 'cidade', 'endereco'] as const;
+export const CAMPAIGN_VARIABLES = ['nome', 'estabelecimento', 'telefone', 'cidade', 'endereco', 'cupom', 'beneficio', 'promocao', 'produtos', 'preco_original', 'preco_promocional', 'desconto', 'link_pedido', 'link_cardapio'] as const;
+
+// Dados comerciais das mensagens: sempre do cadastro do estabelecimento, nunca do cliente. O que não foi cadastrado fica vazio.
+export function companyVars(company: Partial<Record<'tradeName' | 'legalName' | 'phone' | 'whatsapp' | 'address' | 'number' | 'district' | 'city' | 'state', string>> | undefined, tenantName = '') {
+  const c = company ?? {};
+  const street = c.address ? [c.address, c.number].filter(Boolean).join(', ') : '';
+  return {
+    estabelecimento: c.tradeName || tenantName || c.legalName || '',
+    telefone: c.phone || c.whatsapp || '',
+    cidade: c.city || '',
+    endereco: [street, street ? c.district : '', street ? [c.city, c.state].filter(Boolean).join('/') : ''].filter(Boolean).join(' - '),
+  };
+}
 
 export function renderTemplate(body: string, vars: Record<string, string | null | undefined>) {
   let text = body;
@@ -273,11 +285,12 @@ export async function dispatchCampaign(db: Db, tenantId: string, campaignId: str
   const restaurant = await db.tenant?.findUnique
     ? ((await db.tenant.findUnique({ where: { id: tenantId }, select: { name: true } }).catch(() => null))?.name ?? '')
     : '';
+  const company = companyVars((await loadSettings(db as PrismaClient, tenantId).catch(() => null))?.company, restaurant);
   let queued = 0; let skipped = 0;
   for (const customer of audience) {
     const result = await enqueueCampaignMessage(db, {
       tenantId, campaignId, phone: customer.phone, body: campaign.body, customerName: customer.name,
-      vars: { estabelecimento: restaurant, telefone: customer.phone, cidade: (customer as { city?: string | null }).city ?? '', ...promotionVars },
+      vars: { ...company, ...promotionVars },
     });
     if (result === 'QUEUED') queued += 1; else skipped += 1;
   }
@@ -376,6 +389,7 @@ export async function runBirthdaySends(db: PrismaClient, tenantId: string, timeZ
   ]);
   const optedOut = new Set(optedOutRows.map(row => digitsOf(row.phone ?? '').slice(-8)).filter(Boolean));
   const dateLabel = `${String(day).padStart(2, '0')}/${String(month).padStart(2, '0')}`;
+  const company = companyVars((await loadSettings(db, tenantId).catch(() => null))?.company, restaurant);
   let queued = 0;
   for (const customer of customers) {
     if (!customer.birthDate) continue;
@@ -386,8 +400,7 @@ export async function runBirthdaySends(db: PrismaClient, tenantId: string, timeZ
     if (optedOut.has(digits.slice(-8))) continue; // customer asked not to receive messages
     const first = customer.name.trim().split(' ')[0] || 'amigo(a)';
     const body = renderBirthdayBody(config.message, {
-      nome: first, estabelecimento: restaurant, data: dateLabel, cupom: config.couponCode, beneficio: config.benefit,
-      telefone: customer.phone, cidade: (customer as { city?: string | null }).city ?? '',
+      ...company, nome: first, data: dateLabel, cupom: config.couponCode, beneficio: config.benefit,
     });
     const dedupKey = config.frequency === 'ONCE' ? `birthday:once:${digits}` : `birthday:${targetDay}:${digits}`;
     try {

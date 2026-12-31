@@ -235,6 +235,11 @@ export class WhatsappSessionManager {
     return denied;
   }
 
+  // Histórico de conexões e quedas para o painel de monitoramento; falhar aqui nunca afeta a sessão.
+  private async connectionEvent(tenantId: string, action: string, code?: number | null) {
+    await this.prisma.auditLog.create({ data: { tenantId, action, entityType: 'WhatsappSession', entityId: tenantId, metadata: { code: code ?? null } } }).catch(() => undefined);
+  }
+
   private async setSession(tenantId: string, data: Prisma.WhatsappSessionUpdateInput) {
     await this.prisma.whatsappSession.update({ where: { tenantId }, data }).catch(() => undefined);
   }
@@ -252,6 +257,7 @@ export class WhatsappSessionManager {
         onOpen: info => {
           entry.connected = true; entry.unconfirmedCloses = 0; entry.progressAt = entry.heartbeatAt = Date.now(); this.failures.delete(tenantId);
           this.log(`tenant ${tenantId} connected as ${info.phone}`);
+          void this.connectionEvent(tenantId, 'WHATSAPP_CONNECTION_OPENED');
           void this.setSession(tenantId, { status: 'CONNECTED', qr: null, phone: info.phone, pushName: info.name, connectedAt: new Date(), heartbeatAt: new Date(), lastEventAt: new Date(), lastError: null });
           void resumeRecoverableOutbox(this.prisma, tenantId).catch(error => this.log(`could not resume failed messages: ${error instanceof Error ? error.message : String(error)}`));
         },
@@ -305,6 +311,7 @@ export class WhatsappSessionManager {
     if (this.closing || this.live.get(tenantId) !== entry) return;
     this.live.delete(tenantId);
     await entry.transport.stop().catch(() => undefined);
+    if (entry.connected) void this.connectionEvent(tenantId, 'WHATSAPP_CONNECTION_CLOSED', info.code ?? null);
     this.log(`tenant ${tenantId} connection closed (code=${info.code ?? 'n/a'} wasConnected=${entry.connected}${info.loggedOut ? ' loggedOut' : ''}${info.error ? ` reason="${redact(info.error).slice(0, 120)}"` : ''})`);
     if (info.loggedOut) {
       await wipeAllAuth(this.prisma, tenantId); this.failures.delete(tenantId); this.retryAt.delete(tenantId);

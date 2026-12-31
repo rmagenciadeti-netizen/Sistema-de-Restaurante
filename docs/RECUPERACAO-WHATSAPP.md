@@ -16,6 +16,27 @@ Comprovação apenas local (testes automatizados com PostgreSQL). Nenhum envio r
 | Quantidades | Trecho sem produto e quantidade dita junto do sabor eram ignorados | `whatsapp-agent/local.ts` |
 | Relatório mostrava sucesso sem envio | A tela informava apenas "na fila" | Resultado real e motivo da falha; agendamento respeita os destinatários escolhidos |
 
+## Segunda rodada
+
+- Aniversários e campanhas usavam telefone e cidade do **cliente** como se fossem da empresa. Agora `{{telefone}}`, `{{cidade}}` e `{{endereco}}` vêm do cadastro do estabelecimento; o que não está cadastrado fica vazio.
+- Painel de monitoramento em WhatsApp → Conexão: worker, últimas mensagens, fila, falhas e motivos, tempo de geração da resposta, conexões e quedas. O histórico de quedas começa a partir desta versão.
+
+## Validação local da segunda rodada
+
+- API: 1147 de 1154 aprovados, 4 pulados, 3 falhas na suíte completa (backup de migração sem conexão momentânea com o PostgreSQL local, o teste de migrações que o reexecuta e o agregador). O backup passou 12/12 rodado sozinho.
+- Web: 201 de 201. TypeScript, builds de API, web e admin, print-agent e checagem de migrações: aprovados.
+- `npm audit`: sem vulnerabilidades após atualizar `ws` e `node-forge`.
+- Lint da web: 44 erros em 3 arquivos que não foram alterados neste trabalho. O CI vai parar nesse passo até serem tratados.
+
+## Roteiro de homologação real (sessão já conectada, sem novo QR Code)
+
+1. De um celular autorizado, enviar "oi" e medir o tempo até a resposta.
+2. Pedir "três pastéis de carne" (ou produtos do cardápio real) e confirmar.
+3. Conferir o pedido no painel e na cozinha e o aviso no número do restaurante.
+4. Mudar o status até a entrega, com um entregador de teste, conferindo cada aviso.
+5. Enviar o teste de aniversário e um relatório para um número autorizado.
+6. Conferir o bloco Monitoramento: sem alertas e sem falhas.
+
 ## Configuração necessária
 Em WhatsApp, informar o número que recebe o aviso de novo pedido.
 

@@ -7,7 +7,8 @@ import { processInbound, recordOutbound } from '../lib/whatsapp-inbound';
 import { setAiProvider } from '../lib/ai-provider';
 import { resetBreaker } from '../lib/ai/gateway';
 import { enqueueOrderNotice } from '../lib/whatsapp-order-notice';
-import { notifyCourierDispatch } from '../lib/wa-comunicacao';
+import { notifyCourierDispatch, runBirthdaySends } from '../lib/wa-comunicacao';
+import { whatsappMonitor } from '../lib/whatsapp-monitor';
 
 // Pedido fechado pela conversa: quantidades no pedido real, aviso ao estabelecimento, aviso único ao cliente e avisos ao entregador.
 const enabled = process.env.RUN_DB_TESTS === '1';
@@ -60,4 +61,17 @@ test('pedido pelo WhatsApp avisa estabelecimento, cliente e entregador sem repet
   messages = await rows();
   const to = (number: string) => messages.filter(message => message.toPhone === number).length;
   assert.deepEqual([to('66988887777'), to('66977776666'), to('66966665555')], [2, 2, 0]);
+
+  // Aniversário e campanha: os dados comerciais são da empresa, nunca do cliente; o que falta não é inventado.
+  await saveSettingsSection(prisma, tenant.id, 'company', { tradeName: 'Pastelaria Teste', phone: '6635310000', city: 'Sorriso', state: 'MT', address: 'Rua das Flores', number: '10' });
+  await prisma.customer.create({ data: { tenantId: tenant.id, name: 'Ana Souza', phone: '66988880001', city: 'Cuiabá', birthDate: new Date('1990-05-20T12:00:00Z'), marketingConsent: true } });
+  const message = '{{nome}} | {{estabelecimento}} | {{telefone}} | {{cidade}} | {{endereco}} | {{cupom}}';
+  assert.equal(await runBirthdaySends(prisma, tenant.id, 'America/Cuiaba', new Date(), '2026-05-20', { enabled: true, timeOfDay: '00:00', message, couponCode: '' }), 1);
+  const birthday = await prisma.whatsappMessage.findFirstOrThrow({ where: { tenantId: tenant.id, dedupKey: { startsWith: 'birthday:' } } });
+  assert.equal((birthday.payload as { text: string }).text, 'Ana | Pastelaria Teste | 6635310000 | Sorriso | Rua das Flores, 10 - Sorriso/MT |');
+
+  // Painel: números reais do banco; sem serviço ativo, o alerta aparece.
+  const monitor = await whatsappMonitor(prisma, tenant.id);
+  assert.equal(monitor.workerOnline, false);
+  assert.ok(monitor.last24h.pending > 0 && monitor.averageResponseMs !== null && monitor.alerts.length > 0);
 });

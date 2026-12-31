@@ -7,6 +7,7 @@ import type { WhatsappSession, WhatsappSessionStatus } from '../../lib/types-wha
 import { Notice, buttonClass, panelClass, secondaryButtonClass } from '../app-shell';
 import { Badge, dangerButtonClass } from '../ui';
 import { Flash, ago, displayPhone, friendlyError } from './common';
+import { MonitorPanel } from './monitor-panel';
 
 const statusInfo: Record<WhatsappSessionStatus, { label: string; tone: 'neutral' | 'gold' | 'green' | 'red' | 'blue' | 'amber' }> = {
   DISCONNECTED: { label: 'Desconectado', tone: 'neutral' },
@@ -98,5 +99,6 @@ export function ConnectionTab({ session, loadError, onSession }: { session: What
         <li>Pronto: o status muda para “Conectado”.</li>
       </ol>
     </section>
+    <MonitorPanel />
   </div>;
 }

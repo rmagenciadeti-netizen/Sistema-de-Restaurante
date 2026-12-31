@@ -58,7 +58,7 @@ const DEFAULT_PROMO_BODY = 'Olá, {{nome}}! 🎉\n\nHoje temos uma oferta especi
 const WEEKDAY_LABELS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const STATUS_LABELS: Record<string, string> = { ACTIVE: 'Ativa', SCHEDULED: 'Agendada', INACTIVE: 'Pausada em Produtos', EXPIRED: 'Vencida', DRAFT: 'Rascunho', PAUSED: 'Pausada', ENDED: 'Encerrada', CANCELLED: 'Cancelada' };
 const FREQUENCY_LABELS: Record<string, string> = { ONCE: 'Única', DAILY: 'Diária', WEEKLY: 'Semanal', MONTHLY: 'Mensal', CUSTOM: 'Personalizada' };
-const CAMPAIGN_VARIABLES = ['{{nome}}', '{{estabelecimento}}', '{{telefone}}', '{{cidade}}', '{{cupom}}', '{{beneficio}}', '{{promocao}}', '{{produtos}}', '{{preco_original}}', '{{preco_promocional}}', '{{desconto}}', '{{link_pedido}}', '{{link_cardapio}}'];
+const CAMPAIGN_VARIABLES = ['{{nome}}', '{{estabelecimento}}', '{{telefone}}', '{{cidade}}', '{{endereco}}', '{{cupom}}', '{{beneficio}}', '{{promocao}}', '{{produtos}}', '{{preco_original}}', '{{preco_promocional}}', '{{desconto}}', '{{link_pedido}}', '{{link_cardapio}}'];
 const emptyAudience: AudienceFields = { minOrders: '', maxOrders: '', daysSince: '', minSpent: '', maxSpent: '', products: '', customers: '' };
 const emptyForm: FormState = {
   name: '', body: 'Oi {{nome}}! Temos uma novidade especial no {{estabelecimento}}: ', scheduledFor: '', endsAt: '',
