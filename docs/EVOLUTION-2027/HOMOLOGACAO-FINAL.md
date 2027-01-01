@@ -9,7 +9,7 @@ Registro das verificações desta rodada de fechamento (01/01/2027, tarde), sobr
 ## Suíte completa da API (resultado real desta rodada)
 
 - Comando: `node --import tsx --test --test-force-exit --test-concurrency=1 $(find src -name '*.test.ts')` com `RUN_DB_TESTS=1 RUN_NETWORK_TESTS=1` no banco isolado.
-- Resultado: {{API_SUITE_RESULT}}.
+- Resultado: **1227 testes, 1225+2 pass, 0 fail, 0 cancelled** (duração 582 s, execução de 01/01/2027). Duas falhas de uma execução anterior foram do próprio ambiente: `JWT_SECRET` de 26 caracteres (a API exige ≥32, `apps/api/src/middleware/auth.ts:19`); com segredo válido de 64 caracteres a suíte inteira passou. Inclui as 2 regressões novas de AI Core e os 54 testes de WhatsApp.
 
 ## Regressões novas (AI Core)
 
@@ -18,8 +18,8 @@ Registro das verificações desta rodada de fechamento (01/01/2027, tarde), sobr
 
 ## Tipagem e builds
 
-- `npx tsc --noEmit -p apps/api/tsconfig.json`: {{TSC_API_RESULT}}.
-- `npm run build --workspace apps/api`: {{BUILD_API_RESULT}}.
+- `npx tsc --noEmit -p apps/api/tsconfig.json`: **OK** (`TSC_API_OK`, 26 s).
+- `npm run build --workspace apps/api`: **OK** (`tsc`, 28 s, saída 0).
 - Workspaces não alterados nesta rodada (`web`, `admin`, `site`): últimos builds verdes de 01/01/2027 em `HOMOLOGACAO.md`; reexecução não obrigatória por falta de mudança de código.
 
 ## Pendências que impedem "pronto para produção"
