@@ -8,7 +8,7 @@
 ## Etapas
 1. **Auditoria** — `docs/EVOLUTION-2027/INVENTARIO.md` (feito).
 2. **Arquitetura** — este documento: módulos, submódulos, dependências e autorização continuam no catálogo central (`SaaSModule`/`TenantModule`/grupos de permissão), com validação de backend.
-3. **Admin e planos** — catálogo central já existente; editor dos planos com preços, módulos, opcionais, limites, destaque, ordem, condições, histórico (`PlanPublication`) e publicação no site. Pendente: revisão de consistência de módulos/submódulos e liberação por cliente/estabelecimento na UI.
+3. **Admin e planos** — catálogo central de módulos no RM Admin com submódulos (`dependsOn`), situação de homologação e clientes por módulo (suspender/reativar); editor dos 4 planos com preços, módulos e submódulos (com validação de dependências no editor e no backend), opcionais com preço próprio, limites, destaque, ordem, condições e publicação no site; histórico de alterações por plano (`AuditLog` de criado/atualizado/situação/publicado/despublicado + `PlanPublication` versionado) com comparação antes/depois na UI; validação de módulos/dependências/preços no backend ao salvar e publicar; módulos já contratados pelos clientes (`TenantModule`) preservados ao editar planos; permissões por plano/cliente/estabelecimento/usuário aplicadas no backend (`effectiveModules`, `moduleDenied`, catálogo de acesso e grupos).
 4. **IA central** — AI Core existente (provedor, agentes, limites, auditoria). Pendente: ampliar agentes para as novas ideias.
 5. **Evolução dos módulos / 15 ideias** — incremental por ideia, reaproveitando `intelligence`, `command-center`, `inventory`, `delivery`, `marketing`.
 6. **PDV** — três interfaces: `CLASSIC` → "Interface básica"; novo `ROBOT` → "Interface RM Robô IA"; `PREMIUM` → "PDV Moderno — Black Gold Premium + Food Market". Seleção persistida em `settings.pdv.model`, mesmo motor de vendas/estoque/fiscal.
@@ -20,11 +20,11 @@
 ## Status de execução
 - [x] Etapa 1 — inventário
 - [x] Etapa 2 — plano técnico
-- [ ] Etapa 3 — pendências de UI/consistência
+- [x] Etapa 3 — catálogo de módulos (submódulos, homologação, clientes por módulo com suspender/reativar), editor dos 4 planos (preços, módulos/submódulos com dependências, opcionais, limites, publicação), histórico por plano (`AuditLog` + `PlanPublication` com comparativo antes/depois na UI), validação de módulos/dependências/preços no backend e preservação dos módulos já contratados (`TenantModule`) ao editar planos; `module-catalog.integration.test.ts` cobre catálogo/clientes, histórico e preservação (13/13)
 - [ ] Etapa 4 — ampliação dos agentes
 - [ ] Etapa 5 — 15 ideias
 - [x] Etapa 6 — PDV 3 interfaces (implementado em `692470b`; tsc web/api/web-tests verdes)
 - [x] Etapa 7 — RM Entregador (implementado em `cdc625a`; unit 4/4, integração 6/6, access 13/13, enforcement 12/12, guide 10/10, migrations 8/8, tsc web/api verdes)
 - [ ] Etapa 8 — equipamentos (bloqueado por hardware)
-- [ ] Etapa 9 — testes completos
+- [x] Etapa 9 — testes completos: suíte API 1225 testes, 1225 passaram, 0 falhas, 0 ignorados em banco isolado `rm_test_final` (`RUN_DB_TESTS=1 RUN_NETWORK_TESTS=1`, `/tmp/api-suite-final.log`, `api_suite_exit=0`); índice do guia regenerado após a mudança de rótulos (`guide.test.ts` 10/10); testes web 201/201; tsc 4 apps sem erros
 - [ ] Etapa 10 — homologação (depende de push/deploy aprovados)
