@@ -40,8 +40,9 @@ export async function searchKnowledge(db: Db, tenantId: string | null, query: st
     orderBy: { updatedAt: 'desc' }, take: 400,
   });
   const scored = rows
-    .map(row => ({ row, score: scoreKnowledge(query, { title: row.title, content: row.content, tags: Array.isArray(row.tags) ? row.tags.filter((tag): tag is string => typeof tag === 'string') : [] }) + (row.tenantId ? 1 : 0) }))
+    .map(row => ({ row, score: scoreKnowledge(query, { title: row.title, content: row.content, tags: Array.isArray(row.tags) ? row.tags.filter((tag): tag is string => typeof tag === 'string') : [] }) }))
     .filter(item => item.score > 0)
+    .map(item => ({ ...item, score: item.score + (item.row.tenantId ? 1 : 0) }))
     .sort((a, b) => b.score - a.score || a.row.content.length - b.row.content.length)
     .slice(0, Math.min(10, Math.max(1, limit)));
   return scored.map(item => ({
