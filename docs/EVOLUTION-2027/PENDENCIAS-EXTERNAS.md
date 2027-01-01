@@ -4,7 +4,6 @@ Itens que dependem de terceiros, credenciais, hardware ou aprovação humana. De
 
 ## Aprovações humanas
 - Remover a rota temporária `apps/site/src/app/api/__diag/route.ts` (sonda sem autenticação que grava `?query` em `/tmp/rm-diag.log`): `git rm` + commit bloqueados pelo gate de aprovação nesta etapa.
-- Enviar a `main` local ao GitHub (`git push` com `GITHUB_TOKEN`): bloqueado pelo gate de aprovação nesta etapa; a mesclagem com `origin/main` já está no commit `c59e418` e a árvore está pronta para envio.
 - Deploy em produção (Vercel/Render/Supabase) não foi executado.
 
 ## Domínio e produção
