@@ -10,12 +10,56 @@ const billingLabels = { MONTHLY: 'Mensal', ANNUAL: 'Anual', ONE_TIME: 'Valor ún
 const blank = () => ({ key: '', name: '', description: '', category: 'Geral', icon: '', billing: 'MONTHLY' as ModuleRow['billing'], monthlyPrice: '0', annualPrice: '0', oneTimePrice: '0', promoPrice: '', promoStartsAt: '', promoEndsAt: '', standalone: true, dependsOn: [] as string[], status: 'ACTIVE' as ModuleRow['status'] });
 type Pending = { module: ModuleRow; action: 'BLOCK' | 'UNBLOCK' | 'ACTIVATE' | 'DEACTIVATE' | 'ARCHIVE' };
 const actionText = { BLOCK: 'Bloquear globalmente', UNBLOCK: 'Desbloquear', ACTIVATE: 'Ativar', DEACTIVATE: 'Desativar', ARCHIVE: 'Arquivar' };
+const homologationLabels: Record<string, string> = { IN_DEVELOPMENT: 'Em desenvolvimento', AWAITING_HOMOLOGATION: 'Aguardando homologação', IN_REVIEW: 'Em análise', APPROVED: 'Aprovado', REJECTED: 'Rejeitado', PUBLISHED: 'Publicado', SUSPENDED: 'Suspenso' };
+const featureCount = (value: unknown) => Array.isArray(value) ? value.length : value ? 1 : 0;
+
+type ModuleClientRow = {
+  id: string; tenantId: string; moduleKey: string; source: string; blocked: boolean; free: boolean; startsAt: string | null; endsAt: string | null;
+  tenant: { id: string; name: string; status: string; license: { status: string; validUntil: string | null } | null };
+};
+
+function ModuleClients({ module, onClose }: { module: ModuleRow; onClose: () => void }) {
+  const [rows, setRows] = useState<ModuleClientRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [pending, setPending] = useState<{ row: ModuleClientRow; action: 'BLOCK' | 'UNBLOCK' } | null>(null);
+  const load = useCallback(async () => {
+    try { setLoading(true); setRows((await api<{ items: ModuleClientRow[] }>(`/commercial/modules/${module.id}/clients`)).items); setError(''); } catch (cause) { setError(errorMessage(cause, 'Falha ao carregar os clientes do módulo')); } finally { setLoading(false); }
+  }, [module.id]);
+  useEffect(() => { void load(); }, [load]);
+  async function confirm(reason: string) {
+    if (!pending) return;
+    try {
+      await api(`/commercial/tenants/${pending.row.tenantId}/addons`, { method: 'PUT', body: JSON.stringify({ moduleKey: pending.row.moduleKey, action: pending.action, reason }) });
+      setPending(null); await load();
+    } catch (cause) { setError(errorMessage(cause, 'Falha ao alterar o acesso do cliente')); setPending(null); }
+  }
+  return <div role="dialog" aria-modal="true" aria-label={`Clientes do módulo ${module.name}`} className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4">
+    <div className="max-h-[85vh] w-full max-w-2xl space-y-3 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl">
+      <div className="flex items-center justify-between gap-2"><h3 className="text-lg font-bold text-slate-900">Clientes — {module.name}</h3><button type="button" className={secondaryButtonClass} onClick={onClose}>Fechar</button></div>
+      <p className="text-xs text-slate-500">Suspenda ou reative o acesso deste módulo para um cliente específico. Toda ação exige motivo e fica registrada na auditoria; nenhum dado é apagado.</p>
+      {error && <Notice message={error} kind="error" />}
+      {loading ? <p className="text-sm text-slate-500">Carregando...</p> : rows.length === 0 ? <EmptyState title="Nenhum cliente utiliza este módulo" /> : <DataTable columns={[{ label: 'Cliente' }, { label: 'Situação' }, { label: 'Origem' }, { label: 'Ações' }]}>
+        {rows.map(row => <tr key={row.id} className="border-t border-slate-100">
+          <td><strong>{row.tenant.name}</strong><div className="text-xs text-slate-500">Licença: {row.tenant.license ? (statusLabels[row.tenant.license.status] ?? row.tenant.license.status) : 'sem licença'}</div></td>
+          <td>{row.blocked ? <Badge tone="red">Suspenso</Badge> : <Badge tone="green">Ativo</Badge>}</td>
+          <td className="text-xs">{row.source === 'ADDON' ? 'Contratação avulsa' : row.source === 'OVERRIDE' ? 'Liberação manual' : 'Plano'}</td>
+          <td>{row.blocked ? <button type="button" className={secondaryButtonClass} onClick={() => setPending({ row, action: 'UNBLOCK' })}>Reativar</button> : <button type="button" className={secondaryButtonClass} onClick={() => setPending({ row, action: 'BLOCK' })}>Suspender</button>}</td>
+        </tr>)}
+      </DataTable>}
+    </div>
+    {pending && <ReasonDialog title={`${pending.action === 'BLOCK' ? 'Suspender acesso' : 'Reativar acesso'}: ${pending.row.tenant.name}`} danger={pending.action === 'BLOCK'} onCancel={() => setPending(null)} onConfirm={confirm}>
+      {pending.action === 'BLOCK' && <p className="text-sm text-red-700">O módulo deixa de funcionar para este cliente imediatamente. Nenhum dado é apagado.</p>}
+    </ReasonDialog>}
+  </div>;
+}
 
 export function ModuleCatalog() {
   const [items, setItems] = useState<ModuleRow[]>([]);
   const [form, setForm] = useState(blank);
   const [editing, setEditing] = useState<ModuleRow | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
+  const [clients, setClients] = useState<ModuleRow | null>(null);
   const [query, setQuery] = useState('');
   const [message, setMessage] = useState('');
   const [success, setSuccess] = useState(false);
@@ -76,11 +120,11 @@ export function ModuleCatalog() {
     <Section title={`Catálogo de módulos (${visible.length})`} actions={<input type="search" placeholder="Buscar módulo…" value={query} onChange={event => setQuery(event.target.value)} className="rounded-xl border border-slate-300 px-3 py-2 text-sm" aria-label="Buscar módulo" />}>
       {visible.length === 0 ? <EmptyState title="Nenhum módulo encontrado" /> : <DataTable columns={[{ label: 'Módulo' }, { label: 'Situação' }, { label: 'Preço' }, { label: 'Planos' }, { label: 'Clientes' }, { label: 'Ações' }]}>
         {visible.map(module => <tr key={module.id} className="align-top">
-          <td><strong>{module.icon} {module.name}</strong><div className="text-xs text-slate-500">{module.key} · {module.category}</div>{module.dependsOn.length > 0 && <div className="text-xs text-slate-500">Depende: {module.dependsOn.join(', ')}</div>}</td>
+          <td><strong>{module.icon} {module.name}</strong><div className="text-xs text-slate-500">{module.key} · {module.category}</div>{(module.dependsOn ?? []).length > 0 && <div className="text-xs text-slate-500">Depende: {(module.dependsOn ?? []).join(', ')}</div>}{(module.submodules ?? []).length > 0 && <div className="text-xs text-slate-500">Submódulos: {(module.submodules ?? []).map(item => item.name).join(', ')}</div>}{module.homologation && <div className="text-xs text-slate-500">Homologação: {module.homologation.version ? `v${module.homologation.version} · ` : ''}{homologationLabels[module.homologation.status] ?? module.homologation.status}{featureCount(module.homologation.features) > 0 ? ` · ${featureCount(module.homologation.features)} recurso(s)` : ''}</div>}</td>
           <td className="space-y-1"><Badge tone={statusTone(module.status)}>{statusLabels[module.status]}</Badge>{module.blocked && <Badge tone="red">Bloqueado</Badge>}{!module.featureLinked && <Badge tone="neutral">Não implementado</Badge>}</td>
           <td className="text-xs">{billingLabels[module.billing]}<div>{formatMoney(module.monthlyPrice)}/mês · {formatMoney(module.annualPrice)}/ano</div>{module.promoPrice !== null && <div className="text-brand-700">Promo {formatMoney(module.promoPrice)}</div>}</td>
           <td className="text-xs">{module.plans.length === 0 ? '—' : module.plans.map(plan => `${plan.name}${plan.optional ? ' (opcional)' : ''}`).join(', ')}</td>
-          <td>{module.tenants}</td>
+          <td><button type="button" className="text-sm font-medium text-brand-700 underline disabled:no-underline disabled:opacity-60" disabled={module.tenants === 0} onClick={() => setClients(module)}>{module.tenants} cliente(s)</button></td>
           <td><div className="flex flex-wrap gap-1">
             <button type="button" className={secondaryButtonClass} onClick={() => edit(module)}>Editar</button>
             {module.featureLinked && <button type="button" className={secondaryButtonClass} onClick={() => setPending({ module, action: module.blocked ? 'UNBLOCK' : 'BLOCK' })}>{module.blocked ? 'Desbloquear' : 'Bloquear'}</button>}
@@ -91,6 +135,7 @@ export function ModuleCatalog() {
         </tr>)}
       </DataTable>}
     </Section>
+    {clients && <ModuleClients module={clients} onClose={() => setClients(null)} />}
     {pending && <ReasonDialog title={`${actionText[pending.action]}: ${pending.module.name}`} danger={pending.action === 'BLOCK' || pending.action === 'ARCHIVE'} onCancel={() => setPending(null)} onConfirm={confirm}>
       {pending.action === 'BLOCK' && <p className="text-sm text-red-700">O bloqueio global impede o acesso de todos os clientes a este módulo imediatamente. Nenhum dado é apagado.</p>}
       {(pending.action === 'DEACTIVATE' || pending.action === 'ARCHIVE') && <p className="text-sm text-slate-600">O módulo deixa de ser oferecido para novas contratações; clientes atuais mantêm o acesso e o histórico.</p>}
