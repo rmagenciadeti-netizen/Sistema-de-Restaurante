@@ -13,6 +13,10 @@ Itens que exigem aprovação expressa do proprietário estão marcados com **[ap
 - [x] Suite web (`npm test --workspace apps/web`): 201/201.
 - [x] Cabeçalhos de segurança e resposta 404 da sonda conferidos no site compilado local (`HOMOLOGACAO.md`).
 
+## Git
+- [x] Commit das correções/documentação criado na `main` (`2572b7f` e ajuste do relatório).
+- [ ] **[aprovação]** Executar `git push origin main` (bloqueado pelo gate de aprovação automática do ambiente).
+
 ## Domínio e Vercel
 - [ ] **[aprovação]** Trocar o domínio `www.rmrestaurant.com.br` (e `rmrestaurant.com.br`) do projeto antigo para o projeto `rm-restaurant-site` na Vercel.
 - [ ] **[aprovação]** Deploy de produção do site, web e admin na Vercel.

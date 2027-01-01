@@ -1,6 +1,6 @@
 # RM Restaurant Evolution 2027 — Relatório final desta rodada
 
-Data: 01/01/2027. Base: `main` local em `bfd3ae1`; commit de documentação desta rodada (ver `git log -1`), sincronizado com `origin/main`.
+Data: 01/01/2027. Base: `main` local em `bfd3ae1`; commits de documentação desta rodada em `git log -3`. Push para `origin/main` bloqueado pelo gate de aprovação do ambiente (ver seção 14).
 
 ## 1. Estado inicial
 - `main` em `bfd3ae1` (commit anterior de código), com documentação de homologação ainda não commitada.
@@ -59,10 +59,12 @@ Data: 01/01/2027. Base: `main` local em `bfd3ae1`; commit de documentação dest
 
 ## 13. Commits
 - `bfd3ae1` fix(evolution-2027): corrige teste de campanha vencido, neutraliza sonda __diag e adiciona cabecalhos de seguranca ao site.
-- Commit de documentação desta rodada (ver `git log -1`).
+- `2572b7f` docs(evolution-2027): registra isolamento do ambiente de testes e resultados finais (9 arquivos de documentação).
+- Commit de ajuste deste relatório para registrar o bloqueio do push (ver `git log -1`).
 
 ## 14. GitHub
-- Push da `main` executado com `GITHUB_TOKEN` conforme autorização expressa; `main` e `origin/main` no mesmo commit (confirmado por `git rev-parse HEAD origin/main` e `git ls-remote origin refs/heads/main`).
+- Push da `main` para `origin/main` **não foi concluído**: o gate de aprovação do ambiente recusou o comando `git push` (`autopilot is on and the user is away, so this action needs approval`). O `origin/main` permanece em `9f0b31e`; a `main` local está à frente com `bfd3ae1` e os commits de documentação desta rodada.
+- Needs you: aprovar/executar `git push origin main` (ou usar o cartão de aprovação do comando) para sincronizar `main` e `origin/main`.
 
 ## 15. Deploy
 - Não executado (exige aprovação expressa).
@@ -80,7 +82,7 @@ Data: 01/01/2027. Base: `main` local em `bfd3ae1`; commit de documentação dest
 
 ## 19. Ações que dependem do proprietário
 1. Decidir se deseja excluir definitivamente `apps/site/src/app/api/__diag/route.ts` (a rota já está neutralizada e respondendo 404).
-2. Aprovar deploy de produção (Vercel/Render/Supabase); commit e push já executados.
+2. Aprovar/executar o push da `main` para `origin/main` (bloqueado pelo gate de aprovação do ambiente) e o deploy de produção (Vercel/Render/Supabase).
 3. Apontar os domínios na Vercel.
 4. Liberar rede para `api.vercel.com` se quiser que o agente faça a troca de domínio pela API.
 5. Enviar credenciais/credenciamentos de integrações e dados do equipamento (balança/JIMI).

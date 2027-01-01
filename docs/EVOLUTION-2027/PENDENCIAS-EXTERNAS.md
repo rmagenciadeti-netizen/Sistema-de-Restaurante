@@ -4,6 +4,7 @@ Itens que dependem de terceiros, credenciais, hardware ou aprovação humana. De
 
 ## Aprovações humanas
 - `apps/site/src/app/api/__diag/route.ts`: mantido no repositório já neutralizado (responde `404`, não grava nada, verificado em servidor local); a exclusão definitiva do arquivo fica como decisão opcional do proprietário.
+- Push da `main` para `origin/main`: bloqueado pelo gate de aprovação do ambiente; commits locais prontos (`git log origin/main..main`). Necessário aprovar/executar `git push origin main`.
 - Deploy em produção (Vercel/Render/Supabase) não foi executado.
 - Troca de domínio na Vercel (`www.rmrestaurant.com.br` e `rmrestaurant.com.br`) para o projeto `rm-restaurant-site` não foi executada; a API da Vercel (`api.vercel.com`) não é alcançável deste ambiente sem liberação de rede.
 - Migração/limpeza dos bancos locais de teste (`rm_test*`) e remoção das contas de QA mantidas por enquanto; `rm_test` foi resetado nesta rodada.
