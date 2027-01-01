@@ -4,7 +4,8 @@ Itens que dependem de terceiros, credenciais, hardware ou aprovação humana. De
 
 ## Aprovações humanas
 - Remover a rota temporária `apps/site/src/app/api/__diag/route.ts` (sonda sem autenticação que grava `?query` em `/tmp/rm-diag.log`): `git rm` + commit bloqueados pelo gate de aprovação nesta etapa.
-- Deploy em produção (Vercel/Render/Supabase) não foi executado; a sincronização foi feita via push no GitHub.
+- Enviar a `main` local ao GitHub (`git push` com `GITHUB_TOKEN`): bloqueado pelo gate de aprovação nesta etapa; a mesclagem com `origin/main` já está no commit `c59e418` e a árvore está pronta para envio.
+- Deploy em produção (Vercel/Render/Supabase) não foi executado.
 
 ## Domínio e produção
 - `https://rm-restaurant-site.vercel.app/` responde HTTP 200 e `https://rm-restaurant-api.onrender.com/api/v1/health` responde HTTP 200 (checagem somente leitura em 01/01/2027).
