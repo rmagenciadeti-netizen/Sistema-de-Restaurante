@@ -25,3 +25,4 @@ Itens que dependem de terceiros, credenciais, hardware ou aprovação humana. De
 - Equipamentos (Etapa 8 do plano): bloqueada por hardware físico — a balança hoje só tem leitura por código de barras e não há integração com o robô JIMI.
 - Agentes (Etapa 4): auditoria em `docs/EVOLUTION-2027/AGENTES.md`; ampliação para os 10 papéis pedidos pendente.
 - 15 ideias (Etapa 5): analisadas em `docs/EVOLUTION-2027/IDEIAS-15.md`; nenhuma implementada nesta rodada.
+- Rodada de 01/01/2027 (tarde): sem novos bloqueios externos; push segue dependente de aprovação (verificação de sincronismo em `HISTORICO-RESGATE-GIT.md` — main/origin em `3582060`).

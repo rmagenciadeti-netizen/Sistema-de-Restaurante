@@ -189,6 +189,35 @@ test('RM AI Core: master console, connections, provisioning, teacher mode, versi
     assert.notEqual(rolled.body.agent.systemPrompt, 'Prompt novo do professor.');
   });
 
+  await t.test('existing module agent cannot run after its contracted module is suspended', async () => {
+    const { ensureAgent } = await import('../lib/ai-core/provisioning');
+    const { askAgent } = await import('../lib/ai-core/engine');
+    const agent = await ensureAgent(tenant.id, 'financeiro');
+    assert.ok(agent);
+    const original = await prisma.tenantModule.findUniqueOrThrow({ where: { tenantId_moduleKey: { tenantId: tenant.id, moduleKey: 'financial' } } });
+    await prisma.tenantLicense.create({ data: { tenantId: tenant.id, status: 'ACTIVE' } });
+    await prisma.tenantModule.update({ where: { id: original.id }, data: { blocked: true } });
+    try {
+      const result = await askAgent({ tenantId: tenant.id, agentKey: 'financeiro', operation: 'test', question: 'Contas a pagar', useModel: false });
+      assert.equal(result.ok, false);
+      assert.equal(await prisma.aiCoreAgentRun.count({ where: { tenantId: tenant.id, agentId: agent.id, status: 'COMPLETED' } }), 0);
+      assert.equal(await prisma.aiCoreAgentMemory.count({ where: { tenantId: tenant.id, agentId: agent.id, scope: 'RUN' } }), 0);
+    } finally {
+      await prisma.tenantModule.update({ where: { id: original.id }, data: { blocked: original.blocked } });
+      await prisma.tenantLicense.deleteMany({ where: { tenantId: tenant.id } });
+    }
+  });
+
+  await t.test('tenant knowledge without a query match is not presented as an answer', async () => {
+    const { searchKnowledge } = await import('../lib/ai-core/memory');
+    const row = await prisma.aiCoreKnowledge.create({ data: { tenantId: tenant.id, title: 'Rotina de limpeza', content: 'Limpar equipamentos ao encerrar o expediente.', tags: [] } });
+    try {
+      assert.deepEqual(await searchKnowledge(prisma, tenant.id, 'fusão nuclear quântica'), []);
+    } finally {
+      await prisma.aiCoreKnowledge.delete({ where: { id: row.id } });
+    }
+  });
+
   await t.test('knowledge CRUD updates version and supports tenant scope', async () => {
     const created = await call('POST', '/platform/ai-core/knowledge', masterToken, { tenantId: tenant.id, title: 'Tema de teste', category: 'GERAL', content: 'Conteúdo de teste para a base do tenant.', tags: ['teste'] });
     assert.equal(created.status, 201);

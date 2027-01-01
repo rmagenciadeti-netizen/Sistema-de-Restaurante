@@ -97,7 +97,11 @@ export async function provisionAllTenants(actorUserId?: string | null, trigger =
 // Reuses the provisioned agent or creates the single template when the company has the module.
 export async function ensureAgent(tenantId: string, key: string) {
   const existing = await prisma.aiCoreAgent.findUnique({ where: { tenantId_key: { tenantId, key } } });
-  if (existing) return existing;
+  if (existing) {
+    const module = AGENT_TEMPLATE_BY_KEY.get(key)?.module ?? existing.module;
+    if (module && !(await tenantActiveModules(prisma, tenantId)).includes(module)) return null;
+    return existing;
+  }
   const template = AGENT_TEMPLATE_BY_KEY.get(key);
   if (!template) return null;
   if (template.module) {
