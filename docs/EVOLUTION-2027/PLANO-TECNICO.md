@@ -20,11 +20,11 @@
 ## Status de execução
 - [x] Etapa 1 — inventário
 - [x] Etapa 2 — plano técnico
-- [x] Etapa 3 — catálogo de módulos (submódulos, homologação, clientes por módulo com suspender/reativar), editor dos 4 planos (preços, módulos/submódulos com dependências, opcionais, limites, publicação), histórico por plano (`AuditLog` + `PlanPublication` com comparativo antes/depois na UI), validação de módulos/dependências/preços no backend e preservação dos módulos já contratados (`TenantModule`) ao editar planos; `module-catalog.integration.test.ts` cobre catálogo/clientes, histórico e preservação (13/13)
+- [x] Etapa 3 — catálogo de módulos (submódulos, homologação, clientes por módulo com suspender/reativar), editor dos 4 planos (preços, módulos/submódulos com dependências, opcionais, limites, publicação), histórico por plano (`AuditLog` + `PlanPublication` com comparativo antes/depois na UI), validação de módulos/dependências/preços no backend e preservação dos módulos já contratados (`TenantModule`) ao editar planos; `module-catalog.integration.test.ts` cobre catálogo/clientes, histórico e preservação (13/13) — commits `f46ad5b` (API), `0ca74ae` (web/guia) e `1e17370` (docs), integrados com `origin/main` em `c59e418`
 - [ ] Etapa 4 — ampliação dos agentes
 - [ ] Etapa 5 — 15 ideias
 - [x] Etapa 6 — PDV 3 interfaces (implementado em `692470b`; tsc web/api/web-tests verdes)
 - [x] Etapa 7 — RM Entregador (implementado em `cdc625a`; unit 4/4, integração 6/6, access 13/13, enforcement 12/12, guide 10/10, migrations 8/8, tsc web/api verdes)
 - [ ] Etapa 8 — equipamentos (bloqueado por hardware)
-- [x] Etapa 9 — testes completos: suíte API 1225 testes, 1225 passaram, 0 falhas, 0 ignorados em banco isolado `rm_test_final` (`RUN_DB_TESTS=1 RUN_NETWORK_TESTS=1`, `/tmp/api-suite-final.log`, `api_suite_exit=0`); índice do guia regenerado após a mudança de rótulos (`guide.test.ts` 10/10); testes web 201/201; tsc 4 apps sem erros
-- [ ] Etapa 10 — homologação (depende de push/deploy aprovados)
+- [x] Etapa 9 — testes completos (01/01/2027, banco isolado `rm_test_ev2027`, após mesclagem com `origin/main`): suíte API 1225 testes, 1224 passaram, 1 falhou (`apps/api/src/lib/wa-comunicacao.test.ts`, promoção com `endsAt: 2027-01-01` já vencida na data atual — falha pré-existente, sem relação com as alterações, `api_suite_exit=1`); testes web 201/201; tsc 4 apps sem erros; builds de api, site, web e admin concluídos
+- [ ] Etapa 10 — homologação: `rm-restaurant-site.vercel.app` e `rm-restaurant-api.onrender.com/api/v1/health` respondem HTTP 200; `www.rmrestaurant.com.br` responde 307 para `/login` (aponta para o app de sistema, não para o site comercial); deploy não foi executado nesta etapa. Ver `HOMOLOGACAO.md` e `PENDENCIAS-EXTERNAS.md`.
