@@ -144,7 +144,8 @@ export async function setConnectionState(id: string, action: ConnectionAction, a
   const row = await prisma.aiCoreConnection.findUnique({ where: { id } });
   if (!row) return null;
   if (action === 'connect') return testConnection(id, actorUserId, fetchImpl);
-  const next = action === 'disconnect' ? { status: 'DISCONNECTED', lastError: null, lastErrorAt: null } : action === 'suspend' ? { status: 'SUSPENDED' } : row.lastError ? { status: 'DISCONNECTED' } : { status: 'CONNECTED' };
+  const homologated = row.authStatus === 'OK' && Boolean(row.homologatedAt) && !row.lastError;
+  const next = action === 'disconnect' ? { status: 'DISCONNECTED', lastError: null, lastErrorAt: null } : action === 'suspend' ? { status: 'SUSPENDED' } : homologated ? { status: 'CONNECTED' } : { status: 'DISCONNECTED' };
   await prisma.$transaction(async tx => {
     await tx.aiCoreConnection.update({ where: { id }, data: { ...next, updatedById: actorUserId } });
     await tx.aiCoreConnectionEvent.create({ data: { connectionId: id, action: `STATE_${action.toUpperCase()}`, ok: true, detail: `Estado: ${next.status}`, actorUserId } });

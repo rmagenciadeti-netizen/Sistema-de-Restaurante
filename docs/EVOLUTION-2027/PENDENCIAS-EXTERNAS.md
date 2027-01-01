@@ -4,7 +4,7 @@ Itens que dependem de terceiros, credenciais, hardware ou aprovação humana. De
 
 ## Aprovações humanas
 - `apps/site/src/app/api/__diag/route.ts`: mantido no repositório já neutralizado (responde `404`, não grava nada, verificado em servidor local); a exclusão definitiva do arquivo fica como decisão opcional do proprietário.
-- Push da `main` para `origin/main`: bloqueado pelo gate de aprovação do ambiente; commits locais prontos (`git log origin/main..main`). Necessário aprovar/executar `git push origin main`.
+- Push da `main` para `origin/main`: não executado por falta de autorização expressa nesta rodada (o gate do ambiente bloqueou o comando em tentativas anteriores). `origin/main` está em `31f8d67` ("EVOLUTION", conteúdo idêntico aos 3 commits locais, exceto caches `next-env.d.ts`) e a `main` local está 3 à frente / 1 atrás — é preciso `git fetch origin` + merge de `origin/main` e depois `git push origin main`.
 - Deploy em produção (Vercel/Render/Supabase) não foi executado.
 - Troca de domínio na Vercel (`www.rmrestaurant.com.br` e `rmrestaurant.com.br`) para o projeto `rm-restaurant-site` não foi executada; a API da Vercel (`api.vercel.com`) não é alcançável deste ambiente sem liberação de rede.
 - Migração/limpeza dos bancos locais de teste (`rm_test*`) e remoção das contas de QA mantidas por enquanto; `rm_test` foi resetado nesta rodada.
@@ -24,5 +24,5 @@ Itens que dependem de terceiros, credenciais, hardware ou aprovação humana. De
 - Fiscal: certificado A1 e CSC do estabelecimento.
 - Equipamentos (Etapa 8 do plano): bloqueada por hardware físico — a balança hoje só tem leitura por código de barras e não há integração com o robô JIMI.
 - Agentes (Etapa 4): auditoria em `docs/EVOLUTION-2027/AGENTES.md`; ampliação para os 10 papéis pedidos pendente.
-- 15 ideias (Etapa 5): analisadas em `docs/EVOLUTION-2027/IDEIAS-15.md`; nenhuma implementada nesta rodada.
-- Rodada de 01/01/2027 (tarde): sem novos bloqueios externos; push segue dependente de aprovação (verificação de sincronismo em `HISTORICO-RESGATE-GIT.md` — main/origin em `3582060`).
+- 15 ideias (Etapa 5): analisadas em `docs/EVOLUTION-2027/IDEIAS-15.md`; ideias 2, 3, 5 e 14 já têm consulta somente leitura no assistente (`apps/api/src/lib/ai/tools.ts`), as demais pendentes.
+- Rodada de 01/01/2027 (noite): sem novos bloqueios externos; único item de aprovação em aberto é o push/merge de `origin/main` (`31f8d67`) descrito acima. Evidências em `HOMOLOGACAO-FINAL.md`.

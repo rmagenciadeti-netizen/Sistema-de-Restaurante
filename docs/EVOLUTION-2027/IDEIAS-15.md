@@ -1,6 +1,6 @@
 # RM Restaurant Evolution 2027 — 15 ideias de evolução
 
-Análise estratégica pedida na etapa 5 do escopo. Cada ideia indica em qual módulo real do sistema ela se apoia. Nenhuma foi implementada nesta rodada; a coluna "Situação" diz o que já existe no código.
+Análise estratégica pedida na etapa 5 do escopo. Cada ideia indica em qual módulo real do sistema ela se apoia. A coluna "Situação" foi reconferida no código em 01/01/2027: as ideias 2, 3, 5 e 14 já têm consulta somente leitura no assistente (`apps/api/src/lib/ai/tools.ts` + `domains.ts`: `purchasingNeeds`, `wasteSummary`, `profitMargins`), sem ação automática de escrita; as demais seguem pendentes.
 
 ## 1. Inteligência preditiva de vendas
 - **Objetivo**: projetar faturamento e movimento por unidade, dia e turno.
@@ -21,7 +21,7 @@ Análise estratégica pedida na etapa 5 do escopo. Cada ideia indica em qual mó
 - **Dependências**: fichas técnicas (baixa por venda) e movimentações.
 - **Dados**: `InventoryItem`, movimentações, pedidos, ficha técnica.
 - **Benefício**: menos ruptura e menos capital parado. **Complexidade**: média. **Custo**: baixo. **Viabilidade**: alta.
-- **Situação**: movimentação e compras existem; previsão automática não.
+- **Situação**: parcial — `purchasingNeeds` (`apps/api/src/lib/ai/tools.ts`) calcula cobertura, consumo médio, lead time e necessidade de compra na consulta ao assistente; não há alerta automático agendado.
 
 ## 3. Identificação de desperdícios
 - **Objetivo**: apontar perdas por quebra, vencimento e sobra de produção.
@@ -31,7 +31,7 @@ Análise estratégica pedida na etapa 5 do escopo. Cada ideia indica em qual mó
 - **Dependências**: tipos de movimentação de perda e registros de produção.
 - **Dados**: movimentos de estoque, produção, compras.
 - **Benefício**: margem recuperada. **Complexidade**: média. **Custo**: baixo. **Viabilidade**: alta.
-- **Situação**: movimentos existem; análise de desperdício não.
+- **Situação**: parcial — `wasteSummary` (`apps/api/src/lib/ai/tools.ts`, domínio `waste`) agrupa perdas registradas e diferenças de inventário com custo estimado; não há alerta automático acima do padrão.
 
 ## 4. Precificação inteligente
 - **Objetivo**: sugerir preço por margem alvo e elasticidade.
@@ -51,7 +51,7 @@ Análise estratégica pedida na etapa 5 do escopo. Cada ideia indica em qual mó
 - **Dependências**: ideia 2 e cadastro de fornecedores/produtos.
 - **Dados**: estoque, pedidos de compra, notas recebidas.
 - **Benefício**: rotina de compras sem planilha. **Complexidade**: média. **Custo**: baixo. **Viabilidade**: alta.
-- **Situação**: pedido de compra existe; sugestão automática não.
+- **Situação**: parcial — `purchasingNeeds` (`apps/api/src/lib/ai/tools.ts`, domínio `purchasing`) sugere a lista de compra com histórico de preços e fornecedores, sem emitir pedido.
 
 ## 6. Gestão inteligente de fornecedores
 - **Objetivo**: comparar prazo, preço e falta de entrega por fornecedor.
@@ -141,7 +141,7 @@ Análise estratégica pedida na etapa 5 do escopo. Cada ideia indica em qual mó
 - **Dependências**: ficha técnica com custo atualizado.
 - **Dados**: vendas por item, fichas, custos, taxas de pagamento.
 - **Benefício**: menu mais rentável. **Complexidade**: média. **Custo**: baixo. **Viabilidade**: alta.
-- **Situação**: relatório de lucro existe; custo por ficha pode ficar desatualizado.
+- **Situação**: parcial — relatório de lucro e `profitMargins` (`apps/api/src/lib/ai/tools.ts`, domínio `profit`) calculam CMV, margem por produto e alertas de margem; custo por ficha pode ficar desatualizado.
 
 ## 15. Assistente executivo do proprietário
 - **Objetivo**: perguntas em linguagem natural ("como está a semana?") com resposta sobre dados reais.
