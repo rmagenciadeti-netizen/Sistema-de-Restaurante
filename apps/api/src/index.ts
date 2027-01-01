@@ -37,6 +37,7 @@ import { tenantRoutes } from './routes/tenants';
 import { companyRegistryRoutes } from './routes/company-registry';
 import { contractRoutes } from './routes/contracts';
 import { publicContractRoutes } from './routes/public-contracts';
+import { courierPortalRoutes } from './routes/courier-portal';
 import { planRoutes } from './routes/plans';
 import { commercialRoutes } from './routes/commercial';
 import { siteRoutes } from './routes/site';
@@ -278,6 +279,8 @@ app.use('/api/v1/bank-reconciliation', bankReconciliationRoutes);
 app.use('/api/v1/public/leads', leadPublicRoutes);
 // Electronic signature pages: the individual token in the path is the credential (see routes/public-contracts.ts).
 app.use('/api/v1/public/contracts', publicContractRoutes);
+// RM Entregador: portal público exclusivo do entregador por link seguro individual e acompanhamento do cliente por token.
+app.use('/api/v1/public/courier', courierPortalRoutes);
 app.use('/api/v1/public/store', storeRoutes);
 app.use('/api/v1/public', publicRoutes);
 app.use('/api/v1/customers', customerRoutes);

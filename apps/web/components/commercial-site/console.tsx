@@ -150,7 +150,7 @@ function SiteTab() {
 function PlansTab() {
   const { data, error, loading, reload } = useLoad<{ items: any[] }>('/site-admin/plans/publication');
   const [feedback, setFeedback] = useState<{ error?: string; success?: string }>({});
-  const [editing, setEditing] = useState<{ id: string; name: string; published: boolean } | null>(null);
+  const [editing, setEditing] = useState<{ id: string; name: string; published: boolean; view?: 'form' | 'history' } | null>(null);
   const act = async (path: string, message: string) => {
     setFeedback({});
     try { await api(path, { method: 'POST' }); setFeedback({ success: message }); await reload(); } catch (cause) { setFeedback({ error: errorMessage(cause, 'Falha na ação.') }); }
@@ -160,13 +160,14 @@ function PlansTab() {
     <div className={`flex items-center gap-1.5 ${wrap ? 'flex-wrap' : 'flex-nowrap'}`}>
       <button type="button" onClick={() => act(`/site-admin/plans/${plan.id}/publish`, `${plan.name} publicado no site.`)} className="rm-plan-btn rm-plan-btn-publish">Publicar no site</button>
       {plan.publishedVersion && <button type="button" onClick={() => act(`/site-admin/plans/${plan.id}/unpublish`, `${plan.name} removido do site.`)} className="rm-plan-btn rm-plan-btn-unpublish">Despublicar</button>}
-      <button type="button" onClick={() => { setFeedback({}); setEditing({ id: plan.id, name: plan.name, published: Boolean(plan.publishedVersion) }); }} className="rm-plan-btn rm-plan-btn-edit">EDITAR</button>
+      <button type="button" onClick={() => { setFeedback({}); setEditing({ id: plan.id, name: plan.name, published: Boolean(plan.publishedVersion), view: 'form' }); }} className="rm-plan-btn rm-plan-btn-edit">EDITAR</button>
+      <button type="button" onClick={() => { setFeedback({}); setEditing({ id: plan.id, name: plan.name, published: Boolean(plan.publishedVersion), view: 'history' }); }} className="rm-plan-btn rm-plan-btn-ghost">Histórico</button>
     </div>
   );
   return <div className="grid gap-4">
     <Notice {...feedback} />{error && <Notice error={error} />}
     <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm text-slate-600">Publique a versão atual do plano para o site comercial. Use <strong>Editar</strong> para alterar preços, módulos, funcionalidades e limites de cada plano. O catálogo completo fica em <Link href="/plans" className="font-medium text-brand-700 underline">Planos e preços</Link>.</p><button type="button" onClick={() => act('/site-admin/plans/seed-initial', 'Planos iniciais verificados/criados.')} className="rounded-lg border px-3 py-2 text-xs font-medium">Criar planos iniciais ausentes</button></div>
-    <div className="hidden md:block">
+    <div className="hidden lg:block">
       <DataTable columns={[{ label: 'Plano' }, { label: 'Versão publicada' }, { label: 'Status' }, { label: 'Ações' }]}>
         {(data?.items ?? []).map(plan => <tr key={plan.id} className="border-t border-slate-100">
           <td className="px-3 py-2"><p className="font-medium">{plan.name}</p><p className="text-xs text-slate-500">{plan.moduleCount} módulos · {plan.priceCount} preços</p></td>
@@ -176,7 +177,7 @@ function PlansTab() {
         </tr>)}
       </DataTable>
     </div>
-    <div className="grid gap-3 md:hidden">
+    <div className="grid gap-3 lg:hidden">
       {(data?.items ?? []).map(plan => <article key={plan.id} className="rounded-2xl border border-brand-500/40 bg-white p-4">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div><p className="font-semibold">{plan.name}</p><p className="text-xs text-slate-500">{plan.moduleCount} módulos · {plan.priceCount} preços</p></div>
@@ -188,9 +189,11 @@ function PlansTab() {
       </article>)}
     </div>
     {editing && <PlanEditModal
+      key={`${editing.id}-${editing.view ?? 'form'}`}
       planId={editing.id}
       planName={editing.name}
       published={editing.published}
+      initialView={editing.view}
       onSaved={message => { setFeedback({ success: message }); }}
       onClose={() => { setEditing(null); void reload(); }}
     />}

@@ -17,6 +17,8 @@ export type ModuleRow = {
   billing: 'MONTHLY' | 'ANNUAL' | 'ONE_TIME' | 'FREE'; monthlyPrice: string | number; annualPrice: string | number; oneTimePrice: string | number;
   promoPrice: string | number | null; promoStartsAt: string | null; promoEndsAt: string | null; standalone: boolean; dependsOn: string[];
   featureLinked: boolean; plans: { id: string; name: string; optional: boolean }[]; tenants: number;
+  submodules: { key: string; name: string; status: CatalogStatus }[];
+  homologation: { version: string | null; status: string; technicalStatus: string | null; features: unknown; permissions: unknown; publishedAt: string | null } | null;
 };
 export type PlanRow = {
   id: string; key: string; name: string; description: string | null; headline: string | null; benefits: string[]; highlight: string | null; displayOrder: number;

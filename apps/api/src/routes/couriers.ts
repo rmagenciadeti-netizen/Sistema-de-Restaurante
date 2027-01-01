@@ -4,6 +4,7 @@ import { prisma } from '../lib/prisma';
 import { requireAuth, requireTenant } from '../middleware/auth';
 import { allowRead, ALL_TENANT_ROLES, MANAGEMENT_ROLES } from '../lib/permissions';
 import { activeFilter, audit, listQuerySchema, optionalText, resolveUnit, unitReadScope, validationError } from '../lib/registry';
+import { COURIER_LINK_DAYS, courierLink, locationAgeMs, locationIsFresh, newCourierToken, trackingLink } from '../lib/courier-portal';
 
 export const courierRoutes = Router();
 courierRoutes.use(requireAuth, requireTenant, allowRead(ALL_TENANT_ROLES, MANAGEMENT_ROLES));
@@ -64,6 +65,43 @@ courierRoutes.patch('/:id', async (req, res, next) => {
     const updated = await prisma.courier.update({ where: { id: current.id }, data });
     await audit(req, parsed.data.active !== undefined && parsed.data.active !== current.active ? (parsed.data.active ? 'COURIER_ACTIVATED' : 'COURIER_DEACTIVATED') : 'COURIER_UPDATED', 'Courier', current.id);
     return res.json(updated);
+  } catch (error) { return next(error); }
+});
+
+// RM Entregador: link seguro individual do entregador (o token da URL é a credencial e expira em dias).
+courierRoutes.post('/:id/access-link', async (req, res, next) => {
+  try {
+    const current = await prisma.courier.findFirst({ where: scope(req, { id: req.params.id }) }); if (!current) return res.status(404).json({ message: 'Entregador não encontrado.' });
+    if (!current.active) return res.status(409).json({ message: 'Reative o entregador antes de gerar o link.' });
+    const input = z.object({ expiresInDays: z.number().int().min(1).max(30).optional() }).safeParse(req.body ?? {});
+    if (!input.success) return res.status(400).json({ message: 'Validade inválida.' });
+    const token = newCourierToken();
+    const expiresAt = new Date(Date.now() + (input.data.expiresInDays ?? COURIER_LINK_DAYS) * 24 * 60 * 60 * 1000);
+    await prisma.courier.update({ where: { id: current.id }, data: { accessToken: token, accessTokenExpiresAt: expiresAt, accessActive: true } });
+    await audit(req, 'COURIER_ACCESS_LINK_CREATED', 'Courier', current.id);
+    return res.json({ link: courierLink(token), expiresAt });
+  } catch (error) { return next(error); }
+});
+
+courierRoutes.post('/:id/access-revoke', async (req, res, next) => {
+  try {
+    const current = await prisma.courier.findFirst({ where: scope(req, { id: req.params.id }) }); if (!current) return res.status(404).json({ message: 'Entregador não encontrado.' });
+    await prisma.courier.update({ where: { id: current.id }, data: { accessToken: null, accessTokenExpiresAt: null, accessActive: false, available: false } });
+    await audit(req, 'COURIER_ACCESS_REVOKED', 'Courier', current.id);
+    return res.json({ ok: true });
+  } catch (error) { return next(error); }
+});
+
+// Rastreamento pelo restaurante: última localização do entregador e entregas em andamento com link de acompanhamento do cliente.
+courierRoutes.get('/:id/location', async (req, res, next) => {
+  try {
+    const current = await prisma.courier.findFirst({ where: scope(req, { id: req.params.id }) }); if (!current) return res.status(404).json({ message: 'Entregador não encontrado.' });
+    const jobs = await prisma.deliveryJob.findMany({ where: { tenantId: current.tenantId, courierId: current.id, status: { in: ['ASSIGNED', 'PICKED_UP'] } }, orderBy: { createdAt: 'desc' }, select: { id: true, status: true, address: true, acceptedAt: true, pickedUpAt: true, arrivedAt: true, courierLatitude: true, courierLongitude: true, courierLocationAt: true, trackingToken: true, order: { select: { code: true, customerName: true } } } });
+    return res.json({
+      courier: { id: current.id, name: current.name, available: current.available, accessActive: current.accessActive, linkExpiresAt: current.accessTokenExpiresAt },
+      location: current.lastLatitude !== null && current.lastLongitude !== null ? { latitude: current.lastLatitude, longitude: current.lastLongitude, accuracy: current.lastLocationAccuracy, at: current.lastLocationAt, ageMs: locationAgeMs(current.lastLocationAt), fresh: locationIsFresh(current.lastLocationAt) } : null,
+      jobs: jobs.map(job => ({ ...job, trackingLink: job.trackingToken ? trackingLink(job.trackingToken) : null })),
+    });
   } catch (error) { return next(error); }
 });
 

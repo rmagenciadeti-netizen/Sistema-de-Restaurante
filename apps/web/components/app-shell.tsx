@@ -163,7 +163,7 @@ export function AppShell({ title, children }: { title: string; children: React.R
             <span className={`h-0.5 w-6 rounded-full ${pathname === item.href ? 'bg-brand-400' : 'bg-transparent'}`} />
           </Link>)}
         </nav>}
-        {masterMode && <p className="min-w-0 flex-1 truncate text-xs uppercase tracking-[0.22em] text-brand-300">Central de administração</p>}
+        {masterMode && <p className="hidden min-w-0 flex-1 truncate text-xs uppercase tracking-[0.22em] text-brand-300 sm:block">Central de administração</p>}
         <div className="ml-auto flex shrink-0 items-center gap-2">
           {!masterMode && roams(access, user?.unitId) && <UnitSwitcher unitIds={access!.units.unitIds} />}
           {!masterMode && open === null && <span aria-hidden="true" className="rm-skeleton hidden h-8 w-24 rounded-full sm:block" />}

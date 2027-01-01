@@ -291,7 +291,7 @@ test('promotion campaign sends the current promotional price from Produtos', asy
   const texts: string[] = [];
   const db = {
     marketingCampaign: {
-      findFirst: async () => ({ id: 'c9', tenantId: 't1', unitId: null, onlyOptedIn: true, audienceMinOrders: null, audienceDaysSince: null, body: '{{produtos}}', promotionId: 'pr1', startedAt: null, frequency: 'ONCE', promotion: { id: 'pr1', name: 'Semana do Pastel', active: true, startsAt: new Date('2026-01-01'), endsAt: new Date('2027-01-01'), type: 'FIXED', value: new Prisma.Decimal('2.10'), products: [{ product: { id: 'p1', name: 'Pastel de queijo', price: new Prisma.Decimal('12.00') } }] } }),
+      findFirst: async () => ({ id: 'c9', tenantId: 't1', unitId: null, onlyOptedIn: true, audienceMinOrders: null, audienceDaysSince: null, body: '{{produtos}}', promotionId: 'pr1', startedAt: null, frequency: 'ONCE', promotion: { id: 'pr1', name: 'Semana do Pastel', active: true, startsAt: new Date(Date.now() - 86400000), endsAt: new Date(Date.now() + 86400000), type: 'FIXED', value: new Prisma.Decimal('2.10'), products: [{ product: { id: 'p1', name: 'Pastel de queijo', price: new Prisma.Decimal('12.00') } }] } }),
       update: async () => ({}),
     },
     customer: { findMany: async () => [{ id: 'cust1', name: 'Ana', phone: '11999990001', _count: { orders: 1 } }] },

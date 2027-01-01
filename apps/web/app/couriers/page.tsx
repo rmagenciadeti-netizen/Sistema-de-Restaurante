@@ -10,6 +10,8 @@ import type { Courier, DeleteResult } from '../../lib/types-registry';
 
 const emptyForm = { name: '', phone: '', payment: '', commission: '', active: true };
 type Report = { courier: { name: string }; deliveries: number; averageMinutes: number | null; deliveryFees: number; totalOwed: number; items: { id: string; order: string; address: string | null; deliveredAt: string | null; minutes: number | null; deliveryFee: string | number; payout: string | number | null }[]; note: string };
+type PortalLink = { name: string; link: string; expiresAt: string };
+type Tracked = { courier: { name: string; available: boolean; accessActive: boolean; linkExpiresAt: string | null }; location: { latitude: number; longitude: number; accuracy: number | null; at: string; ageMs: number | null; fresh: boolean } | null; jobs: { id: string; status: string; address: string | null; courierLocationAt: string | null; trackingLink: string | null; order: { code: string; customerName: string | null } }[] };
 
 export default function CouriersPage() {
   const [items, setItems] = useState<Courier[]>([]);
@@ -17,6 +19,8 @@ export default function CouriersPage() {
   const [editing, setEditing] = useState<Courier | 'new' | null>(null);
   const [form, setForm] = useState(emptyForm);
   const [report, setReport] = useState<Report | null>(null);
+  const [portal, setPortal] = useState<PortalLink | null>(null);
+  const [tracked, setTracked] = useState<Tracked | null>(null);
   const [saving, setSaving] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [notice, setNotice] = useState<{ text: string; kind: 'error' | 'success' } | null>(null);
@@ -54,6 +58,19 @@ export default function CouriersPage() {
     if (!window.confirm(`Excluir o entregador ${courier.name}? Se ele já tiver entregas, será apenas desativado.`)) return;
     try { ok(deleteMessage(await api<DeleteResult>(`/couriers/${courier.id}`, { method: 'DELETE' }), 'Entregador')); await load(); } catch (e) { fail(e, 'Erro ao excluir entregador'); }
   }
+  async function portalLink(courier: Courier) {
+    try {
+      const res = await api<{ link: string; expiresAt: string }>(`/couriers/${courier.id}/access-link`, { method: 'POST', body: '{}' });
+      setPortal({ name: courier.name, link: res.link, expiresAt: res.expiresAt }); setNotice({ text: `Link do RM Entregador gerado para ${courier.name}.`, kind: 'success' });
+    } catch (e) { fail(e, 'Erro ao gerar o link do entregador'); }
+  }
+  async function revokeLink(courier: Courier) {
+    if (!window.confirm(`Revogar o acesso do entregador ${courier.name}? O link atual deixa de funcionar.`)) return;
+    try { await api(`/couriers/${courier.id}/access-revoke`, { method: 'POST', body: '{}' }); setPortal(null); ok(`Acesso de ${courier.name} revogado.`); } catch (e) { fail(e, 'Erro ao revogar o acesso do entregador'); }
+  }
+  async function showLocation(courier: Courier) {
+    try { setTracked(await api<Tracked>(`/couriers/${courier.id}/location`)); setNotice(null); } catch (e) { fail(e, 'Erro ao carregar a localização do entregador'); }
+  }
 
   return <AppShell title="Entregadores">
     <PageHeader title="Entregadores" subtitle="Cadastre quem faz as entregas para escolhê-los rapidamente em Entregas." actions={<button className={buttonClass} onClick={() => open('new')}>Adicionar</button>} />
@@ -63,6 +80,19 @@ export default function CouriersPage() {
       <p className="mt-2 text-sm">{report.deliveries} entrega(s) · tempo médio {report.averageMinutes === null ? '—' : `${report.averageMinutes} min`} · taxas de entrega {formatMoney(report.deliveryFees)} · <strong>a pagar {formatMoney(report.totalOwed)}</strong></p>
       {report.items.length > 0 && <DataTable columns={[{ label: 'Pedido' }, { label: 'Entregue em' }, { label: 'Tempo' }, { label: 'Taxa' }, { label: 'Valor devido' }]}>{report.items.map(item => <tr key={item.id}><td>{item.order}</td><td>{item.deliveredAt ? new Date(item.deliveredAt).toLocaleString('pt-BR') : '—'}</td><td>{item.minutes === null ? '—' : `${item.minutes} min`}</td><td>{formatMoney(item.deliveryFee)}</td><td>{item.payout === null ? '—' : formatMoney(item.payout)}</td></tr>)}</DataTable>}
       <p className="mt-2 text-xs text-slate-500">{report.note}</p>
+    </section>}
+    {portal && <section className="mb-6 rounded-2xl border border-brand-500/40 bg-white p-5 text-slate-900 shadow-sm" aria-label="Link do RM Entregador">
+      <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-lg font-bold">Link do RM Entregador — {portal.name}</h2><button type="button" className={secondaryButtonClass} onClick={() => setPortal(null)}>Fechar</button></div>
+      <p className="mt-2 text-sm">Envie este link para o entregador. Ele abre o painel exclusivo no celular, sem login; o GPS é obrigatório para aceitar e entregar.</p>
+      <p className="mt-2 break-all rounded-xl bg-slate-100 px-3 py-2 text-sm font-mono">{portal.link}</p>
+      <p className="mt-1 text-xs text-slate-500">Expira em {new Date(portal.expiresAt).toLocaleString('pt-BR')}.</p>
+      <button type="button" className={`${buttonClass} mt-3`} onClick={() => { void navigator.clipboard?.writeText(portal.link).then(() => ok('Link copiado.')).catch(() => fail(new Error('Copie o link manualmente.'), 'Não foi possível copiar')); }}>Copiar link</button>
+    </section>}
+    {tracked && <section className="mb-6 rounded-2xl border border-brand-500/40 bg-white p-5 text-slate-900 shadow-sm" aria-label="Localização do entregador">
+      <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-lg font-bold">Localização de {tracked.courier.name}</h2><button type="button" className={secondaryButtonClass} onClick={() => setTracked(null)}>Fechar</button></div>
+      {tracked.location ? <p className="mt-2 text-sm">Última posição às {new Date(tracked.location.at).toLocaleTimeString('pt-BR')} ({tracked.location.fresh ? 'atualizada' : 'desatualizada'}) · <a className="font-semibold text-brand-700 underline" href={`https://www.google.com/maps?q=${tracked.location.latitude},${tracked.location.longitude}`} target="_blank" rel="noreferrer">Ver no mapa</a></p> : <p className="mt-2 text-sm text-slate-600">Sem localização registrada ainda.</p>}
+      <p className="mt-1 text-xs text-slate-500">{tracked.courier.available ? 'Disponível para entregas' : 'Indisponível'} · acesso {tracked.courier.accessActive ? 'ativo' : 'revogado'}{tracked.courier.linkExpiresAt ? ` · link expira em ${new Date(tracked.courier.linkExpiresAt).toLocaleString('pt-BR')}` : ''}</p>
+      {tracked.jobs.length > 0 && <ul className="mt-3 space-y-2 text-sm">{tracked.jobs.map(job => <li key={job.id} className="rounded-xl border border-slate-200 p-3"><strong>Pedido {job.order.code}</strong> — {job.order.customerName || 'Cliente'} · {job.status}{job.address ? ` · ${job.address}` : ''}{job.trackingLink ? <span className="mt-1 block break-all text-xs text-slate-500">Acompanhamento do cliente: {job.trackingLink}</span> : null}</li>)}</ul>}
     </section>}
     {editing && <FormCard title={editing === 'new' ? 'Novo entregador' : 'Editar entregador'} onSubmit={save} onCancel={() => setEditing(null)} saving={saving}>
       <div className="grid gap-4 md:grid-cols-2">
@@ -78,7 +108,7 @@ export default function CouriersPage() {
       <DataTable columns={[{ label: 'Nome' }, { label: 'Telefone' }, { label: 'Pagamento/entrega' }, { label: 'Situação' }, { label: 'Ações', className: 'text-right' }]} footer={`${items.length} registro(s)`}>
         {items.map(courier => <tr key={courier.id}>
           <td className="font-medium text-slate-900">{courier.name}</td><td>{courier.phone || '—'}</td><td>{courier.paymentPerDelivery == null ? '—' : formatMoney(courier.paymentPerDelivery)}{courier.commissionPercent != null && Number(courier.commissionPercent) > 0 ? ` + ${Number(courier.commissionPercent)}% da taxa` : ''}</td><td><ActiveBadge active={courier.active} /></td>
-          <td><div className="flex flex-wrap justify-end gap-2"><button className={secondaryButtonClass} onClick={() => void showReport(courier)}>Relatório</button><button className={secondaryButtonClass} onClick={() => open(courier)}>Editar</button><button className={secondaryButtonClass} onClick={() => void toggle(courier)}>{courier.active ? 'Desativar' : 'Ativar'}</button><button className={secondaryButtonClass} onClick={() => void remove(courier)}>Excluir</button></div></td>
+          <td><div className="flex flex-wrap justify-end gap-2"><button className={secondaryButtonClass} onClick={() => void showReport(courier)}>Relatório</button><button className={secondaryButtonClass} onClick={() => void portalLink(courier)}>Link do entregador</button><button className={secondaryButtonClass} onClick={() => void showLocation(courier)}>Localização</button><button className={secondaryButtonClass} onClick={() => void revokeLink(courier)}>Revogar link</button><button className={secondaryButtonClass} onClick={() => open(courier)}>Editar</button><button className={secondaryButtonClass} onClick={() => void toggle(courier)}>{courier.active ? 'Desativar' : 'Ativar'}</button><button className={secondaryButtonClass} onClick={() => void remove(courier)}>Excluir</button></div></td>
         </tr>)}
       </DataTable>}
   </AppShell>;

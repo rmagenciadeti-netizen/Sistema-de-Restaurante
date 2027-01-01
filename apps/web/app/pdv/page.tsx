@@ -11,6 +11,7 @@ import type { SettingsResponse, TenantSettings } from '../../lib/settings';
 import { brandLogoKind, brandPlacementOn, foreignTotals, pdvModelOf, type PdvModel } from '../../lib/settings-helpers';
 import { resetShellProfile } from '../../lib/shell-profile';
 import { PdvPremium, type PremiumCartLine } from '../../components/pdv-premium';
+import { PdvRobotPanel } from '../../components/pdv-robot-panel';
 import { parseQuantity } from '../../lib/quantity';
 import { AppShell, buttonClass, Check, Field, inputClass, Notice, secondaryButtonClass, Select } from '../../components/app-shell';
 import { ModifierPicker, ModifierSelection, modifiersPayload, selectionError } from '../../components/modifier-picker';
@@ -149,7 +150,7 @@ export default function PdvPage() {
   const [storeImages, setStoreImages] = useState<Partial<Record<string, number>>>({});
   const [modelGuess, setModelGuess] = useState<PdvModel | null>(null);
   useEffect(() => {
-    try { const stored = localStorage.getItem('rm_pdv_model'); if (stored === 'PREMIUM' || stored === 'CLASSIC') setModelGuess(stored); } catch { /* storage unavailable */ }
+    try { const stored = localStorage.getItem('rm_pdv_model'); if (stored === 'PREMIUM' || stored === 'ROBOT' || stored === 'CLASSIC') setModelGuess(stored); } catch { /* storage unavailable */ }
   }, []);
 
   const pdv = settings?.pdv ?? DEFAULT_PDV;
@@ -503,13 +504,16 @@ export default function PdvPage() {
   const receiptLogoKind = settings && brandPlacementOn(branding, 'RECEIPT') ? brandLogoKind('RECEIPT', storeImages, branding?.identity) : null;
   const receiptLogoUrl = receiptLogoKind ? brandLogos[receiptLogoKind] ?? null : null;
 
-  if (activeModel === 'PREMIUM' && settings) {
+  const isRobotModel = activeModel === 'ROBOT';
+  if ((activeModel === 'PREMIUM' || isRobotModel) && settings) {
     const company = settings.company;
     const storeName = company.tradeName.trim() || unit?.name || 'RM Restaurant';
     const storeAddress = [company.address, company.number, company.district, company.city].filter(Boolean).join(', ');
     const role = storedUser().role ?? '';
+    const robotPanel = isRobotModel ? <PdvRobotPanel items={cart.map(line => `${line.quantity}x ${line.product.name}`)} total={total} /> : null;
     const premiumCartExtras = <details className="rounded-xl border border-[var(--pdv-border)] bg-black/25 p-2" open={extrasOpen} onToggle={event => setExtrasOpen(event.currentTarget.open)}>
       <summary className="cursor-pointer text-xs font-bold text-[var(--pdv-gold-soft)]">Canal, mesa, cliente e agendamento</summary>
+      {robotPanel && <div className="mt-2">{robotPanel}</div>}
       <div className="mt-2 space-y-2" hidden={!extrasOpen}>
         <div role="group" aria-label="Canal de venda" className="flex flex-wrap gap-1.5">
           {channelsAllowed.map(option => <button key={option.key} type="button" aria-pressed={channel === option.key} onClick={() => {
@@ -613,7 +617,7 @@ export default function PdvPage() {
         busy={busy} payOpen={payOpen} onSubmit={mode => { void submit(mode); }}
         lastOrder={lastOrder} onPrintLast={printLast} onPrintPickup={printPickupTicket} onOpenInutil={() => setInutilOpen(true)}
         fullscreen={fullscreen} onToggleFullscreen={toggleFullscreen}
-        pdvIdentity={pdv.identity} useRobot={pdv.identity === 'ROBOT' || (pdv.identity === 'LOGO' && !pdvLogoUrl)} showPdvLogo={pdv.identity === 'LOGO' && Boolean(pdvLogoUrl)} pdvLogoUrl={pdvLogoUrl}
+        pdvIdentity={isRobotModel ? 'ROBOT' : pdv.identity} useRobot={isRobotModel || pdv.identity === 'ROBOT' || (pdv.identity === 'LOGO' && !pdvLogoUrl)} showPdvLogo={!isRobotModel && pdv.identity === 'LOGO' && Boolean(pdvLogoUrl)} pdvLogoUrl={isRobotModel ? null : pdvLogoUrl}
         cartExtras={premiumCartExtras} orderActions={premiumOrderActions} topNotices={premiumNotices} dialogs={premiumDialogs}
         onLogout={() => { resetShellProfile(); void logout(); }}
       />

@@ -792,6 +792,15 @@ model DeliveryJob {
   externalRef  String?
   dispatchedAt DateTime?
   deliveredAt  DateTime?
+  acceptedAt   DateTime?
+  pickedUpAt   DateTime?
+  arrivedAt    DateTime?
+  failedAt     DateTime?
+  failureReason String?
+  trackingToken String? @unique
+  courierLatitude  Float?
+  courierLongitude Float?
+  courierLocationAt DateTime?
   // Amount owed to the courier for this delivery, frozen when it is delivered (fixed value + commission on the delivery fee).
   payout       Decimal?       @db.Decimal(12, 2)
   createdAt    DateTime       @default(now())
@@ -1894,10 +1903,33 @@ model Courier {
   commissionPercent  Decimal?      @db.Decimal(5, 2)
   active             Boolean       @default(true)
   createdAt          DateTime      @default(now())
+  accessToken          String?       @unique
+  accessTokenExpiresAt DateTime?
+  accessActive         Boolean       @default(true)
+  available            Boolean       @default(false)
+  lastLatitude         Float?
+  lastLongitude        Float?
+  lastLocationAccuracy Float?
+  lastLocationAt       DateTime?
   tenant             Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   jobs               DeliveryJob[]
 
   @@index([tenantId, active])
+}
+
+model CourierLocation {
+  id         String   @id @default(uuid())
+  tenantId   String
+  courierId  String
+  jobId      String?
+  latitude   Float
+  longitude  Float
+  accuracy   Float?
+  capturedAt DateTime
+  createdAt  DateTime @default(now())
+
+  @@index([courierId, capturedAt])
+  @@index([tenantId, jobId, capturedAt])
 }
 
 model Carrier {

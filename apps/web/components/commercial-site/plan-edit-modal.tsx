@@ -1,11 +1,40 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { api, errorMessage } from '../../lib/api';
+import { api, errorMessage, formatDateTime } from '../../lib/api';
 import { periodLabels, statusLabels, type ModuleRow, type Period, type PlanRow } from '../commercial/common';
 
 type Role = 'NONE' | 'INCLUDED' | 'OPTIONAL';
 type SaveMode = 'save' | 'publish';
+type View = 'form' | 'history';
+type PlanSnapshot = {
+  name?: string; description?: string | null; headline?: string | null; status?: string; highlight?: string | null; displayOrder?: number; conditions?: string | null;
+  benefits?: string[]; trialDays?: number; maxUnits?: number | null; maxUsers?: number | null;
+  originalPrice?: string | number | null; promoPrice?: string | number | null; activationFee?: string | number | null; setupFee?: string | number | null;
+  prices?: { period: string; amount: string | number }[]; modules?: string[]; optionalModules?: string[];
+};
+type HistoryEvent = { id: string; action: string; createdAt: string; metadata: Record<string, unknown> | null; actor: { name: string | null } | null };
+const historyLabels: Record<string, string> = { SAAS_PLAN_CREATED: 'Plano criado', SAAS_PLAN_UPDATED: 'Plano atualizado', SAAS_PLAN_STATUS_CHANGED: 'Situação alterada', SAAS_PLAN_PUBLISHED: 'Publicado no site', SAAS_PLAN_UNPUBLISHED: 'Despublicado do site' };
+const moneyText = (value: string | number | null | undefined) => value === null || value === undefined || value === '' ? '—' : `R$ ${Number(value).toFixed(2).replace('.', ',')}`;
+const pricesText = (prices?: PlanSnapshot['prices']) => (prices ?? []).map(price => `${periodLabels[price.period as Period] ?? price.period}: ${moneyText(price.amount)}`).join(' · ') || 'sem preço';
+function SnapshotDiff({ before, after }: { before: PlanSnapshot; after: PlanSnapshot }) {
+  const rows: [string, string, string][] = [];
+  const add = (label: string, from: string, to: string) => { if (from !== to) rows.push([label, from, to]); };
+  add('Nome', before.name ?? '—', after.name ?? '—');
+  add('Situação', before.status ? (statusLabels[before.status] ?? before.status) : '—', after.status ? (statusLabels[after.status] ?? after.status) : '—');
+  add('Preços', pricesText(before.prices), pricesText(after.prices));
+  add('Módulos incluídos', (before.modules ?? []).join(', ') || '—', (after.modules ?? []).join(', ') || '—');
+  add('Módulos opcionais', (before.optionalModules ?? []).join(', ') || '—', (after.optionalModules ?? []).join(', ') || '—');
+  add('Limite de unidades', before.maxUnits?.toString() ?? 'sem limite', after.maxUnits?.toString() ?? 'sem limite');
+  add('Limite de usuários', before.maxUsers?.toString() ?? 'sem limite', after.maxUsers?.toString() ?? 'sem limite');
+  add('Dias de teste', String(before.trialDays ?? 0), String(after.trialDays ?? 0));
+  add('Preço original', moneyText(before.originalPrice), moneyText(after.originalPrice));
+  add('Preço promocional', moneyText(before.promoPrice), moneyText(after.promoPrice));
+  add('Funcionalidades', `${before.benefits?.length ?? 0} item(ns)`, `${after.benefits?.length ?? 0} item(ns)`);
+  add('Condições comerciais', before.conditions ?? '—', after.conditions ?? '—');
+  if (rows.length === 0) return <p className="mt-2 text-xs text-[#8f8778]">Sem alteração de valores neste registro.</p>;
+  return <div className="mt-2 overflow-x-auto"><table className="w-full text-left text-xs"><thead><tr className="text-[#a79f91]"><th className="py-1 pr-3">Campo</th><th className="py-1 pr-3">Antes</th><th className="py-1">Depois</th></tr></thead><tbody>{rows.map(([label, from, to]) => <tr key={label} className="border-t border-[#2a251c]"><td className="py-1 pr-3 font-medium text-[#cbb98d]">{label}</td><td className="py-1 pr-3 text-[#f4efe4]">{from}</td><td className="py-1 text-[#f0d58f]">{to}</td></tr>)}</tbody></table></div>;
+}
 
 const periods = Object.keys(periodLabels) as Period[];
 const inputClass = 'mt-1 w-full rounded-lg border border-[#3d3528] bg-[#14120d] px-3 py-2 text-sm text-[#f4efe4] placeholder:text-[#8a8172] outline-none transition focus:border-[#d8b25a] focus:ring-2 focus:ring-[#d8b25a]/25 disabled:cursor-not-allowed disabled:opacity-60';
@@ -15,11 +44,12 @@ type Props = {
   planId: string;
   planName: string;
   published: boolean;
+  initialView?: View;
   onClose: () => void;
   onSaved: (message: string) => Promise<void> | void;
 };
 
-export function PlanEditModal({ planId, planName, published, onClose, onSaved }: Props) {
+export function PlanEditModal({ planId, planName, published, initialView = 'form', onClose, onSaved }: Props) {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [catalog, setCatalog] = useState<ModuleRow[]>([]);
@@ -27,6 +57,10 @@ export function PlanEditModal({ planId, planName, published, onClose, onSaved }:
   const [busy, setBusy] = useState<SaveMode | null>(null);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const [view, setView] = useState<View>(initialView);
+  const [history, setHistory] = useState<HistoryEvent[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState('');
 
   const [name, setName] = useState('');
   const [headline, setHeadline] = useState('');
@@ -108,11 +142,36 @@ export function PlanEditModal({ planId, planName, published, onClose, onSaved }:
     if (item.status === 'ARCHIVED' || item.status === 'INACTIVE') return item.status !== 'ARCHIVED';
     return item.status === 'ACTIVE';
   }), [catalog, roles]);
+  const orderedModules = useMemo(() => {
+    const keys = new Set(visibleModules.map(item => item.key));
+    const roots = visibleModules.filter(item => !item.dependsOn.some(key => keys.has(key)));
+    const children = visibleModules.filter(item => item.dependsOn.some(key => keys.has(key)));
+    const result: ModuleRow[] = [];
+    for (const root of roots) {
+      result.push(root);
+      result.push(...children.filter(child => child.dependsOn.includes(root.key) && !result.includes(child)));
+    }
+    for (const child of children) if (!result.includes(child)) result.push(child);
+    return result;
+  }, [visibleModules]);
   const includedCount = visibleModules.filter(item => roles[item.key] === 'INCLUDED').length;
   const optionalCount = visibleModules.filter(item => roles[item.key] === 'OPTIONAL').length;
-  const dependencyProblems = useMemo(() => visibleModules
-    .filter(item => roles[item.key] === 'INCLUDED')
-    .flatMap(item => item.dependsOn.filter(dependency => (roles[dependency] ?? 'NONE') !== 'INCLUDED').map(dependency => `${item.name} depende de ${byKey.get(dependency)?.name ?? dependency}`)), [visibleModules, roles, byKey]);
+  const dependencyProblems = useMemo(() => visibleModules.flatMap(item => {
+    const role = roles[item.key] ?? 'NONE';
+    if (role === 'NONE') return [];
+    const allowed = role === 'INCLUDED' ? ['INCLUDED'] : ['INCLUDED', 'OPTIONAL'];
+    return item.dependsOn.filter(dependency => !allowed.includes(roles[dependency] ?? 'NONE')).map(dependency => `${item.name} depende de ${byKey.get(dependency)?.name ?? dependency}`);
+  }), [visibleModules, roles, byKey]);
+  const publishReady = name.trim().length >= 2 && includedCount > 0 && dependencyProblems.length === 0 && periods.some(period => prices[period].trim() !== '');
+
+  const loadHistory = useCallback(async () => {
+    setHistoryLoading(true); setHistoryError('');
+    try { setHistory((await api<{ items: HistoryEvent[] }>(`/plans/${planId}/history`)).items); }
+    catch (cause) { setHistoryError(errorMessage(cause, 'Falha ao carregar o histórico do plano.')); }
+    finally { setHistoryLoading(false); }
+  }, [planId]);
+
+  useEffect(() => { if (view === 'history') void loadHistory(); }, [view, loadHistory]);
 
   function setRole(key: string, role: Role) {
     setRoles(current => ({ ...current, [key]: role }));
@@ -196,7 +255,10 @@ export function PlanEditModal({ planId, planName, published, onClose, onSaved }:
             <h2 id="plan-edit-title" className="mt-1 truncate text-xl font-semibold sm:text-2xl">Editar {planName}</h2>
             {plan && <p className="mt-1 text-xs text-[#a79f91]">Chave: <span className="font-mono text-[#d8b25a]">{plan.key}</span> · Situação: {statusLabels[plan.status] ?? plan.status} · {published ? 'Publicado no site' : 'Não publicado'}</p>}
           </div>
-          <button type="button" onClick={onClose} disabled={Boolean(busy)} aria-label="Fechar edição do plano" className="rm-plan-btn rm-plan-btn-ghost shrink-0 px-3">Fechar</button>
+          <div className="flex shrink-0 items-center gap-2">
+            <button type="button" onClick={() => setView(current => current === 'history' ? 'form' : 'history')} disabled={Boolean(busy)} className="rm-plan-btn rm-plan-btn-ghost px-3">{view === 'history' ? 'Voltar à edição' : 'Histórico'}</button>
+            <button type="button" onClick={onClose} disabled={Boolean(busy)} aria-label="Fechar edição do plano" className="rm-plan-btn rm-plan-btn-ghost px-3">Fechar</button>
+          </div>
         </div>
 
         {loading ? (
@@ -205,6 +267,26 @@ export function PlanEditModal({ planId, planName, published, onClose, onSaved }:
           <div className="px-6 py-10">
             <p className="rounded-xl border border-red-500/40 bg-red-950/40 px-4 py-3 text-sm text-red-200">{loadError}</p>
             <div className="mt-5 flex justify-end"><button type="button" onClick={onClose} className="rm-plan-btn rm-plan-btn-gold">Fechar</button></div>
+          </div>
+        ) : view === 'history' ? (
+          <div className="max-h-[68vh] space-y-3 overflow-y-auto px-5 py-5 sm:px-6">
+            {historyError && <div role="alert" className="rounded-xl border border-red-500/40 bg-red-950/40 px-4 py-3 text-sm text-red-200">{historyError}</div>}
+            {historyLoading ? <p className="py-8 text-center text-sm text-[#a79f91]">Carregando histórico...</p> : history.length === 0 ? <p className="py-8 text-center text-sm text-[#a79f91]">Nenhuma alteração registrada para este plano.</p> : (
+              <ol className="space-y-3">
+                {history.map(event => {
+                  const meta = (event.metadata ?? {}) as { before?: PlanSnapshot; after?: PlanSnapshot; reason?: string | null; version?: number; publicationsClosed?: number };
+                  const before = meta.before; const after = meta.after;
+                  return <li key={event.id} className="rounded-xl border border-[#2a251c] bg-[#100e0a] p-4 text-sm">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <strong className="text-[#f0d58f]">{historyLabels[event.action] ?? event.action}</strong>
+                      <span className="text-xs text-[#a79f91]">{formatDateTime(event.createdAt)}</span>
+                    </div>
+                    <p className="mt-1 text-xs text-[#a79f91]">Por {event.actor?.name ?? 'sistema'}{meta.reason ? ` · Motivo: ${meta.reason}` : ''}{meta.version ? ` · Versão ${meta.version}` : ''}{meta.publicationsClosed ? ` · ${meta.publicationsClosed} versão(ões) encerrada(s)` : ''}</p>
+                    {before && after && <SnapshotDiff before={before} after={after} />}
+                  </li>;
+                })}
+              </ol>
+            )}
           </div>
         ) : (
           <form onSubmit={event => { event.preventDefault(); void submit('save'); }} noValidate>
@@ -267,15 +349,20 @@ export function PlanEditModal({ planId, planName, published, onClose, onSaved }:
                   </ul>
                 )}
                 <div className="mt-3 space-y-2">
-                  {visibleModules.map(item => {
+                  {orderedModules.map(item => {
                     const role = roles[item.key] ?? 'NONE';
                     const unavailable = !item.featureLinked || item.status === 'DRAFT' || item.status === 'ARCHIVED';
+                    const isSubmodule = item.dependsOn.length > 0;
+                    const parentNames = item.dependsOn.map(key => byKey.get(key)?.name ?? key).join(', ');
+                    const parentsInPlan = item.dependsOn.some(key => ['INCLUDED', 'OPTIONAL'].includes(roles[key] ?? 'NONE'));
+                    const parentsIncluded = item.dependsOn.some(key => (roles[key] ?? 'NONE') === 'INCLUDED');
                     return (
-                      <div key={item.key} className={`rounded-xl border px-3 py-2.5 transition ${role === 'NONE' ? 'border-[#2a251c] bg-[#100e0a]' : 'border-[#d8b25a]/35 bg-[#17140f]'}`}>
+                      <div key={item.key} className={`rounded-xl border px-3 py-2.5 transition ${isSubmodule ? 'ml-4 border-l-4 sm:ml-6' : ''} ${role === 'NONE' ? 'border-[#2a251c] bg-[#100e0a]' : 'border-[#d8b25a]/35 bg-[#17140f]'}`}>
                         <div className="flex flex-wrap items-center gap-3">
                           <div className="min-w-0 flex-1">
-                            <p className="truncate text-sm font-semibold text-[#f4efe4]">{item.name}</p>
-                            <p className="mt-0.5 text-[11px] text-[#a79f91]">{item.category}{item.status !== 'ACTIVE' ? ` · ${statusLabels[item.status] ?? item.status}` : ''}{item.dependsOn.length > 0 ? ` · depende de ${item.dependsOn.map(key => byKey.get(key)?.name ?? key).join(', ')}` : ''}</p>
+                            <p className="truncate text-sm font-semibold text-[#f4efe4]">{isSubmodule && <span className="mr-1 text-[10px] font-semibold uppercase tracking-wider text-[#d8b25a]">Submódulo</span>}{item.name}</p>
+                            <p className="mt-0.5 text-[11px] text-[#a79f91]">{item.category}{item.status !== 'ACTIVE' ? ` · ${statusLabels[item.status] ?? item.status}` : ''}{isSubmodule ? ` · submódulo de ${parentNames}` : ''}</p>
+                            {isSubmodule && role === 'NONE' && !parentsInPlan && <p className="mt-1 text-[11px] text-amber-300">Inclua {parentNames} neste plano para liberar este submódulo.</p>}
                           </div>
                           <select
                             aria-label={`Módulo ${item.name} no plano`}
@@ -285,8 +372,8 @@ export function PlanEditModal({ planId, planName, published, onClose, onSaved }:
                             onChange={event => setRole(item.key, event.target.value as Role)}
                           >
                             <option value="NONE">Fora do plano</option>
-                            <option value="INCLUDED">Incluído</option>
-                            <option value="OPTIONAL">Opcional</option>
+                            <option value="INCLUDED" disabled={isSubmodule && !parentsIncluded && role !== 'INCLUDED'}>Incluído</option>
+                            <option value="OPTIONAL" disabled={isSubmodule && !parentsInPlan && role !== 'OPTIONAL'}>Opcional</option>
                           </select>
                           {role === 'OPTIONAL' && (
                             <label className="flex items-center gap-2 text-xs text-[#cbb98d]">Preço (R$)
@@ -309,11 +396,11 @@ export function PlanEditModal({ planId, planName, published, onClose, onSaved }:
             </div>
 
             <div className="flex flex-col-reverse gap-2 border-t border-[#d8b25a]/20 bg-[#0f0d0a] px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-              <p className="text-[11px] text-[#8f8778]">As alterações são gravadas no banco de dados e valem para novas contratações.</p>
+              <p className="text-[11px] text-[#8f8778]">As alterações são gravadas no banco de dados e valem para novas contratações.{!publishReady && ' A publicação fica bloqueada enquanto faltar nome, módulo incluído, preço ou dependência de submódulo.'}</p>
               <div className="flex flex-wrap items-center justify-end gap-2">
                 <button type="button" onClick={onClose} disabled={Boolean(busy)} className="rm-plan-btn rm-plan-btn-ghost">Cancelar</button>
                 <button type="submit" disabled={Boolean(busy)} className="rm-plan-btn rm-plan-btn-outline">{busy === 'save' ? 'Salvando...' : 'Salvar alterações'}</button>
-                <button type="button" onClick={() => void submit('publish')} disabled={Boolean(busy)} className="rm-plan-btn rm-plan-btn-gold">{busy === 'publish' ? 'Salvando e publicando...' : 'Salvar e publicar no site'}</button>
+                <button type="button" onClick={() => void submit('publish')} disabled={Boolean(busy) || !publishReady} className="rm-plan-btn rm-plan-btn-gold">{busy === 'publish' ? 'Salvando e publicando...' : 'Salvar e publicar no site'}</button>
               </div>
             </div>
           </form>

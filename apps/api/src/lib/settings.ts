@@ -95,9 +95,10 @@ export const SETTINGS_SECTIONS = {
     logoOnStore: z.boolean().default(true), logoOnMenu: z.boolean().default(true), logoOnLink: z.boolean().default(true),
   }),
   pdv: z.object({
-    // CLASSIC keeps the original PDV screen; PREMIUM loads the Black Gold layout. Both share the same sales engine and data.
+    // CLASSIC = Interface básica (PDV original); ROBOT = Interface RM Robô IA; PREMIUM = PDV Moderno (Black Gold Premium + Food Market).
+    // All three share the same sales engine, stock, cash and fiscal data.
     // Identity of the PDV header: RM robot, current crown, the original chef hat, or the establishment logo (own upload, falling back to the store logo).
-    model: z.enum(['CLASSIC', 'PREMIUM']).default('CLASSIC'), identity: z.enum(['ROBOT', 'LOGO', 'CROWN', 'CHEF']).default('ROBOT'),
+    model: z.enum(['CLASSIC', 'ROBOT', 'PREMIUM']).default('CLASSIC'), identity: z.enum(['ROBOT', 'LOGO', 'CROWN', 'CHEF']).default('ROBOT'),
     layout: z.enum(['FOOD', 'RETAIL']).default('FOOD'), side: z.enum(['LEFT', 'RIGHT']).default('LEFT'),
     orderMode: z.boolean().default(true), saleMode: z.boolean().default(true), whatsappNotify: z.boolean().default(true), autoRegisterCustomer: z.boolean().default(true),
     tableControl: z.enum(['TABLES', 'TABS', 'TABLES_AND_TABS', 'TABLES_AND_ORDERS']).default('TABLES_AND_TABS'),

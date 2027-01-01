@@ -373,11 +373,12 @@ export function PdvSection({ value, onChange, disabled, password, orderStatuses 
   </button>;
   return <div>
     <Subtitle>Modelo do PDV</Subtitle>
-    <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Modelo do PDV">
-      {modelCard('CLASSIC', 'Modelo antigo (atual)', 'Mantém o PDV atual, com todas as telas, rotas e configurações como estão.')}
-      {modelCard('PREMIUM', 'Modelo atualizado — Black Gold Premium', 'Novo visual preto e dourado com o mesmo mecanismo de vendas, produtos, caixa e fiscal.')}
+    <div className="grid gap-3 sm:grid-cols-3" role="radiogroup" aria-label="Modelo do PDV">
+      {modelCard('CLASSIC', 'Interface básica', 'PDV original, com todas as telas, rotas e configurações como estão.')}
+      {modelCard('ROBOT', 'Interface RM Robô IA', 'Interface do robozinho RM, com identidade visual própria e o assistente RM Robô IA ao lado da venda.')}
+      {modelCard('PREMIUM', 'PDV Moderno — Black Gold Premium + Food Market', 'Visual preto e dourado com o mesmo mecanismo de vendas, produtos, caixa e fiscal.')}
     </div>
-    <p className="mt-2 text-xs text-slate-500">A escolha vale somente para este estabelecimento, fica salva e pode ser alterada quando quiser. Os dois modelos usam os mesmos dados, vendas e histórico.</p>
+    <p className="mt-2 text-xs text-slate-500">A escolha vale somente para este estabelecimento, fica salva e pode ser alterada quando quiser. As três interfaces usam os mesmos dados, vendas, estoque e histórico.</p>
     <Subtitle>Identidade visual do novo PDV</Subtitle>
     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" role="radiogroup" aria-label="Identidade visual do PDV">
       {identityCard('ROBOT', 'Robô RM', 'Mascote oficial do RM PDV no cabeçalho e na área de identidade.', 'ROBOT')}

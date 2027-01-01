@@ -1,9 +1,5 @@
-import { appendFileSync } from "node:fs";
+import { NextResponse } from "next/server";
 
-export async function GET(request: Request) {
-  const url = new URL(request.url);
-  try {
-    appendFileSync("/tmp/rm-diag.log", `${Date.now()} ${url.search}\n`);
-  } catch {}
-  return new Response(null, { status: 204 });
+export function GET() {
+  return new NextResponse(null, { status: 404 });
 }

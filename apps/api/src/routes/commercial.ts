@@ -35,16 +35,27 @@ const moduleSchema = z.object({
 });
 
 async function presentModules() {
-  const [items, planLinks, tenantLinks] = await Promise.all([
+  const [items, planLinks, tenantLinks, homologations] = await Promise.all([
     prisma.saaSModule.findMany({ orderBy: [{ category: 'asc' }, { name: 'asc' }] }),
     prisma.planModule.findMany({ select: { moduleKey: true, optional: true, plan: { select: { id: true, name: true } } } }),
     prisma.tenantModule.groupBy({ by: ['moduleKey'], _count: { _all: true } }),
+    prisma.moduleHomologation.findMany({ select: { moduleKey: true, version: true, status: true, technicalStatus: true, features: true, permissions: true, publishedAt: true } }),
   ]);
+  const children = new Map<string, { key: string; name: string; status: CatalogStatus }[]>();
+  for (const item of items) {
+    for (const parent of item.dependsOn) {
+      const list = children.get(parent) ?? [];
+      list.push({ key: item.key, name: item.name, status: item.status });
+      children.set(parent, list);
+    }
+  }
   return items.map(item => ({
     ...item,
     featureLinked: isFeatureLinked(item.key),
     plans: planLinks.filter(link => link.moduleKey === item.key).map(link => ({ id: link.plan.id, name: link.plan.name, optional: link.optional })),
     tenants: tenantLinks.find(link => link.moduleKey === item.key)?._count._all ?? 0,
+    submodules: children.get(item.key) ?? [],
+    homologation: homologations.find(row => row.moduleKey === item.key) ?? null,
   }));
 }
 
@@ -67,6 +78,24 @@ async function dependencyProblem(keys: string[]) {
 
 commercialRoutes.get('/modules', async (_req, res, next) => {
   try { await ensureModuleCatalogOnce(); const items = await presentModules(); return res.json({ items, total: items.length }); } catch (error) { return next(error); }
+});
+
+// Clients attached to a module: used by the central catalog to inspect, suspend and reactivate a specific client.
+commercialRoutes.get('/modules/:id/clients', async (req, res, next) => {
+  try {
+    const module = await prisma.saaSModule.findUnique({ where: { id: req.params.id }, select: { id: true, key: true, name: true, status: true, blocked: true } });
+    if (!module) return res.status(404).json({ message: 'Module not found' });
+    const rows = await prisma.tenantModule.findMany({
+      where: { moduleKey: module.key },
+      include: { tenant: { select: { id: true, name: true, status: true, license: { select: { status: true, validUntil: true } } } } },
+      orderBy: { tenant: { name: 'asc' } },
+    });
+    return res.json({
+      module,
+      items: rows.map(row => ({ id: row.id, tenantId: row.tenantId, moduleKey: row.moduleKey, source: row.source, blocked: row.blocked, free: row.free, startsAt: row.startsAt, endsAt: row.endsAt, tenant: row.tenant })),
+      total: rows.length,
+    });
+  } catch (error) { return next(error); }
 });
 
 commercialRoutes.post('/modules', async (req, res, next) => {

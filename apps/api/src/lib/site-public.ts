@@ -1,6 +1,6 @@
 import { BillingPeriod, CatalogStatus, Prisma, type SaaSPlan, type PlanPrice, type PlanModule } from '@prisma/client';
 import { prisma } from './prisma';
-import { ensureModuleCatalogOnce } from './module-catalog';
+import { ensureModuleCatalogOnce, isFeatureLinked } from './module-catalog';
 import { DEFAULT_PAGES, DEFAULT_SETTINGS, INITIAL_PLANS } from './site-defaults';
 
 type Tx = Prisma.TransactionClient;
@@ -87,8 +87,10 @@ export async function ensureInitialPlans() {
           publicSlug: current.publicSlug ?? seed.key,
           prices: { create: [{ period: BillingPeriod.MONTHLY, amount: seed.monthly }, ...(seed.annual ? [{ period: BillingPeriod.ANNUAL, amount: seed.annual }] : [])] },
         } });
-        await prisma.planModule.deleteMany({ where: { planId: current.id, ...(modules.length ? { moduleKey: { notIn: modules } } : {}) } });
-        if (modules.length) await prisma.planModule.createMany({ data: modules.map(moduleKey => ({ planId: current.id, moduleKey, optional: false })), skipDuplicates: true });
+        if (modules.length) {
+          await prisma.planModule.deleteMany({ where: { planId: current.id, moduleKey: { notIn: modules } } });
+          await prisma.planModule.createMany({ data: modules.map(moduleKey => ({ planId: current.id, moduleKey, optional: false })), skipDuplicates: true });
+        }
         const totalModules = await prisma.planModule.count({ where: { planId: current.id } });
         if (totalModules > 0) await publishPlan(current.id, undefined);
       }
@@ -128,16 +130,23 @@ export async function publishPlan(planId: string, userId?: string, tx: Tx | type
   if (!plan) throw Object.assign(new Error('Plano não encontrado.'), { status: 404 });
   if (plan.modules.length === 0) throw Object.assign(new Error('Verifique os módulos da oferta antes de publicar.'), { status: 422 });
   if (plan.prices.length === 0) throw Object.assign(new Error('Informe ao menos um preço antes de publicar.'), { status: 422 });
-  const catalog = await tx.saaSModule.findMany({ where: { key: { in: plan.modules.map(item => item.moduleKey) } } });
+  const keys = new Set(plan.modules.map(item => item.moduleKey));
+  const catalog = await tx.saaSModule.findMany({ where: { key: { in: [...keys] } } });
+  const missing = [...keys].filter(key => !catalog.some(item => item.key === key));
+  if (missing.length > 0) throw Object.assign(new Error(`Módulo inexistente no catálogo: ${missing.join(', ')}`), { status: 422 });
+  for (const item of catalog) {
+    if (!isFeatureLinked(item.key)) throw Object.assign(new Error(`Módulo "${item.name}" não implementado/indisponível para publicação.`), { status: 422 });
+    const dependencies = item.dependsOn.filter(dependency => !keys.has(dependency));
+    if (dependencies.length > 0) throw Object.assign(new Error(`Módulo "${item.name}" depende de: ${dependencies.join(', ')}`), { status: 422 });
+  }
   const info = new Map(catalog.map(item => [item.key, { name: item.name, description: item.description, category: item.category, standalone: item.standalone, dependsOn: item.dependsOn }]));
   const snapshot = planSnapshotOf(plan, info);
   const latest = await tx.planPublication.findFirst({ where: { planId }, orderBy: { version: 'desc' }, select: { version: true } });
   const version = (latest?.version ?? 0) + 1;
   const now = new Date();
-  const [publication] = await Promise.all([
-    tx.planPublication.create({ data: { planId, version, snapshot: json(snapshot), publishedById: userId ?? null, publishedAt: now } }),
-    tx.saaSPlan.update({ where: { id: planId }, data: { publishedAt: now, status: CatalogStatus.ACTIVE, active: true, publicSlug: plan.publicSlug ?? plan.key } }),
-  ]);
+  const publication = await tx.planPublication.create({ data: { planId, version, snapshot: json(snapshot), publishedById: userId ?? null, publishedAt: now } });
+  await tx.saaSPlan.update({ where: { id: planId }, data: { publishedAt: now, status: CatalogStatus.ACTIVE, active: true, publicSlug: plan.publicSlug ?? plan.key } });
+  if (userId) await tx.auditLog.create({ data: { actorUserId: userId, action: 'SAAS_PLAN_PUBLISHED', entityType: 'SaaSPlan', entityId: planId, metadata: json({ version, publishedAt: now.toISOString() }) } });
   return { publication, snapshot, version };
 }
 
@@ -145,10 +154,11 @@ export async function unpublishPlan(planId: string, userId?: string) {
   const plan = await prisma.saaSPlan.findUnique({ where: { id: planId }, select: { id: true } });
   if (!plan) throw Object.assign(new Error('Plano não encontrado.'), { status: 404 });
   const now = new Date();
-  await prisma.$transaction([
-    prisma.saaSPlan.update({ where: { id: planId }, data: { publishedAt: null } }),
-    prisma.planPublication.updateMany({ where: { planId, unpublishedAt: null }, data: { unpublishedAt: now } }),
-  ]);
+  await prisma.$transaction(async tx => {
+    await tx.saaSPlan.update({ where: { id: planId }, data: { publishedAt: null } });
+    const closed = await tx.planPublication.updateMany({ where: { planId, unpublishedAt: null }, data: { unpublishedAt: now } });
+    if (userId) await tx.auditLog.create({ data: { actorUserId: userId, action: 'SAAS_PLAN_UNPUBLISHED', entityType: 'SaaSPlan', entityId: planId, metadata: json({ unpublishedAt: now.toISOString(), publicationsClosed: closed.count }) } });
+  });
   return { planId, unpublishedAt: now, by: userId ?? null };
 }
 

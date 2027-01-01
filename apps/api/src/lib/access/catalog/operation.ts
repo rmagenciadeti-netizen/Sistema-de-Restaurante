@@ -112,9 +112,10 @@ export const operation = mod('operation', 'Operação', '🧾', [
     }),
     feat('couriers', 'Entregadores', { screens: ['/couriers'] }, {
       view: [ALL],
-      query: [ALL, 'GET /couriers', 'GET /couriers/:id/report'],
+      query: [ALL, 'GET /couriers', 'GET /couriers/:id/report', 'GET /couriers/:id/location'],
       register: [MGMT, 'POST /couriers'],
       edit: [MGMT, 'PATCH /couriers/:id'],
+      manage: { legacy: MGMT, routes: ['POST /couriers/:id/access-link', 'POST /couriers/:id/access-revoke'], label: 'Gerar e revogar o link do entregador' },
       delete: [MGMT, 'DELETE /couriers/:id'],
     }),
   ]),
