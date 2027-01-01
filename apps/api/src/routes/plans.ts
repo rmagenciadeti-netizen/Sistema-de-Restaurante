@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { BillingPeriod, CatalogStatus, Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma';
-import { moduleSetProblem } from '../lib/module-catalog';
+import { isFeatureLinked, moduleSetProblem } from '../lib/module-catalog';
 import { requireAuth, requireMaster } from '../middleware/auth';
 
 export const planRoutes = Router();
@@ -48,7 +48,8 @@ const present = ({ modules, ...plan }: PlanWithRelations) => ({
   optionalModules: modules.filter(item => item.optional).map(item => ({ key: item.moduleKey, priceOverride: item.priceOverride })),
 });
 const snapshot = (plan: PlanWithRelations) => ({
-  name: plan.name, status: plan.status, trialDays: plan.trialDays, maxUnits: plan.maxUnits, maxUsers: plan.maxUsers,
+  name: plan.name, description: plan.description, headline: plan.headline, benefits: plan.benefits, highlight: plan.highlight, displayOrder: plan.displayOrder, conditions: plan.conditions,
+  status: plan.status, trialDays: plan.trialDays, maxUnits: plan.maxUnits, maxUsers: plan.maxUsers,
   originalPrice: plan.originalPrice, promoPrice: plan.promoPrice, activationFee: plan.activationFee, setupFee: plan.setupFee,
   prices: plan.prices.map(price => ({ period: price.period, amount: price.amount })),
   modules: plan.modules.filter(item => !item.optional).map(item => item.moduleKey).sort(),
@@ -73,6 +74,7 @@ function planData(input: z.infer<typeof planSchema>) {
     ],
     priceRows: prices.map(price => ({ period: price.period, amount: new Prisma.Decimal(price.amount) })),
     allKeys: [...new Set([...modules, ...optionalModules.map(item => item.key)])],
+    optionalModules: [...new Set(optionalModules.map(item => item.key))],
     modules,
   };
 }
@@ -81,9 +83,18 @@ function planData(input: z.infer<typeof planSchema>) {
 async function publishProblem(input: z.infer<typeof planSchema>, data: ReturnType<typeof planData>) {
   const included = await moduleSetProblem(data.modules);
   if (included) return included;
-  const optional = await prisma.saaSModule.findMany({ where: { key: { in: data.allKeys } }, select: { key: true } });
-  const missing = data.allKeys.filter(key => !optional.some(item => item.key === key));
+  const optionalKeys = [...new Set(data.optionalModules)];
+  const catalog = await prisma.saaSModule.findMany({ where: { key: { in: data.allKeys } }, select: { key: true, name: true, status: true, dependsOn: true } });
+  const missing = data.allKeys.filter(key => !catalog.some(item => item.key === key));
   if (missing.length > 0) return `Módulo inexistente no catálogo: ${missing.join(', ')}`;
+  for (const key of optionalKeys) {
+    const module = catalog.find(item => item.key === key)!;
+    if (!isFeatureLinked(key)) return `Módulo "${module.name}" não implementado/indisponível: não possui funcionalidade vinculada`;
+    if (module.status === 'ARCHIVED') return `Módulo "${module.name}" está arquivado`;
+    if (module.status === 'DRAFT') return `Módulo "${module.name}" aguarda homologação e publicação no catálogo comercial`;
+    const dependencies = module.dependsOn.filter(dependency => !data.allKeys.includes(dependency));
+    if (dependencies.length > 0) return `Módulo "${module.name}" depende de: ${dependencies.join(', ')}`;
+  }
   if (data.scalars.status === CatalogStatus.ACTIVE && input.prices.length === 0) return 'Defina ao menos um preço antes de publicar o plano';
   return null;
 }
@@ -145,7 +156,7 @@ planRoutes.put('/:id', async (req, res, next) => {
 planRoutes.get('/:id/history', async (req, res, next) => {
   try {
     const items = await prisma.auditLog.findMany({
-      where: { entityType: 'SaaSPlan', entityId: req.params.id, action: { in: ['SAAS_PLAN_CREATED', 'SAAS_PLAN_UPDATED', 'SAAS_PLAN_STATUS_CHANGED'] } },
+      where: { entityType: 'SaaSPlan', entityId: req.params.id, action: { in: ['SAAS_PLAN_CREATED', 'SAAS_PLAN_UPDATED', 'SAAS_PLAN_STATUS_CHANGED', 'SAAS_PLAN_PUBLISHED', 'SAAS_PLAN_UNPUBLISHED'] } },
       orderBy: { createdAt: 'desc' }, take: 100, select: { id: true, action: true, createdAt: true, metadata: true, actor: { select: { name: true } } },
     });
     return res.json({ items });

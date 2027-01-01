@@ -230,3 +230,87 @@ test('RM Comunicação 360°: campaigns, birthdays, reports, schedules, licensin
     assert.equal((await call('POST', '/whatsapp/comunicacao/reports/recipients', tokenB, { name: 'X', phone: '5511988885555', reports: ['INVALID'] })).status, 400);
   });
 });
+
+test('plan catalog, module clients and plan history keep client rights', { skip: !enabled, timeout: 60_000 }, async t => {
+  const { app } = await import('../index');
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>(resolve => server.once('listening', () => resolve()));
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/v1`;
+  const call = async (method: string, path: string, token: string, body?: unknown) => {
+    const response = await fetch(base + path, { method, headers: { authorization: `Bearer ${token}`, ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    const text = await response.text();
+    let parsed: any = null;
+    try { parsed = text ? JSON.parse(text) : null; } catch { parsed = text; }
+    return { status: response.status, body: parsed };
+  };
+  const id = randomBytes(4).toString('hex');
+  const planKey = `qa-plan-${id}`;
+  const master = await prisma.user.create({ data: { name: 'Master Planos', email: `master-plans-${id}@test.local`, passwordHash: 'x', role: UserRole.MASTER_ADMIN } });
+  const masterToken = signAccessToken({ userId: master.id, tenantId: null, unitId: null, role: UserRole.MASTER_ADMIN });
+  const tenant = await prisma.tenant.create({ data: { name: `Plano Cliente ${id}`, slug: `plano-cliente-${id}`, status: 'ACTIVE' } });
+  const admin = await prisma.user.create({ data: { tenantId: tenant.id, name: 'Admin', email: `adm-plans-${id}@test.local`, passwordHash: 'x', role: UserRole.ADMIN } });
+  const adminToken = signAccessToken({ userId: admin.id, tenantId: tenant.id, unitId: null, role: UserRole.ADMIN });
+  let planId: string | null = null;
+  t.after(async () => {
+    await new Promise<void>(resolve => server.close(() => resolve()));
+    await prisma.auditLog.deleteMany({ where: { OR: [{ actorUserId: master.id }, { tenantId: tenant.id }, ...(planId ? [{ entityId: planId }] : [])] } });
+    if (planId) await prisma.saaSPlan.deleteMany({ where: { id: planId } });
+    await prisma.tenant.deleteMany({ where: { id: tenant.id } });
+    await prisma.user.deleteMany({ where: { id: { in: [master.id, admin.id] } } });
+    await prisma.$disconnect();
+  });
+
+  await t.test('module catalog lists submodules and homologation, and suspends/reactivates a client without losing its module', async () => {
+    assert.equal((await call('PUT', `/tenants/${tenant.id}/modules`, masterToken, { modules: ['network'] })).status, 200);
+    assert.equal((await call('GET', '/network/comparison', adminToken)).status, 200, 'module released to the client');
+    const catalog = await call('GET', '/commercial/modules', masterToken);
+    assert.equal(catalog.status, 200);
+    const whatsapp = catalog.body.items.find((item: any) => item.key === 'whatsapp');
+    assert.ok(whatsapp.submodules.some((item: any) => item.key === 'wa-campaigns'), 'submodules appear in the catalog');
+    assert.ok('homologation' in whatsapp, 'homologation status is exposed');
+    const network = catalog.body.items.find((item: any) => item.key === 'network');
+    const clients = await call('GET', `/commercial/modules/${network.id}/clients`, masterToken);
+    assert.equal(clients.status, 200);
+    assert.ok(clients.body.items.some((item: any) => item.tenantId === tenant.id));
+    assert.equal((await call('PUT', `/commercial/tenants/${tenant.id}/addons`, masterToken, { moduleKey: 'network', action: 'BLOCK', reason: 'teste de suspensao' })).status, 200);
+    assert.equal((await call('GET', '/network/comparison', adminToken)).status, 403, 'suspended module is denied');
+    assert.equal((await call('PUT', `/commercial/tenants/${tenant.id}/addons`, masterToken, { moduleKey: 'network', action: 'UNBLOCK', reason: 'teste de reativacao' })).status, 200);
+    assert.equal((await call('GET', '/network/comparison', adminToken)).status, 200, 'reactivated module works again');
+  });
+
+  await t.test('editing a plan never removes contracted modules and history records create, update, publish and unpublish', async () => {
+    const created = await call('POST', '/plans', masterToken, { key: planKey, name: 'Plano QA', modules: ['network', 'pos'], prices: [{ period: 'MONTHLY', amount: 99.9 }], status: 'DRAFT', reason: 'criacao qa' });
+    assert.equal(created.status, 201, JSON.stringify(created.body));
+    planId = created.body.id;
+    const updated = await call('PUT', `/plans/${planId}`, masterToken, { key: planKey, name: 'Plano QA editado', modules: ['pos'], prices: [{ period: 'MONTHLY', amount: 120 }], status: 'ACTIVE', reason: 'novo preco qa' });
+    assert.equal(updated.status, 200, JSON.stringify(updated.body));
+    const published = await call('POST', `/site-admin/plans/${planId}/publish`, masterToken);
+    assert.equal(published.status, 200, JSON.stringify(published.body));
+    assert.equal(published.body.version, 1);
+    assert.equal((await prisma.tenantModule.count({ where: { tenantId: tenant.id, moduleKey: 'network' } })), 1, 'plan edit keeps the module the client already has');
+    assert.equal((await call('GET', '/network/comparison', adminToken)).status, 200, 'client keeps access after the plan edit');
+    const history = await call('GET', `/plans/${planId}/history`, masterToken);
+    assert.equal(history.status, 200);
+    const actions = history.body.items.map((item: any) => item.action);
+    for (const action of ['SAAS_PLAN_CREATED', 'SAAS_PLAN_UPDATED', 'SAAS_PLAN_PUBLISHED']) assert.ok(actions.includes(action), `${action} recorded`);
+    const changed = history.body.items.find((item: any) => item.action === 'SAAS_PLAN_UPDATED');
+    assert.deepEqual(changed.metadata.before.modules, ['network', 'pos']);
+    assert.deepEqual(changed.metadata.after.modules, ['pos']);
+    assert.equal(changed.metadata.reason, 'novo preco qa');
+    assert.equal(changed.metadata.before.name, 'Plano QA');
+    assert.equal(changed.metadata.after.name, 'Plano QA editado');
+    const unpublished = await call('POST', `/site-admin/plans/${planId}/unpublish`, masterToken);
+    assert.equal(unpublished.status, 200, JSON.stringify(unpublished.body));
+    const after = await call('GET', `/plans/${planId}/history`, masterToken);
+    assert.ok(after.body.items.some((item: any) => item.action === 'SAAS_PLAN_UNPUBLISHED'));
+  });
+
+  await t.test('optional modules must exist in the catalog with their dependencies present', async () => {
+    const missingParent = await call('PUT', `/plans/${planId}`, masterToken, { key: planKey, name: 'Plano QA editado', modules: ['pos'], optionalModules: [{ key: 'wa-campaigns' }], prices: [{ period: 'MONTHLY', amount: 120 }], status: 'ACTIVE', reason: 'opcional sem pai' });
+    assert.equal(missingParent.status, 400);
+    assert.match(String(missingParent.body.message), /depende de: whatsapp/);
+    const withParent = await call('PUT', `/plans/${planId}`, masterToken, { key: planKey, name: 'Plano QA editado', modules: ['pos', 'whatsapp'], optionalModules: [{ key: 'wa-campaigns', priceOverride: 29.9 }], prices: [{ period: 'MONTHLY', amount: 120 }], status: 'ACTIVE', reason: 'opcional com pai' });
+    assert.equal(withParent.status, 200, JSON.stringify(withParent.body));
+    assert.deepEqual(withParent.body.optionalModules.map((item: any) => item.key), ['wa-campaigns']);
+  });
+});
