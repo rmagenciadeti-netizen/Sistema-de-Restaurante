@@ -107,7 +107,8 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
     if (!decision.allowed) { const refusal = await refusalFor(req, { tenantId: user.tenantId, userId: user.id, role: user.role }, decision); return res.status(refusal.status).json(refusal.body); }
     let unitId = user.unitId;
     if (decision.reason !== 'universal') {
-      const requested = req.header('x-unit-id');
+      const streamQueryUnit = req.method === 'GET' && /(?:^|\/)(?:stream|live)$/.test(req.path) && typeof req.query.unitId === 'string' ? req.query.unitId : null;
+      const requested = req.header('x-unit-id') ?? streamQueryUnit;
       const unit = resolveUnit(access.units, user.unitId, requested && UUID.test(requested) ? requested : null, req.method, isConsolidatedPermission(decision.permission));
       if (!unit.ok) return res.status(403).json({ message: unit.message, code: 'UNIT_NOT_ALLOWED' });
       unitId = unit.unitId;

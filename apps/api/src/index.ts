@@ -157,7 +157,7 @@ app.use('/api/v1/public/contracts', rateLimit({ windowMs: 15 * 60 * 1000, limit:
 export function customerBudget(method: string, path: string): 'read' | 'quote' | 'track' | 'write' | 'account' | null {
   if (method === 'GET' && /^\/(?:store\/[^/]+|tables\/[^/]+\/menu)$/.test(path)) return 'read';
   if (method === 'POST' && /^\/store\/[^/]+\/quote$/.test(path)) return 'quote';
-  if (method === 'GET' && /^\/(?:store\/[^/]+\/orders\/[^/]+|tables\/[^/]+\/orders)$/.test(path)) return 'track';
+  if (method === 'GET' && /^\/(?:store\/[^/]+\/orders\/[^/]+|tables\/[^/]+\/orders|courier\/)/.test(path)) return 'track';
   if (method === 'POST' && /^\/(?:store|tables)\/[^/]+\/orders$/.test(path)) return 'write';
   if (/^\/store\/[^/]+\/account(?:\/.*)?$/.test(path)) return 'account';
   return null;

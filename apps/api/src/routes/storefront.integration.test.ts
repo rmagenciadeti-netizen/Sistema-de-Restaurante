@@ -370,6 +370,8 @@ test('virtual store: one menu for store and tables, real prices and stock, exact
     assert.equal(customerBudget('POST', `/store/${slug}/quote`), 'quote');
     assert.equal(customerBudget('GET', `/store/${slug}/orders/P-ABC`), 'track');
     assert.equal(customerBudget('GET', `/tables/${table.qrToken}/orders`), 'track');
+    assert.equal(customerBudget('GET', `/courier/track/${'a'.repeat(48)}`), 'track');
+    assert.equal(customerBudget('GET', `/courier/${'b'.repeat(64)}/stream`), 'track');
     assert.equal(customerBudget('POST', `/store/${slug}/orders`), 'write');
     assert.equal(customerBudget('POST', `/tables/${table.qrToken}/orders`), 'write');
     assert.equal(customerBudget('POST', `/store/${slug}/account/code`), 'account');

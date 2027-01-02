@@ -19,6 +19,10 @@ export async function startApi() {
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/v1`;
   const call = async (method: string, path: string, token?: string, body?: unknown, headers: Record<string, string> = {}): Promise<Reply> => {
     const response = await fetch(base + path, { method, headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), ...(body !== undefined ? { 'content-type': 'application/json' } : {}), ...headers }, body: body !== undefined ? JSON.stringify(body) : undefined });
+    if ((response.headers.get('content-type') ?? '').startsWith('text/event-stream')) {
+      await response.body?.cancel().catch(() => undefined);
+      return { status: response.status, body: null, headers: response.headers, text: '' };
+    }
     const text = await response.text(); let parsed: any = null; try { parsed = JSON.parse(text); } catch { /* not JSON */ }
     return { status: response.status, body: parsed, headers: response.headers, text };
   };

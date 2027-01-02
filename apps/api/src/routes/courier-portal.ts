@@ -3,7 +3,9 @@ import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { enqueueOrderNotice } from '../lib/whatsapp-order-notice';
-import { canCourierSetStatus, isCourierAction, isCourierToken, isTrackingToken, locationAgeMs, locationIsFresh, newTrackingToken, validateGpsFix, GPS_MAX_ACCURACY_METERS, GPS_MAX_AGE_MS } from '../lib/courier-portal';
+import { canCourierSetStatus, isCourierAction, isCourierToken, isTrackingToken, locationAgeMs, newTrackingToken, validateGpsFix } from '../lib/courier-portal';
+import { buildCourierPanel, buildPublicTrack, courierChannel, publishCourierChange, publishDeliveryChange, tenantCouriersChannel, trackChannel } from '../lib/courier-live';
+import { openLiveStream } from '../lib/live-events';
 
 // RM Entregador — portal público exclusivo do entregador, autenticado apenas pelo link seguro individual (token).
 // Nenhuma rota aqui usa a sessão do painel do restaurante; o token só dá acesso às entregas do próprio entregador.
@@ -12,6 +14,7 @@ export const courierPortalRoutes = Router();
 courierPortalRoutes.use((_req, res, next) => { res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' }); next(); });
 
 const invalidLink = (res: import('express').Response) => res.status(404).json({ message: 'Link do entregador inválido ou expirado. Peça um novo link ao restaurante.' });
+const invalidTrackingLink = (res: import('express').Response) => res.status(404).json({ message: 'Link de acompanhamento inválido.' });
 
 async function loadCourier(token: string) {
   if (!isCourierToken(token)) return null;
@@ -20,16 +23,6 @@ async function loadCourier(token: string) {
   if (courier.accessTokenExpiresAt && courier.accessTokenExpiresAt.getTime() < Date.now()) return null;
   return courier;
 }
-
-const jobView = (job: {
-  id: string; status: string; address: string | null; courierId: string | null; dispatchedAt: Date | null; acceptedAt: Date | null; pickedUpAt: Date | null; arrivedAt: Date | null; deliveredAt: Date | null; failedAt: Date | null; failureReason: string | null;
-  courierLatitude: number | null; courierLongitude: number | null; courierLocationAt: Date | null; trackingToken: string | null;
-  order: { code: string; customerName: string | null; total: Prisma.Decimal };
-}) => ({
-  id: job.id, status: job.status, address: job.address, orderCode: job.order.code, customerName: job.order.customerName ?? null, total: Number(job.order.total),
-  dispatchedAt: job.dispatchedAt, acceptedAt: job.acceptedAt, pickedUpAt: job.pickedUpAt, arrivedAt: job.arrivedAt, deliveredAt: job.deliveredAt, failedAt: job.failedAt, failureReason: job.failureReason,
-  courierLatitude: job.courierLatitude, courierLongitude: job.courierLongitude, courierLocationAt: job.courierLocationAt, trackingToken: job.trackingToken,
-});
 
 async function courierPayout(job: { courierId: string | null; orderId: string }): Promise<Prisma.Decimal | null> {
   if (!job.courierId) return null;
@@ -41,40 +34,52 @@ async function courierPayout(job: { courierId: string | null; orderId: string })
 // Acompanhamento pelo cliente: link próprio por entrega, somente dados necessários.
 courierPortalRoutes.get('/track/:trackingToken', async (req, res, next) => {
   try {
+    const track = await buildPublicTrack(req.params.trackingToken);
+    if (!track) return invalidTrackingLink(res);
+    return res.json(track);
+  } catch (error) { return next(error); }
+});
+
+courierPortalRoutes.get('/track/:trackingToken/stream', async (req, res, next) => {
+  try {
     const token = req.params.trackingToken;
-    if (!isTrackingToken(token)) return res.status(404).json({ message: 'Link de acompanhamento inválido.' });
-    const job = await prisma.deliveryJob.findUnique({ where: { trackingToken: token }, include: { order: { select: { code: true, customerName: true, total: true } } } });
-    if (!job) return res.status(404).json({ message: 'Link de acompanhamento inválido.' });
-    return res.json({
-      orderCode: job.order.code, customerName: job.order.customerName, address: job.address, status: job.status,
-      courierName: job.courierName, dispatchedAt: job.dispatchedAt, acceptedAt: job.acceptedAt, pickedUpAt: job.pickedUpAt, arrivedAt: job.arrivedAt, deliveredAt: job.deliveredAt, failedAt: job.failedAt,
-      location: job.courierLatitude !== null && job.courierLongitude !== null && locationIsFresh(job.courierLocationAt) ? { latitude: job.courierLatitude, longitude: job.courierLongitude, at: job.courierLocationAt } : null,
-      serverTime: new Date().toISOString(),
+    if (!isTrackingToken(token)) return invalidTrackingLink(res);
+    const track = await buildPublicTrack(token);
+    if (!track) return invalidTrackingLink(res);
+    openLiveStream(req, res, {
+      channels: [trackChannel(token)],
+      initial: [{ type: 'track', data: track }],
+      onEvent: async (_event, send) => {
+        const current = await buildPublicTrack(token);
+        if (current) send('track', current);
+      },
     });
+    return undefined;
   } catch (error) { return next(error); }
 });
 
 courierPortalRoutes.get('/:token', async (req, res, next) => {
   try {
     const courier = await loadCourier(req.params.token); if (!courier) return invalidLink(res);
-    const [tenant, jobs] = await Promise.all([
-      prisma.tenant.findUnique({ where: { id: courier.tenantId }, select: { name: true } }),
-      prisma.deliveryJob.findMany({
-        where: { tenantId: courier.tenantId, ...(courier.unitId ? { unitId: courier.unitId } : {}), OR: [
-          { courierId: courier.id, status: { in: ['ASSIGNED', 'PICKED_UP'] } },
-          { courierId: courier.id, status: 'DELIVERED', deliveredAt: { gte: new Date(Date.now() - 12 * 60 * 60 * 1000) } },
-          { courierId: null, status: 'PENDING' },
-        ] },
-        orderBy: { createdAt: 'desc' }, take: 40, include: { order: { select: { code: true, customerName: true, total: true } } },
-      }),
-    ]);
-    return res.json({
-      courier: { name: courier.name, phone: courier.phone, available: courier.available, lastLocationAt: courier.lastLocationAt, locationFresh: locationIsFresh(courier.lastLocationAt) },
-      restaurant: tenant?.name ?? 'Restaurante',
-      jobs: jobs.map(jobView),
-      gps: { maxAccuracyMeters: GPS_MAX_ACCURACY_METERS, maxAgeMs: GPS_MAX_AGE_MS },
-      serverTime: new Date().toISOString(),
+    return res.json(await buildCourierPanel(courier));
+  } catch (error) { return next(error); }
+});
+
+courierPortalRoutes.get('/:token/stream', async (req, res, next) => {
+  try {
+    const courier = await loadCourier(req.params.token); if (!courier) return invalidLink(res);
+    const panel = await buildCourierPanel(courier);
+    openLiveStream(req, res, {
+      channels: [courierChannel(courier.id), tenantCouriersChannel(courier.tenantId)],
+      initial: [{ type: 'panel', data: panel }],
+      filter: event => event.tenantId === courier.tenantId && (!courier.unitId || !event.unitId || event.unitId === courier.unitId || event.data.courierId === courier.id),
+      onEvent: async (_event, send, close) => {
+        const fresh = await loadCourier(req.params.token);
+        if (!fresh) { send('revoked', { message: 'Link do entregador revogado ou expirado.' }); close(); return; }
+        send('panel', await buildCourierPanel(fresh));
+      },
     });
+    return undefined;
   } catch (error) { return next(error); }
 });
 
@@ -84,6 +89,7 @@ courierPortalRoutes.post('/:token/availability', async (req, res, next) => {
     const input = z.object({ available: z.boolean() }).safeParse(req.body);
     if (!input.success) return res.status(400).json({ message: 'Informe a disponibilidade (disponível ou indisponível).' });
     const updated = await prisma.courier.update({ where: { id: courier.id }, data: { available: input.data.available }, select: { available: true } });
+    publishCourierChange(courier, 'courier-availability', { available: updated.available });
     return res.json(updated);
   } catch (error) { return next(error); }
 });
@@ -104,6 +110,7 @@ courierPortalRoutes.post('/:token/jobs/:jobId/accept', async (req, res, next) =>
       prisma.courier.update({ where: { id: courier.id }, data: { available: true, lastLatitude: gps.fix.latitude, lastLongitude: gps.fix.longitude, lastLocationAccuracy: gps.fix.accuracy, lastLocationAt: gps.fix.capturedAt } }),
       prisma.courierLocation.create({ data: { tenantId: courier.tenantId, courierId: courier.id, jobId: job.id, latitude: gps.fix.latitude, longitude: gps.fix.longitude, accuracy: gps.fix.accuracy, capturedAt: gps.fix.capturedAt } }),
     ]);
+    publishDeliveryChange({ tenantId: courier.tenantId, unitId: job.unitId, type: 'courier-accepted', jobId: updated.id, status: updated.status, courierId: courier.id, courierName: courier.name, orderId: job.orderId, trackingToken });
     return res.json({ job: updated });
   } catch (error) { return next(error); }
 });
@@ -121,6 +128,7 @@ courierPortalRoutes.post('/:token/jobs/:jobId/location', async (req, res, next) 
       prisma.courier.update({ where: { id: courier.id }, data: { lastLatitude: gps.fix.latitude, lastLongitude: gps.fix.longitude, lastLocationAccuracy: gps.fix.accuracy, lastLocationAt: gps.fix.capturedAt } }),
       prisma.courierLocation.create({ data: { tenantId: courier.tenantId, courierId: courier.id, jobId: job.id, latitude: gps.fix.latitude, longitude: gps.fix.longitude, accuracy: gps.fix.accuracy, capturedAt: gps.fix.capturedAt } }),
     ]);
+    publishDeliveryChange({ tenantId: courier.tenantId, unitId: job.unitId, type: 'courier-location', jobId: job.id, status: job.status, courierId: courier.id, courierName: courier.name, orderId: job.orderId, trackingToken: job.trackingToken });
     return res.json({ ok: true, ageMs: locationAgeMs(gps.fix.capturedAt, new Date()) });
   } catch (error) { return next(error); }
 });
@@ -148,6 +156,7 @@ courierPortalRoutes.post('/:token/jobs/:jobId/status', async (req, res, next) =>
       prisma.courier.update({ where: { id: courier.id }, data: { lastLatitude: gps.fix.latitude, lastLongitude: gps.fix.longitude, lastLocationAccuracy: gps.fix.accuracy, lastLocationAt: gps.fix.capturedAt } }),
       prisma.courierLocation.create({ data: { tenantId: courier.tenantId, courierId: courier.id, jobId: job.id, latitude: gps.fix.latitude, longitude: gps.fix.longitude, accuracy: gps.fix.accuracy, capturedAt: gps.fix.capturedAt } }),
     ]);
+    publishDeliveryChange({ tenantId: courier.tenantId, unitId: job.unitId, type: `courier-${action.toLowerCase()}`, jobId: updated.id, status: updated.status, courierId: courier.id, courierName: courier.name, orderId: job.orderId, trackingToken: job.trackingToken });
     if (action === 'DELIVERED') await enqueueOrderNotice(prisma, 'order_delivered', { id: job.orderId, tenantId: job.tenantId }).catch(() => undefined);
     return res.json({ job: updated });
   } catch (error) { return next(error); }

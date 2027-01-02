@@ -4,7 +4,9 @@ import { prisma } from '../lib/prisma';
 import { requireAuth, requireTenant } from '../middleware/auth';
 import { allowRead, ALL_TENANT_ROLES, MANAGEMENT_ROLES } from '../lib/permissions';
 import { activeFilter, audit, listQuerySchema, optionalText, resolveUnit, unitReadScope, validationError } from '../lib/registry';
-import { COURIER_LINK_DAYS, courierLink, locationAgeMs, locationIsFresh, newCourierToken, trackingLink } from '../lib/courier-portal';
+import { COURIER_LINK_DAYS, courierLink, newCourierToken } from '../lib/courier-portal';
+import { buildCourierLive, courierChannel, publishCourierChange } from '../lib/courier-live';
+import { openLiveStream } from '../lib/live-events';
 
 export const courierRoutes = Router();
 courierRoutes.use(requireAuth, requireTenant, allowRead(ALL_TENANT_ROLES, MANAGEMENT_ROLES));
@@ -63,6 +65,7 @@ courierRoutes.patch('/:id', async (req, res, next) => {
       data.unitId = unit.unitId;
     }
     const updated = await prisma.courier.update({ where: { id: current.id }, data });
+    publishCourierChange(updated, 'courier-updated', { active: updated.active });
     await audit(req, parsed.data.active !== undefined && parsed.data.active !== current.active ? (parsed.data.active ? 'COURIER_ACTIVATED' : 'COURIER_DEACTIVATED') : 'COURIER_UPDATED', 'Courier', current.id);
     return res.json(updated);
   } catch (error) { return next(error); }
@@ -77,7 +80,8 @@ courierRoutes.post('/:id/access-link', async (req, res, next) => {
     if (!input.success) return res.status(400).json({ message: 'Validade inválida.' });
     const token = newCourierToken();
     const expiresAt = new Date(Date.now() + (input.data.expiresInDays ?? COURIER_LINK_DAYS) * 24 * 60 * 60 * 1000);
-    await prisma.courier.update({ where: { id: current.id }, data: { accessToken: token, accessTokenExpiresAt: expiresAt, accessActive: true } });
+    const linked = await prisma.courier.update({ where: { id: current.id }, data: { accessToken: token, accessTokenExpiresAt: expiresAt, accessActive: true } });
+    publishCourierChange(linked, 'courier-access-link', { expiresAt });
     await audit(req, 'COURIER_ACCESS_LINK_CREATED', 'Courier', current.id);
     return res.json({ link: courierLink(token), expiresAt });
   } catch (error) { return next(error); }
@@ -86,7 +90,8 @@ courierRoutes.post('/:id/access-link', async (req, res, next) => {
 courierRoutes.post('/:id/access-revoke', async (req, res, next) => {
   try {
     const current = await prisma.courier.findFirst({ where: scope(req, { id: req.params.id }) }); if (!current) return res.status(404).json({ message: 'Entregador não encontrado.' });
-    await prisma.courier.update({ where: { id: current.id }, data: { accessToken: null, accessTokenExpiresAt: null, accessActive: false, available: false } });
+    const revoked = await prisma.courier.update({ where: { id: current.id }, data: { accessToken: null, accessTokenExpiresAt: null, accessActive: false, available: false } });
+    publishCourierChange(revoked, 'courier-access-revoked');
     await audit(req, 'COURIER_ACCESS_REVOKED', 'Courier', current.id);
     return res.json({ ok: true });
   } catch (error) { return next(error); }
@@ -96,12 +101,27 @@ courierRoutes.post('/:id/access-revoke', async (req, res, next) => {
 courierRoutes.get('/:id/location', async (req, res, next) => {
   try {
     const current = await prisma.courier.findFirst({ where: scope(req, { id: req.params.id }) }); if (!current) return res.status(404).json({ message: 'Entregador não encontrado.' });
-    const jobs = await prisma.deliveryJob.findMany({ where: { tenantId: current.tenantId, courierId: current.id, status: { in: ['ASSIGNED', 'PICKED_UP'] } }, orderBy: { createdAt: 'desc' }, select: { id: true, status: true, address: true, acceptedAt: true, pickedUpAt: true, arrivedAt: true, courierLatitude: true, courierLongitude: true, courierLocationAt: true, trackingToken: true, order: { select: { code: true, customerName: true } } } });
-    return res.json({
-      courier: { id: current.id, name: current.name, available: current.available, accessActive: current.accessActive, linkExpiresAt: current.accessTokenExpiresAt },
-      location: current.lastLatitude !== null && current.lastLongitude !== null ? { latitude: current.lastLatitude, longitude: current.lastLongitude, accuracy: current.lastLocationAccuracy, at: current.lastLocationAt, ageMs: locationAgeMs(current.lastLocationAt), fresh: locationIsFresh(current.lastLocationAt) } : null,
-      jobs: jobs.map(job => ({ ...job, trackingLink: job.trackingToken ? trackingLink(job.trackingToken) : null })),
+    const live = await buildCourierLive(current.id);
+    if (!live) return res.status(404).json({ message: 'Entregador não encontrado.' });
+    return res.json(live);
+  } catch (error) { return next(error); }
+});
+
+courierRoutes.get('/:id/live', async (req, res, next) => {
+  try {
+    const current = await prisma.courier.findFirst({ where: scope(req, { id: req.params.id }) }); if (!current) return res.status(404).json({ message: 'Entregador não encontrado.' });
+    const initial = await buildCourierLive(current.id);
+    if (!initial) return res.status(404).json({ message: 'Entregador não encontrado.' });
+    openLiveStream(req, res, {
+      channels: [courierChannel(current.id)],
+      initial: [{ type: 'live', data: initial }],
+      onEvent: async (_event, send, close) => {
+        const live = await buildCourierLive(current.id);
+        if (!live) { send('revoked', { message: 'Entregador não encontrado.' }); close(); return; }
+        send('live', live);
+      },
     });
+    return undefined;
   } catch (error) { return next(error); }
 });
 
@@ -111,10 +131,12 @@ courierRoutes.delete('/:id', async (req, res, next) => {
     const current = await prisma.courier.findFirst({ where: scope(req, { id: req.params.id }) }); if (!current) return res.status(404).json({ message: 'Entregador não encontrado.' });
     if (await prisma.deliveryJob.count({ where: { courierId: current.id } }) > 0) {
       const updated = await prisma.courier.update({ where: { id: current.id }, data: { active: false } });
+      publishCourierChange(updated, 'courier-deactivated', { deleted: false });
       await audit(req, 'COURIER_DEACTIVATED', 'Courier', current.id);
       return res.json({ deleted: false, deactivated: true, courier: updated });
     }
     await prisma.courier.delete({ where: { id: current.id } });
+    publishCourierChange(current, 'courier-deleted', { deleted: true });
     await audit(req, 'COURIER_DELETED', 'Courier', current.id);
     return res.json({ deleted: true, deactivated: false });
   } catch (error) { return next(error); }

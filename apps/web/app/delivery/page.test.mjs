@@ -8,6 +8,13 @@ function elements(node, predicate) {
   return [...(predicate(node) ? [node] : []), ...elements(node.props.children, predicate)];
 }
 
+test('web allows same-origin geolocation for the courier panel', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const source = await readFile(new URL('../../next.config.ts', import.meta.url), 'utf8');
+  assert.match(source, /geolocation=\(self\)/);
+  assert.doesNotMatch(source, /geolocation=\(\)/);
+});
+
 test('delivery groups deliveries by status and no longer offers a manual new-delivery form', async t => {
   const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
   const previousStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');

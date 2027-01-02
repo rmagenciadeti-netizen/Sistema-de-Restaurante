@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { canCourierSetStatus, isCourierToken, isTrackingToken, locationIsFresh, newCourierToken, newTrackingToken, validateGpsFix } from './courier-portal';
+import { publishLive, sseFrame, subscribeLive, type LiveEvent } from './live-events';
 
 const now = new Date('2026-12-31T18:00:00.000Z');
 const fix = (extra: Record<string, unknown> = {}) => ({ latitude: -23.55, longitude: -46.63, accuracy: 15, capturedAt: now.toISOString(), ...extra });
@@ -41,4 +42,23 @@ test('tokens e validade de localização', () => {
   assert.equal(locationIsFresh(now, now), true);
   assert.equal(locationIsFresh(new Date(now.getTime() - 5 * 60_000), now), false);
   assert.equal(locationIsFresh(null, now), false);
+});
+
+test('eventos ao vivo: frame SSE, deduplicação de canais e cancelamento', () => {
+  const received: LiveEvent[] = [];
+  const unsubscribe = subscribeLive(['courier:c1', 'track:t1'], event => { received.push(event); });
+  const published = publishLive(['courier:c1', 'courier:c1'], { type: 'courier-location', data: { jobId: 'j1' }, tenantId: 'tenant-1' });
+  assert.ok(published);
+  assert.equal(received.length, 1);
+  assert.equal(received[0].type, 'courier-location');
+  assert.equal(received[0].tenantId, 'tenant-1');
+  const frame = sseFrame('panel', { ok: true }, received[0].id, received[0].at);
+  assert.match(frame, new RegExp(`^id: ${received[0].id}\\nevent: panel\\ndata: `));
+  assert.match(frame, /"ok":true/);
+  assert.match(frame, /\n\n$/);
+  publishLive('other', { type: 'ignored' });
+  assert.equal(received.length, 1);
+  unsubscribe();
+  publishLive('courier:c1', { type: 'after-unsubscribe' });
+  assert.equal(received.length, 1);
 });

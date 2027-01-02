@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>RM Restaurant Evolution 2027 — Entrega em Tempo Real</title>
+<style>
+  :root{
+    --ink:#14181f; --muted:#5a6372; --line:#d8dde5; --soft:#f4f6f9;
+    --brand:#0f5132; --brand-soft:#e7f4ed; --accent:#8a5a00; --accent-soft:#fff4dc;
+    --danger:#8c1d1d; --danger-soft:#fdecec;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;background:#eef1f5;color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;font-size:14px;line-height:1.5}
+  .sheet{max-width:920px;margin:24px auto;background:#fff;padding:44px 52px 56px;box-shadow:0 10px 30px rgba(20,24,31,.10);border-radius:6px}
+  header.doc{border-bottom:3px solid var(--brand);padding-bottom:18px;margin-bottom:26px}
+  .kicker{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--brand);font-weight:700;margin-bottom:8px}
+  h1{font-size:28px;line-height:1.2;margin:0 0 8px;letter-spacing:-.01em}
+  .subtitle{color:var(--muted);font-size:14px;margin:0}
+  h2{font-size:18px;margin:32px 0 10px;padding-bottom:6px;border-bottom:1px solid var(--line);letter-spacing:-.01em;break-after:avoid}
+  h3{font-size:14.5px;margin:20px 0 8px;color:var(--brand);break-after:avoid}
+  p{margin:0 0 10px}
+  ul,ol{margin:0 0 12px;padding-left:22px}
+  li{margin:3px 0}
+  code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px;background:var(--soft);padding:1px 5px;border-radius:4px;border:1px solid #e3e7ee;word-break:break-word}
+  table{width:100%;border-collapse:collapse;margin:10px 0 16px;font-size:12.8px;break-inside:auto}
+  th,td{border:1px solid var(--line);padding:7px 9px;text-align:left;vertical-align:top}
+  th{background:var(--brand-soft);color:#0c3d26;font-weight:700;font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+  tr:nth-child(even) td{background:#fafbfc}
+  thead{display:table-header-group}
+  tr{break-inside:avoid}
+  .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin:14px 0 18px}
+  .card{border:1px solid var(--line);border-radius:6px;padding:12px 14px;background:#fff}
+  .card .label{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:700}
+  .card .value{font-size:15px;font-weight:700;margin-top:2px}
+  .card .note{font-size:12px;color:var(--muted);margin-top:4px}
+  .callout{border-left:4px solid var(--brand);background:var(--brand-soft);padding:10px 14px;border-radius:0 6px 6px 0;margin:12px 0 16px}
+  .callout.warn{border-left-color:var(--accent);background:var(--accent-soft)}
+  .callout.bad{border-left-color:var(--danger);background:var(--danger-soft)}
+  .callout strong{display:block;margin-bottom:2px}
+  .badge{display:inline-block;font-size:11px;font-weight:700;padding:1px 7px;border-radius:999px;border:1px solid currentColor;white-space:nowrap}
+  .badge.ok{color:var(--brand);background:#fff}
+  .badge.warn{color:var(--accent);background:#fff}
+  .foot{margin-top:34px;padding-top:12px;border-top:1px solid var(--line);color:var(--muted);font-size:12px}
+  .two-col{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  .muted{color:var(--muted)}
+  .nowrap{white-space:nowrap}
+  @page{size:A4;margin:16mm 14mm}
+  @media print{
+    html,body{background:#fff}
+    .sheet{max-width:none;margin:0;padding:0;box-shadow:none;border-radius:0}
+    h2{break-after:avoid}
+    .card,.callout,table{break-inside:avoid}
+  }
+  @media (max-width:700px){
+    .sheet{margin:0;padding:22px 16px 30px;border-radius:0}
+    .grid,.two-col{grid-template-columns:1fr}
+    h1{font-size:22px}
+    table{font-size:12px}
+  }
+</style>
+</head>
+<body>
+<main class="sheet">
+  <header class="doc">
+    <div class="kicker">RM Restaurant Evolution 2027 · Relatório técnico</div>
+    <h1>Entrega em tempo real — restaurante, entregador e cliente</h1>
+    <p class="subtitle">Mapa completo de arquivos, rotas, regras de GPS, eventos SSE, verificação executada e limitações. Documento de uso e operação.</p>
+  </header>
+
+  <div class="grid">
+    <div class="card"><div class="label">Fluxo coberto</div><div class="value">Restaurante ↔ Entregador ↔ Cliente</div><div class="note">SSE + GPS contínuo + fallback REST</div></div>
+    <div class="card"><div class="label">Telas ao vivo</div><div class="value">/delivery · /couriers · /entregador/[token] · /acompanhar/[token]</div><div class="note">Central, localização, painel do entregador e acompanhamento público</div></div>
+    <div class="card"><div class="label">Canais SSE</div><div class="value">track · courier · tenant couriers · tenant delivery</div><div class="note">Heartbeat 15 s, reconexão 3 s, até 500 streams</div></div>
+    <div class="card"><div class="label">GPS</div><div class="value">Precisão ≤ 100 m · idade ≤ 2 min · futuro ≤ 30 s</div><div class="note">Obrigatório no aceite e em todas as mudanças de status</div></div>
+  </div>
+
+  <h2>1. O que foi entregue</h2>
+  <ul>
+    <li><strong>Atualização instantânea por SSE</strong> em todas as pontas: o cliente em <code>/acompanhar/[token]</code>, o entregador em <code>/entregador/[token]</code>, a localização do entregador em <code>/couriers</code> e a Central de Delivery em <code>/delivery</code>.</li>
+    <li><strong>Correção do envio de GPS do entregador</strong>: o intervalo era reiniciado a cada recarga do painel antes de completar o ciclo, podendo nunca enviar posição. Agora envia imediatamente ao existir entrega ativa e depois a cada 10 s, com chave estável de entregas ativas, pausa quando a aba está oculta e reenvio ao ficar online/visível.</li>
+    <li><strong>Correção do navegador</strong>: o header <code>Permissions-Policy</code> estava com <code>geolocation=()</code>, bloqueando o GPS; foi alterado para <code>geolocation=(self)</code> em <code>apps/web/next.config.ts</code>.</li>
+    <li><strong>Rate limit</strong>: rotas públicas <code>GET /public/courier/...</code> usam o orçamento de acompanhamento do cliente, sem bloquear polling/SSE.</li>
+    <li><strong>Reconexão e fallback</strong>: <code>retry: 3000</code>, heartbeat de 15 s e polling de segurança de 30 s no entregador e no cliente.</li>
+  </ul>
+
+  <h2>2. Onde está cada coisa</h2>
+  <h3>2.1 Backend (API)</h3>
+  <table>
+    <thead><tr><th>Arquivo</th><th>Conteúdo</th></tr></thead>
+    <tbody>
+      <tr><td><code>apps/api/src/lib/live-events.ts</code></td><td>Hub SSE em memória: <code>subscribeLive</code>, <code>publishLive</code> (deduplicação por canal), <code>sseFrame</code>, <code>openLiveStream</code> com <code>Content-Type: text/event-stream</code>, <code>Cache-Control: no-cache, no-transform</code>, <code>X-Accel-Buffering: no</code>, retry 3 s, heartbeat <code>: ping</code> a cada 15 s, limite de 500 streams, 8 canais por stream, corte por backpressure (~512 KiB) e limpeza em <code>close</code>/<code>error</code>.</td></tr>
+      <tr><td><code>apps/api/src/lib/courier-live.ts</code></td><td>Snapshots usados no REST e no SSE (<code>buildPublicTrack</code>, <code>buildCourierPanel</code>, <code>buildCourierLive</code>), canais <code>courier:&lt;id&gt;</code>, <code>track:&lt;token&gt;</code>, <code>tenant:&lt;tenantId&gt;:couriers</code>, <code>tenant:&lt;tenantId&gt;:delivery</code>, e publicação (<code>publishDeliveryChange</code>, <code>publishCourierChange</code>).</td></tr>
+      <tr><td><code>apps/api/src/lib/courier-portal.ts</code></td><td>Regras puras do RM Entregador: tokens, validade de GPS, situações permitidas, links públicos. Constantes <code>GPS_MAX_ACCURACY_METERS = 100</code>, <code>GPS_MAX_AGE_MS = 2 min</code>, <code>GPS_MAX_FUTURE_MS = 30 s</code>, <code>COURIER_LINK_DAYS = 7</code>. Gera links <code>/entregador/&lt;token&gt;</code> e <code>/acompanhar/&lt;token&gt;</code>.</td></tr>
+      <tr><td><code>apps/api/src/routes/courier-portal.ts</code></td><td>Portal público do entregador e acompanhamento do cliente; rotas REST/SSE e publicação de eventos em aceite, localização, status e disponibilidade.</td></tr>
+      <tr><td><code>apps/api/src/routes/couriers.ts</code></td><td>CRUD de entregadores, link seguro individual, revogação, relatório, localização REST/SSE (<code>GET /:id/live</code>) e publicação ao criar/revogar link, alterar, desativar ou excluir entregador.</td></tr>
+      <tr><td><code>apps/api/src/routes/delivery.ts</code></td><td>Central de delivery: lista, zonas, resumo, criação, atribuição de entregador, status, despacho, rotas sugeridas e SSE <code>GET /stream</code>; publica eventos nas mutações.</td></tr>
+      <tr><td><code>apps/api/src/middleware/auth.ts</code></td><td>Aceita <code>?unitId=</code> em <code>GET</code> de endpoints <code>/stream</code> e <code>/live</code> (EventSource não permite header customizado), mantendo a validação de unidade.</td></tr>
+      <tr><td><code>apps/api/src/index.ts</code></td><td>Montagem das rotas e <code>customerBudget</code>, que classifica <code>GET /courier/...</code> como acompanhamento (<code>track</code>).</td></tr>
+      <tr><td><code>apps/api/src/lib/access/catalog/operation.ts</code></td><td>Permissões das novas rotas: <code>GET /delivery/stream</code> (delivery) e <code>GET /couriers/:id/live</code> (couriers). Catálogo regenerado com <code>node --import tsx scripts/generate-access-screens.mjs</code> (132 telas).</td></tr>
+    </tbody>
+  </table>
+
+  <h3>2.2 Frontend (app web)</h3>
+  <table>
+    <thead><tr><th>Arquivo</th><th>Conteúdo</th></tr></thead>
+    <tbody>
+      <tr><td><code>apps/web/app/delivery/page.tsx</code></td><td>Central de Delivery. Abre <code>EventSource('/api-proxy/delivery/stream')</code>, mostra selo <strong>Ao vivo / Reconectando</strong> e recarrega a lista com debounce de 250 ms ao receber <code>ready</code>/<code>delivery</code>, mantendo a carga REST inicial.</td></tr>
+      <tr><td><code>apps/web/app/couriers/page.tsx</code></td><td>Tela <strong>Entregadores</strong> (<code>/couriers</code>). Botões <strong>Link do entregador</strong>, <strong>Copiar link</strong>, <strong>Revogar link</strong> e <strong>Localização</strong> (REST inicial + <code>EventSource('/api-proxy/couriers/:id/live')</code> no modal). Exibe última posição, precisão/idade, link <strong>Ver no mapa</strong> (Google Maps) e entregas em andamento com o link de acompanhamento do cliente.</td></tr>
+      <tr><td><code>apps/web/app/entregador/[token]/page.tsx</code></td><td>Painel público do entregador (sem login; token de 64 hex é a credencial). SSE <code>/api-proxy/public/courier/:token/stream</code>, selo <strong>Ao vivo / Reconectando</strong>, exige GPS para disponibilidade/aceite/status, envia localização imediata e a cada 10 s enquanto houver entrega <code>ASSIGNED</code>/<code>PICKED_UP</code>, trata <code>revoked</code> e faz polling de fallback a cada 30 s.</td></tr>
+      <tr><td><code>apps/web/app/acompanhar/[token]/page.tsx</code></td><td>Página pública do cliente (token de 48 hex). SSE <code>/api-proxy/public/courier/track/:token/stream</code>, snapshots <code>track</code>, status, entregador, localização recente, botão <strong>Ver no mapa</strong> (Google Maps) e fallback de 30 s.</td></tr>
+      <tr><td><code>apps/web/next.config.ts</code></td><td><code>Permissions-Policy: camera=(), microphone=(), geolocation=(self), payment=(), usb=(), bluetooth=()</code>.</td></tr>
+    </tbody>
+  </table>
+
+  <h3>2.3 Banco de dados</h3>
+  <ul>
+    <li><code>Courier</code>: entregador da conta/unidade, disponibilidade, último GPS, link seguro (token/expiração/ativo) e remuneração por entrega/comissão.</li>
+    <li><code>DeliveryJob</code>: entrega do pedido/unidade, status, entregador, endereço, taxas, <code>trackingToken</code> do cliente, horários e última localização do entregador.</li>
+    <li><code>CourierLocation</code>: histórico de posições (latitude, longitude, precisão, horário capturado, job/entregador).</li>
+    <li><code>DeliveryZone</code>: zonas, taxas, pedido mínimo, tempo estimado e bairros.</li>
+    <li>Migração: <code>packages/db/prisma/migrations/20261231210000_courier_portal/migration.sql</code>.</li>
+  </ul>
+
+  <h2>3. Fluxo completo (restaurante → entregador → cliente)</h2>
+  <ol>
+    <li><strong>Restaurante cadastra o entregador</strong> em <code>/couriers</code> e clica em <strong>Link do entregador</strong>. A API gera token de 64 hex com validade padrão de 7 dias (<code>POST /api/v1/couriers/:id/access-link</code>) e devolve <code>/entregador/&lt;token&gt;</code>. O restaurante envia o link ao entregador.</li>
+    <li><strong>Pedido vira entrega</strong>: em <code>/delivery</code> (ou criação automática de pedido DELIVERY), existe um <code>DeliveryJob</code>. O restaurante atribui o entregador ou deixa <code>PENDING</code> para o entregador aceitar.</li>
+    <li><strong>Entregador abre o link</strong> no celular. Sem login; abre o SSE <code>/api/v1/public/courier/:token/stream</code>, mostra pedidos disponíveis/ativos e o selo <strong>Ao vivo</strong>.</li>
+    <li><strong>Entregador aceita</strong>: o navegador chama <code>navigator.geolocation.getCurrentPosition</code> (<code>enableHighAccuracy: true</code>, <code>timeout: 15000</code>, <code>maximumAge: 0</code>). Sem permissão/GPS válido, o aceite não é enviado; a API valida e responde <code>422 GPS_REQUIRED</code>. No aceite o job passa a <code>ASSIGNED</code> com <code>acceptedAt</code>, <code>trackingToken</code> (48 hex) e coordenadas iniciais.</li>
+    <li><strong>Durante a rota</strong>, o painel envia localização a cada 10 s (e imediatamente ao iniciar/voltar online) para cada job ativo via <code>POST /api/v1/public/courier/:token/jobs/:jobId/location</code>. Cada envio grava <code>CourierLocation</code> e atualiza <code>DeliveryJob</code>/<code>Courier</code>.</li>
+    <li><strong>Restaurante acompanha</strong>: em <code>/couriers</code>, o modal <strong>Localização</strong> usa <code>GET /api/v1/couriers/:id/live</code>; em <code>/delivery</code>, o SSE <code>/api/v1/delivery/stream</code> atualiza a central.</li>
+    <li><strong>Cliente acompanha</strong> por <code>/acompanhar/&lt;trackingToken&gt;</code> (retornado em <code>trackingLink</code>): SSE entrega status, nome do entregador e localização (somente se tiver até 2 min de idade); <strong>Ver no mapa</strong> abre o Google Maps.</li>
+    <li><strong>Entregador avança o status</strong>: <code>PICKED_UP</code>, <code>ARRIVED</code> (registra <code>arrivedAt</code> sem alterar o status), <code>DELIVERED</code> (grava <code>deliveredAt</code>/repasse) ou <code>FAILED</code> (motivo com 3+ caracteres; vira <code>CANCELLED</code>). Todos exigem GPS válido e publicam evento para restaurante/cliente.</li>
+  </ol>
+
+  <h2>4. Endpoints</h2>
+  <h3>4.1 Públicos do entregador/cliente (<code>/api/v1/public/courier</code>)</h3>
+  <table>
+    <thead><tr><th>Método e rota</th><th>Uso</th><th>Autenticação</th></tr></thead>
+    <tbody>
+      <tr><td><code>GET /track/:trackingToken</code></td><td>Snapshot REST do acompanhamento do cliente.</td><td>Token 48 hex.</td></tr>
+      <tr><td><code>GET /track/:trackingToken/stream</code></td><td>SSE do cliente; evento <code>track</code> inicial e a cada atualização.</td><td>Token 48 hex.</td></tr>
+      <tr><td><code>GET /:token</code></td><td>Snapshot REST do painel do entregador (dados, restaurante, jobs, parâmetros de GPS, hora do servidor).</td><td>Token 64 hex.</td></tr>
+      <tr><td><code>GET /:token/stream</code></td><td>SSE do painel do entregador; eventos <code>panel</code> e <code>revoked</code>.</td><td>Token 64 hex.</td></tr>
+      <tr><td><code>POST /:token/availability</code></td><td>Marca disponível/indisponível.</td><td>Token 64 hex.</td></tr>
+      <tr><td><code>POST /:token/jobs/:jobId/accept</code></td><td>Aceita entrega; exige GPS válido.</td><td>Token 64 hex.</td></tr>
+      <tr><td><code>POST /:token/jobs/:jobId/location</code></td><td>Envia GPS do job ativo; atualiza job/entregador/histórico.</td><td>Token 64 hex.</td></tr>
+      <tr><td><code>POST /:token/jobs/:jobId/status</code></td><td>Avança status (<code>PICKED_UP</code>, <code>ARRIVED</code>, <code>DELIVERED</code>, <code>FAILED</code>); exige GPS válido.</td><td>Token 64 hex.</td></tr>
+    </tbody>
+  </table>
+
+  <h3>4.2 Autenticados do restaurante/estabelecimento</h3>
+  <table>
+    <thead><tr><th>Método e rota</th><th>Uso</th><th>Permissão/catálogo</th></tr></thead>
+    <tbody>
+      <tr><td><code>GET /api/v1/couriers</code></td><td>Lista entregadores.</td><td><code>couriers</code> (leitura).</td></tr>
+      <tr><td><code>POST/PATCH/DELETE /api/v1/couriers/:id</code></td><td>Cadastra/altera/desativa ou exclui entregador.</td><td><code>couriers</code> (escrita).</td></tr>
+      <tr><td><code>POST /api/v1/couriers/:id/access-link</code></td><td>Gera novo link individual (1–30 dias, padrão 7).</td><td><code>couriers</code> (escrita).</td></tr>
+      <tr><td><code>POST /api/v1/couriers/:id/access-revoke</code></td><td>Revoga o link atual e derruba o acesso.</td><td><code>couriers</code> (escrita).</td></tr>
+      <tr><td><code>GET /api/v1/couriers/:id/location</code></td><td>Snapshot REST de localização/jobs do entregador.</td><td><code>GET /couriers/:id/location</code>.</td></tr>
+      <tr><td><code>GET /api/v1/couriers/:id/live</code></td><td>SSE de localização/jobs; eventos <code>live</code>/<code>revoked</code>.</td><td><code>GET /couriers/:id/live</code>.</td></tr>
+      <tr><td><code>GET /api/v1/delivery</code></td><td>Lista entregas da conta/unidade.</td><td><code>delivery</code>.</td></tr>
+      <tr><td><code>GET /api/v1/delivery/stream</code></td><td>SSE da central; eventos <code>ready</code> e <code>delivery</code>.</td><td><code>GET /delivery/stream</code>.</td></tr>
+      <tr><td><code>POST /api/v1/delivery</code></td><td>Cria entrega para pedido.</td><td><code>delivery</code>.</td></tr>
+      <tr><td><code>PATCH /api/v1/delivery/:id/courier</code></td><td>Define/troca entregador.</td><td><code>delivery</code>.</td></tr>
+      <tr><td><code>PATCH /api/v1/delivery/:id/status</code></td><td>Altera status da entrega.</td><td><code>delivery</code>.</td></tr>
+      <tr><td><code>POST /api/v1/delivery/orders/:orderId/dispatch</code></td><td>Despacha pedido para entrega.</td><td><code>delivery</code>.</td></tr>
+      <tr><td><code>GET /api/v1/delivery/zones</code>, <code>POST/PATCH .../zones</code></td><td>Zonas e taxas de entrega.</td><td><code>delivery</code>.</td></tr>
+      <tr><td><code>GET /api/v1/delivery/summary</code></td><td>Indicadores da central.</td><td><code>delivery</code>.</td></tr>
+      <tr><td><code>GET /api/v1/delivery/routes</code></td><td>Rotas sugeridas.</td><td><code>delivery</code>.</td></tr>
+    </tbody>
+  </table>
+  <p class="muted"><strong>Unidade em SSE:</strong> como <code>EventSource</code> não aceita headers customizados, os endpoints <code>GET .../stream</code> e <code>GET /couriers/:id/live</code> aceitam <code>?unitId=&lt;uuid&gt;</code> (validado pelo controle de unidade). Exemplo: <code>/api-proxy/delivery/stream?unitId=&lt;uuid&gt;</code>.</p>
+
+  <h2>5. Regras de GPS e localização</h2>
+  <table>
+    <thead><tr><th>Regra</th><th>Valor / comportamento</th><th>Onde está</th></tr></thead>
+    <tbody>
+      <tr><td>Precisão máxima</td><td>100 m</td><td><code>apps/api/src/lib/courier-portal.ts</code> (<code>GPS_MAX_ACCURACY_METERS</code>)</td></tr>
+      <tr><td>Idade máxima do fix</td><td>2 minutos</td><td><code>GPS_MAX_AGE_MS</code></td></tr>
+      <tr><td>Tolerância de futuro</td><td>30 s</td><td><code>GPS_MAX_FUTURE_MS</code></td></tr>
+      <tr><td>Exigência no aceite</td><td>Navegador exige permissão + GPS; API responde <code>422 GPS_REQUIRED</code> sem GPS válido</td><td><code>apps/web/app/entregador/[token]/page.tsx</code>, <code>apps/api/src/routes/courier-portal.ts</code></td></tr>
+      <tr><td>Exigência nos status</td><td><code>PICKED_UP</code>, <code>ARRIVED</code>, <code>DELIVERED</code> e <code>FAILED</code> exigem GPS válido</td><td>Idem</td></tr>
+      <tr><td>Envio periódico</td><td>Imediato ao iniciar entrega ativa + a cada 10 s; pausa com aba oculta; reenvia ao ficar online/visível</td><td><code>apps/web/app/entregador/[token]/page.tsx</code></td></tr>
+      <tr><td>Atualidade ao cliente</td><td>Localização só aparece se <code>courierLocationAt</code> tiver até 2 min</td><td><code>buildPublicTrack</code> em <code>courier-live.ts</code></td></tr>
+      <tr><td>Permissão do navegador</td><td><code>Permissions-Policy: geolocation=(self)</code></td><td><code>apps/web/next.config.ts</code></td></tr>
+      <tr><td>Disponibilidade</td><td>Botão exige GPS no navegador; endpoint aceita <code>{ available }</code> (GPS validado no aceite/status/localização)</td><td><code>apps/api/src/routes/courier-portal.ts</code></td></tr>
+    </tbody>
+  </table>
+
+  <h2>6. Eventos, reconexão e limites</h2>
+  <ul>
+    <li><strong>Formato SSE</strong>: <code>id</code>, <code>event</code>, <code>data</code> JSON com <code>at</code>; <code>retry: 3000</code>; heartbeat <code>: ping</code> a cada 15 s; <code>Cache-Control: no-cache, no-transform</code>; <code>X-Accel-Buffering: no</code>.</li>
+    <li><strong>Canais</strong>: <code>track:&lt;trackingToken&gt;</code>, <code>courier:&lt;courierId&gt;</code>, <code>tenant:&lt;tenantId&gt;:couriers</code>, <code>tenant:&lt;tenantId&gt;:delivery</code>.</li>
+    <li><strong>Eventos publicados</strong>: <code>courier-accepted</code>, <code>courier-location</code>, <code>courier-&lt;status&gt;</code>; <code>delivery-created</code>, <code>delivery-assigned</code>, <code>delivery-dispatched</code>, <code>delivery-status</code>; <code>courier-availability</code>, <code>courier-updated</code>, <code>courier-access-link</code>, <code>courier-access-revoked</code>, <code>courier-deactivated</code>, <code>courier-deleted</code>.</li>
+    <li><strong>Eventos nas telas</strong>: <code>track</code> (cliente), <code>panel</code> (entregador), <code>live</code> (restaurante/localização), <code>delivery</code> (central) e <code>ready</code> (conexão inicial), sempre com snapshots autoritativos montados no servidor.</li>
+    <li><strong>Filtro por unidade</strong>: a central filtra pelo <code>unitId</code> do usuário; o painel do entregador filtra pelo <code>unitId</code> do entregador.</li>
+    <li><strong>Reconexão</strong>: <code>EventSource</code> reconecta sozinho; o app mostra “Reconectando” e mantém polling de 30 s no cliente/entregador; a central recarrega em <code>ready</code> e ao voltar online.</li>
+    <li><strong>Hub em memória</strong>: adequado a uma instância Express de longa duração; em múltiplas réplicas usar Redis pub/sub. Não há replay por <code>Last-Event-ID</code>; cada conexão recebe snapshot inicial.</li>
+    <li><strong>Segurança</strong>: cada SSE valida token/escopo antes de assinar o canal; <code>/entregador</code> e <code>/acompanhar</code> são públicos por token individual com <code>X-Robots-Tag: noindex, nofollow</code>; <code>track</code> expõe só os dados necessários.</li>
+  </ul>
+
+  <h2>7. Como usar</h2>
+  <div class="two-col">
+    <div>
+      <h3>Restaurante / estabelecimento</h3>
+      <ol>
+        <li>Abra <strong>Entregadores</strong> (<code>/couriers</code>).</li>
+        <li>Cadastre o entregador (nome, telefone, valor por entrega e/ou comissão).</li>
+        <li>Clique em <strong>Link do entregador</strong>, copie e envie ao entregador. Validade padrão de 7 dias; gerar outro invalida o anterior; <strong>Revogar link</strong> bloqueia o acesso na hora.</li>
+        <li>Abra <strong>RM Delivery</strong> (<code>/delivery</code>): o selo <strong>Ao vivo</strong> indica atualização automática conectada.</li>
+        <li>Em <code>/couriers</code>, clique em <strong>Localização</strong>: o modal mostra última posição/atualidade, “Ver no mapa” e entregas em andamento com link do cliente.</li>
+      </ol>
+    </div>
+    <div>
+      <h3>Entregador</h3>
+      <ol>
+        <li>Abra <code>/entregador/&lt;token&gt;</code> no celular (Chrome/Safari atualizado) e permita a localização.</li>
+        <li>Mantenha o GPS ligado. Sem GPS válido (permissão negada, precisão pior que 100 m ou leitura com mais de 2 min), o aceite e as mudanças de status ficam bloqueados com orientação.</li>
+        <li>Toque em <strong>Aceitar</strong>; o painel mostra <strong>Ao vivo</strong> e envia a posição a cada 10 s durante a rota.</li>
+        <li>Avance: <strong>Coletado</strong>, <strong>Chegou ao cliente</strong>, <strong>Entregue</strong> ou registre a não entrega com motivo.</li>
+      </ol>
+      <h3>Cliente</h3>
+      <ol>
+        <li>Receba o link <code>/acompanhar/&lt;trackingToken&gt;</code>.</li>
+        <li>Acompanhe status, entregador e localização em tempo real; use <strong>Ver no mapa</strong> para abrir o Google Maps.</li>
+        <li>Posições com mais de 2 min deixam de ser exibidas como atuais.</li>
+      </ol>
+    </div>
+  </div>
+
+  <h2>8. Verificação executada</h2>
+  <table>
+    <thead><tr><th>Check</th><th>Resultado</th></tr></thead>
+    <tbody>
+      <tr><td><code>npm test --workspace apps/web</code></td><td><span class="badge ok">202/202</span> inclui o teste que exige <code>geolocation=(self)</code></td></tr>
+      <tr><td>API focada: <code>courier-portal.test.ts</code> + <code>courier-portal.integration.test.ts</code> (banco isolado <code>rm_live_check</code>)</td><td><span class="badge ok">12/12</span> hub SSE (frame, deduplicação, cancelamento), aceite/status com GPS e fluxo SSE real cliente/entregador/restaurante/central, isolamento 404</td></tr>
+      <tr><td>API loja/acesso/guia (banco isolado <code>rm_live_check</code>)</td><td><span class="badge ok">49/49</span> storefront, access, access enforcement e guide</td></tr>
+      <tr><td>Typecheck <code>apps/api</code>, <code>apps/web</code>, <code>apps/admin</code>, <code>apps/site</code></td><td><span class="badge ok">saída 0</span> nos quatro</td></tr>
+      <tr><td>Build <code>apps/api</code> (<code>tsc</code>) e <code>apps/web</code> (<code>next build</code>)</td><td><span class="badge ok">concluídos sem erro</span></td></tr>
+    </tbody>
+  </table>
+  <div class="callout">
+    <strong>O que o helper de teste corrigiu</strong>
+    <code>apps/api/src/lib/access/test-fixtures.ts</code>: a função <code>call</code> passou a cancelar respostas <code>text/event-stream</code> em vez de aguardar um corpo que nunca termina; assim a varredura de todas as rotas valida o status das rotas SSE sem travar. Em <code>apps/api/src/routes/courier-portal.integration.test.ts</code>, o tipo DOM indisponível <code>ReadableStreamReadResult</code> foi substituído por <code>{ done, value }</code>, corrigindo o typecheck da API.
+  </div>
+
+  <h2>9. Limitações e próximos passos</h2>
+  <ul>
+    <li><strong>Ver no mapa</strong> abre o Google Maps em nova aba; não há mapa embutido (Google Maps JavaScript API exigiria chave e custos).</li>
+    <li>O hub SSE é em memória por instância; com múltiplas réplicas é necessário pub/sub externo ou polling mais agressivo.</li>
+    <li>O GPS depende de o navegador/aparelho permitir geolocalização em HTTPS (ou localhost em desenvolvimento). Em produção, use HTTPS.</li>
+    <li>A localização só é atual por 2 min; sem internet/GPS por mais tempo o cliente deixa de ver o ponto até novo envio.</li>
+    <li>Entregas criadas por pedidos do cardápio online (<code>store-order.ts</code>) e cancelamentos de pedidos (<code>order-effects.ts</code>) ainda não publicam evento SSE; a Central de Delivery aberta sem recarregar depende de recarga/evento.</li>
+    <li>Testes de navegador/E2E com GPS real e EventSource no celular não foram executados; comportamento visual não foi verificado em navegador.</li>
+    <li>A suíte completa da API não foi rerodada nesta rodada (apenas os conjuntos focados listados acima). Nada foi commitado ou publicado.</li>
+  </ul>
+
+  <h2>10. Inventário do escopo de entrega existente</h2>
+  <ul>
+    <li><strong>RM Delivery</strong>: Central de Delivery (<code>/delivery</code>) com lista, criação/atribuição, status, despacho, zonas/taxas, resumo e rotas sugeridas (<code>DeliveryJob</code>, <code>DeliveryZone</code>).</li>
+    <li><strong>Entregadores</strong>: cadastro/edição/desativação/exclusão em <code>/couriers</code>, relatório por entregador, valor por entrega e comissão (<code>Courier</code>).</li>
+    <li><strong>RM Entregador</strong>: link seguro de 64 hex com expiração e revogação, painel público <code>/entregador/&lt;token&gt;</code>, disponibilidade, aceite e status com GPS obrigatório, histórico <code>CourierLocation</code>.</li>
+    <li><strong>Acompanhamento do cliente</strong>: link público <code>/acompanhar/&lt;trackingToken&gt;</code> (48 hex), status, entregador, localização recente e link para o Google Maps.</li>
+    <li><strong>Integrações relacionadas</strong>: pedidos do cardápio online criam <code>DeliveryJob</code> em <code>store-order.ts</code>; notificações em <code>whatsapp-order-notice.ts</code>/<code>order-effects.ts</code>; permissões no catálogo (<code>operation.ts</code>); páginas públicas em <code>route-kinds.ts</code>.</li>
+  </ul>
+
+  <div class="foot">
+    Documento gerado para operação e homologação do RM Restaurant Evolution 2027. Fonte técnica: <code>docs/EVOLUTION-2027/ENTREGA-TEMPO-REAL.md</code>. Configuração: <code>RM_RESTAURANT_URL</code> (ou <code>COURIER_PORTAL_BASE_URL</code>) define a base dos links públicos; <code>API_INTERNAL_URL</code> define o destino do proxy <code>/api-proxy</code>.
+  </div>
+</main>
+</body>
+</html>
