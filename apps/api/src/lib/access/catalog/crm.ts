@@ -6,7 +6,7 @@ export const crm = mod('relationship', 'Clientes e relacionamento', '🙂', [
   menu('crm.customers', 'Clientes e fidelização', [
     feat('customers', 'Cadastro de clientes', { screens: ['/customers'], requires: ['crm.loyalty:query'] }, {
       view: [SALES],
-      query: [SALES, 'GET /customers', 'GET /customers/:id'],
+      query: [SALES, 'GET /customers', 'GET /customers/:id', 'GET /customers/predictions'],
       register: [SALES, 'POST /customers'],
       edit: [SALES, 'PATCH /customers/:id'],
     }),

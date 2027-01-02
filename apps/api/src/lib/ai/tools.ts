@@ -5,6 +5,7 @@ import { addDays, forecastWithRange, goalProgress } from '../intelligence';
 import { localParts } from '../scheduling';
 import { computePricing, effectiveInput, pricingDefaults } from '../pricing';
 import { averageSpent, classifyCustomer, type CustomerStats } from '../crm';
+import { buildMovementForecast, planDeliveryRoutes, predictCustomer, scoreSuppliers, simulateScenario, EVOLUTION_WEEKDAYS } from '../evolution';
 import type { Alert, AiContext, Period, ToolDef, ToolResult } from './types';
 import { brl, canSeeMoney, daysBetween, n, pct, r2, result, tenantWhere } from './scope';
 
@@ -388,5 +389,135 @@ const managementUnits: ToolDef = {
   },
 };
 
-export const TOOLS = { financeOverview, salesSummary, stockCoverage, purchasingNeeds, wasteSummary, profitMargins, customersRfm, deliveryPerformance, productionFlow, managementUnits };
+// ---------------- EVOLUTION 2027 (simulador, previsão de movimento, cliente 360, fornecedores, rotas) ----------------
+const evolutionWindow = (period: Period, days: number): Period => ({ from: new Date(period.to.getTime() - days * 86_400_000), to: period.to });
+
+const businessSimulator: ToolDef = {
+  name: 'simulator', description: 'Simulador de negócios: compara cenários de preço, custo, promoção e contratação sobre a base real do período', parts: ['orders', 'items', 'finance'],
+  async run(ctx, period) {
+    const scope = tenantWhere(ctx);
+    const [orders, items, expenses] = await Promise.all([
+      prisma.order.findMany({ where: { ...scope, status: OrderStatus.COMPLETED, createdAt: { gte: period.from, lte: period.to } }, select: { total: true }, take: CAP }),
+      prisma.orderItem.findMany({ where: { order: { ...scope, status: OrderStatus.COMPLETED, createdAt: { gte: period.from, lte: period.to } } }, select: { quantity: true, unitCost: true }, take: CAP }),
+      prisma.financialEntry.aggregate({ where: { ...scope, type: FinancialEntryType.EXPENSE, status: FinancialEntryStatus.PAID, settledAt: { gte: period.from, lte: period.to } }, _sum: { paidAmount: true } }),
+    ]);
+    const revenue = r2(orders.reduce((total, order) => total + n(order.total), 0));
+    const variableCost = r2(items.reduce((total, item) => total + n(item.unitCost) * n(item.quantity), 0));
+    const fixedCost = r2(n(expenses._sum.paidAmount));
+    const scenario = (label: string, change: Parameters<typeof simulateScenario>[1]) => simulateScenario({ revenue, variableCost, fixedCost }, change);
+    const scenarios = [
+      scenario('Preço +5%', { label: 'Preço +5%', priceChangePercent: 5 }),
+      scenario('Custo -5%', { label: 'Custo -5%', costChangePercent: -5 }),
+      scenario('Volume +10%', { label: 'Volume +10%', volumeChangePercent: 10 }),
+      scenario('Promoção -10% com +20% de vendas', { label: 'Promoção', discountPercent: 10, promotionLiftPercent: 20 }),
+      scenario('Contratar 1 funcionário (R$ 2.500)', { label: 'Contratação', hires: { count: 1, monthlyCostPerHire: 2_500 } }),
+    ];
+    const best = [...scenarios].sort((a, b) => b.deltaOperatingResult - a.deltaOperatingResult)[0] ?? null;
+    const data = { baseline: { revenue, variableCost, fixedCost }, scenarios, bestScenario: best?.label ?? null };
+    return result(ctx, period, {
+      tool: 'evolution.simulator', title: 'Simulador de negócios', source: 'Pedidos concluídos, custo registrado nos itens e despesas pagas do período', kind: 'ESTIMATE', data,
+      highlights: [`Base do período: receita ${brl(revenue)}, custo variável (CMV registrado) ${brl(variableCost)}, despesas pagas ${brl(fixedCost)}.`, best ? `Melhor cenário simulado: ${best.label} (${best.deltaOperatingResult >= 0 ? '+' : ''}${brl(best.deltaOperatingResult)} no resultado).` : 'Sem cenários simulados.'],
+      alerts: [], limitations: ['Cenários são estimativas lineares; promoções reais podem mudar o mix vendido.', 'As despesas pagas incluem compras que podem ser variáveis; revise a divisão antes de decidir.'],
+      llmFacts: { baseline: data.baseline, scenarios: scenarios.map(item => ({ label: item.label, operatingResult: item.operatingResult, delta: item.deltaOperatingResult })) },
+    });
+  },
+};
+
+const movementForecast: ToolDef = {
+  name: 'forecast', description: 'Previsão de movimento por dia da semana e hora, picos e sugestão de equipe (estimativa)', parts: ['orders'],
+  async run(ctx, period) {
+    const window = evolutionWindow(period, 28);
+    const orders = await prisma.order.findMany({ where: { ...tenantWhere(ctx), createdAt: { gte: window.from, lte: window.to } }, select: { createdAt: true, total: true, status: true }, take: CAP });
+    const forecast = buildMovementForecast(orders.map(order => ({ createdAt: order.createdAt, total: n(order.total), status: order.status })), { now: period.to });
+    const data = {
+      hasEnoughData: forecast.hasEnoughData, historyDays: forecast.historyDays, peakHours: forecast.peakHours,
+      nextDays: forecast.nextDays, staffSuggestions: forecast.staffSuggestions.slice(0, 14), accuracyPercent: forecast.accuracyPercent,
+    };
+    return result(ctx, period, {
+      tool: 'evolution.forecast', title: 'Previsão de movimento', source: 'Pedidos dos últimos 28 dias por dia da semana e hora', kind: 'ESTIMATE', data,
+      highlights: forecast.hasEnoughData
+        ? [`${forecast.historyDays} dias de histórico; pico médio: ${forecast.peakHours[0] ? `${EVOLUTION_PEAK(forecast.peakHours[0])}` : 'sem picos'}.`, `Acurácia retroativa: ${pct(forecast.accuracyPercent)}.`]
+        : [`Apenas ${forecast.historyDays} dia(s) de histórico; a previsão precisa de pelo menos 7 dias.`],
+      alerts: [], limitations: forecast.assumptions,
+      llmFacts: { hasEnoughData: forecast.hasEnoughData, peakHours: forecast.peakHours, nextDays: forecast.nextDays.slice(0, 3) },
+    });
+  },
+};
+
+const customer360: ToolDef = {
+  name: 'prediction', description: 'Cliente 360 preditivo: segmentos, probabilidade de retorno e ação sugerida por cliente', parts: ['customers', 'orders'],
+  async run(ctx, period) {
+    const window = evolutionWindow(period, 180);
+    const customers = await prisma.customer.findMany({
+      where: { tenantId: ctx.tenantId },
+      select: { id: true, orders: { where: { createdAt: { gte: window.from, lte: window.to }, status: OrderStatus.COMPLETED }, select: { id: true, createdAt: true, total: true, items: { select: { productId: true, quantity: true, product: { select: { name: true } } } } } } },
+      take: CAP,
+    });
+    const profiles = customers.map(customer => ({ customer: customer.id, prediction: predictCustomer(customer.orders.map(order => ({ id: order.id, createdAt: order.createdAt, total: n(order.total), items: order.items.map(item => ({ productId: item.productId, name: item.product.name, quantity: n(item.quantity) })) })), period.to) }));
+    const counted = profiles.filter(profile => profile.prediction.hasOrders);
+    const segments = { NOVO: 0, ATIVO: 0, EM_RISCO: 0, INATIVO: 0 } as Record<string, number>;
+    for (const profile of counted) segments[profile.prediction.segment] += 1;
+    const opportunities = counted.filter(profile => profile.prediction.segment === 'EM_RISCO' || profile.prediction.segment === 'INATIVO')
+      .sort((a, b) => b.prediction.lifetimeValue - a.prediction.lifetimeValue).slice(0, 10)
+      .map(profile => ({ customerId: profile.customer, segment: profile.prediction.segment, lifetimeValue: profile.prediction.lifetimeValue, returnProbability: profile.prediction.returnProbability, suggestedAction: profile.prediction.suggestedAction }));
+    const data = { customersWithOrders: counted.length, withoutOrders: profiles.length - counted.length, segments, averageReturnProbability: counted.length ? r2(counted.reduce((total, profile) => total + profile.prediction.returnProbability, 0) / counted.length) : null, opportunities };
+    return result(ctx, period, {
+      tool: 'evolution.customer360', title: 'Cliente 360 preditivo', source: 'Pedidos concluídos dos últimos 180 dias por cliente', kind: 'ESTIMATE', data,
+      highlights: [`Segmentos: ${Object.entries(segments).filter(([, count]) => count > 0).map(([segment, count]) => `${segment} ${count}`).join(', ') || 'sem histórico'}.`, `${opportunities.length} oportunidade(s) de reativação com maior valor.`],
+      alerts: [], limitations: ['Probabilidade é uma heurística transparente (recência, frequência e volume), não um modelo treinado.', 'Ações de campanha dependem do consentimento de marketing do cliente.'],
+      llmFacts: { segments: data.segments, averageReturnProbability: data.averageReturnProbability, opportunities: opportunities.slice(0, 5) },
+    });
+  },
+};
+
+const supplierScores: ToolDef = {
+  name: 'scores', description: 'Comparação objetiva de fornecedores: gasto, pontualidade, lead time e variação de preços', parts: ['purchases', 'ingredients'],
+  async run(ctx, period) {
+    const window = evolutionWindow(period, 180);
+    const purchases = await prisma.purchaseOrder.findMany({
+      where: { ...tenantWhere(ctx), createdAt: { gte: window.from, lte: window.to } },
+      select: { supplierId: true, supplier: { select: { name: true } }, status: true, total: true, dueAt: true, createdAt: true, receivedAt: true, items: { select: { ingredientId: true, ingredient: { select: { name: true } }, quantity: true, unitCost: true } } },
+      take: CAP,
+    });
+    const scores = scoreSuppliers(purchases.map(purchase => ({
+      supplierId: purchase.supplierId, supplierName: purchase.supplier.name, status: purchase.status as 'DRAFT' | 'RECEIVED' | 'CANCELLED',
+      total: n(purchase.total), dueAt: purchase.dueAt, createdAt: purchase.createdAt, receivedAt: purchase.receivedAt,
+      items: purchase.items.map(item => ({ ingredientId: item.ingredientId, ingredientName: item.ingredient.name, quantity: n(item.quantity), unitCost: n(item.unitCost) })),
+    })));
+    const data = { suppliers: scores.slice(0, 20), suppliersRanked: scores.length };
+    return result(ctx, period, {
+      tool: 'evolution.suppliers', title: 'Desempenho de fornecedores', source: 'Pedidos de compra dos últimos 180 dias (recebidos, cancelados e em aberto)', kind: 'FACT', data,
+      highlights: scores.length ? [`Melhor pontuação: ${scores[0].supplierName} (${scores[0].score ?? '—'}).`, `${scores.length} fornecedor(es) com movimento no período.`] : ['Nenhum pedido de compra no período.'],
+      alerts: [], limitations: ['Fornecedores sem data de vencimento informada não têm pontualidade calculada (nunca é presumida).'],
+      llmFacts: { suppliers: scores.slice(0, 6).map(item => ({ name: item.supplierName, score: item.score, onTimeRatePercent: item.onTimeRatePercent, priceVariationPercent: item.priceVariationPercent })) },
+    });
+  },
+};
+
+const routePlan: ToolDef = {
+  name: 'routes', description: 'Sugestão de roteiro de entregas: agrupa por zona, ordena por tempo de espera e mostra a entrega mais antiga', parts: ['delivery', 'orders'],
+  async run(ctx, period) {
+    const jobs = await prisma.deliveryJob.findMany({
+      where: { ...tenantWhere(ctx), order: { createdAt: { gte: period.from, lte: period.to } } },
+      select: { orderId: true, status: true, address: true, dispatchedAt: true, createdAt: true, order: { select: { code: true, deliveryZoneId: true, deliveryZone: { select: { name: true, estimatedMinutes: true } } } } },
+      take: CAP,
+    });
+    const plan = planDeliveryRoutes(jobs.map(job => ({
+      orderId: job.orderId, code: job.order.code, zoneId: job.order.deliveryZoneId, zoneName: job.order.deliveryZone?.name ?? null,
+      estimatedMinutes: job.order.deliveryZone?.estimatedMinutes ?? null, createdAt: job.createdAt, dispatchedAt: job.dispatchedAt, status: job.status, address: job.address,
+    })), period.to);
+    const data = { groups: plan.groups, unassignedZone: plan.unassignedZone, oldestWaitingMinutes: plan.oldestWaitingMinutes };
+    return result(ctx, period, {
+      tool: 'evolution.routes', title: 'Roteiro de entregas', source: 'Entregas em aberto agrupadas por zona de delivery', kind: 'FACT', data,
+      highlights: plan.groups.length ? [`${plan.groups.length} zona(s) com entregas em aberto; entrega mais antiga esperando ${plan.oldestWaitingMinutes} min.`, plan.unassignedZone ? `${plan.unassignedZone} entrega(s) sem zona definida.` : 'Todas as entregas têm zona definida.'] : ['Nenhuma entrega em aberto no período.'],
+      alerts: plan.oldestWaitingMinutes > 60 ? [{ severity: 'warning', message: `Entrega esperando há ${plan.oldestWaitingMinutes} minutos.` }] : [],
+      limitations: ['A ordem sugerida é por tempo de espera dentro da zona; o sistema não calcula distâncias nem otimização de rota no mapa.'],
+      llmFacts: { groups: plan.groups.map(group => ({ zone: group.zoneName, jobs: group.jobs.length, oldestWaitingMinutes: group.jobs[0]?.waitingMinutes ?? 0 })), oldestWaitingMinutes: plan.oldestWaitingMinutes },
+    });
+  },
+};
+
+const EVOLUTION_PEAK = (peak: { weekday: number; hour: number; averageOrders: number }) => `${EVOLUTION_WEEKDAYS[peak.weekday]} às ${peak.hour}h (${peak.averageOrders} pedidos em média)`;
+
+export const TOOLS = { financeOverview, salesSummary, stockCoverage, purchasingNeeds, wasteSummary, profitMargins, customersRfm, deliveryPerformance, productionFlow, managementUnits, businessSimulator, movementForecast, customer360, supplierScores, routePlan };
 export type { ToolResult };

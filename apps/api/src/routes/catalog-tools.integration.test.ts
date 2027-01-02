@@ -157,6 +157,22 @@ test('catalog tools: bulk price adjustment, scale lookup/export and category sch
     assert.match(file.headers.get('content-disposition') ?? '', /attachment; filename="URF32\.TXT"/);
     assert.match(file.headers.get('content-type') ?? '', /text\/plain/);
     assert.equal(file.text, '000123;0;Queijo prato;40.00;30\r\n');
+
+    const simulated = await call('POST', '/scale/simulate', A.waiter, { barcode, prefix: config.prefix, codeLength: config.codeLength, barcodeLength: config.barcodeLength, saleType: 'WEIGHT' });
+    assert.equal(simulated.status, 200);
+    assert.equal(simulated.body.valid, true);
+    assert.equal(simulated.body.parsed.scaleCode, 123);
+    assert.equal(simulated.body.parsed.weightKg, '1.250');
+    const generated = await call('POST', '/scale/simulate', A.waiter, { scaleCode: 123, value: 500, prefix: config.prefix, codeLength: config.codeLength, barcodeLength: config.barcodeLength, saleType: 'WEIGHT' });
+    assert.equal(generated.status, 200);
+    assert.equal(generated.body.valid, true);
+    assert.equal(generated.body.parsed.weightKg, '0.500');
+    assert.equal(generated.body.barcode, buildScaleBarcode({ ...config, saleType: 'WEIGHT' }, 123, 500));
+    const badCheck = `${barcode.slice(0, -1)}${(Number(barcode.at(-1)) + 1) % 10}`;
+    const invalid = await call('POST', '/scale/simulate', A.waiter, { barcode: badCheck, prefix: config.prefix, codeLength: config.codeLength, barcodeLength: config.barcodeLength, saleType: 'WEIGHT' });
+    assert.equal(invalid.status, 200);
+    assert.equal(invalid.body.valid, false);
+    assert.equal((await call('POST', '/scale/simulate', A.waiter, {})).status, 400);
   });
 
   await t.test('category windows hide categories on the public menu and promotions show the promo price', async () => {
@@ -206,5 +222,42 @@ test('catalog tools: bulk price adjustment, scale lookup/export and category sch
     assert.equal((await call('GET', '/promotions?status=expiradas', A.admin)).body.total, 1);
     assert.equal((await call('DELETE', `/promotions/${promo.body.id}`, A.admin)).status, 204);
     assert.equal((await call('GET', '/promotions', B.admin)).body.total, 0);
+  });
+
+  await t.test('quality intelligence: checklists, weighted runs, occurrences and tenant isolation', async () => {
+    const checklistBody = { title: 'Abertura da cozinha', frequency: 'DAILY', items: [{ label: 'Limpar bancada', weight: 1 }, { label: 'Conferir validade', weight: 3 }] };
+    assert.equal((await call('POST', '/quality/checklists', A.waiter, checklistBody)).status, 403);
+    assert.equal((await call('POST', '/quality/checklists', A.admin, { title: 'x', items: [] })).status, 400);
+    const checklist = await call('POST', '/quality/checklists', A.admin, checklistBody);
+    assert.equal(checklist.status, 201);
+    assert.equal((await call('GET', '/quality/checklists', A.admin)).body.total, 1);
+    assert.equal((await call('GET', '/quality/checklists', B.admin)).body.total, 0, 'checklist is tenant scoped');
+    assert.equal((await call('POST', `/quality/checklists/${checklist.body.id}/runs`, B.admin, {})).status, 404);
+
+    const run = await call('POST', `/quality/checklists/${checklist.body.id}/runs`, A.admin, {});
+    assert.equal(run.status, 201);
+    assert.equal(run.body.status, 'PENDING');
+    assert.ok(Date.parse(run.body.scheduledFor) > Date.now(), 'daily run is scheduled for the next day');
+    const completed = await call('POST', `/quality/runs/${run.body.id}/complete`, A.admin, { answers: [{ label: 'Limpar bancada', ok: true }, { label: 'Conferir validade', ok: false, note: 'Produto vencido' }] });
+    assert.equal(completed.status, 200);
+    assert.equal(completed.body.status, 'COMPLETED');
+    assert.equal(completed.body.score, 25, 'only the weight-1 item passed out of total weight 4');
+    assert.equal((await call('POST', `/quality/runs/${run.body.id}/complete`, A.admin, { answers: [{ label: 'Limpar bancada', ok: true }] })).status, 409);
+
+    const occurrences = await prisma.qualityOccurrence.findMany({ where: { tenantId: A.tenant.id, runId: run.body.id } });
+    assert.equal(occurrences.length, 1);
+    assert.match(occurrences[0].title, /Conferir validade/);
+    const resolved = await call('POST', `/quality/occurrences/${occurrences[0].id}/resolve`, A.admin);
+    assert.equal(resolved.status, 200);
+    assert.equal(resolved.body.status, 'RESOLVED');
+    assert.equal((await call('POST', `/quality/occurrences/${occurrences[0].id}/resolve`, A.admin)).status, 409);
+    assert.equal((await call('POST', `/quality/occurrences/${occurrences[0].id}/resolve`, B.admin)).status, 404);
+
+    const overview = await call('GET', '/quality/runs?days=30', A.admin);
+    assert.equal(overview.status, 200);
+    assert.equal(overview.body.runs.length, 1);
+    assert.equal(overview.body.occurrences.length, 1);
+    assert.ok(overview.body.indicators);
+    assert.equal((await call('GET', '/quality/runs?days=30', B.admin)).body.runs.length, 0);
   });
 });

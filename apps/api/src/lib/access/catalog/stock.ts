@@ -33,7 +33,7 @@ export const stock = mod('stock', 'Produtos e estoque', '📦', [
       edit: { legacy: MGMT, routes: ['POST /product-tools/bulk-adjust/apply', 'PATCH /products/prices/bulk'], label: 'Aplicar reajuste de preços' },
     }),
     feat('scale', 'Balança (arquivo e consulta)', { screens: ['/scale-file'] }, {
-      view: [MGMT], query: [ALL, 'GET /scale/lookup', 'GET /scale/products'], export: [MGMT, 'GET /scale/export'],
+      view: [MGMT], query: [ALL, 'GET /scale/lookup', 'GET /scale/products', 'POST /scale/simulate'], export: [MGMT, 'GET /scale/export'],
     }),
   ]),
   menu('stock.inventory', 'Estoque e ingredientes', [
@@ -72,7 +72,7 @@ export const stock = mod('stock', 'Produtos e estoque', '📦', [
       view: [FIN], query: [FIN, 'GET /purchasing/suppliers'], register: [MGMT, 'POST /purchasing/suppliers'], edit: [MGMT, 'PATCH /purchasing/suppliers/:id'],
     }),
     feat('purchasing.orders', 'Pedidos de compra', { requires: ['purchasing.suppliers:query', 'inventory:query'] }, {
-      query: [FIN, 'GET /purchasing/orders', 'GET /purchasing/orders/:id/conference'],
+      query: [FIN, 'GET /purchasing/orders', 'GET /purchasing/orders/:id/conference', 'GET /purchasing/supplier-scores'],
       create: [MGMT, 'POST /purchasing/orders'],
       cancel: [MGMT, 'POST /purchasing/orders/:id/cancel'],
       finalize: { legacy: MGMT, routes: ['POST /purchasing/orders/:id/receive'], label: 'Receber mercadoria da compra' },

@@ -82,6 +82,7 @@
    "tabs": [
     "🧭 Visão geral",
     "🧠 Assistente central",
+    "🛟 Suporte e coordenação",
     "🎓 Modo Professor",
     "🩺 Diagnóstico integrado",
     "📊 Consumo e controles",
@@ -115,15 +116,24 @@
     {
      "label": "Pedir explicação à IA do RM",
      "hint": "Usa o modelo hospedado pelo RM, com números agregados."
+    },
+    {
+     "label": "Descreva sua dúvida ou problema"
+    },
+    {
+     "label": "Falar com o suporte"
     }
    ],
    "buttons": [
     "Tentar novamente",
+    "🔊 Ouvir resposta",
     "Excluir",
     "Estimar consumo",
     "Explicando…",
     "Perguntar",
-    "Consultando…"
+    "Consultando…",
+    "Analisando…",
+    "Enviar ao suporte"
    ]
   },
   {
@@ -2028,6 +2038,7 @@
     "Segmentos",
     "Fidelidade",
     "Campanhas",
+    "Cliente 360 preditivo",
     "Coroa atual (RM)",
     "Chapéu de chef (antigo)",
     "Robô RM",
@@ -4856,6 +4867,7 @@
     "📊 Painel de rentabilidade",
     "⚙️ Padrões da empresa",
     "🧮 Alteração em massa",
+    "🔮 Simulador de negócios",
     "Coroa atual (RM)",
     "Chapéu de chef (antigo)",
     "Robô RM",
@@ -5551,6 +5563,39 @@
    ]
   },
   {
+   "href": "/quality",
+   "menu": [
+    {
+     "label": "Qualidade inteligente",
+     "group": "Operação",
+     "href": "/quality"
+    }
+   ],
+   "module": "kds",
+   "title": "Qualidade inteligente",
+   "subtitle": null,
+   "tabs": [],
+   "fields": [
+    {
+     "label": "Título"
+    },
+    {
+     "label": "Frequência"
+    },
+    {
+     "label": "Itens (um por linha)"
+    }
+   ],
+   "buttons": [
+    "Criar checklist",
+    "Gerar execução",
+    "Responder",
+    "Marcar resolvida",
+    "Cancelar",
+    "Concluir"
+   ]
+  },
+  {
    "href": "/received-invoices",
    "menu": [
     {
@@ -5931,11 +5976,39 @@
      "label": "Marca da balança"
     },
     {
+     "label": "Prefixo"
+    },
+    {
+     "label": "Dígitos do código"
+    },
+    {
+     "label": "Total de dígitos"
+    },
+    {
+     "label": "Tipo de etiqueta"
+    },
+    {
+     "label": "Código de barras"
+    },
+    {
+     "label": "Código do produto (para gerar)"
+    },
+    {
+     "label": "WEIGHT"
+    },
+    {
+     "label": "Peso em gramas (para gerar)"
+    },
+    {
+     "label": "Preço em centavos (para gerar)"
+    },
+    {
      "label": "Mascote RM Restaurant"
     }
    ],
    "buttons": [
-    "Tentar novamente"
+    "Tentar novamente",
+    "Gerar e analisar"
    ]
   },
   {

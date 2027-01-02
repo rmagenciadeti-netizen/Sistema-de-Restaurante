@@ -4,7 +4,7 @@ import { prisma } from '../lib/prisma';
 import { requireAuth, requireTenant } from '../middleware/auth';
 import { requireRoles, ALL_TENANT_ROLES, MANAGEMENT_ROLES } from '../lib/permissions';
 import { loadSettings } from '../lib/settings';
-import { SCALE_BRANDS, buildScaleFile, parseScaleBarcode } from '../lib/scale';
+import { SCALE_BRANDS, buildScaleBarcode, buildScaleFile, parseScaleBarcode } from '../lib/scale';
 
 export const scaleRoutes = Router();
 scaleRoutes.use(requireAuth, requireTenant);
@@ -26,6 +26,44 @@ scaleRoutes.get('/lookup', requireRoles(...ALL_TENANT_ROLES), async (req, res, n
       product: { id: product.id, name: product.name, price: product.price.toFixed(2), scaleCode: product.scaleCode, soldByWeight: product.soldByWeight },
       kind: parsed.kind,
       ...(parsed.kind === 'WEIGHT' ? { weightKg: parsed.weightKg!.toFixed(3) } : { total: parsed.total!.toFixed(2) }),
+    });
+  } catch (error) { return next(error); }
+});
+
+const simulateSchema = z.object({
+  barcode: z.string().trim().min(1).max(32).optional(),
+  scaleCode: z.number().int().min(0).max(9_999_999).optional(),
+  value: z.number().int().min(0).max(99_999_999).optional(),
+  prefix: z.string().regex(/^\d{1,2}$/).optional(),
+  codeLength: z.number().int().min(3).max(7).optional(),
+  barcodeLength: z.number().int().min(12).max(14).optional(),
+  saleType: z.enum(['WEIGHT', 'PRICE']).optional(),
+}).refine(body => body.barcode !== undefined || (body.scaleCode !== undefined && body.value !== undefined), { message: 'Informe o código de barras ou o código do produto e o valor.' });
+
+scaleRoutes.post('/simulate', requireRoles(...ALL_TENANT_ROLES), async (req, res, next) => {
+  const body = simulateSchema.safeParse(req.body);
+  if (!body.success) return res.status(400).json({ message: body.error.issues[0]?.message ?? 'Dados inválidos para simular a etiqueta.' });
+  try {
+    const saved = (await loadSettings(prisma, req.auth!.tenantId!)).scale;
+    const config = {
+      prefix: body.data.prefix ?? saved.prefix,
+      codeLength: body.data.codeLength ?? saved.codeLength,
+      barcodeLength: body.data.barcodeLength ?? saved.barcodeLength,
+      saleType: body.data.saleType ?? saved.saleType,
+    };
+    if (config.barcodeLength <= config.prefix.length + config.codeLength + 1) {
+      return res.status(400).json({ message: 'A configuração não comporta código do produto, valor e dígito verificador.' });
+    }
+    const barcode = body.data.barcode ?? buildScaleBarcode(config, body.data.scaleCode!, body.data.value!);
+    const parsed = parseScaleBarcode(barcode, config);
+    return res.json({
+      barcode, config, valid: Boolean(parsed),
+      ...(parsed ? {
+        parsed: {
+          scaleCode: parsed.scaleCode, kind: parsed.kind,
+          ...(parsed.kind === 'WEIGHT' ? { weightKg: parsed.weightKg!.toFixed(3) } : { total: parsed.total!.toFixed(2) }),
+        },
+      } : { message: 'O código não corresponde à configuração informada ou o dígito verificador está incorreto.' }),
     });
   } catch (error) { return next(error); }
 });

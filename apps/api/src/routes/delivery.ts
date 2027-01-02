@@ -8,6 +8,7 @@ import { allowRead, DELIVERY_ROLES, MANAGEMENT_ROLES, requireRoles } from '../li
 import { moneySchema } from '../lib/money';
 import { enqueueOrderNotice } from '../lib/whatsapp-order-notice';
 import { notifyMarketplaceStatus } from '../lib/marketplace-rm-connect';
+import { planDeliveryRoutes } from '../lib/evolution';
 
 
 export const deliveryRoutes = Router();
@@ -145,5 +146,23 @@ deliveryRoutes.post('/orders/:orderId/dispatch', async (req, res, next) => {
       notifyCourierDispatch(order, courier.courierPhone, address).catch(() => undefined);
     } else if (current.courierPhone !== courier.courierPhone) await notifyCourierDispatch(order, courier.courierPhone, address);
     return res.status(current ? 200 : 201).json(job);
+  } catch (error) { return next(error); }
+});
+
+// EVOLUTION 2027 — Roteiro sugerido de entregas: agrupa entregas em aberto por zona e ordena por tempo
+// de espera. Não calcula distância nem altera jobs; é um auxílio operacional de leitura.
+deliveryRoutes.get('/routes', async (req, res, next) => {
+  try {
+    const tenantId = req.auth!.tenantId!;
+    const jobs = await prisma.deliveryJob.findMany({
+      where: { tenantId, ...(req.auth!.unitId ? { unitId: req.auth!.unitId } : {}), status: { in: ['PENDING', 'ASSIGNED', 'PICKED_UP'] as DeliveryStatus[] } },
+      select: { orderId: true, order: { select: { code: true, deliveryZoneId: true, deliveryZone: { select: { name: true, estimatedMinutes: true } } } }, status: true, address: true, createdAt: true, dispatchedAt: true },
+      take: 500,
+    });
+    const plan = planDeliveryRoutes(jobs.map(job => ({
+      orderId: job.orderId, code: job.order.code, zoneId: job.order.deliveryZoneId, zoneName: job.order.deliveryZone?.name ?? null,
+      estimatedMinutes: job.order.deliveryZone?.estimatedMinutes ?? null, createdAt: job.createdAt, dispatchedAt: job.dispatchedAt, status: job.status, address: job.address,
+    })));
+    return res.json({ ...plan, generatedAt: new Date().toISOString() });
   } catch (error) { return next(error); }
 });

@@ -61,6 +61,18 @@ test('scale barcodes round-trip weight and price and reject bad check digits', (
   assert.equal(parseScaleBarcode(buildScaleBarcode(price, 7, 1990), price)?.total?.toString(), '19.9');
 });
 
+test('scale barcode parser rejects mismatched length, prefix and configuration overflow', () => {
+  const weight = { prefix: '2', codeLength: 6, barcodeLength: 13, saleType: 'WEIGHT' as const };
+  const code = buildScaleBarcode(weight, 123, 1250);
+  assert.equal(parseScaleBarcode(code.slice(1), weight), null);
+  assert.equal(parseScaleBarcode(`3${code.slice(1)}`, { ...weight, prefix: '2' }), null);
+  assert.equal(parseScaleBarcode(code, { ...weight, barcodeLength: 12 }), null);
+  assert.equal(parseScaleBarcode('2abc', weight), null);
+  assert.equal(parseScaleBarcode('', weight), null);
+  const spacious = { prefix: '2', codeLength: 3, barcodeLength: 10, saleType: 'WEIGHT' as const };
+  assert.equal(parseScaleBarcode(buildScaleBarcode(spacious, 7, 500), spacious)?.weightKg?.toString(), '0.5');
+});
+
 test('scale files list every product and strip accents', () => {
   const { fileName, content } = buildScaleFile('TOLEDO', [{ scaleCode: 5, name: 'Pão de açúcar', price: dec('12.5'), sellByWeight: true, shelfLifeDays: 3, department: 2, notes: null }]);
   assert.equal(fileName, 'ITENSMGV.TXT');

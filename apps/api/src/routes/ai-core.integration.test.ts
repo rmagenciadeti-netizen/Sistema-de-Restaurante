@@ -169,6 +169,22 @@ test('RM AI Core: master console, connections, provisioning, teacher mode, versi
     assert.equal(reactivated.status, 200);
   });
 
+  await t.test('support and coordination agent answers, records the run and respects pause', async () => {
+    const support = await call('POST', '/ai/support/ask', adminToken, { question: 'Como funciona o RM Vendedor IA no WhatsApp?', useModel: false });
+    assert.equal(support.status, 200);
+    assert.match(support.body.answer, /Vendedor/i);
+    assert.equal(support.body.source, 'knowledge');
+    const run = await prisma.aiCoreAgentRun.findUniqueOrThrow({ where: { id: support.body.runId } });
+    assert.equal(run.agentKey, 'suporte');
+    assert.equal(run.operation, 'support_ask');
+    const agent = await prisma.aiCoreAgent.findUniqueOrThrow({ where: { tenantId_key: { tenantId: tenant.id, key: 'suporte' } } });
+    assert.equal((await call('PATCH', `/platform/ai-core/agents/${agent.id}`, masterToken, { status: 'PAUSED' })).status, 200);
+    const blocked = await call('POST', '/ai/support/ask', adminToken, { question: 'Como funciona o PDV?', useModel: false });
+    assert.equal(blocked.status, 409);
+    assert.equal(blocked.body.code, 'AGENT_UNAVAILABLE');
+    assert.equal((await call('PATCH', `/platform/ai-core/agents/${agent.id}`, masterToken, { status: 'PROVISIONED' })).status, 200);
+  });
+
   await t.test('agent versions: candidate, homologate, publish, rollback and tool whitelist', async () => {
     const invalidTool = await call('POST', `/platform/ai-core/agents/${professorId}/versions`, masterToken, { summary: 'Ferramenta inválida', tools: ['tool.invalid'] });
     assert.equal(invalidTool.status, 400);

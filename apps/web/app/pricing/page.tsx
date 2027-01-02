@@ -4,10 +4,11 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from '../../components/nav-link';
 import { api, errorMessage, formatMoney, ListResponse, ProductCategory } from '../../lib/api';
 import { AppShell, buttonClass, Check, Field, Notice, panelClass, Select, secondaryButtonClass } from '../../components/app-shell';
+import { BusinessSimulator } from '../../components/profit/business-simulator';
 import { Badge, DataTable, EmptyState, PageHeader, StatCard, Tabs } from '../../components/ui';
 import { STATUS_LABEL, type BulkPreview, type PanelResponse, type PanelRow, type PricingDefaults } from '../../lib/types-pricing';
 
-const tabs = [{ key: 'panel', label: '📊 Painel de rentabilidade' }, { key: 'defaults', label: '⚙️ Padrões da empresa' }, { key: 'bulk', label: '🧮 Alteração em massa' }] as const;
+const tabs = [{ key: 'panel', label: '📊 Painel de rentabilidade' }, { key: 'defaults', label: '⚙️ Padrões da empresa' }, { key: 'bulk', label: '🧮 Alteração em massa' }, { key: 'simulator', label: '🔮 Simulador de negócios' }] as const;
 type Tab = (typeof tabs)[number]['key'];
 const pct = (value: number | null) => (value === null ? '—' : `${value.toFixed(2).replace('.', ',')}%`);
 
@@ -121,5 +122,6 @@ export default function PricingPage() {
         {preview.skipped.length > 0 && <details className="text-xs text-slate-600"><summary className="cursor-pointer">Ignorados ({preview.skipped.length})</summary><ul className="mt-1 list-disc pl-5">{preview.skipped.slice(0, 100).map(item => <li key={item.id}>{item.name}: {item.reason}</li>)}</ul></details>}
       </div>}
     </section>}
+    {tab === 'simulator' && <BusinessSimulator />}
   </AppShell>;
 }

@@ -6,13 +6,13 @@ import { api, errorMessage, formatDateTime, ListResponse, Unit } from '../../lib
 import { useCan } from '../../lib/use-access';
 import { AppShell, buttonClass, Notice, panelClass, secondaryButtonClass } from '../../components/app-shell';
 import { Badge, EmptyState, PageHeader, PanelSkeleton, Tabs } from '../../components/ui';
-import { AskBox, monthAgo, PeriodBar, periodQuery, today } from '../../components/ai/ai-common';
+import { AskBox, ListenButton, monthAgo, PeriodBar, periodQuery, SupportBox, today, VoiceButton } from '../../components/ai/ai-common';
 
 import { SEVERITY_TONE, type AiAsk, type AiDomainList } from '../../lib/types-ai';
 import dynamic from 'next/dynamic';
 const UsagePanel = dynamic(() => import('../../components/ai/usage-panel').then(module => module.UsagePanel), { loading: () => <PanelSkeleton lines={5} /> });
 
-const tabs = [{ key: 'overview', label: '🧭 Visão geral' }, { key: 'assistant', label: '🧠 Assistente central' }, { key: 'teacher', label: '🎓 Modo Professor' }, { key: 'diagnosis', label: '🩺 Diagnóstico integrado' }, { key: 'usage', label: '📊 Consumo e controles' }] as const;
+const tabs = [{ key: 'overview', label: '🧭 Visão geral' }, { key: 'assistant', label: '🧠 Assistente central' }, { key: 'support', label: '🛟 Suporte e coordenação' }, { key: 'teacher', label: '🎓 Modo Professor' }, { key: 'diagnosis', label: '🩺 Diagnóstico integrado' }, { key: 'usage', label: '📊 Consumo e controles' }] as const;
 type Tab = (typeof tabs)[number]['key'];
 
 export default function IntelligenceCenterPage() {
@@ -55,17 +55,22 @@ export default function IntelligenceCenterPage() {
       <AskBox from={from} to={to} unit={unit} placeholder="Ex.: Qual o faturamento por canal? Quais insumos estão em risco?" />
       <section className={panelClass}><h3 className="mb-2 font-semibold">Seu histórico</h3>{history.length === 0 ? <p className="text-sm text-slate-500">Nenhuma conversa ainda.</p> : <ul className="space-y-1 text-sm">{history.map(item => <li key={item.id} className="flex items-center justify-between gap-2 border-b border-slate-100 py-1"><span className="truncate">{item.title}</span><span className="flex shrink-0 items-center gap-2 text-xs text-slate-500">{formatDateTime(item.updatedAt)}<button className={secondaryButtonClass} onClick={async () => { await api(`/ai/conversations/${item.id}`, { method: 'DELETE' }); setHistory(history.filter(row => row.id !== item.id)); }}>Excluir</button></span></li>)}</ul>}<p className="mt-2 text-xs text-slate-500">O histórico é privado (por empresa e usuário) e removido automaticamente após o período de retenção.</p></section>
     </>}
+    {tab === 'support' && <SupportBox />}
     {tab === 'teacher' && <>
       <section className={panelClass}>
         <h3 className="mb-2 font-semibold">🎓 Modo Professor RM</h3>
         <p className="mb-3 text-sm text-slate-600">Aprenda a usar o RM Restaurant passo a passo: pergunte sobre um módulo, um processo ou uma boa prática e receba explicação, exemplo e resumo.</p>
-        <form onSubmit={askTeacher} className="flex flex-wrap gap-2">
+        <form onSubmit={askTeacher} className="flex flex-wrap items-center gap-2">
           <input className="min-w-[240px] flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm" placeholder="Ex.: Como funciona o RM Vendedor IA no WhatsApp?" required value={teacherQuestion} onChange={event => setTeacherQuestion(event.target.value)} />
           <button className={buttonClass} disabled={teacherBusy}>{teacherBusy ? 'Explicando…' : 'Perguntar'}</button>
+          <VoiceButton onText={text => setTeacherQuestion(current => `${current}${current ? ' ' : ''}${text}`.trim().slice(0, 1_000))} disabled={teacherBusy} />
         </form>
         {teacherAnswer && <div className="mt-4 space-y-3">
           <div className="whitespace-pre-line rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-800">{teacherAnswer.answer}</div>
-          {teacherAnswer.references.length > 0 && <p className="text-xs text-slate-500">Fontes da base do RM: {teacherAnswer.references.map(ref => ref.title).join(' · ')}</p>}
+          <div className="flex flex-wrap items-center gap-3">
+            <ListenButton text={teacherAnswer.answer} />
+            {teacherAnswer.references.length > 0 && <p className="text-xs text-slate-500">Fontes da base do RM: {teacherAnswer.references.map(ref => ref.title).join(' · ')}</p>}
+          </div>
         </div>}
       </section>
     </>}

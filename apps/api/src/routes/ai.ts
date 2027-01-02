@@ -76,6 +76,17 @@ aiRoutes.post('/teacher/ask', guard(async (req, res) => {
   return res.json({ answer: result.answer, summary: result.summary, references: result.references, source: result.source, runId: result.runId });
 }));
 
+// Agente de suporte e coordenação: orienta, diagnostica com a base do RM e encaminha aos especialistas,
+// sem executar ações críticas. Segue as mesmas permissões da central e registra cada execução.
+aiRoutes.post('/support/ask', guard(async (req, res) => {
+  const body = z.object({ question: z.string().trim().min(3).max(1_000), useModel: z.boolean().default(true) }).safeParse(req.body);
+  if (!body.success) return res.status(400).json({ message: 'Escreva uma pergunta de 3 a 1000 caracteres.' });
+  const ctx = await contextOf(req);
+  const result = await askAgent({ tenantId: ctx.tenantId, userId: ctx.userId, unitId: ctx.unitId, agentKey: 'suporte', operation: 'support_ask', question: body.data.question, useModel: body.data.useModel });
+  if (!result.ok) return res.status(result.code === 'AGENT_NOT_AVAILABLE' ? 404 : 409).json({ message: result.reason ?? 'Suporte e coordenação indisponível.', code: result.code });
+  return res.json({ answer: result.answer, summary: result.summary, references: result.references, source: result.source, runId: result.runId });
+}));
+
 aiRoutes.post('/ask', guard(async (req, res) => {
   const body = z.object({ question: z.string().trim().min(3).max(300), conversationId: z.string().uuid().optional(), useAi: z.boolean().default(false), from: z.string().optional(), to: z.string().optional(), unitId: z.string().uuid().optional(), domain: z.enum(['finance', 'stock', 'profit', 'sales', 'purchasing', 'customers', 'delivery', 'production', 'waste', 'management']).optional() }).safeParse(req.body);
   if (!body.success) return res.status(400).json({ message: 'Escreva uma pergunta de 3 a 300 caracteres.' });

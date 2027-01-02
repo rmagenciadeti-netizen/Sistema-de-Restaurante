@@ -6,6 +6,7 @@ import { AppShell } from '../../components/app-shell';
 import { rmGhostButton, rmPanel, rmPanelInset, rmPrimaryButton } from '../../components/rm-central';
 import { RmEmptyState, RmInlineError, RmKpiCard, RmSectionCard, RmSkeleton } from '../../components/rm-ui';
 import { CampaignsPanel, LoyaltyPanel } from '../../components/crm/loyalty-panels';
+import { CustomerPredictionPanel } from '../../components/crm/prediction-panel';
 import { exportCsv } from '../../components/commercial/common';
 
 type Segment = 'VIP' | 'RECURRING' | 'NEW' | 'AT_RISK' | 'INACTIVE';
@@ -14,10 +15,10 @@ type Response = { items: Row[]; counts: Partial<Record<Segment, number>>; rules:
 const labels: Record<Segment, string> = { VIP: 'VIP', RECURRING: 'Recorrentes', NEW: 'Novos', AT_RISK: 'Em risco', INACTIVE: 'Inativos' };
 const segmentTone: Record<Segment, string> = { VIP: 'border-amber-400/50 bg-amber-400/15 text-amber-200', RECURRING: 'border-emerald-400/40 bg-emerald-500/10 text-emerald-300', NEW: 'border-sky-400/40 bg-sky-500/10 text-sky-300', AT_RISK: 'border-rose-400/40 bg-rose-500/10 text-rose-300', INACTIVE: 'border-amber-100/20 bg-black/40 text-amber-100/60' };
 const whatsapp = (phone: string) => `https://wa.me/${phone.replace(/\D/g, '').replace(/^(?!55)/, '55')}`;
-const tabs: { key: 'segments' | 'loyalty' | 'campaigns'; label: string }[] = [{ key: 'segments', label: 'Segmentos' }, { key: 'loyalty', label: 'Fidelidade' }, { key: 'campaigns', label: 'Campanhas' }];
+const tabs: { key: 'segments' | 'loyalty' | 'campaigns' | 'prediction'; label: string }[] = [{ key: 'segments', label: 'Segmentos' }, { key: 'loyalty', label: 'Fidelidade' }, { key: 'campaigns', label: 'Campanhas' }, { key: 'prediction', label: 'Cliente 360 preditivo' }];
 
 export default function CrmPage() {
-  const [tab, setTab] = useState<'segments' | 'loyalty' | 'campaigns'>('segments');
+  const [tab, setTab] = useState<'segments' | 'loyalty' | 'campaigns' | 'prediction'>('segments');
   const [data, setData] = useState<Response | null>(null);
   const [segment, setSegment] = useState<Segment | ''>('');
   const [query, setQuery] = useState('');
@@ -64,6 +65,7 @@ export default function CrmPage() {
 
       {tab === 'loyalty' && <div className="rounded-2xl bg-white p-4 text-slate-900"><LoyaltyPanel /></div>}
       {tab === 'campaigns' && <div className="rounded-2xl bg-white p-4 text-slate-900"><CampaignsPanel /></div>}
+      {tab === 'prediction' && <CustomerPredictionPanel />}
       {tab === 'segments' && <>
         {data?.truncated && <div className="mb-4 rounded-xl border border-amber-400/30 bg-amber-400/5 px-4 py-3 text-xs text-amber-100/75">Há mais de 5.000 clientes; apenas parte foi analisada.</div>}
         {loading && !data && <div className={rmPanel}><RmSkeleton rows={6} /></div>}

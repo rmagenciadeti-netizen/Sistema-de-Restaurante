@@ -7,6 +7,7 @@ import { loadSettings, type TenantSettingsData } from '../lib/settings';
 import { requireAuth, requireTenant } from '../middleware/auth';
 import { tenantScope } from '../lib/report-helpers';
 import { computeProfit, groupItems, suggestPrice, type ProfitItem } from '../lib/profit';
+import { simulateScenario } from '../lib/evolution';
 
 export const profitRoutes = Router();
 profitRoutes.use(requireAuth, requireTenant, requireRoles(...FINANCE_ROLES));
@@ -158,5 +159,44 @@ profitRoutes.get('/waste', async (req, res, next) => {
     const rows = moves.map(move => ({ id: move.id, createdAt: move.createdAt, ingredient: move.ingredient.name, unit: move.ingredient.unitOfMeasure, quantity: Math.abs(n(move.quantity)), category: WASTE_CATEGORY[move.reason ?? 'OTHER'], reason: move.note ?? 'Sem justificativa', responsible: users.find(user => user.id === move.actorUserId)?.name ?? '—', cost: r2(Math.abs(n(move.quantity)) * (n(move.unitCost) || n(move.ingredient.averageCost))) }));
     const group = (key: 'ingredient' | 'responsible' | 'reason' | 'category') => [...rows.reduce((map, row) => map.set(row[key], (map.get(row[key]) ?? 0) + row.cost), new Map<string, number>()).entries()].map(([name, cost]) => ({ name, cost: r2(cost) })).sort((a, b) => b.cost - a.cost);
     return res.json({ items: rows, total: r2(rows.reduce((sum, row) => sum + row.cost, 0)), byIngredient: group('ingredient'), byResponsible: group('responsible'), byReason: group('reason'), byCategory: group('category'), unvalued: rows.filter(row => row.cost === 0).length });
+  } catch (error) { return next(error); }
+});
+
+// EVOLUTION 2027 — Simulador de negócios: compara cenários (preço, custo, volume, promoção, contratação)
+// sobre a base real do período. Apenas leitura; nenhum cenário altera dados oficiais.
+profitRoutes.get('/business-simulator', async (req, res, next) => {
+  try {
+    const range = period(req.query);
+    if (!range) return res.status(400).json({ message: 'Invalid date range' });
+    const scope = tenantScope(req);
+    const completed = { ...scope, status: OrderStatus.COMPLETED, createdAt: { gte: range.from, lte: range.to } };
+    const [orders, items, expenses] = await Promise.all([
+      prisma.order.aggregate({ where: completed, _sum: { total: true, discount: true } }),
+      prisma.orderItem.findMany({ where: { order: completed }, select: { quantity: true, weightKg: true, unitCost: true, product: { select: { cost: true, isCombo: true } } }, take: ITEM_CAP }),
+      prisma.financialEntry.aggregate({ where: { ...scope, type: FinancialEntryType.EXPENSE, status: FinancialEntryStatus.PAID, settledAt: { gte: range.from, lte: range.to } }, _sum: { paidAmount: true } }),
+    ]);
+    const revenue = r2(n(orders._sum.total));
+    const variableCost = r2(items.reduce((sum, item) => {
+      const unitCost = item.product.isCombo ? 0 : item.unitCost !== null ? n(item.unitCost) : n(item.product.cost);
+      return sum + unitCost * (item.weightKg ? n(item.weightKg) * n(item.quantity) : n(item.quantity));
+    }, 0));
+    const fixedCost = r2(n(expenses._sum.paidAmount));
+    const scenario = (label: string, change: Parameters<typeof simulateScenario>[1]) => simulateScenario({ revenue, variableCost, fixedCost }, change);
+    const scenarios = [
+      scenario('Preço +5%', { label: 'Preço +5%', priceChangePercent: 5 }),
+      scenario('Preço -5% com +15% de vendas', { label: 'Preço -5% / Volume +15%', priceChangePercent: -5, volumeChangePercent: 15 }),
+      scenario('Custo -5%', { label: 'Custo -5%', costChangePercent: -5 }),
+      scenario('Volume +10%', { label: 'Volume +10%', volumeChangePercent: 10 }),
+      scenario('Promoção: desconto de 10% e +20% de vendas', { label: 'Promoção', discountPercent: 10, promotionLiftPercent: 20 }),
+      scenario('Contratar 1 funcionário (R$ 2.500/mês)', { label: 'Contratação', hires: { count: 1, monthlyCostPerHire: 2_500 } }),
+    ];
+    const ranked = [...scenarios].sort((a, b) => b.deltaOperatingResult - a.deltaOperatingResult);
+    return res.json({
+      period: range,
+      baseline: { revenue, variableCost, fixedCost, operatingResult: r2(revenue - variableCost - fixedCost) },
+      scenarios,
+      bestScenario: ranked[0]?.label ?? null,
+      warning: variableCost === 0 ? 'Nenhum custo de produtos/ingredientes registrado no período: o custo variável estimado é zero.' : null,
+    });
   } catch (error) { return next(error); }
 });

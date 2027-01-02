@@ -8,6 +8,7 @@ import { normalizePhone } from '../lib/order-engine';
 import { averageSpent, classifyCustomer, SEGMENT_RULES, type CustomerStats } from '../lib/crm';
 import { loadSettings } from '../lib/settings';
 import { adjustPoints, daysSince, expireIfIdle, isBirthdayMonth, LoyaltyError, redeemPoints, redeemValue } from '../lib/loyalty';
+import { predictCustomer } from '../lib/evolution';
 
 export const customerRoutes = Router();
 customerRoutes.use(requireAuth, requireTenant, allowRead(SALES_ROLES, SALES_ROLES));
@@ -164,5 +165,34 @@ customerRoutes.post('/:id/anonymize', requireRoles(...MANAGEMENT_ROLES), async (
       prisma.auditLog.create({ data: { tenantId, actorUserId: req.auth!.userId, action: 'CUSTOMER_ANONYMIZED', entityType: 'Customer', entityId: current.id } }),
     ]);
     return res.status(204).end();
+  } catch (error) { return next(error); }
+});
+
+// EVOLUTION 2027 — Cliente 360 preditivo: consolidou histórico de compras, probabilidade de retorno,
+// segmento e ação sugerida. Heurística transparente sobre pedidos reais; nunca envia mensagens por si só.
+customerRoutes.get('/predictions', async (req, res, next) => {
+  try {
+    const query = z.object({ days: z.coerce.number().int().min(30).max(365).default(180) }).safeParse(req.query);
+    if (!query.success) return res.status(400).json({ message: 'Invalid period' });
+    const tenantId = req.auth!.tenantId!;
+    const from = new Date(Date.now() - query.data.days * 86_400_000);
+    const customers = await prisma.customer.findMany({
+      where: { tenantId, active: true },
+      select: { id: true, name: true, marketingConsent: true, orders: { where: { status: 'COMPLETED', createdAt: { gte: from } }, select: { id: true, createdAt: true, total: true, items: { select: { productId: true, quantity: true, product: { select: { name: true } } } } } } },
+      take: 2000,
+    });
+    const profiles = customers.map(customer => ({ id: customer.id, name: customer.name, marketingConsent: customer.marketingConsent, prediction: predictCustomer(customer.orders.map(order => ({ id: order.id, createdAt: order.createdAt, total: Number(order.total), items: order.items.map(item => ({ productId: item.productId, name: item.product.name, quantity: Number(item.quantity) })) }))) }));
+    const counted = profiles.filter(profile => profile.prediction.hasOrders);
+    const segments = { NOVO: 0, ATIVO: 0, EM_RISCO: 0, INATIVO: 0 } as Record<string, number>;
+    for (const profile of counted) segments[profile.prediction.segment] += 1;
+    const opportunities = counted.filter(profile => profile.prediction.segment === 'EM_RISCO' || profile.prediction.segment === 'INATIVO')
+      .sort((a, b) => b.prediction.lifetimeValue - a.prediction.lifetimeValue).slice(0, 20)
+      .map(profile => ({ id: profile.id, name: profile.name, marketingConsent: profile.marketingConsent, segment: profile.prediction.segment, lifetimeValue: profile.prediction.lifetimeValue, returnProbability: profile.prediction.returnProbability, suggestedAction: profile.prediction.suggestedAction }));
+    return res.json({
+      days: query.data.days, customersWithOrders: counted.length, withoutOrders: profiles.length - counted.length, segments,
+      averageReturnProbability: counted.length ? Math.round((counted.reduce((total, profile) => total + profile.prediction.returnProbability, 0) / counted.length) * 100) / 100 : null,
+      opportunities,
+      note: 'Probabilidade de retorno é estimativa heurística (recência, frequência e valor). Campanhas respeitam o consentimento de marketing.',
+    });
   } catch (error) { return next(error); }
 });
