@@ -15,12 +15,6 @@ type ScaleSimulation = {
   config: { prefix: string; codeLength: number; barcodeLength: number; saleType: 'WEIGHT' | 'PRICE' };
 };
 
-type ScaleSimulation = {
-  barcode: string; valid: boolean; message?: string;
-  parsed?: { scaleCode: number; kind: 'WEIGHT' | 'PRICE'; weightKg?: string; total?: string };
-  config: { prefix: string; codeLength: number; barcodeLength: number; saleType: 'WEIGHT' | 'PRICE' };
-};
-
 export default function ScaleFilePage() {
   const [brand, setBrand] = useState<ScaleBrandValue>('TOLEDO');
   const [items, setItems] = useState<ScaleProduct[]>([]);
