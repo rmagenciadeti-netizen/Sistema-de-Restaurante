@@ -1,4 +1,0 @@
-Usuário: admin
-Senha inicial: 0qGVW0zhDgCu
-
-Altere a senha no primeiro acesso (Configurações > Usuários).
