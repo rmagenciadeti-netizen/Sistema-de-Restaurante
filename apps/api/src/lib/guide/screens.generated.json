@@ -99,6 +99,9 @@
      "label": "Mascote RM Restaurant"
     },
     {
+     "label": "Etapas"
+    },
+    {
      "label": "De"
     },
     {
@@ -128,6 +131,8 @@
     "Tentar novamente",
     "🔊 Ouvir resposta",
     "Excluir",
+    "Voltar",
+    "Próxima etapa",
     "Estimar consumo",
     "Explicando…",
     "Perguntar",
@@ -2400,6 +2405,9 @@
     },
     {
      "label": "Solicitações e pedidos aguardando aceite"
+    },
+    {
+     "label": "Etapas"
     }
    ],
    "buttons": [
@@ -2409,7 +2417,9 @@
     "Desativar",
     "Aceitar e enviar à cozinha",
     "Recusar",
-    "Atendido"
+    "Atendido",
+    "Voltar",
+    "Próxima etapa"
    ]
   },
   {
@@ -2435,8 +2445,8 @@
     }
    ],
    "module": null,
-   "title": "Downloads e ajuda",
-   "subtitle": "Agente de impressão: programa leve que roda no computador do restaurante e imprime os pedidos da cozinha nas impressoras locais.",
+   "title": "Impressão de pedidos",
+   "subtitle": "Configure a impressão automática dos pedidos nas impressoras do restaurante em poucos passos, sem precisar de conhecimentos técnicos.",
    "tabs": [
     "Coroa atual (RM)",
     "Chapéu de chef (antigo)",
@@ -2445,23 +2455,34 @@
    ],
    "fields": [
     {
-     "label": "Instalar no Windows"
+     "label": "Copiar"
     },
     {
-     "label": "Remover a tarefa"
+     "label": "Endereço do sistema"
+    },
+    {
+     "label": "Chave de acesso do agente"
+    },
+    {
+     "label": "Instalar no Windows"
     },
     {
      "label": "Executar manualmente"
     },
     {
-     "label": "Executar pela raiz do projeto"
+     "label": "Remover a tarefa"
     },
     {
      "label": "Mascote RM Restaurant"
+    },
+    {
+     "label": "Etapas"
     }
    ],
    "buttons": [
-    "Tentar novamente"
+    "Tentar novamente",
+    "Voltar",
+    "Próxima etapa"
    ]
   },
   {
@@ -4842,13 +4863,18 @@
     },
     {
      "label": "Mascote RM Restaurant"
+    },
+    {
+     "label": "Etapas"
     }
    ],
    "buttons": [
     "Salvar",
     "Tentar novamente",
     "Testar conexão",
-    "Remover do painel"
+    "Remover do painel",
+    "Voltar",
+    "Próxima etapa"
    ]
   },
   {
@@ -5020,8 +5046,8 @@
     "Cancelar edição",
     "Editar",
     "Imprimir teste",
-    "Copiar token",
-    "Já guardei o token",
+    "Copiar chave",
+    "Já guardei a chave",
     "Atualizar",
     "Tentar novamente",
     "Salvar setor",
@@ -5574,7 +5600,12 @@
    "module": "kds",
    "title": "Qualidade inteligente",
    "subtitle": null,
-   "tabs": [],
+   "tabs": [
+    "Coroa atual (RM)",
+    "Chapéu de chef (antigo)",
+    "Robô RM",
+    "Logo do estabelecimento"
+   ],
    "fields": [
     {
      "label": "Título"
@@ -5584,15 +5615,24 @@
     },
     {
      "label": "Itens (um por linha)"
+    },
+    {
+     "label": "Etapas"
+    },
+    {
+     "label": "Mascote RM Restaurant"
     }
    ],
    "buttons": [
     "Criar checklist",
+    "Tentar novamente",
     "Gerar execução",
     "Responder",
     "Marcar resolvida",
     "Cancelar",
-    "Concluir"
+    "Concluir",
+    "Voltar",
+    "Próxima etapa"
    ]
   },
   {
@@ -6004,11 +6044,16 @@
     },
     {
      "label": "Mascote RM Restaurant"
+    },
+    {
+     "label": "Etapas"
     }
    ],
    "buttons": [
     "Tentar novamente",
-    "Gerar e analisar"
+    "Gerar e analisar",
+    "Voltar",
+    "Próxima etapa"
    ]
   },
   {
@@ -7629,10 +7674,15 @@
     },
     {
      "label": "Mascote RM Restaurant"
+    },
+    {
+     "label": "Etapas"
     }
    ],
    "buttons": [
-    "Tentar novamente"
+    "Tentar novamente",
+    "Voltar",
+    "Próxima etapa"
    ]
   },
   {
