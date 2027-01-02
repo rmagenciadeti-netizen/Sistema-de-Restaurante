@@ -108,7 +108,7 @@ export default function EntregadorPage() {
     let stopped = false;
     let sending = false;
     const send = async () => {
-      if (sending || stopped || (typeof document !== 'undefined' && document.hidden)) return;
+      if (sending || stopped) return;
       sending = true;
       try {
         const current = await requestFix();
@@ -119,15 +119,28 @@ export default function EntregadorPage() {
       finally { sending = false; }
     };
     void send();
-    const timer = setInterval(() => { void send(); }, 10000);
+    const timer = setInterval(() => { void send(); }, 8000);
     const onOnline = () => { void send(); };
-    const onVisible = () => { if (typeof document !== 'undefined' && !document.hidden) void send(); };
+    const onVisible = () => { void send(); };
     window.addEventListener('online', onOnline);
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisible);
+    // Mantém a tela acesa durante a rota para o GPS continuar ativo no celular do entregador (quando o aparelho permite).
+    let wakeLock: { release: () => Promise<void> } | null = null;
+    const requestWake = async () => {
+      try {
+        const nav = navigator as Navigator & { wakeLock?: { request: (type: 'screen') => Promise<{ release: () => Promise<void> }> } };
+        if (!stopped && !wakeLock && nav.wakeLock && (typeof document === 'undefined' || !document.hidden)) wakeLock = await nav.wakeLock.request('screen');
+      } catch { /* aparelho sem suporte a manter tela acesa */ }
+    };
+    void requestWake();
+    const onWakeVisible = () => { void requestWake(); if (typeof document !== 'undefined' && document.hidden && wakeLock) { void wakeLock.release().catch(() => undefined); wakeLock = null; } };
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onWakeVisible);
     return () => {
       stopped = true; clearInterval(timer);
       window.removeEventListener('online', onOnline);
       if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisible);
+      if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onWakeVisible);
+      if (wakeLock) void wakeLock.release().catch(() => undefined);
     };
   }, [activeKey, token]);
 

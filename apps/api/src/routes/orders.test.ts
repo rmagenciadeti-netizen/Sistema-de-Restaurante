@@ -97,6 +97,7 @@ test('order preparation consumes recipe stock atomically and respects state tran
       // RM Connect bidirectional status (applyStatusSideEffects): no external order exists for this fixture,
       // so the marketplace notification returns early — exactly like a production order placed in person.
       externalOrder: { findUnique: async () => null },
+      deliveryJob: { findFirst: async () => null, updateMany: async () => ({ count: 0 }) },
     };
 
     const response = await patch('PREPARING');
@@ -174,6 +175,7 @@ test('order preparation consumes recipe stock atomically and respects state tran
       auditLog: { create: async () => undefined },
       // RM Connect bidirectional status (applyStatusSideEffects): no external order exists for this fixture.
       externalOrder: { findUnique: async () => null },
+      deliveryJob: { findFirst: async () => null, updateMany: async () => ({ count: 0 }) },
     };
     assert.equal((await patch('PREPARING')).status, 200);
     assert.equal(stockUpdates, 0);
