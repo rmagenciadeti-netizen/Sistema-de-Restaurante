@@ -1,7 +1,7 @@
 'use client';
 
-import { useState } from 'react';
-import { api, errorMessage, formatMoney, ListResponse } from '../../lib/api';
+import { useEffect, useState } from 'react';
+import { API_BASE, api, errorMessage, formatMoney, ListResponse } from '../../lib/api';
 import { useAutoLoad } from '../../lib/use-auto-load';
 import { AppShell, buttonClass, Field, Notice, secondaryButtonClass } from '../../components/app-shell';
 import { DataTable, EmptyState, PageHeader, Toggle } from '../../components/ui';
@@ -11,7 +11,7 @@ import type { Courier, DeleteResult } from '../../lib/types-registry';
 const emptyForm = { name: '', phone: '', payment: '', commission: '', active: true };
 type Report = { courier: { name: string }; deliveries: number; averageMinutes: number | null; deliveryFees: number; totalOwed: number; items: { id: string; order: string; address: string | null; deliveredAt: string | null; minutes: number | null; deliveryFee: string | number; payout: string | number | null }[]; note: string };
 type PortalLink = { name: string; link: string; expiresAt: string };
-type Tracked = { courier: { name: string; available: boolean; accessActive: boolean; linkExpiresAt: string | null }; location: { latitude: number; longitude: number; accuracy: number | null; at: string; ageMs: number | null; fresh: boolean } | null; jobs: { id: string; status: string; address: string | null; courierLocationAt: string | null; trackingLink: string | null; order: { code: string; customerName: string | null } }[] };
+type Tracked = { courier: { id: string; name: string; available: boolean; accessActive: boolean; linkExpiresAt: string | null }; location: { latitude: number; longitude: number; accuracy: number | null; at: string; ageMs: number | null; fresh: boolean } | null; jobs: { id: string; status: string; address: string | null; courierLocationAt: string | null; trackingLink: string | null; order: { code: string; customerName: string | null } }[] };
 
 export default function CouriersPage() {
   const [items, setItems] = useState<Courier[]>([]);
@@ -21,6 +21,7 @@ export default function CouriersPage() {
   const [report, setReport] = useState<Report | null>(null);
   const [portal, setPortal] = useState<PortalLink | null>(null);
   const [tracked, setTracked] = useState<Tracked | null>(null);
+  const [live, setLive] = useState<'connecting' | 'live' | 'reconnecting'>('connecting');
   const [saving, setSaving] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [notice, setNotice] = useState<{ text: string; kind: 'error' | 'success' } | null>(null);
@@ -69,8 +70,21 @@ export default function CouriersPage() {
     try { await api(`/couriers/${courier.id}/access-revoke`, { method: 'POST', body: '{}' }); setPortal(null); ok(`Acesso de ${courier.name} revogado.`); } catch (e) { fail(e, 'Erro ao revogar o acesso do entregador'); }
   }
   async function showLocation(courier: Courier) {
-    try { setTracked(await api<Tracked>(`/couriers/${courier.id}/location`)); setNotice(null); } catch (e) { fail(e, 'Erro ao carregar a localização do entregador'); }
+    try { setTracked(await api<Tracked>(`/couriers/${courier.id}/location`)); setLive('connecting'); setNotice(null); } catch (e) { fail(e, 'Erro ao carregar a localização do entregador'); }
   }
+
+  const trackedCourierId = tracked?.courier.id;
+  useEffect(() => {
+    if (!trackedCourierId || typeof EventSource === 'undefined') return undefined;
+    const source = new EventSource(`${API_BASE}/couriers/${encodeURIComponent(trackedCourierId)}/live`);
+    source.onopen = () => setLive('live');
+    source.addEventListener('live', event => {
+      try { setTracked(JSON.parse((event as MessageEvent).data) as Tracked); setLive('live'); } catch { /* keep the last valid position */ }
+    });
+    source.addEventListener('revoked', () => { source.close(); setLive('reconnecting'); });
+    source.onerror = () => setLive('reconnecting');
+    return () => source.close();
+  }, [trackedCourierId]);
 
   return <AppShell title="Entregadores">
     <PageHeader title="Entregadores" subtitle="Cadastre quem faz as entregas para escolhê-los rapidamente em Entregas." actions={<button className={buttonClass} onClick={() => open('new')}>Adicionar</button>} />
@@ -89,7 +103,7 @@ export default function CouriersPage() {
       <button type="button" className={`${buttonClass} mt-3`} onClick={() => { void navigator.clipboard?.writeText(portal.link).then(() => ok('Link copiado.')).catch(() => fail(new Error('Copie o link manualmente.'), 'Não foi possível copiar')); }}>Copiar link</button>
     </section>}
     {tracked && <section className="mb-6 rounded-2xl border border-brand-500/40 bg-white p-5 text-slate-900 shadow-sm" aria-label="Localização do entregador">
-      <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-lg font-bold">Localização de {tracked.courier.name}</h2><button type="button" className={secondaryButtonClass} onClick={() => setTracked(null)}>Fechar</button></div>
+      <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-lg font-bold">Localização de {tracked.courier.name}</h2><div className="flex items-center gap-2"><span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider ${live === 'live' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>{live === 'live' ? 'Ao vivo' : 'Reconectando'}</span><button type="button" className={secondaryButtonClass} onClick={() => setTracked(null)}>Fechar</button></div></div>
       {tracked.location ? <p className="mt-2 text-sm">Última posição às {new Date(tracked.location.at).toLocaleTimeString('pt-BR')} ({tracked.location.fresh ? 'atualizada' : 'desatualizada'}) · <a className="font-semibold text-brand-700 underline" href={`https://www.google.com/maps?q=${tracked.location.latitude},${tracked.location.longitude}`} target="_blank" rel="noreferrer">Ver no mapa</a></p> : <p className="mt-2 text-sm text-slate-600">Sem localização registrada ainda.</p>}
       <p className="mt-1 text-xs text-slate-500">{tracked.courier.available ? 'Disponível para entregas' : 'Indisponível'} · acesso {tracked.courier.accessActive ? 'ativo' : 'revogado'}{tracked.courier.linkExpiresAt ? ` · link expira em ${new Date(tracked.courier.linkExpiresAt).toLocaleString('pt-BR')}` : ''}</p>
       {tracked.jobs.length > 0 && <ul className="mt-3 space-y-2 text-sm">{tracked.jobs.map(job => <li key={job.id} className="rounded-xl border border-slate-200 p-3"><strong>Pedido {job.order.code}</strong> — {job.order.customerName || 'Cliente'} · {job.status}{job.address ? ` · ${job.address}` : ''}{job.trackingLink ? <span className="mt-1 block break-all text-xs text-slate-500">Acompanhamento do cliente: {job.trackingLink}</span> : null}</li>)}</ul>}

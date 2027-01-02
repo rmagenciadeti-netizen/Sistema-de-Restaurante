@@ -5,6 +5,7 @@ import { api, errorMessage, formatDateTime, formatMoney, Ingredient, InventoryAd
 import { useAutoLoad } from '../../lib/use-auto-load';
 import { AppShell, buttonClass, Field, Notice, panelClass, secondaryButtonClass, Select } from '../../components/app-shell';
 import { PriceComparison, ReceivingConference } from '../../components/stock/receiving';
+import { SupplierScores } from '../../components/stock/supplier-scores';
 
 type Row = { ingredientId: string; quantity: string; unitCost: string };
 const emptyRow: Row = { ingredientId: '', quantity: '', unitCost: '' };
@@ -82,6 +83,8 @@ export default function PurchasingPage() {
     <section className={`${panelClass} mb-6`}><h2 className="mb-4 text-lg font-semibold">Pedidos de compra ({orders.length})</h2><div className="grid gap-3">{orders.map(order => <article key={order.id} className="rounded-lg border border-slate-800 p-4"><div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="font-semibold">{order.code} · {order.supplier.name} <span className="text-xs font-normal text-blue-300">{statusLabel[order.status] ?? order.status}</span></h3><p className="mt-1 text-sm text-slate-400">Criada em {formatDateTime(order.createdAt)}{order.dueAt ? ` · vence em ${formatDateTime(order.dueAt)}` : ''} · {formatMoney(order.total)}</p><ul className="mt-2 text-sm text-slate-300">{order.items.map(line => <li key={line.id}>{Number(line.quantity)} {line.ingredient.unitOfMeasure} de {line.ingredient.name} × {formatMoney(line.unitCost)}</li>)}</ul></div>{order.status === 'DRAFT' && <div className="flex gap-2"><button className={buttonClass} onClick={() => void receive(order)}>Receber</button><button className={secondaryButtonClass} onClick={() => void cancel(order)}>Cancelar</button></div>}</div></article>)}</div>{orders.length === 0 && <p className="text-slate-400">Nenhum pedido de compra.</p>}</section>
 
     <PriceComparison ingredients={ingredients} />
+
+    <SupplierScores />
 
     <section className={panelClass}><h2 className="mb-1 text-lg font-semibold">Inventário guiado</h2><p className="mb-4 text-sm text-slate-400">Informe a quantidade contada. Somente as linhas alteradas serão enviadas e ajustadas no estoque.</p>
       <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead className="text-slate-400"><tr><th className="py-2">Ingrediente</th><th>Estoque atual</th><th>Quantidade contada</th><th>Diferença</th></tr></thead><tbody>{ingredients.map(item => { const counted = counts[item.id]; const diff = counted ? Number(counted) - Number(item.currentStock) : 0; return <tr key={item.id} className="border-t border-slate-800"><td className="py-2">{item.name}</td><td>{Number(item.currentStock)} {item.unitOfMeasure}</td><td><input aria-label={`Quantidade contada de ${item.name}`} type="number" min="0" step="0.001" className="w-32 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-white" value={counted ?? ''} onChange={e => setCounts({ ...counts, [item.id]: e.target.value })} /></td><td className={diff < 0 ? 'text-red-300' : diff > 0 ? 'text-emerald-300' : 'text-slate-500'}>{counted ? (diff > 0 ? '+' : '') + Number(diff.toFixed(3)) : '—'}</td></tr>; })}</tbody></table></div>

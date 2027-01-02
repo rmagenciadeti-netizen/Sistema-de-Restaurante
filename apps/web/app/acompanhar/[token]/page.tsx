@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { RmLogo } from '../../../components/rm-logo';
-import { publicApi } from '../../../lib/api';
+import { API_BASE, publicApi } from '../../../lib/api';
 
 type Track = { orderCode: string; customerName: string | null; address: string | null; status: string; courierName: string | null; dispatchedAt: string | null; acceptedAt: string | null; pickedUpAt: string | null; arrivedAt: string | null; deliveredAt: string | null; failedAt: string | null; location: { latitude: number; longitude: number; at: string } | null; serverTime: string };
 
@@ -21,6 +21,7 @@ export default function AcompanharPage() {
   const token = typeof params?.token === 'string' ? params.token : '';
   const [track, setTrack] = useState<Track | null>(null);
   const [error, setError] = useState('');
+  const [live, setLive] = useState<'connecting' | 'live' | 'reconnecting'>('connecting');
 
   const load = useCallback(async () => {
     if (!token) return;
@@ -28,7 +29,24 @@ export default function AcompanharPage() {
     catch { setError('Link de acompanhamento inválido ou expirado.'); }
   }, [token]);
 
-  useEffect(() => { void load(); const timer = setInterval(() => { void load(); }, 15000); return () => clearInterval(timer); }, [load]);
+  useEffect(() => {
+    void load();
+    const timer = setInterval(() => { void load(); }, 30000);
+    const onOnline = () => { void load(); };
+    window.addEventListener('online', onOnline);
+    return () => { clearInterval(timer); window.removeEventListener('online', onOnline); };
+  }, [load]);
+
+  useEffect(() => {
+    if (!token || typeof EventSource === 'undefined') return undefined;
+    const source = new EventSource(`${API_BASE}/public/courier/track/${encodeURIComponent(token)}/stream`);
+    source.onopen = () => setLive('live');
+    source.addEventListener('track', event => {
+      try { setTrack(JSON.parse((event as MessageEvent).data) as Track); setError(''); setLive('live'); } catch { /* keep the last valid position */ }
+    });
+    source.onerror = () => setLive('reconnecting');
+    return () => source.close();
+  }, [token]);
 
   const failed = Boolean(track?.failedAt);
   return (
@@ -49,7 +67,7 @@ export default function AcompanharPage() {
             <p className="mt-1 text-base font-semibold">{track.address || 'Endereço não informado'}</p>
             {track.courierName && <p className="mt-2 text-sm text-neutral-300">Entregador: {track.courierName}</p>}
             {failed ? <p className="mt-2 rounded-xl border border-red-400/40 bg-red-500/10 px-3 py-2 text-sm text-red-100">Não foi possível concluir a entrega às {time(track.failedAt)}. O restaurante foi avisado.</p>
-              : track.deliveredAt ? <p className="mt-2 rounded-xl border border-emerald-400/40 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-100">Entrega concluída às {time(track.deliveredAt)}.</p> : <p className="mt-2 text-sm text-brand-300">Atualizado automaticamente a cada 15 segundos.</p>}
+              : track.deliveredAt ? <p className="mt-2 rounded-xl border border-emerald-400/40 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-100">Entrega concluída às {time(track.deliveredAt)}.</p> : <p className="mt-2 text-sm text-brand-300">{live === 'live' ? 'Atualizado em tempo real.' : 'Reconectando as atualizações; o acompanhamento continua ativo.'}</p>}
           </section>
           {!failed && <section className="rounded-2xl border border-white/10 bg-neutral-900 p-4">
             <ol className="space-y-3">

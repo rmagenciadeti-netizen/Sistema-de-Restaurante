@@ -1,18 +1,21 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from '../../components/nav-link';
-import { api, DeliveryJob, DeliveryZone, errorMessage, formatDateTime, formatMoney, ListResponse } from '../../lib/api';
+import { API_BASE, api, DeliveryJob, DeliveryZone, errorMessage, formatDateTime, formatMoney, ListResponse } from '../../lib/api';
 import { useAutoLoad } from '../../lib/use-auto-load';
 import { AppShell, buttonClass, Field, Notice, panelClass, secondaryButtonClass, Select } from '../../components/app-shell';
+import { DeliveryRoutePlan } from '../../components/delivery/route-plan';
 import type { Courier } from '../../lib/types-registry';
 import { DataTable, PageHeader, StatCard } from '../../components/ui';
 import { TableRequestsPanel } from '../../components/tables/requests';
 import { collectionNote } from '../../lib/payment-display';
+import { plainMessage } from '../../lib/interface';
+import { HelpBox } from '../../components/interface';
 
 type Summary = { openNow: number; total: number; delivered: number; cancelled: number; averageMinutes: number | null; feesCollected: number; deliveredRevenue: number; byCourier: { id: string; name: string; active: boolean; assigned: number; delivered: number; averageMinutes: number | null; paymentPerDelivery: number | null; amountDue: number | null }[] };
 
-const statusLabel: Record<string, string> = { PENDING: 'Pendente', ASSIGNED: 'Entregador definido', PICKED_UP: 'Saiu para entrega', DELIVERED: 'Entregue', CANCELLED: 'Cancelada' };
+const statusLabel: Record<string, string> = { PENDING: 'Pendente', ASSIGNED: 'Entregador definido', PICKED_UP: 'Pedido retirado', DELIVERED: 'Entregue', CANCELLED: 'Cancelado' };
 const transitions: Record<string, string[]> = { PENDING: ['ASSIGNED', 'PICKED_UP', 'CANCELLED'], ASSIGNED: ['PICKED_UP', 'CANCELLED'], PICKED_UP: ['DELIVERED', 'CANCELLED'], DELIVERED: [], CANCELLED: [] };
 const actionLabel: Record<string, string> = { ASSIGNED: 'Atribuir', PICKED_UP: 'Saiu para entrega', DELIVERED: 'Entregue', CANCELLED: 'Cancelar' };
 const emptyZone = { name: '', fee: '', minOrder: '', minutes: '', neighborhoods: '' };
@@ -24,7 +27,7 @@ export default function DeliveryPage() {
   const [notice, setNotice] = useState<{ text: string; kind: 'error' | 'success' } | null>(null);
   const [couriers, setCouriers] = useState<Courier[]>([]); const [summary, setSummary] = useState<Summary | null>(null);
   const ok = (text: string) => setNotice({ text, kind: 'success' });
-  const fail = (e: unknown, fallback: string) => setNotice({ text: errorMessage(e, fallback), kind: 'error' });
+  const fail = (e: unknown, fallback: string) => setNotice({ text: plainMessage(errorMessage(e, fallback)), kind: 'error' });
 
   async function load() {
     try {
@@ -34,6 +37,22 @@ export default function DeliveryPage() {
     } catch (e) { fail(e, 'Erro ao carregar entregas'); }
   }
   useAutoLoad(load);
+  const loadRef = useRef(load);
+  useEffect(() => { loadRef.current = load; });
+  const [live, setLive] = useState<'connecting' | 'live' | 'reconnecting'>('connecting');
+  useEffect(() => {
+    if (typeof EventSource === 'undefined') return undefined;
+    const source = new EventSource(`${API_BASE}/delivery/stream`);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const refresh = () => { if (timer) clearTimeout(timer); timer = setTimeout(() => { void loadRef.current(); }, 250); };
+    source.onopen = () => { setLive('live'); refresh(); };
+    source.addEventListener('ready', refresh);
+    source.addEventListener('delivery', () => { setLive('live'); refresh(); });
+    source.onerror = () => setLive('reconnecting');
+    const onOnline = () => { void loadRef.current(); };
+    window.addEventListener('online', onOnline);
+    return () => { if (timer) clearTimeout(timer); source.close(); window.removeEventListener('online', onOnline); };
+  }, []);
 
   async function assignCourier(job: DeliveryJob, courierId: string) {
     try { await api(`/delivery/${job.id}/courier`, { method: 'PATCH', body: JSON.stringify({ courierId: courierId || null }) }); ok('Entregador atualizado.'); await load(); } catch (e) { fail(e, 'Erro ao definir entregador'); }
@@ -50,8 +69,10 @@ export default function DeliveryPage() {
   }
 
   return <AppShell title="RM Delivery — Central de Delivery">
-    <PageHeader title="RM Delivery — Central de Delivery" subtitle="Pedidos de entrega, entregadores, regiões, taxas e tempo estimado em um só lugar." actions={<Link href="/couriers" className={secondaryButtonClass}>Entregadores</Link>} />
+    <PageHeader title="RM Delivery — Central de Delivery" subtitle="Pedidos de entrega, entregadores, regiões, taxas e tempo estimado em um só lugar." actions={<div className="flex items-center gap-2"><span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider ${live === 'live' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>{live === 'live' ? 'Ao vivo' : 'Reconectando'}</span><Link href="/couriers" className={secondaryButtonClass}>Entregadores</Link></div>} />
+    <HelpBox topic="deliveryLive" />
     <TableRequestsPanel />
+    <DeliveryRoutePlan />
     {summary && <>
       <div className="mb-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         <StatCard tone="dark" icon="🛵" label="Em andamento" value={summary.openNow} hint="Pendentes, atribuídas ou em rota" />

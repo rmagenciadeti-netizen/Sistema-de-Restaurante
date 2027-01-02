@@ -3,13 +3,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { RmLogo } from '../../../components/rm-logo';
-import { publicApi } from '../../../lib/api';
+import { API_BASE, publicApi } from '../../../lib/api';
+import { friendlyError, statusMeta } from '../../../lib/interface';
 
 type Job = { id: string; status: string; address: string | null; orderCode: string; customerName: string | null; total: number; acceptedAt: string | null; pickedUpAt: string | null; arrivedAt: string | null; deliveredAt: string | null; failedAt: string | null; trackingToken: string | null; courierLocationAt: string | null };
 type Panel = { courier: { name: string; phone: string | null; available: boolean; lastLocationAt: string | null; locationFresh: boolean }; restaurant: string; jobs: Job[]; gps: { maxAccuracyMeters: number; maxAgeMs: number }; serverTime: string };
 type Fix = { latitude: number; longitude: number; accuracy: number; capturedAt: string };
 
-const STATUS_LABEL: Record<string, string> = { PENDING: 'Disponível', ASSIGNED: 'Aceita — buscar no restaurante', PICKED_UP: 'Em rota de entrega', DELIVERED: 'Entregue', CANCELLED: 'Não entregue' };
+const STATUS_LABEL: Record<string, string> = { PENDING: 'Disponível', ASSIGNED: 'Aceita — buscar no restaurante', PICKED_UP: statusMeta('PICKED_UP', 'delivery').label, DELIVERED: statusMeta('DELIVERED', 'delivery').label, CANCELLED: 'Não entregue', FAILED: statusMeta('FAILED', 'delivery').label };
 const goldButton = 'inline-flex min-h-11 items-center justify-center rounded-xl bg-brand-500 px-4 py-2 text-sm font-semibold text-neutral-950 disabled:cursor-not-allowed disabled:opacity-50';
 
 function requestFix(): Promise<Fix> {
@@ -33,14 +34,36 @@ export default function EntregadorPage() {
   const [reason, setReason] = useState<Record<string, string>>({});
   const [fix, setFix] = useState<Fix | null>(null);
   const [gpsError, setGpsError] = useState('');
+  const [live, setLive] = useState<'connecting' | 'live' | 'reconnecting'>('connecting');
 
   const load = useCallback(async () => {
     if (!token) return;
     try { setPanel(await publicApi<Panel>(`/public/courier/${encodeURIComponent(token)}`)); setError(''); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : 'Link do entregador inválido ou expirado. Peça um novo link ao restaurante.'); }
+    catch (cause) { setError(cause instanceof Error ? friendlyError(cause).what : 'Link do entregador inválido ou expirado. Peça um novo link ao restaurante.'); }
   }, [token]);
 
-  useEffect(() => { void load(); const timer = setInterval(() => { void load(); }, 20000); return () => clearInterval(timer); }, [load]);
+  useEffect(() => {
+    void load();
+    const timer = setInterval(() => { void load(); }, 30000);
+    const onOnline = () => { void load(); };
+    window.addEventListener('online', onOnline);
+    return () => { clearInterval(timer); window.removeEventListener('online', onOnline); };
+  }, [load]);
+
+  useEffect(() => {
+    if (!token || typeof EventSource === 'undefined') return undefined;
+    const source = new EventSource(`${API_BASE}/public/courier/${encodeURIComponent(token)}/stream`);
+    source.onopen = () => setLive('live');
+    source.addEventListener('panel', event => {
+      try { setPanel(JSON.parse((event as MessageEvent).data) as Panel); setError(''); setLive('live'); } catch { /* keep the last valid panel */ }
+    });
+    source.addEventListener('revoked', event => {
+      try { setError((JSON.parse((event as MessageEvent).data) as { message?: string }).message ?? 'Link do entregador revogado.'); } catch { setError('Link do entregador revogado.'); }
+      source.close(); setLive('reconnecting');
+    });
+    source.onerror = () => setLive('reconnecting');
+    return () => source.close();
+  }, [token]);
 
   const withFix = useCallback(async (): Promise<Fix | null> => {
     try { const current = await requestFix(); setFix(current); setGpsError(''); return current; }
@@ -53,7 +76,7 @@ export default function EntregadorPage() {
     try {
       await publicApi(`/public/courier/${encodeURIComponent(token)}${path}`, { method: 'POST', body: JSON.stringify(body) });
       setNotice(okMessage); await load();
-    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Não foi possível concluir a ação.'); }
+    } catch (cause) { setError(cause instanceof Error ? friendlyError(cause).what : 'Não foi possível concluir a ação.'); }
     finally { setBusy(''); }
   }, [busy, load, token]);
 
@@ -76,20 +99,37 @@ export default function EntregadorPage() {
     await post(`/jobs/${job.id}/status`, body, `${action}-${job.id}`, messages[action]);
   }, [post, reason, withFix]);
 
-  // Envia a localização periodicamente enquanto houver entrega em andamento.
-  const hasActive = Boolean(panel?.jobs.some(job => (job.status === 'ASSIGNED' || job.status === 'PICKED_UP') && job.acceptedAt));
+  // Envia a localização periodicamente enquanto houver entrega em andamento. A chave estável evita reiniciar o intervalo a cada atualização do painel.
+  const running = panel?.jobs.filter(job => (job.status === 'ASSIGNED' || job.status === 'PICKED_UP') && job.acceptedAt) ?? [];
+  const activeKey = running.map(job => job.id).join(',');
   useEffect(() => {
-    if (!hasActive || !panel) return;
-    const active = panel.jobs.filter(job => (job.status === 'ASSIGNED' || job.status === 'PICKED_UP') && job.acceptedAt);
+    if (!activeKey || !token) return undefined;
+    const ids = activeKey.split(',');
+    let stopped = false;
+    let sending = false;
     const send = async () => {
+      if (sending || stopped || (typeof document !== 'undefined' && document.hidden)) return;
+      sending = true;
       try {
-        const current = await requestFix(); setFix(current); setGpsError('');
-        for (const job of active) await publicApi(`/public/courier/${encodeURIComponent(token)}/jobs/${job.id}/location`, { method: 'POST', body: JSON.stringify(current) });
-      } catch (cause) { setGpsError(cause instanceof Error ? cause.message : 'GPS indisponível.'); }
+        const current = await requestFix();
+        if (stopped) return;
+        setFix(current); setGpsError('');
+        for (const id of ids) await publicApi(`/public/courier/${encodeURIComponent(token)}/jobs/${id}/location`, { method: 'POST', body: JSON.stringify(current) });
+      } catch (cause) { if (!stopped) setGpsError(cause instanceof Error ? cause.message : 'GPS indisponível.'); }
+      finally { sending = false; }
     };
-    const timer = setInterval(() => { void send(); }, 30000);
-    return () => clearInterval(timer);
-  }, [hasActive, panel, token]);
+    void send();
+    const timer = setInterval(() => { void send(); }, 10000);
+    const onOnline = () => { void send(); };
+    const onVisible = () => { if (typeof document !== 'undefined' && !document.hidden) void send(); };
+    window.addEventListener('online', onOnline);
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      stopped = true; clearInterval(timer);
+      window.removeEventListener('online', onOnline);
+      if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [activeKey, token]);
 
   const mine = panel?.jobs.filter(job => job.acceptedAt) ?? [];
   const available = panel?.jobs.filter(job => !job.acceptedAt && job.status === 'PENDING') ?? [];
@@ -124,6 +164,7 @@ export default function EntregadorPage() {
         <div className="mx-auto flex w-full max-w-2xl items-center gap-3 px-4 py-4">
           <RmLogo variant="mark" className="h-10 w-11 shrink-0 text-white" />
           <div className="min-w-0 flex-1"><p className="text-[11px] font-bold uppercase tracking-[0.2em] text-brand-300">RM Entregador</p><h1 className="truncate text-xl font-bold">{panel?.restaurant ?? 'Painel do entregador'}</h1></div>
+          <span className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider ${live === 'live' ? 'bg-emerald-500/20 text-emerald-200' : 'bg-amber-500/20 text-amber-200'}`}>{live === 'live' ? 'Ao vivo' : 'Reconectando'}</span>
         </div>
         <div className="rm-gold-line" />
       </header>
