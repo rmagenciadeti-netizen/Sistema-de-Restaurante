@@ -4,7 +4,7 @@ Base: árvore local em `main` (`3582060`), contagens diretas nesta rodada (01/01
 
 | Eixo do escopo | Estado | Evidência principal |
 |---|---|---|
-| Git: auditoria, reflog, stashes, commits órfãos, resgates | OK | `HISTORICO-RESGATE-GIT.md`; main/origin em `3582060`, sem commits órfãos pendentes de integração |
+| Git: auditoria, reflog, stashes, commits órfãos, resgates | OK | `HISTORICO-RESGATE-GIT.md`; sem commits órfãos pendentes de integração. Em 01/01/2027 (noite): local `46fa679` + correção desta rodada, `origin/main` em `31f8d67` (conteúdo idêntico, exceto caches), divergência 3 à frente / 1 atrás; push pendente de autorização (ver `HOMOLOGACAO-FINAL.md`) |
 | Módulos/licenciamento/catálogo (suspender, dependsOn, homologação, clientes por módulo) | OK | `apps/api/src/lib/licensing.ts`, `module-catalog.ts`; testes `module-catalog.integration.test.ts` |
 | Planos (4 planos, preços, submódulos, limites, publicação, histórico antes/depois) | OK | `apps/api/src/routes/plans.ts`, `commercial.ts`; `SaaSPlan*`/`PlanPublication`; `site-commercial.integration.test.ts` |
 | Site comercial (planos, checkout, proposta) | OK | `apps/site`, `apps/api/src/routes/site-admin.ts` |

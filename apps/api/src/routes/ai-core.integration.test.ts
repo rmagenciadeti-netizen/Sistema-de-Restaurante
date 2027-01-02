@@ -93,6 +93,11 @@ test('RM AI Core: master console, connections, provisioning, teacher mode, versi
     assert.equal(susp.status, 200);
     assert.equal(susp.body.result.connection.status, 'SUSPENDED');
 
+    const reactivated = await call('POST', `/platform/ai-core/connections/${connection.id}/state`, masterToken, { action: 'reactivate' });
+    assert.equal(reactivated.status, 200);
+    assert.equal(reactivated.body.result.connection.status, 'DISCONNECTED', 'a connection that never passed the probe is not connected after reactivation');
+    assert.equal(reactivated.body.result.connection.authStatus, 'NOT_TESTED');
+
     const removed = await call('DELETE', `/platform/ai-core/connections/${connection.id}`, masterToken);
     assert.equal(removed.status, 200);
     assert.equal(await prisma.aiCoreConnection.findUnique({ where: { id: connection.id } }), null);
