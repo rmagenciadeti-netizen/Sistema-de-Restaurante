@@ -4,12 +4,13 @@ import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { RmLogo } from '../../../components/rm-logo';
 import { API_BASE, publicApi } from '../../../lib/api';
+import { friendlyError, statusMeta } from '../../../lib/interface';
 
 type Job = { id: string; status: string; address: string | null; orderCode: string; customerName: string | null; total: number; acceptedAt: string | null; pickedUpAt: string | null; arrivedAt: string | null; deliveredAt: string | null; failedAt: string | null; trackingToken: string | null; courierLocationAt: string | null };
 type Panel = { courier: { name: string; phone: string | null; available: boolean; lastLocationAt: string | null; locationFresh: boolean }; restaurant: string; jobs: Job[]; gps: { maxAccuracyMeters: number; maxAgeMs: number }; serverTime: string };
 type Fix = { latitude: number; longitude: number; accuracy: number; capturedAt: string };
 
-const STATUS_LABEL: Record<string, string> = { PENDING: 'Disponível', ASSIGNED: 'Aceita — buscar no restaurante', PICKED_UP: 'Em rota de entrega', DELIVERED: 'Entregue', CANCELLED: 'Não entregue' };
+const STATUS_LABEL: Record<string, string> = { PENDING: 'Disponível', ASSIGNED: 'Aceita — buscar no restaurante', PICKED_UP: statusMeta('PICKED_UP', 'delivery').label, DELIVERED: statusMeta('DELIVERED', 'delivery').label, CANCELLED: 'Não entregue', FAILED: statusMeta('FAILED', 'delivery').label };
 const goldButton = 'inline-flex min-h-11 items-center justify-center rounded-xl bg-brand-500 px-4 py-2 text-sm font-semibold text-neutral-950 disabled:cursor-not-allowed disabled:opacity-50';
 
 function requestFix(): Promise<Fix> {
@@ -38,7 +39,7 @@ export default function EntregadorPage() {
   const load = useCallback(async () => {
     if (!token) return;
     try { setPanel(await publicApi<Panel>(`/public/courier/${encodeURIComponent(token)}`)); setError(''); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : 'Link do entregador inválido ou expirado. Peça um novo link ao restaurante.'); }
+    catch (cause) { setError(cause instanceof Error ? friendlyError(cause).what : 'Link do entregador inválido ou expirado. Peça um novo link ao restaurante.'); }
   }, [token]);
 
   useEffect(() => {
@@ -75,7 +76,7 @@ export default function EntregadorPage() {
     try {
       await publicApi(`/public/courier/${encodeURIComponent(token)}${path}`, { method: 'POST', body: JSON.stringify(body) });
       setNotice(okMessage); await load();
-    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Não foi possível concluir a ação.'); }
+    } catch (cause) { setError(cause instanceof Error ? friendlyError(cause).what : 'Não foi possível concluir a ação.'); }
     finally { setBusy(''); }
   }, [busy, load, token]);
 

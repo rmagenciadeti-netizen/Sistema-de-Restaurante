@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, errorMessage, formatDateTime, ListResponse } from '../../lib/api';
 import { useAutoLoad } from '../../lib/use-auto-load';
 import { AppShell, buttonClass, Field, Notice, panelClass, secondaryButtonClass, Select } from '../../components/app-shell';
+import { HelpBox } from '../../components/interface';
 
 // EVOLUTION 2027 — Qualidade Inteligente: checklists recorrentes, execuções com nota e ocorrências.
 type ChecklistItem = { label: string; weight: number };
@@ -67,6 +68,7 @@ export default function QualityPage() {
   }
 
   return <AppShell title="Qualidade inteligente">
+    <HelpBox topic="quality" />
     {notice && <Notice message={notice.text} kind={notice.kind} />}
     {indicators && <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4 mb-6">
       <div className={panelClass}><p className="text-xs font-semibold text-slate-500">Execuções concluídas</p><p className="text-xl font-bold tabular-nums">{indicators.inspectionsCompleted}/{indicators.inspectionsTotal}</p></div>

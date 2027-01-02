@@ -7,6 +7,7 @@ import { useAutoLoad } from '../../lib/use-auto-load';
 import { SCALE_BRAND_OPTIONS, type ScaleBrandValue, type ScaleProduct } from '../../lib/types-catalog';
 import { AppShell, buttonClass, Field, Notice, panelClass, Select } from '../../components/app-shell';
 import { Badge, DataTable, EmptyState, PageHeader } from '../../components/ui';
+import { HelpBox } from '../../components/interface';
 
 type ScaleSimulation = {
   barcode: string; valid: boolean; message?: string;
@@ -76,6 +77,7 @@ export default function ScaleFilePage() {
   return <AppShell title="Arquivo para balança">
     <PageHeader title="Arquivo para balança" subtitle="Gera o arquivo de itens (.txt) com os produtos marcados como “Enviar para balança”, para importar na balança de etiquetas."
       actions={<Link href="/products" className="text-sm font-semibold text-brand-700 hover:text-brand-600">Cadastrar produtos ›</Link>} />
+    <HelpBox topic="scale" />
     {notice && <Notice message={notice.text} kind={notice.kind} />}
     <div role="note" className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
       <strong>Valide o layout antes de usar.</strong> Os arquivos seguem formatos de itens comumente documentados, mas cada modelo e firmware de balança pode exigir ajustes.

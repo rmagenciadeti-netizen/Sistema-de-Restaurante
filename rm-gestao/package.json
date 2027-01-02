@@ -1,0 +1,18 @@
+{
+  "name": "rm-gestao",
+  "version": "1.0.0",
+  "private": true,
+  "description": "RM Gestão Empresarial — sistema independente de gestão de clientes, contratos, mensalidades, boletos, cobranças e financeiro da RM Agência de TI (representação Guappo ERP / TiApps Tecnologia).",
+  "type": "commonjs",
+  "main": "src/server.js",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test --test-force-exit test/*.test.mjs"
+  },
+  "dependencies": {
+    "express": "^4.22.3"
+  }
+}

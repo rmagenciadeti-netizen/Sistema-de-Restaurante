@@ -339,15 +339,15 @@ function IntegrationsContent() {
           <div className="grid flex-1 grid-cols-1 gap-3 sm:grid-cols-3">
             <ApiCard
               title="Configurar conexão"
-              description="Crie a integração de entrada e receba pedidos no seu endpoint."
+              description="Crie a integração de entrada e receba pedidos no endereço do seu sistema."
               tone="bg-gradient-to-br from-violet-500 via-purple-600 to-indigo-700"
               icon={<ApiGlyph><path d="M7 18a4.5 4.5 0 1 1 .64-8.95A6 6 0 0 1 19 11.5a3.75 3.75 0 0 1-1.25 6.5H7Z" /><path d="M9.5 13.5h5M9.5 16h5" /></ApiGlyph>}
               action="Configurar conexão"
               onAction={() => openApiSection('nova-integracao')}
             />
             <ApiCard
-              title="Webhooks"
-              description="URL oficial de entrada com chave Bearer por provedor."
+              title="Atualizações automáticas"
+              description="Endereço oficial para receber novidades de cada parceiro, com chave de acesso própria."
               tone="bg-gradient-to-br from-sky-500 via-blue-500 to-indigo-600"
               icon={<ApiGlyph><circle cx="6" cy="17" r="2.2" /><circle cx="18" cy="17" r="2.2" /><circle cx="12" cy="6" r="2.2" /><path d="M10.4 7.8 7.2 14.8M13.6 7.8l3.2 7M8.2 17h7.6" /></ApiGlyph>}
               action="Configurar"
@@ -412,7 +412,7 @@ function IntegrationsContent() {
         {[
           { label: 'Canais conectados', value: partnerOverview ? partnerOverview.partners.connected : null, hint: partnerOverview ? `de ${partnerOverview.partners.total} parceiros` : 'indicadores indisponíveis', color: 'text-emerald-400' },
           { label: 'Aguardando credenciamento', value: partnerOverview ? partnerOverview.partners.awaitingExternal : null, hint: partnerOverview ? `+ ${partnerOverview.partners.awaitingCredentials} sem credenciais` : null, color: 'text-amber-400' },
-          { label: 'Falhas', value: partnerOverview ? partnerOverview.partners.failing : null, hint: partnerOverview?.webhook ? `${partnerOverview.webhook.failed7d} webhook(s) com erro em 7 dias` : null, color: 'text-red-400' },
+          { label: 'Falhas', value: partnerOverview ? partnerOverview.partners.failing : null, hint: partnerOverview?.webhook ? `${partnerOverview.webhook.failed7d} atualização(ões) automática(s) com erro em 7 dias` : null, color: 'text-red-400' },
           { label: 'Pedidos Recebidos (30 dias)', value: partnerOverview ? partnerOverview.ordersTotal : null, hint: partnerOverview && partnerOverview.ordersBySource.length > 0 ? partnerOverview.ordersBySource.slice(0, 2).map(row => `${providerBrandFull(row.source).label}: ${row.orders}`).join(' · ') : 'nenhum pedido externo no período', color: 'text-amber-300' },
           { label: 'Canais de entrada ativos', value: partnerOverview ? partnerOverview.inbound.active : null, hint: 'integrações de entrada ativas', color: 'text-sky-400' },
           { label: 'Última Sincronização', value: partnerOverview?.lastSync?.at ? new Date(partnerOverview.lastSync.at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '--:--', hint: partnerOverview?.lastSync ? `${partnerOverview.lastSync.status ?? 'sem status'}${partnerOverview.lastSync.consecutiveFailures > 0 ? ` · ${partnerOverview.lastSync.consecutiveFailures} falha(s)` : ''}` : 'sem ciclo registrado', color: 'text-amber-100/60' },
@@ -442,13 +442,13 @@ function IntegrationsContent() {
       <div id="integrations-detail" className="scroll-mt-24">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-xs font-black uppercase tracking-wider text-amber-300">Detalhes · {tab === 'marketplaces' ? 'Marketplace' : tab === 'api' ? 'APIs e ponte de entrada' : tab === 'payments' ? 'PIX e fiscal' : tab === 'pos' ? 'POS (maquininhas)' : 'TEF'}</h2>
-          <span className="text-[10px] uppercase tracking-wider text-amber-100/40">Cada aba é uma categoria separada — Marketplace, APIs/Webhooks, PIX/Fiscal, POS e TEF não se misturam</span>
+          <span className="text-[10px] uppercase tracking-wider text-amber-100/40">Cada aba é uma categoria separada — Marketplace, Atualizações automáticas, PIX/Fiscal, POS e TEF não se misturam</span>
         </div>
         {tab === 'payments' && <section className="mb-6 rounded-3xl bg-[#14130e]/80 p-6 ring-1 ring-brand-500/25 backdrop-blur-sm">
           <h2 className="text-lg font-semibold text-white">Provedores registrados neste ambiente</h2>
           <p className="mt-1 mb-4 text-sm text-slate-400">PIX, maquininhas e emissão fiscal dependem de um adaptador certificado do provedor, com credenciais e homologação próprias.</p>
           <div className="grid gap-3">
-            {providerRow('Pagamentos (PIX e cartão)', 'Cobranças online e webhooks assinados', providers?.payment)}
+            {providerRow('Pagamentos (PIX e cartão)', 'Cobranças online e atualizações automáticas assinadas', providers?.payment)}
             {providerRow('Documentos fiscais (NFC-e/NF-e)', 'Emissão, cancelamento e consulta', providers?.fiscal)}
             {providerRow('E-mail transacional', 'Recuperação de senha e avisos', providers?.email)}
           </div>
@@ -518,7 +518,7 @@ function IntegrationsContent() {
           <section id="ponte-documentacao" className={`${panelClass} scroll-mt-24`}><h2 className="mb-2 text-lg font-semibold">Documentação da ponte de entrada (RM Connect Bridge)</h2>
             <p className="text-sm text-slate-300">A loja integrada (ERP/parceiro) chama <code className="text-blue-300">POST {origin}{API_BASE}/inbound/&lt;provedor&gt;/orders</code> com <code className="text-blue-300">Authorization: Bearer &lt;chave&gt;</code>. A chave é criada em “Nova integração” acima e aparece uma única vez.</p>
             <pre className="mt-3 overflow-x-auto rounded-lg bg-slate-950 p-4 text-xs text-slate-200">{example}</pre>
-            <p className="mt-3 text-xs text-slate-400">A entrada é idempotente por <code>externalId</code> (reenvio não duplica o pedido); produtos desconhecidos são registrados para conferência em vez de rejeitar o pedido inteiro. Os marketplaces com API oficial (iFood, KEETA, Rappi) não usam esta ponte: entram pelos adaptadores próprios e webhooks.</p>
+            <p className="mt-3 text-xs text-slate-400">A entrada é idempotente por <code>externalId</code> (reenvio não duplica o pedido); produtos desconhecidos são registrados para conferência em vez de rejeitar o pedido inteiro. Os marketplaces com API oficial (iFood, KEETA, Rappi) não usam esta ponte: entram pelos adaptadores próprios e atualizações automáticas.</p>
           </section>
         </>)}
       </div>

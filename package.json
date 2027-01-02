@@ -4,6 +4,7 @@
   "version": "1.0.0",
   "workspaces": ["apps/*", "packages/*"],
   "scripts": {
+    "start": "npm run start --workspace apps/web",
     "dev": "npm run dev --workspace apps/web",
     "dev:admin": "npm run dev --workspace apps/admin",
     "dev:api": "npm run dev --workspace apps/api",

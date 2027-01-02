@@ -10,10 +10,12 @@ import type { Courier } from '../../lib/types-registry';
 import { DataTable, PageHeader, StatCard } from '../../components/ui';
 import { TableRequestsPanel } from '../../components/tables/requests';
 import { collectionNote } from '../../lib/payment-display';
+import { plainMessage } from '../../lib/interface';
+import { HelpBox } from '../../components/interface';
 
 type Summary = { openNow: number; total: number; delivered: number; cancelled: number; averageMinutes: number | null; feesCollected: number; deliveredRevenue: number; byCourier: { id: string; name: string; active: boolean; assigned: number; delivered: number; averageMinutes: number | null; paymentPerDelivery: number | null; amountDue: number | null }[] };
 
-const statusLabel: Record<string, string> = { PENDING: 'Pendente', ASSIGNED: 'Entregador definido', PICKED_UP: 'Saiu para entrega', DELIVERED: 'Entregue', CANCELLED: 'Cancelada' };
+const statusLabel: Record<string, string> = { PENDING: 'Pendente', ASSIGNED: 'Entregador definido', PICKED_UP: 'Pedido retirado', DELIVERED: 'Entregue', CANCELLED: 'Cancelado' };
 const transitions: Record<string, string[]> = { PENDING: ['ASSIGNED', 'PICKED_UP', 'CANCELLED'], ASSIGNED: ['PICKED_UP', 'CANCELLED'], PICKED_UP: ['DELIVERED', 'CANCELLED'], DELIVERED: [], CANCELLED: [] };
 const actionLabel: Record<string, string> = { ASSIGNED: 'Atribuir', PICKED_UP: 'Saiu para entrega', DELIVERED: 'Entregue', CANCELLED: 'Cancelar' };
 const emptyZone = { name: '', fee: '', minOrder: '', minutes: '', neighborhoods: '' };
@@ -25,7 +27,7 @@ export default function DeliveryPage() {
   const [notice, setNotice] = useState<{ text: string; kind: 'error' | 'success' } | null>(null);
   const [couriers, setCouriers] = useState<Courier[]>([]); const [summary, setSummary] = useState<Summary | null>(null);
   const ok = (text: string) => setNotice({ text, kind: 'success' });
-  const fail = (e: unknown, fallback: string) => setNotice({ text: errorMessage(e, fallback), kind: 'error' });
+  const fail = (e: unknown, fallback: string) => setNotice({ text: plainMessage(errorMessage(e, fallback)), kind: 'error' });
 
   async function load() {
     try {
@@ -68,6 +70,7 @@ export default function DeliveryPage() {
 
   return <AppShell title="RM Delivery — Central de Delivery">
     <PageHeader title="RM Delivery — Central de Delivery" subtitle="Pedidos de entrega, entregadores, regiões, taxas e tempo estimado em um só lugar." actions={<div className="flex items-center gap-2"><span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider ${live === 'live' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>{live === 'live' ? 'Ao vivo' : 'Reconectando'}</span><Link href="/couriers" className={secondaryButtonClass}>Entregadores</Link></div>} />
+    <HelpBox topic="deliveryLive" />
     <TableRequestsPanel />
     <DeliveryRoutePlan />
     {summary && <>

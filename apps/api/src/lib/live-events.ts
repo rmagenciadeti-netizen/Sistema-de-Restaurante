@@ -52,7 +52,7 @@ export function subscribeLive(channels: string[], listener: LiveListener): () =>
   };
 }
 
-export function publishLive(channels: string | string[], input: LivePublishInput): LiveEvent | null {
+export function deliverLiveEvent(channels: string | string[], input: LivePublishInput): LiveEvent | null {
   const uniqueChannels = [...new Set(Array.isArray(channels) ? channels : [channels])].slice(0, MAX_LIVE_CHANNELS);
   if (uniqueChannels.length === 0) return null;
   const event: LiveEvent = {
@@ -72,6 +72,30 @@ export function publishLive(channels: string | string[], input: LivePublishInput
   for (const subscriber of targets) {
     try { subscriber.listener(event); } catch { /* a failing listener must never affect the publisher */ }
   }
+  return event;
+}
+
+// When the API runs in more than one instance (Render), the in-memory hub only reaches the clients connected to the same
+// process. LIVE_BUS_PEERS lists the other instances (base URLs ending before /api/v1) and LIVE_BUS_SECRET protects the relay.
+export function liveBusPeers(): string[] {
+  return (process.env.LIVE_BUS_PEERS ?? '').split(',').map(peer => peer.trim().replace(/\/+$/, '')).filter(Boolean);
+}
+
+function relayToPeers(channels: string[], input: LivePublishInput) {
+  const peers = liveBusPeers();
+  const secret = process.env.LIVE_BUS_SECRET;
+  if (peers.length === 0 || !secret || typeof fetch !== 'function') return;
+  const body = JSON.stringify({ channels, type: input.type, data: input.data ?? {}, tenantId: input.tenantId ?? null, unitId: input.unitId ?? null });
+  for (const peer of peers) {
+    void fetch(`${peer}/api/v1/internal/live/relay`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-live-bus-secret': secret }, body, signal: AbortSignal.timeout(1500) }).catch(() => undefined);
+  }
+}
+
+export function publishLive(channels: string | string[], input: LivePublishInput): LiveEvent | null {
+  const uniqueChannels = [...new Set(Array.isArray(channels) ? channels : [channels])].slice(0, MAX_LIVE_CHANNELS);
+  if (uniqueChannels.length === 0) return null;
+  const event = deliverLiveEvent(uniqueChannels, input);
+  relayToPeers(uniqueChannels, input);
   return event;
 }
 

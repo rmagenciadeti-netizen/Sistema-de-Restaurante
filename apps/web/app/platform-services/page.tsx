@@ -5,13 +5,13 @@ import { api, errorMessage, formatDateTime } from '../../lib/api';
 import { useAutoLoad } from '../../lib/use-auto-load';
 import { AppShell, buttonClass, Field, Notice, panelClass, secondaryButtonClass } from '../../components/app-shell';
 import { Badge, DataTable, EmptyState, PageHeader, StatCard } from '../../components/ui';
+import { StatusBadge } from '../../components/interface';
+import { plainMessage } from '../../lib/interface';
 
 type Preset = { key: string; label: string; baseUrl: string; suggestedModel: string };
 type AiStatus = { status: 'NOT_CONFIGURED' | 'CONFIGURED_UNVERIFIED' | 'VERIFIED' | 'FAILED'; source: string; provider: string | null; model: string | null; baseUrl: string | null; validatedAt: string | null; lastError: string | null; keyStored: boolean; environmentConfigured: boolean; presets: Preset[]; note: string };
 type WaOverview = { managerOnline: boolean; managerHost: string | null; summary: { total: number; connected: number; waitingQr: number; connecting: number; problems: number }; items: { tenantId: string; name: string; slug: string; status: string; phone: string | null; lastError: string | null; connectedAt: string | null }[] };
-const statusTone = { NOT_CONFIGURED: 'neutral', CONFIGURED_UNVERIFIED: 'amber', VERIFIED: 'green', FAILED: 'red' } as const;
-const statusText = { NOT_CONFIGURED: 'Não configurada', CONFIGURED_UNVERIFIED: 'Configurada, não validada', VERIFIED: 'Validada com chamada real', FAILED: 'Falha na validação' } as const;
-const waStatus: Record<string, string> = { CONNECTED: 'Conectado', QR_READY: 'Aguardando QR', CONNECTING: 'Conectando', DISCONNECTED: 'Desconectado', LOGGED_OUT: 'Sessão encerrada', ERROR: 'Erro' };
+
 
 // RM Painel Admin: platform services. The AI provider is chosen here (key stored encrypted, never shown again) and proven with a real call;
 // the WhatsApp (QR) sessions of every restaurant are monitored. No credentials are displayed.
@@ -58,8 +58,8 @@ export default function PlatformServicesPage() {
     <PageHeader title="Serviços da plataforma" subtitle="Inteligência própria do RM e monitoramento do WhatsApp (QR Code) de todos os restaurantes. Chaves ficam criptografadas no servidor e nunca são exibidas." />
     {notice && <Notice message={notice.text} kind={notice.kind} />}
     <section className={`${panelClass} mb-6`}>
-      <div className="mb-3 flex flex-wrap items-center gap-3"><h2 className="text-base font-bold">Inteligência do RM (modelo próprio)</h2>{ai && <Badge tone={statusTone[ai.status]}>{statusText[ai.status]}</Badge>}{ai && ai.source !== 'none' && <Badge tone="blue">{ai.source === 'platform' ? 'Salvo no painel' : ai.source === 'environment' ? 'Variáveis do servidor' : ai.source}</Badge>}</div>
-      {ai && <p className="mb-3 text-sm text-slate-600">{ai.note}{ai.lastError ? ` Último erro: ${ai.lastError}` : ''}{ai.validatedAt ? ` Validada em ${formatDateTime(ai.validatedAt)}.` : ''}</p>}
+      <div className="mb-3 flex flex-wrap items-center gap-3"><h2 className="text-base font-bold">Inteligência do RM (modelo próprio)</h2>{ai && <StatusBadge code={ai.status} kind="connection" />}{ai && ai.source !== 'none' && <Badge tone="blue">{ai.source === 'platform' ? 'Salvo no painel' : ai.source === 'environment' ? 'Variáveis do servidor' : ai.source}</Badge>}</div>
+      {ai && <p className="mb-3 text-sm text-slate-600">{ai.note}{ai.lastError ? ` Último erro: ${plainMessage(ai.lastError)}` : ''}{ai.validatedAt ? ` Validada em ${formatDateTime(ai.validatedAt)}.` : ''}</p>}
       <form onSubmit={save} className="grid gap-3 sm:grid-cols-2">
         <Field label="Modelo" required value={form.model} onChange={event => setForm({ ...form, model: event.target.value })} />
         <Field label="Endereço do servidor de inferência" required placeholder={preset?.baseUrl ?? 'http://rm-inferencia:8080/v1'} value={form.baseUrl} onChange={event => setForm({ ...form, baseUrl: event.target.value })} />
@@ -73,7 +73,7 @@ export default function PlatformServicesPage() {
       {!wa ? <EmptyState title="Sem dados" /> : <>
         <div className="mb-4 grid gap-3 sm:grid-cols-4"><StatCard label="Sessões" value={wa.summary.total} /><StatCard label="Conectadas" value={wa.summary.connected} /><StatCard label="Aguardando QR" value={wa.summary.waitingQr} /><StatCard label="Com problema" value={wa.summary.problems} /></div>
         {wa.items.length === 0 ? <EmptyState title="Nenhum restaurante iniciou uma conexão" /> : <DataTable columns={[{ label: 'Empresa' }, { label: 'Situação' }, { label: 'Número' }, { label: 'Conectado desde' }, { label: 'Último erro' }]}>
-          {wa.items.map(item => <tr key={item.tenantId}><td>{item.name}<div className="text-xs text-slate-500">{item.slug}</div></td><td>{waStatus[item.status] ?? item.status}</td><td>{item.phone ?? '—'}</td><td>{item.connectedAt ? formatDateTime(item.connectedAt) : '—'}</td><td className="text-xs">{item.lastError ?? '—'}</td></tr>)}
+          {wa.items.map(item => <tr key={item.tenantId}><td>{item.name}<div className="text-xs text-slate-500">{item.slug}</div></td><td><StatusBadge code={item.status} kind="whatsapp" /></td><td>{item.phone ?? '—'}</td><td>{item.connectedAt ? formatDateTime(item.connectedAt) : '—'}</td><td className="text-xs">{item.lastError ? plainMessage(item.lastError) : '—'}</td></tr>)}
         </DataTable>}
       </>}
     </section>

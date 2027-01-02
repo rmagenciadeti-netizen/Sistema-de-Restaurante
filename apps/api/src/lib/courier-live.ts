@@ -108,3 +108,26 @@ export function publishCourierChange(courier: Pick<Courier, 'id' | 'tenantId' | 
     unitId: courier.unitId,
   });
 }
+
+export type OrderChangeInput = {
+  tenantId: string;
+  unitId?: string | null;
+  type: 'order-created' | 'order-status' | 'order-cancelled';
+  orderId: string;
+  orderCode?: string | null;
+  status: string;
+  jobId?: string | null;
+  trackingToken?: string | null;
+  total?: number | null;
+};
+
+// Tells the delivery board, the couriers and the customer tracking page that an order appeared, changed status or was cancelled.
+export function publishOrderChange(input: OrderChangeInput) {
+  const data = {
+    orderId: input.orderId, orderCode: input.orderCode ?? null, status: input.status, jobId: input.jobId ?? null,
+    trackingToken: input.trackingToken ?? null, total: input.total ?? null, reason: input.type,
+  };
+  const channels = [tenantDeliveryChannel(input.tenantId), tenantCouriersChannel(input.tenantId)];
+  if (input.trackingToken) channels.push(trackChannel(input.trackingToken));
+  return publishLive(channels, { type: input.type, data, tenantId: input.tenantId, unitId: input.unitId ?? null });
+}

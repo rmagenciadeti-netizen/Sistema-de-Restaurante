@@ -6,6 +6,7 @@ import { api, errorMessage, formatDateTime, ListResponse, Unit } from '../../lib
 import { useCan } from '../../lib/use-access';
 import { AppShell, buttonClass, Notice, panelClass, secondaryButtonClass } from '../../components/app-shell';
 import { Badge, EmptyState, PageHeader, PanelSkeleton, Tabs } from '../../components/ui';
+import { HelpBox } from '../../components/interface';
 import { AskBox, ListenButton, monthAgo, PeriodBar, periodQuery, SupportBox, today, VoiceButton } from '../../components/ai/ai-common';
 
 import { SEVERITY_TONE, type AiAsk, type AiDomainList } from '../../lib/types-ai';
@@ -42,6 +43,7 @@ export default function IntelligenceCenterPage() {
   const visibleTabs = tabs.filter(item => (item.key !== 'usage' || canSeeUsage) && (item.key !== 'diagnosis' || available.some(domain => domain.key === 'management')));
   return <AppShell title="RM Intelligence">
     <PageHeader title="RM INTELLIGENCE — Central de Inteligência Empresarial" subtitle="A SUPER IA coordena especialistas independentes, consulta só os necessários e respeita a sua permissão e a licença contratada. Os números vêm do sistema; a IA do RM só explica." />
+    <HelpBox topic="ai" />
     {error && <Notice message={error} />}
     <Tabs tabs={[...visibleTabs]} value={tab} onChange={setTab} label="Seções da central" />
     {tab === 'overview' && (!list ? <p className="text-sm text-slate-500">Carregando…</p> : <>

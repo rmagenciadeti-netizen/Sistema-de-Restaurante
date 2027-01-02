@@ -296,7 +296,7 @@ function GatewaysTab() {
       <p className="mt-1 text-xs text-slate-500">Campos secretos vazios mantêm o valor já salvo.</p>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <label className="text-sm">API Key<input type="password" autoComplete="off" className="mt-1 w-full rounded-lg border px-3 py-2" value={form.apiKey} onChange={e => setForm({ ...form, apiKey: e.target.value })} placeholder="Manter credencial atual" /></label>
-        <label className="text-sm">Webhook Token<input type="password" autoComplete="off" className="mt-1 w-full rounded-lg border px-3 py-2" value={form.webhookToken} onChange={e => setForm({ ...form, webhookToken: e.target.value })} placeholder="Token para validar webhooks" /></label>
+        <label className="text-sm">Chave de atualização automática<input type="password" autoComplete="off" className="mt-1 w-full rounded-lg border px-3 py-2" value={form.webhookToken} onChange={e => setForm({ ...form, webhookToken: e.target.value })} placeholder="Chave para validar as atualizações automáticas" /></label>
         <label className="text-sm">Chave pública<input className="mt-1 w-full rounded-lg border px-3 py-2" value={form.publicKey} onChange={e => setForm({ ...form, publicKey: e.target.value })} /></label>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4" checked={form.enabled} onChange={e => setForm({ ...form, enabled: e.target.checked })} />Habilitar cobrança neste ambiente</label>
       </div>

@@ -29,7 +29,18 @@ test('financial permissions: no profile without financial permission can read fi
   const { app } = await import('../index');
   const server = app.listen(0, '127.0.0.1'); await new Promise<void>(resolve => server.once('listening', resolve));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  const call = async (method: string, path: string, token: string, body?: unknown) => { const r = await fetch(base + path, { method, headers: { authorization: `Bearer ${token}`, ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined }); return { status: r.status, text: await r.text() }; };
+  const call = async (method: string, path: string, token: string, body?: unknown) => {
+    const controller = new AbortController();
+    const r = await fetch(base + path, { method, headers: { authorization: `Bearer ${token}`, ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined, signal: controller.signal });
+    if ((r.headers.get('content-type') ?? '').includes('text/event-stream')) {
+      const reader = r.body!.getReader(); const decoder = new TextDecoder(); let text = '';
+      const timer = setTimeout(() => controller.abort(), 1000);
+      try { for (;;) { const chunk = await reader.read(); if (chunk.done) break; text += decoder.decode(chunk.value, { stream: true }); if (text.includes('\n\n')) break; } } catch { /* stream aborted after its first event */ }
+      clearTimeout(timer); controller.abort();
+      return { status: r.status, text };
+    }
+    return { status: r.status, text: await r.text() };
+  };
   const sfx = randomBytes(4).toString('hex');
   const tenant = await prisma.tenant.create({ data: { name: 'Perm ' + sfx, slug: 'perm-' + sfx, status: 'ACTIVE' } });
   const unit = await prisma.unit.create({ data: { tenantId: tenant.id, name: 'Matriz' } });

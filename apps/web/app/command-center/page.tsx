@@ -340,7 +340,7 @@ function CommandCenterPage() {
                   <p className="mt-1 text-2xl font-black text-white">{rmOverview.ordersTotal}</p>
                   <p className="text-[10px] text-amber-100/40">pedido(s) de fontes externas no período{rmOverview.lastSync?.at ? ` · última sincronização ${new Date(rmOverview.lastSync.at).toLocaleTimeString('pt-BR')}` : ''}</p>
                   {rmOverview.ordersBySource.length > 0 && <ul className="mt-1 space-y-0.5">{rmOverview.ordersBySource.slice(0, 3).map(row => <li key={row.source} className="flex items-center justify-between gap-2 text-[11px]"><span className="truncate text-amber-100/70">{row.source}</span><span className="font-bold text-white">{row.orders}</span></li>)}</ul>}
-                  {rmOverview.webhook.failed7d > 0 && <p className="mt-1 text-[10px] font-bold text-red-300">{rmOverview.webhook.failed7d} webhook(s) com erro em 7 dias</p>}
+                  {rmOverview.webhook.failed7d > 0 && <p className="mt-1 text-[10px] font-bold text-red-300">{rmOverview.webhook.failed7d} atualização(ões) automática(s) com erro em 7 dias</p>}
                 </> : rmState === 'PERMISSION'
                   ? <p className="mt-1 text-[11px] text-amber-100/40">🔒 Requer permissão do módulo Integrações.</p>
                   : <p className="mt-1 text-[11px] text-amber-100/40">⚠️ Fonte de marketplaces indisponível neste momento.</p>}

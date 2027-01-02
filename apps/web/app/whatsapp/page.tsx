@@ -9,6 +9,7 @@ import type { WhatsappSession, WhatsappStats } from '../../lib/types-whatsapp';
 import { useAutoLoad } from '../../lib/use-auto-load';
 import { AppShell, Notice } from '../../components/app-shell';
 import { PageHeader, PanelSkeleton, StatCard, Tabs } from '../../components/ui';
+import { HelpBox } from '../../components/interface';
 import dynamic from 'next/dynamic';
 import { Flash, friendlyError } from '../../components/whatsapp/common';
 
@@ -114,6 +115,7 @@ function WhatsappCenter() {
 
   return <>
     <PageHeader title="WhatsApp e robô de atendimento" subtitle="Conecte o número do restaurante, acompanhe as conversas, configure o atendente de IA, ajuste as mensagens automáticas e ensine o robô." />
+    <HelpBox topic="whatsapp" />
     {notice && <Notice message={notice.text} kind={notice.kind} />}
     <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-7">
       <StatCard label="Conversas" value={count(stats?.conversations)} />
