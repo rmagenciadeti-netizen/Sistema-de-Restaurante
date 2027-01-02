@@ -11,7 +11,7 @@ export function MobileMenu({ links }: { links: { href: string; label: string }[]
         {open ? "×" : "☰"}
       </button>
       {open && (
-        <div id="menu-mobile" className="absolute left-0 right-0 top-20 border-b border-[#d4a73a]/25 bg-[#070708]/98 p-4 shadow-2xl backdrop-blur-xl">
+        <div id="menu-mobile" className="absolute left-0 right-0 top-20 z-40 border-b border-[#d4a73a]/25 bg-[#070708] p-4 shadow-2xl">
           <nav aria-label="Menu móvel" className="grid gap-1">
             {links.map(link => <Link key={link.href} href={link.href} onClick={() => setOpen(false)} className="flex min-h-11 items-center rounded-xl px-4 text-[15px] text-[#faf7ef] hover:bg-[#d4a73a]/10 hover:text-[#f1d27a]">{link.label}</Link>)}
             <a href={`${(process.env.NEXT_PUBLIC_WEB_URL ?? "https://sistema-de-restaurante-smoky.vercel.app").replace(/\/$/, "")}/login`} className="flex min-h-11 items-center rounded-xl px-4 text-[15px] text-[#d6cebf] hover:bg-[#d4a73a]/10">Entrar</a>

@@ -85,7 +85,7 @@ function SectionBlock({ section, boot, planInterest }: { section: SiteSection; b
           <div className="relative mx-auto grid max-w-6xl items-center gap-12 px-4 py-20 sm:px-6 lg:grid-cols-[1.15fr_0.85fr] lg:py-28">
             <div className="rm-reveal">
               <div className="flex flex-wrap items-center gap-3">
-                <span className="rm-tag"><img src="/brand/rm-logo.png" alt="" width={18} height={17} /> RM RESTAURANT</span>
+                <span className="rm-tag"><img src="/brand/rm-logo.png" alt="" width={18} height={17} /> Plataforma completa</span>
                 {section.eyebrow && <p className="rm-eyebrow">{/rm restaurant/i.test(section.eyebrow) ? "RM RESTAURANT" : section.eyebrow}</p>}
               </div>
               <h1 className="rm-display mt-5 text-[clamp(2.35rem,5.4vw,4.15rem)] leading-[1.03]">{section.headline}</h1>

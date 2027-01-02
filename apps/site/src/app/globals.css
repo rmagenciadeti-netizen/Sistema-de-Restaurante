@@ -1,6 +1,5 @@
 @tailwind base;
 @tailwind components;
-@tailwind utilities;
 
 :root {
   --bg: #050506;
@@ -33,6 +32,9 @@
   button:not(:disabled), [role="button"]:not([aria-disabled="true"]), a { cursor: pointer; }
 }
 
+@tailwind utilities;
+
+@layer components {
 /* Marca RM RESTAURANT: logo oficial acima do nome */
 .rm-brand { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 2px; line-height: 1; }
 .rm-brand-logo { display: block; width: auto; height: 44px; filter: drop-shadow(0 4px 14px rgba(212, 167, 58, 0.32)); transition: transform .3s ease; }
@@ -107,6 +109,9 @@
 .rm-reveal-4 { animation-delay: .24s; }
 
 .rm-skeleton { background: linear-gradient(90deg, #111114 25%, #19191e 50%, #111114 75%); background-size: 400% 100%; animation: rmShimmer 1.3s infinite; border-radius: 12px; }
+
+
+}
 
 @keyframes rmShimmer { 0% { background-position: 100% 0; } 100% { background-position: 0 0; } }
 @keyframes rmRise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
