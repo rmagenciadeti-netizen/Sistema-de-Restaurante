@@ -29,6 +29,20 @@ function badge(text, tone = '') {
   return `<span class="badge ${tone}">${esc(text)}</span>`;
 }
 
+async function ensureSession() {
+  const res = await fetch('/api/me', { credentials: 'same-origin' });
+  if (!res.ok) {
+    state.user = null;
+    state.csrf = '';
+    renderLogin();
+    return false;
+  }
+  const me = await res.json();
+  state.user = me.user;
+  state.csrf = me.csrf;
+  return true;
+}
+
 async function api(path, opts = {}) {
   const method = (opts.method || 'GET').toUpperCase();
   const headers = { ...(opts.headers || {}) };
@@ -42,10 +56,7 @@ async function api(path, opts = {}) {
   const ct = res.headers.get('content-type') || '';
   const data = ct.includes('json') ? await res.json().catch(() => null) : await res.text();
   if (!res.ok) {
-    if (res.status === 401) {
-      state.user = null;
-      renderLogin();
-    }
+    if (opts.revalidate !== false) await ensureSession();
     throw new Error(data && data.message ? data.message : `Falha na requisição (${res.status})`);
   }
   return data;
@@ -121,7 +132,7 @@ function renderLogin() {
     e.preventDefault();
     const fd = new FormData(e.target);
     try {
-      const out = await api('/login', { method: 'POST', body: { username: fd.get('username'), password: fd.get('password') } });
+      const out = await api('/login', { method: 'POST', body: { username: fd.get('username'), password: fd.get('password') }, revalidate: false });
       state.user = out.user;
       state.csrf = out.csrf;
       renderShell();
@@ -786,14 +797,7 @@ async function clientDetail() {
 }
 
 async function boot() {
-  try {
-    const me = await api('/me');
-    state.user = me.user;
-    state.csrf = me.csrf;
-    renderShell();
-  } catch {
-    renderLogin();
-  }
+  if (await ensureSession()) renderShell();
 }
 
 boot();

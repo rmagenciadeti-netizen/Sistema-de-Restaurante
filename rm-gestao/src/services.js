@@ -90,7 +90,8 @@ function enderecoCompleto(c) {
 
 function templateContext(db, client, extra = {}) {
   const empresa = getSetting(db, 'empresa', {});
-  const doc = client.cpf_cnpj && String(client.cpf_cnpj).length === 11 ? formatCPF(client.cpf_cnpj) : formatCNPJ(client.cpf_cnpj);
+  const docKind = validateDoc(client.cpf_cnpj);
+  const doc = docKind.type === 'cpf' ? formatCPF(client.cpf_cnpj) : formatCNPJ(client.cpf_cnpj);
   return {
     'empresa.razao_social': empresa.razao_social || '', 'empresa.nome_fantasia': empresa.nome_fantasia || '',
     'empresa.cnpj': empresa.cnpj || '', 'empresa.endereco': empresa.endereco || '', 'empresa.cidade': empresa.cidade || '',
@@ -192,7 +193,7 @@ function updateClient(db, id, input, ctx) {
 
 async function lookupCnpj(cnpj) {
   const d = onlyDigits(cnpj);
-  if (!validateDoc(d).ok || d.length !== 14) throw new HttpError('CNPJ inválido.', 400);
+  if (!validateDoc(d).ok || validateDoc(d).type !== 'cnpj') throw new HttpError('CNPJ inválido.', 400);
   const res = await fetchJson(`https://brasilapi.com.br/api/cnpj/v1/${d}`);
   if (!res.ok) throw new HttpError(res.status === 404 ? 'CNPJ não encontrado na Receita.' : 'Falha ao consultar CNPJ.', 502);
   const b = res.body || {};

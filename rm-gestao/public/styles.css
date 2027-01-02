@@ -6,7 +6,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 aside { background:var(--panel); border-right:1px solid var(--border); padding:16px; display:flex; flex-direction:column; gap:6px; }
 aside h1 { font-size:17px; margin:0 0 8px; color:var(--accent); }
 aside button { text-align:left; background:transparent; border:0; padding:9px 10px; border-radius:8px; cursor:pointer; color:var(--text); }
-aside button:hover, aside button.active { background:var(--panel-2); color:var(--accent); }
+aside button:hover, aside button.active { background:var(--accent); color:var(--accent-text); }
 main { padding:20px; overflow-x:auto; }
 header.top { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:16px; }
 .card { background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:16px; margin-bottom:16px; }
@@ -25,7 +25,7 @@ label { display:block; font-size:12px; color:var(--muted); margin-bottom:4px; }
 .btn.ghost { background:transparent; color:var(--text); border:1px solid var(--border); }
 .btn.danger { background:var(--danger); color:#fff; }
 .badge { display:inline-block; padding:2px 8px; border-radius:99px; font-size:12px; background:var(--panel-2); border:1px solid var(--border); }
-.badge.ok { color:var(--ok); } .badge.warn { color:var(--accent); } .badge.danger { color:var(--danger); }
+.badge.ok { color:var(--ok); } .badge.warn { color:var(--text); border-color:var(--accent); } .badge.danger { color:var(--danger); }
 .themes { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
 .themes button { padding:6px 10px; font-size:13px; }
 .hint { color:var(--muted); font-size:13px; }

@@ -23,7 +23,7 @@ function hslToHex(h, s, l) {
 
 export const THEMES = {
   dark: { name: 'Escuro', vars: { '--bg': '#0b0b0d', '--panel': '#15151a', '--panel-2': '#1d1d24', '--text': '#f4f1e8', '--muted': '#b8b2a2', '--border': '#2e2c33', '--accent': '#d4af37', '--accent-text': '#141006', '--danger': '#ff6b6b', '--ok': '#5fd38d' } },
-  light: { name: 'Claro', vars: { '--bg': '#f7f5ef', '--panel': '#ffffff', '--panel-2': '#f0ece0', '--text': '#1b1a17', '--muted': '#5c574b', '--border': '#d8d2c2', '--accent': '#8a670c', '--accent-text': '#fffdf5', '--danger': '#b3261e', '--ok': '#146c3a' } },
+  light: { name: 'Claro', vars: { '--bg': '#f7f5ef', '--panel': '#ffffff', '--panel-2': '#f0ece0', '--text': '#1b1a17', '--muted': '#5c574b', '--border': '#d8d2c2', '--accent': '#7f5f08', '--accent-text': '#fffdf5', '--danger': '#b3261e', '--ok': '#146c3a' } },
 };
 
 function readableAccent(hue, sat, startL, textColor, step) {
