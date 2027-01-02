@@ -98,7 +98,7 @@ export const operation = mod('operation', 'Operação', '🧾', [
   menu('operation.delivery', 'Delivery e retirada', [
     feat('delivery', 'Central de delivery', { screens: ['/delivery'], requires: ['orders:query', 'couriers:query', 'delivery.zones:query'] }, {
       view: [DELIVERY],
-      query: [DELIVERY, 'GET /delivery', 'GET /delivery/summary'],
+      query: [DELIVERY, 'GET /delivery', 'GET /delivery/summary', 'GET /delivery/routes', 'GET /delivery/stream'],
       create: [DELIVERY, 'POST /delivery'],
       manage: { legacy: DELIVERY, routes: ['POST /delivery/orders/:orderId/dispatch'], label: 'Despachar pedido para entrega' },
       edit: { legacy: DELIVERY, routes: ['PATCH /delivery/:id/courier', 'PATCH /delivery/:id/status'], label: 'Atribuir entregador e atualizar o status da entrega' },
@@ -112,7 +112,7 @@ export const operation = mod('operation', 'Operação', '🧾', [
     }),
     feat('couriers', 'Entregadores', { screens: ['/couriers'] }, {
       view: [ALL],
-      query: [ALL, 'GET /couriers', 'GET /couriers/:id/report', 'GET /couriers/:id/location'],
+      query: [ALL, 'GET /couriers', 'GET /couriers/:id/report', 'GET /couriers/:id/location', 'GET /couriers/:id/live'],
       register: [MGMT, 'POST /couriers'],
       edit: [MGMT, 'PATCH /couriers/:id'],
       manage: { legacy: MGMT, routes: ['POST /couriers/:id/access-link', 'POST /couriers/:id/access-revoke'], label: 'Gerar e revogar o link do entregador' },
@@ -133,6 +133,12 @@ export const operation = mod('operation', 'Operação', '🧾', [
       edit: [MGMT, 'PATCH /production/sectors/:id'],
     }),
     feat('production.stages', 'Etapas do painel de produção', {}, { query: [PROD, 'GET /production/stages'], configure: [MGMT, 'PUT /production/stages', 'PUT /settings/kdsStages'] }),
+    feat('quality', 'Qualidade inteligente (checklists e ocorrências)', { screens: ['/quality'], requires: [] }, {
+      view: [PROD, 'GET /quality/checklists', 'GET /quality/runs'],
+      register: [MGMT, 'POST /quality/checklists', 'PUT /quality/checklists/:id', 'POST /quality/checklists/:id/runs'],
+      edit: [PROD, 'POST /quality/runs/:id/complete', 'POST /quality/occurrences'],
+      delete: [MGMT, 'POST /quality/occurrences/:id/resolve'],
+    }),
   ]),
   menu('operation.printing', 'Impressão', [
     feat('printing.printers', 'Impressoras', {}, {

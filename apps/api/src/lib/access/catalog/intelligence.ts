@@ -37,6 +37,9 @@ export const intelligence = mod('intelligence', 'RM Inteligência', '🧠', [
     feat('intelligence.teacher', 'Modo Professor RM', { description: 'Explica o RM Restaurant passo a passo a partir da base de conhecimento do RM, com exemplos e revisão.' }, {
       query: { legacy: ALL, routes: ['POST /ai/teacher/ask'], label: 'Perguntar ao Modo Professor' },
     }),
+    feat('intelligence.support', 'Suporte e coordenação inteligente', { screens: ['/ai?tab=support'], description: 'Orienta o uso do RM, diagnostica problemas com os dados permitidos e encaminha aos especialistas ou ao suporte humano, sem executar ações críticas.' }, {
+      view: [ALL], query: { legacy: ALL, routes: ['POST /ai/support/ask'], label: 'Conversar com o suporte e coordenação' },
+    }),
     feat('intelligence.classic', 'Painéis clássicos e diagnóstico de negócios', { screens: ['/intelligence', '/intelligence?tab=sales', '/intelligence?tab=stock', '/intelligence?tab=business'] }, {
       view: [FIN], query: [FIN, 'GET /intelligence/summary', 'GET /intelligence/stock', 'POST /intelligence/ask', 'POST /intelligence/business'],
     }),
@@ -52,7 +55,7 @@ export const intelligence = mod('intelligence', 'RM Inteligência', '🧠', [
   menu('intelligence.profit', 'Controle de lucro', [
     feat('profit', 'RM Controle de Lucro', { screens: ['/profit'], requires: ['products:query', 'inventory.recipes:query'] }, {
       view: [FIN],
-      query: [FIN, 'GET /profit/cost-history', 'GET /profit/recipes', 'GET /profit/simulate', 'GET /profit/summary', 'GET /profit/waste'],
+      query: [FIN, 'GET /profit/cost-history', 'GET /profit/recipes', 'GET /profit/simulate', 'GET /profit/summary', 'GET /profit/waste', 'GET /profit/business-simulator'],
       approve: { legacy: MGMT, routes: ['POST /profit/recipes/:productId/apply-cost'], label: 'Aplicar o custo da ficha técnica ao produto' },
     }),
   ]),

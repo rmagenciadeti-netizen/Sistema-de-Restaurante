@@ -10,6 +10,7 @@ import { isStoreOpen } from './scheduling';
 import { enqueueOrderNotice } from './whatsapp-order-notice';
 import { offeredInStore, paymentOptions } from './payment-methods';
 import { validCnpj, validCpf } from './migration/normalize';
+import { publishOrderChange } from './courier-live';
 
 // A rule of the virtual store refused the order. `code` is the public message the store has always returned.
 export class StoreOrderError extends Error {
@@ -89,7 +90,7 @@ export async function placeStoreOrder(db: PrismaClient, input: StoreOrderInput) 
   // Without automatic acceptance every online order waits for the staff (like the QR menu with confirmation); scheduled orders already wait for their own release.
   const holdForConfirmation = !settings.store.autoAccept && !input.scheduledFor;
   try {
-    return await serializable(db, async tx => {
+    const placed = await serializable(db, async tx => {
       const created = await createOrder(tx, {
         tenantId, unitId, channel, items, couponCode: input.couponCode, deliveryZoneId: input.deliveryZoneId, deliveryFeeOverride,
         customer: { name: input.customer.name, phone: input.customer.phone, ...(document ? { document } : {}), untrusted: true }, scheduledFor: input.scheduledFor,
@@ -122,6 +123,11 @@ export async function placeStoreOrder(db: PrismaClient, input: StoreOrderInput) 
       await enqueueOrderNotice(tx, 'order_received', created, { notifyCustomer: origin.notifyCustomer !== false });
       return { ...created, total, deliveryFee, autoAccept: settings.store.autoAccept, duplicate: false as const };
     });
+    if (!placed.duplicate) {
+      const job = await db.deliveryJob.findFirst({ where: { orderId: placed.id, tenantId }, select: { id: true, trackingToken: true } });
+      publishOrderChange({ tenantId, unitId: placed.unitId ?? unitId ?? null, type: 'order-created', orderId: placed.id, orderCode: placed.code, status: placed.status, jobId: job?.id ?? null, trackingToken: job?.trackingToken ?? null, total: Number(placed.total) });
+    }
+    return placed;
   } catch (error) {
     if (error instanceof OrderInventoryError && error.reason === 'INSUFFICIENT_STOCK') {
       await recordInsufficientStockAttempt(db, { tenantId, channel: distributionChannel, ...error.detail });

@@ -18,6 +18,7 @@ import { installProcessGuard, processGuardCounts } from './lib/process-guard';
 import { readiness } from './lib/readiness';
 import { databaseConfigFailure } from './lib/db-config-error';
 import { scaleRoutes } from './routes/scale';
+import { deliverLiveEvent } from './lib/live-events';
 import { migrationRoutes } from './routes/migrations';
 import { promotionRoutes } from './routes/promotions';
 import { categoryScheduleRoutes } from './routes/category-schedules';
@@ -88,6 +89,7 @@ import { reservationRoutes } from './routes/reservations';
 import { catalogRoutes } from './routes/catalog';
 import { userRoutes } from './routes/users';
 import { shiftRoutes } from './routes/shifts';
+import { qualityRoutes } from './routes/quality';
 import { paymentRoutes, paymentWebhookRoutes } from './routes/payments';
 import { fiscalRoutes } from './routes/fiscal';
 import { fiscalRegistryRoutes } from './routes/fiscal-registry';
@@ -156,7 +158,7 @@ app.use('/api/v1/public/contracts', rateLimit({ windowMs: 15 * 60 * 1000, limit:
 export function customerBudget(method: string, path: string): 'read' | 'quote' | 'track' | 'write' | 'account' | null {
   if (method === 'GET' && /^\/(?:store\/[^/]+|tables\/[^/]+\/menu)$/.test(path)) return 'read';
   if (method === 'POST' && /^\/store\/[^/]+\/quote$/.test(path)) return 'quote';
-  if (method === 'GET' && /^\/(?:store\/[^/]+\/orders\/[^/]+|tables\/[^/]+\/orders)$/.test(path)) return 'track';
+  if (method === 'GET' && /^\/(?:store\/[^/]+\/orders\/[^/]+|tables\/[^/]+\/orders|courier\/)/.test(path)) return 'track';
   if (method === 'POST' && /^\/(?:store|tables)\/[^/]+\/orders$/.test(path)) return 'write';
   if (/^\/store\/[^/]+\/account(?:\/.*)?$/.test(path)) return 'account';
   return null;
@@ -174,6 +176,17 @@ app.use('/api/v1/inbound/keeta', express.raw({ type: () => true, limit: '256kb' 
 // Rappi webhooks (POST /inbound/rappi/events): the official signature covers "{timestamp}.{rawBody}", same rule.
 app.use('/api/v1/inbound/rappi', express.raw({ type: () => true, limit: '256kb' }), rappiWebhookRoutes);
 app.use(express.json({ limit: '1mb' }));
+// Internal relay of live events between API instances (Render). Protected by the shared LIVE_BUS_SECRET header.
+app.post('/api/v1/internal/live/relay', (req, res) => {
+  const secret = process.env.LIVE_BUS_SECRET;
+  const provided = req.headers['x-live-bus-secret'];
+  if (!secret || typeof provided !== 'string' || provided.length !== secret.length || !timingSafeEqual(Buffer.from(provided), Buffer.from(secret))) return res.status(403).json({ message: 'Forbidden' });
+  const body = req.body as { channels?: unknown; type?: unknown; data?: unknown; tenantId?: unknown; unitId?: unknown };
+  if (!Array.isArray(body?.channels) || typeof body.type !== 'string') return res.status(400).json({ message: 'Invalid event' });
+  const channels = body.channels.filter((channel): channel is string => typeof channel === 'string');
+  deliverLiveEvent(channels, { type: body.type, data: body.data && typeof body.data === 'object' ? body.data as Record<string, unknown> : {}, tenantId: typeof body.tenantId === 'string' ? body.tenantId : null, unitId: typeof body.unitId === 'string' ? body.unitId : null });
+  return res.json({ ok: true });
+});
 registerProviders();
 // `commit` lets a deploy be proven from outside: it is the release the Render instance is actually running.
 const healthBase = () => ({ service: 'rm-restaurant-api', version: '1.0.0', commit: process.env.RENDER_GIT_COMMIT?.slice(0, 7) ?? null, uptimeSeconds: Math.round(process.uptime()), unhandledRejections: processGuardCounts().unhandledRejections });
@@ -290,6 +303,7 @@ app.use('/api/v1/reservations', reservationRoutes);
 app.use('/api/v1/catalog', catalogRoutes);
 app.use('/api/v1/users', userRoutes);
 app.use('/api/v1/shifts', shiftRoutes);
+app.use('/api/v1/quality', qualityRoutes);
 app.use('/api/v1/payments', paymentRoutes);
 app.use('/api/v1/fiscal', fiscalRoutes);
 app.use('/api/v1/fiscal-registry', fiscalRegistryRoutes);

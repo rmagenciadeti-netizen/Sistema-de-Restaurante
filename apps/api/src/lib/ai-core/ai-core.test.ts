@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { AiEndpointError, extractProbeBody, normalizeAiEndpoint, probeAiEndpoint } from './endpoint-guard';
 import { scoreKnowledge, queryTokens } from './memory';
 import { allowedToolsForAgent, deterministicTeacherAnswer, splitSteps, summarizeAnswer } from './engine';
-import { AGENT_TEMPLATES, templatesForModules } from './catalog';
+import { AGENT_TEMPLATES, TOOL_CONTRACT_BY_NAME, templatesForModules } from './catalog';
 import { estimateCost, priceMapFromConnections } from './monitor';
 
 test('endpoint guard rejects metadata targets, embedded credentials and non-http protocols', () => {
@@ -73,6 +73,18 @@ test('templates are provisioned by active module and always include infrastructu
   assert.equal(new Set(AGENT_TEMPLATES.map(template => template.key)).size, AGENT_TEMPLATES.length, 'agent keys are unique');
   const seller = AGENT_TEMPLATES.find(template => template.key === 'vendedor');
   assert.equal(seller?.module, 'wa-seller'); assert.equal(seller?.channel, 'WHATSAPP');
+});
+
+test('support and coordination agent uses the intelligence module and only registered read-only tools', () => {
+  const support = AGENT_TEMPLATES.find(template => template.key === 'suporte');
+  assert.ok(support, 'support template exists');
+  assert.equal(support.module, 'intelligence');
+  assert.equal(support.channel, 'WEB');
+  assert.ok(templatesForModules(['intelligence']).some(template => template.key === 'suporte'));
+  assert.equal(templatesForModules(['financial']).some(template => template.key === 'suporte'), false);
+  assert.deepEqual(support.tools.filter(name => !TOOL_CONTRACT_BY_NAME.has(name)), []);
+  assert.ok(support.tools.length > 0);
+  assert.match(support.systemPrompt, /confirmação explícita/);
 });
 
 test('cost is estimated only when a price table is configured', () => {

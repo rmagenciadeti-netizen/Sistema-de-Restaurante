@@ -7,6 +7,7 @@ import { serializable } from '../lib/serializable';
 import { requireAuth, requireTenant } from '../middleware/auth';
 import { FINANCE_ROLES, MANAGEMENT_ROLES, requireRoles } from '../lib/permissions';
 import { comparePrices, conferencePurchase, earliestExpiry, matchInvoiceItem, type ConferenceLine } from '../lib/stock-planning';
+import { scoreSuppliers } from '../lib/evolution';
 
 export const purchasingRoutes = Router();
 purchasingRoutes.use(requireAuth, requireTenant, requireRoles(...FINANCE_ROLES));
@@ -146,5 +147,27 @@ purchasingRoutes.get('/price-comparison', async (req, res, next) => {
     const items = await prisma.purchaseItem.findMany({ where: { ingredientId: ingredient.id, purchase: { tenantId, status: PurchaseStatus.RECEIVED } }, orderBy: { purchase: { receivedAt: 'desc' } }, take: 500, select: { unitCost: true, receivedUnitCost: true, purchase: { select: { supplierId: true, receivedAt: true, supplier: { select: { name: true } } } } } });
     const points = items.map(item => ({ supplierId: item.purchase.supplierId, supplierName: item.purchase.supplier.name, unitCost: (item.receivedUnitCost ?? item.unitCost).toNumber(), at: item.purchase.receivedAt ?? new Date(0) }));
     return res.json({ ingredient, suppliers: comparePrices(points) });
+  } catch (error) { return next(error); }
+});
+
+// EVOLUTION 2027 — Compras inteligentes: comparativo objetivo de fornecedores (gasto, pontualidade,
+// lead time e variação de preço). Apenas leitura; nenhuma compra é emitida automaticamente.
+purchasingRoutes.get('/supplier-scores', async (req, res, next) => {
+  try {
+    const query = z.object({ days: z.coerce.number().int().min(30).max(365).default(180) }).safeParse(req.query);
+    if (!query.success) return res.status(400).json({ message: 'Invalid period' });
+    const tenantId = req.auth!.tenantId!;
+    const from = new Date(Date.now() - query.data.days * 86_400_000);
+    const purchases = await prisma.purchaseOrder.findMany({
+      where: { tenantId, createdAt: { gte: from }, ...unitScope(req) },
+      select: { supplierId: true, supplier: { select: { name: true } }, status: true, total: true, dueAt: true, createdAt: true, receivedAt: true, items: { select: { ingredientId: true, ingredient: { select: { name: true } }, quantity: true, unitCost: true } } },
+      take: 2000,
+    });
+    const scores = scoreSuppliers(purchases.map(purchase => ({
+      supplierId: purchase.supplierId, supplierName: purchase.supplier.name, status: purchase.status,
+      total: Number(purchase.total), dueAt: purchase.dueAt, createdAt: purchase.createdAt, receivedAt: purchase.receivedAt,
+      items: purchase.items.map(item => ({ ingredientId: item.ingredientId, ingredientName: item.ingredient.name, quantity: Number(item.quantity), unitCost: Number(item.unitCost) })),
+    })));
+    return res.json({ days: query.data.days, items: scores, total: scores.length });
   } catch (error) { return next(error); }
 });

@@ -5,6 +5,7 @@ import { loadSettings } from './settings';
 import { enqueueOrderNotice, type OrderNoticeKey } from './whatsapp-order-notice';
 import { notifyMarketplaceStatus } from './marketplace-rm-connect';
 import { notifyCourierDispatch } from './wa-comunicacao';
+import { publishOrderChange } from './courier-live';
 
 type OrderForEffects = {
   id: string;
@@ -44,5 +45,10 @@ export async function applyStatusSideEffects(tx: Prisma.TransactionClient, order
   }
   // Marketplace bidirectional status update (RM Connect scope)
   await notifyMarketplaceStatus(tx, order.id, status);
-
+  // Live board, couriers and customer tracking page hear about every status change (including cancellation) as it happens.
+  const job = await tx.deliveryJob.findFirst({ where: { orderId: order.id, tenantId: order.tenantId }, select: { id: true, trackingToken: true, unitId: true } });
+  publishOrderChange({
+    tenantId: order.tenantId, unitId: job?.unitId ?? null, type: status === OrderStatus.CANCELLED ? 'order-cancelled' : 'order-status',
+    orderId: order.id, orderCode: order.code, status, jobId: job?.id ?? null, trackingToken: job?.trackingToken ?? null, total: Number(order.total),
+  });
 }

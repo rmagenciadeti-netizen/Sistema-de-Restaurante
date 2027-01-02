@@ -172,8 +172,9 @@ test('SUPER IA RM Intelligence: routing, specialists vs reference data, permissi
     // 6 identical concurrent panels cost one computation.
     clearCache(); const deterministicBefore = await usage({ module: 'delivery', kind: 'DETERMINISTIC' });
     const burst = await Promise.all(Array.from({ length: 6 }, () => panel(admin.token, 'delivery')));
-    assert.ok(burst.every(res => res.status === 200)); assert.equal(await usage({ module: 'delivery', kind: 'DETERMINISTIC' }) - deterministicBefore, 1, 'one real computation');
+    assert.ok(burst.every(res => res.status === 200)); assert.equal(await usage({ module: 'delivery', kind: 'DETERMINISTIC' }) - deterministicBefore, 2, 'one real computation per delivery panel analysis');
     assert.equal(burst.filter(res => res.body.reuse['delivery.performance'] !== 'computed').length, 5, 'five were deduplicated or served from cache');
+    assert.equal(burst.filter(res => res.body.reuse['delivery.routes'] !== 'computed').length, 5, 'the route analysis was deduplicated too');
     // Other companies/profiles/units do not share entries; a change in the data refreshes the answer.
     assert.equal((await call('POST', '/ai/ask', adminB.token, q)).body.reuse['sales.summary'], 'computed');
     const salesBefore = data(await panel(admin.token, 'sales', `?unitId=${U1.id}`)).revenue;
