@@ -25,7 +25,7 @@ export default async function ProposalPage({ params }: { params: Promise<{ token
       <div className="mx-auto max-w-3xl px-4 sm:px-6">
         <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#d8b25a]">Proposta {proposal.number}</p>
         <h1 className="rm-display mt-2 text-[clamp(2rem,4vw,3rem)]">Olá, {proposal.contactName}.</h1>
-        <p className="mt-3 leading-relaxed text-[#a79f91]">Preparamos uma condição especial para {proposal.company?.tradeName || proposal.company?.legalName || "seu restaurante"} adotar o RM Restaurant Evolution.</p>
+        <p className="mt-3 leading-relaxed text-[#a79f91]">Preparamos uma condição especial para {proposal.company?.tradeName || proposal.company?.legalName || "seu restaurante"} adotar o RM RESTAURANT.</p>
         <div className="rm-card mt-8 p-6">
           <h2 className="rm-display text-2xl">{proposal.plan?.name}</h2>
           <dl className="mt-5 grid gap-3 text-sm sm:grid-cols-2">

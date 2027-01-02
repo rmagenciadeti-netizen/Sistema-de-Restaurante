@@ -33,14 +33,14 @@ export type SitePageSeed = {
 };
 
 const home = {
-  slug: 'home', kind: 'HOME', title: 'Sistema de gestão para restaurantes', eyebrow: 'RM Restaurant Evolution',
+  slug: 'home', kind: 'HOME', title: 'Sistema de gestão para restaurantes', eyebrow: 'RM RESTAURANT',
   headline: 'O sistema que faz o seu restaurante vender mais e perder menos.',
   subheadline: 'Pedidos, salão, cozinha, delivery, caixa, estoque, financeiro e inteligência em uma única plataforma. Implantação acompanhada e suporte de quem entende de restaurante.',
   seoTitle: 'RM Restaurant — Sistema de gestão completo para restaurantes, pizzarias e hamburguerias',
   seoDescription: 'Gerencie pedidos, delivery, mesas, cozinha, marketing, caixa e indicadores do seu restaurante em uma única plataforma. Planos para pequenos, médios e grandes estabelecimentos.',
   content: {
     sections: [
-      { id: 'hero', type: 'hero', eyebrow: 'RM Restaurant Evolution', headline: 'O sistema que faz o seu restaurante vender mais e perder menos.', body: 'Pedidos, salão, cozinha, delivery, caixa, estoque, financeiro e inteligência em uma única plataforma. Implantação acompanhada e suporte especializado.', primaryCta: { label: 'Conhecer os planos', href: '/planos' }, secondaryCta: { label: 'Solicitar demonstração', href: '/demonstracao' }, highlights: ['Operação completa', 'Vendedor IA no WhatsApp', 'Delivery próprio', 'Sem fidelidade'] },
+      { id: 'hero', type: 'hero', eyebrow: 'RM RESTAURANT', headline: 'O sistema que faz o seu restaurante vender mais e perder menos.', body: 'Pedidos, salão, cozinha, delivery, caixa, estoque, financeiro e inteligência em uma única plataforma. Implantação acompanhada e suporte especializado.', primaryCta: { label: 'Conhecer os planos', href: '/planos' }, secondaryCta: { label: 'Solicitar demonstração', href: '/demonstracao' }, highlights: ['Operação completa', 'Vendedor IA no WhatsApp', 'Delivery próprio', 'Sem fidelidade'] },
       { id: 'stats', type: 'stats', items: [{ value: '100%', label: 'Gestão em nuvem' }, { value: '7 dias', label: 'Para começar a operar' }, { value: 'Sem fidelidade', label: 'Cancele quando quiser' }, { value: 'LGPD', label: 'Dados protegidos por empresa' }] },
       { id: 'modules', type: 'modules', title: 'Um sistema para toda a operação', body: 'Cada módulo resolve uma parte do dia a dia e conversa com os demais. Ative o que o seu restaurante precisa agora.', cta: { label: 'Ver módulos e recursos', href: '/modulos' } },
       { id: 'ai', type: 'feature-split', title: 'Vendedor IA que atende no WhatsApp, agiliza pedidos e responde na hora.', body: 'Ele entende o cardápio, monta pedidos com adicionais, calcula múltiplos itens e encaminha o pedido direto para o painel. Seu cliente não espera e o salão não perde tempo.', bullets: ['Atende 24 horas com respostas no seu tom', 'Monta pedidos por texto, áudio e cardápio digital', 'Encaminha para a cozinha e o caixa sem digitação manual', 'Você acompanha conversas e resultados no painel'], cta: { label: 'Conhecer o RM Vendedor IA', href: '/ia' } },

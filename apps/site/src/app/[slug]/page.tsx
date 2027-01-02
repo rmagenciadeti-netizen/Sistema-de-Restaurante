@@ -33,11 +33,11 @@ export default async function ContentPage({ params }: Props) {
   return (
     <>
       {page.kind !== "SEGMENT" && page.kind !== "HOME" && (
-        <section className="border-b border-white/10 bg-[#0b0b0e]">
-          <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6">
-            <p className="text-xs font-semibold uppercase tracking-[0.24em] text-[#d8b25a]">{page.eyebrow || "RM Restaurant Evolution"}</p>
-            <h1 className="rm-display mt-3 text-[clamp(2rem,4.4vw,3.4rem)] leading-tight">{page.headline || page.title}</h1>
-            {(page.subheadline) && <p className="mt-4 max-w-[65ch] leading-relaxed text-[#a79f91]">{page.subheadline}</p>}
+        <section className="rm-hero">
+          <div className="relative mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-20">
+            <p className="rm-eyebrow">{/rm restaurant/i.test(page.eyebrow || "") ? "RM RESTAURANT" : (page.eyebrow || "RM RESTAURANT")}</p>
+            <h1 className="rm-display mt-3 text-[clamp(2.1rem,4.6vw,3.6rem)] leading-[1.05]">{page.headline || page.title}</h1>
+            {(page.subheadline) && <p className="mt-4 max-w-[65ch] leading-relaxed text-[#c9c1b2]">{page.subheadline}</p>}
           </div>
         </section>
       )}

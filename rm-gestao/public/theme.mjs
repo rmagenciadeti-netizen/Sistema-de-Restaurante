@@ -31,17 +31,17 @@ const THEMES = {
   dark: {
     label: 'Escuro',
     vars: {
-      '--bg': '#0e1520', '--panel': '#151f2e', '--panel-2': '#1d2a3b', '--text': '#e9eff7',
-      '--muted': '#a9b8cb', '--border': '#324258', '--accent': '#ffb020', '--accent-strong': '#ffc65c',
-      '--accent-text': '#17202d', '--danger': '#ff929a', '--ok': '#71dfb0',
+      '--bg': '#08080a', '--panel': '#121113', '--panel-2': '#1c1a1d', '--text': '#f7f3ea',
+      '--muted': '#b8ae9c', '--border': '#37322a', '--accent': '#d4a73a', '--accent-strong': '#f1d27a',
+      '--accent-text': '#120f08', '--danger': '#ff9a9a', '--ok': '#74e0b4',
     },
   },
   light: {
     label: 'Claro',
     vars: {
-      '--bg': '#f2f5f9', '--panel': '#ffffff', '--panel-2': '#e8eef5', '--text': '#111b2b',
-      '--muted': '#526276', '--border': '#c5d1e0', '--accent': '#a65300', '--accent-strong': '#864200',
-      '--accent-text': '#ffffff', '--danger': '#b42318', '--ok': '#087443',
+      '--bg': '#f6f2e8', '--panel': '#ffffff', '--panel-2': '#efe9dc', '--text': '#14120d',
+      '--muted': '#5e5546', '--border': '#d8cfbd', '--accent': '#8a6414', '--accent-strong': '#6f500d',
+      '--accent-text': '#ffffff', '--danger': '#b42318', '--ok': '#0b6e45',
     },
   },
 };

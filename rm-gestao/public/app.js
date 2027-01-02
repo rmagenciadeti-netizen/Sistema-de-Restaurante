@@ -184,16 +184,13 @@ function navGroup(key) {
 
 function renderLogin() {
   document.body.classList.remove('menu-open');
-  document.title = 'Entrar · RM Gestão';
+  document.title = 'Entrar · RM Gestão — Sistema de Gestão Empresarial';
   app.innerHTML = `
     <main class="login-layout">
       <section class="login-story" aria-label="Apresentação do RM Gestão">
         <div>
-          <div class="brand">
-            <span class="brand-mark" aria-hidden="true">RM</span>
-            <div><strong>RM Gestão</strong><small>Painel administrativo</small></div>
-          </div>
-          <p class="eyebrow" style="margin-top:var(--space-6)">RM GESTÃO · PAINEL ADMINISTRATIVO</p>
+          <img class="brand-logo-full" src="/brand/rm-logo-full.png" alt="RM — Agência de TI" width="640" height="541" />
+          <p class="eyebrow" style="margin-top:var(--space-6)">RM GESTÃO · SISTEMA DE GESTÃO EMPRESARIAL</p>
           <h1>Sua operação inteira em uma tela que responde rápido</h1>
           <p>Clientes, contratos, cobranças e financeiro organizados em um rail lateral fixo. Cada número traz seu sinal de status, e o que exige decisão hoje aparece no topo.</p>
           <div class="login-benefits">
@@ -202,11 +199,12 @@ function renderLogin() {
             <div>${icon('lock')}<span>Acesso restrito com sessão protegida e auditoria de ações</span></div>
           </div>
         </div>
-        <footer class="hint">RM Agência de TI · Representação Guappo ERP / TiApps Tecnologia</footer>
+        <footer class="hint">RM Agência de TI · Tecnologia • Inovação • Resultados<br />Representação Guappo ERP / TiApps Tecnologia</footer>
       </section>
       <section class="login-area">
         <div class="card login">
-          <p class="eyebrow">Acesso restrito</p>
+          <img class="login-emblem" src="/brand/rm-logo.png" alt="Logotipo RM" width="360" height="342" />
+          <p class="eyebrow">RM Gestão · Acesso restrito</p>
           <h2>Entrar no painel</h2>
           <p class="hint">Use o usuário administrador criado na primeira execução do RM Gestão.</p>
           <form id="login-form">
@@ -233,11 +231,76 @@ function renderLogin() {
       state.user = out.user;
       state.csrf = out.csrf;
       setSessionHint(true);
+      if (out.user.must_change_password) { renderForcedPasswordChange(out.user); return; }
       renderShell();
     } catch (err) {
       errorEl.textContent = err.message;
       submit.disabled = false;
       submit.textContent = 'Entrar no painel';
+    }
+  });
+}
+
+function renderForcedPasswordChange(user) {
+  document.title = 'Trocar senha · RM Gestão';
+  app.innerHTML = `
+    <main class="login-layout">
+      <section class="login-story" aria-label="RM Gestão">
+        <div>
+          <img class="brand-logo-full" src="/brand/rm-logo-full.png" alt="RM — Agência de TI" width="640" height="541" />
+          <p class="eyebrow" style="margin-top:var(--space-6)">RM GESTÃO · SISTEMA DE GESTÃO EMPRESARIAL</p>
+          <h1>Primeiro acesso: proteja sua conta.</h1>
+          <p>Por segurança, o administrador precisa definir uma senha pessoal antes de entrar no painel. A senha inicial não fica salva no sistema.</p>
+        </div>
+        <footer class="hint">RM Agência de TI · Tecnologia • Inovação • Resultados</footer>
+      </section>
+      <section class="login-area">
+        <div class="card login">
+          <img class="login-emblem" src="/brand/rm-logo.png" alt="Logotipo RM" width="360" height="342" />
+          <p class="eyebrow">Troca de senha obrigatória</p>
+          <h2>Defina sua nova senha</h2>
+          <p class="hint">Conta: ${esc(user.email || user.username)}</p>
+          <form id="force-password-form" novalidate>
+            <div class="field"><label for="force-current">Senha inicial</label><input id="force-current" name="current_password" type="password" autocomplete="current-password" required /></div>
+            <div class="field"><label for="force-new">Nova senha (mín. 8 caracteres)</label><input id="force-new" name="new_password" type="password" autocomplete="new-password" minlength="8" required /></div>
+            <div class="field"><label for="force-confirm">Confirmar nova senha</label><input id="force-confirm" name="confirm_password" type="password" autocomplete="new-password" minlength="8" required /></div>
+            <div class="error" id="force-error" role="alert"></div>
+            <button class="btn" type="submit" style="width:100%">Salvar nova senha e entrar</button>
+            <button class="btn ghost" type="button" id="force-logout" style="width:100%;margin-top:var(--space-3)">Sair</button>
+          </form>
+        </div>
+      </section>
+    </main>`;
+  app.querySelectorAll('.error').forEach((node) => node.setAttribute('role', 'alert'));
+  app.querySelector('#force-logout').addEventListener('click', async () => {
+    try { await api('/logout', { method: 'POST' }); } catch { /* sessão já encerrada */ }
+    state.user = null;
+    setSessionHint(false);
+    renderLogin();
+  });
+  app.querySelector('#force-password-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const errorEl = document.getElementById('force-error');
+    errorEl.textContent = '';
+    const current = String(fd.get('current_password') || '');
+    const next = String(fd.get('new_password') || '');
+    if (next.length < 8) { errorEl.textContent = 'A nova senha deve ter pelo menos 8 caracteres.'; return; }
+    if (next !== String(fd.get('confirm_password') || '')) { errorEl.textContent = 'As senhas não conferem.'; return; }
+    const submit = e.target.querySelector('button[type="submit"]');
+    submit.disabled = true;
+    submit.textContent = 'Salvando…';
+    try {
+      await api('/change-password', { method: 'POST', body: { current_password: current, new_password: next } });
+      const out = await api('/login', { method: 'POST', body: { username: user.username, password: next }, revalidate: false });
+      state.user = out.user;
+      state.csrf = out.csrf;
+      setSessionHint(true);
+      renderShell();
+    } catch (err) {
+      errorEl.textContent = err.message;
+      submit.disabled = false;
+      submit.textContent = 'Salvar nova senha e entrar';
     }
   });
 }
@@ -258,8 +321,8 @@ function renderShell() {
     <div class="shell">
       <aside class="sidebar" aria-label="Menu principal">
         <div class="brand">
-          <span class="brand-mark" aria-hidden="true">RM</span>
-          <div><strong>RM Gestão</strong><small>Painel administrativo</small></div>
+          <img class="brand-logo" src="/brand/rm-logo.png" alt="Logotipo RM" width="360" height="342" />
+          <div><strong>RM Gestão</strong><small>Sistema de Gestão Empresarial</small></div>
           <button type="button" class="icon-btn close-menu" data-close-menu aria-label="Fechar menu">${icon('close')}</button>
         </div>
         <nav class="nav" aria-label="Navegação principal">
@@ -277,7 +340,7 @@ function renderShell() {
       <div class="workspace">
         <header class="topbar">
           <button type="button" class="icon-btn mobile-menu" aria-label="Abrir menu" aria-expanded="false" aria-controls="main-nav">${icon('menu')}</button>
-          <div class="breadcrumb"><span>RM Gestão / </span><strong id="screen-title">${esc(navMeta(state.screen)[1])}</strong></div>
+          <div class="breadcrumb"><span>RM Gestão — Sistema de Gestão Empresarial / </span><strong id="screen-title">${esc(navMeta(state.screen)[1])}</strong></div>
           <div class="topbar-tools">
             <div id="theme-bar" data-theme-bar></div>
           </div>
@@ -1043,7 +1106,10 @@ async function clientDetail() {
 }
 
 async function boot() {
-  if (await ensureSession()) renderShell();
+  if (await ensureSession()) {
+    if (state.user.must_change_password) renderForcedPasswordChange(state.user);
+    else renderShell();
+  }
 }
 
 boot();

@@ -289,8 +289,9 @@ function seed(db) {
       password = crypto.randomBytes(9).toString('base64url');
       generated = true;
     }
-    db.prepare('INSERT INTO users (username, name, password_hash, role, active, created_at) VALUES (?, ?, ?, ?, 1, ?)')
-      .run(username, 'Administrador', hashPassword(password), 'admin', now);
+    const adminEmail = process.env.RM_GESTAO_ADMIN_EMAIL || (username.includes('@') ? username : 'rmagenciadeti@gmail.com');
+    db.prepare('INSERT INTO users (username, name, email, password_hash, role, active, must_change_password, created_at) VALUES (?, ?, ?, ?, ?, 1, 1, ?)')
+      .run(username, 'Administrador', adminEmail, hashPassword(password), 'admin', now);
     if (generated) {
       const dbFile = db.prepare('PRAGMA database_list').get()?.file || '';
       if (!dbFile) {

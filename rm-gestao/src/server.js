@@ -35,14 +35,14 @@ function createApp(db, options = {}) {
   function auth(req, res, next) {
     const token = parseCookies(req)[COOKIE];
     if (!token) return res.status(401).json({ message: 'Faça login para continuar.' });
-    const session = db.prepare('SELECT s.*, u.username, u.name, u.role, u.active FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?').get(sha256(token));
+    const session = db.prepare('SELECT s.*, u.username, u.name, u.email, u.role, u.active, u.must_change_password FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?').get(sha256(token));
     if (!session || session.expires_at < nowIso() || !session.active) return res.status(401).json({ message: 'Sessão expirada. Faça login novamente.' });
     if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS') {
       const csrf = req.headers['x-csrf-token'];
       if (!csrf || !timingSafeEqualStr(String(csrf), session.csrf)) return res.status(403).json({ message: 'Token de segurança inválido. Recarregue a página.' });
     }
     req.session = session;
-    req.user = { id: session.user_id, username: session.username, name: session.name, role: session.role };
+    req.user = { id: session.user_id, username: session.username, name: session.name, email: session.email, role: session.role, must_change_password: !!session.must_change_password };
     next();
   }
 
@@ -65,7 +65,7 @@ function createApp(db, options = {}) {
     const since = new Date(Date.now() - 15 * 60 * 1000).toISOString();
     const failures = db.prepare('SELECT COUNT(*) AS n FROM login_attempts WHERE ip = ? AND success = 0 AND created_at > ?').get(req.ip, since).n;
     if (failures >= 10) throw new HttpError('Muitas tentativas. Aguarde 15 minutos.', 429);
-    const user = db.prepare('SELECT * FROM users WHERE username = ? AND active = 1').get(username);
+    const user = db.prepare('SELECT * FROM users WHERE (username = ? OR email = ?) AND active = 1').get(username, username);
     const ok = user && verifyPassword(password, user.password_hash);
     db.prepare('INSERT INTO login_attempts (username, ip, success, created_at) VALUES (?, ?, ?, ?)').run(username, req.ip, ok ? 1 : 0, nowIso());
     if (!ok) throw new HttpError('Usuário ou senha inválidos.', 401);
@@ -78,7 +78,7 @@ function createApp(db, options = {}) {
     db.prepare('UPDATE users SET last_login_at = ? WHERE id = ?').run(nowIso(), user.id);
     res.setHeader('Set-Cookie', `${COOKIE}=${encodeURIComponent(token)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION_TTL_MS / 1000}`);
     S.audit(db, { user, ip: req.ip, method: 'POST', path: '/api/login' }, 'login', 'user', user.id, null, null);
-    res.json({ user: { id: user.id, username: user.username, name: user.name, role: user.role }, csrf });
+    res.json({ user: { id: user.id, username: user.username, name: user.name, email: user.email, role: user.role, must_change_password: !!user.must_change_password }, csrf });
   }));
 
   app.post('/api/logout', auth, wrap(async (req, res) => {
@@ -93,7 +93,8 @@ function createApp(db, options = {}) {
     const user = db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id);
     if (!verifyPassword(req.body.current_password || '', user.password_hash)) throw new HttpError('Senha atual incorreta.', 400);
     if (String(req.body.new_password || '').length < 8) throw new HttpError('Nova senha deve ter ao menos 8 caracteres.', 400);
-    db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(req.body.new_password), user.id);
+    if (String(req.body.new_password) === String(req.body.current_password || '')) throw new HttpError('A nova senha deve ser diferente da atual.', 400);
+    db.prepare('UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = ?').run(hashPassword(req.body.new_password), user.id);
     res.json({ ok: true });
   }));
 
@@ -362,8 +363,8 @@ function createApp(db, options = {}) {
   app.post('/api/users', auth, adminOnly, wrap(async (req, res) => {
     const b = req.body || {};
     if (!b.username || String(b.password || '').length < 8) throw new HttpError('Usuário e senha (mín. 8) são obrigatórios.', 400);
-    const info = db.prepare('INSERT INTO users (username, name, password_hash, role, active, created_at) VALUES (?, ?, ?, ?, 1, ?)')
-      .run(String(b.username).trim(), b.name || b.username, hashPassword(b.password), b.role === 'admin' ? 'admin' : 'operator', nowIso());
+    const info = db.prepare('INSERT INTO users (username, name, email, password_hash, role, active, must_change_password, created_at) VALUES (?, ?, ?, ?, ?, 1, 1, ?)')
+      .run(String(b.username).trim(), b.name || b.username, String(b.email || '').trim() || null, hashPassword(b.password), b.role === 'admin' ? 'admin' : 'operator', nowIso());
     S.audit(db, ctxOf(req), 'create', 'user', Number(info.lastInsertRowid), null, { username: b.username, role: b.role || 'operator' });
     res.status(201).json({ id: Number(info.lastInsertRowid) });
   }));

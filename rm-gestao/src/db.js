@@ -7,6 +7,8 @@ const { dbPath, ensureDir } = require('./config');
 
 const nowIso = () => new Date().toISOString();
 
+const ADMIN_EMAIL = 'rmagenciadeti@gmail.com';
+
 const MIGRATIONS = [
   {
     name: '001-inicial',
@@ -21,9 +23,11 @@ CREATE TABLE users (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   username TEXT NOT NULL UNIQUE,
   name TEXT NOT NULL,
+  email TEXT,
   password_hash TEXT NOT NULL,
   role TEXT NOT NULL CHECK (role IN ('admin','operator')),
   active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0,1)),
+  must_change_password INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL,
   last_login_at TEXT
 );
@@ -531,6 +535,15 @@ function migrate(db) {
       db.prepare('INSERT INTO migrations (name, applied_at) VALUES (?, ?)').run(m.name, nowIso());
     });
   }
+  const userCols = new Set(db.prepare('PRAGMA table_info(users)').all().map((c) => c.name));
+  let addedPasswordFlag = false;
+  if (!userCols.has('email')) db.exec('ALTER TABLE users ADD COLUMN email TEXT');
+  if (!userCols.has('must_change_password')) {
+    db.exec('ALTER TABLE users ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0');
+    addedPasswordFlag = true;
+  }
+  db.prepare("UPDATE users SET email = ? WHERE (email IS NULL OR email = '') AND role = 'admin'").run(ADMIN_EMAIL);
+  if (addedPasswordFlag) db.prepare("UPDATE users SET must_change_password = 1 WHERE role = 'admin'").run();
 }
 
 function openDb(file) {
@@ -544,4 +557,4 @@ function openDb(file) {
   return db;
 }
 
-module.exports = { openDb, migrate, tx, nowIso, MIGRATIONS };
+module.exports = { openDb, migrate, tx, nowIso, MIGRATIONS, ADMIN_EMAIL };
