@@ -4,7 +4,7 @@ Itens que dependem de terceiros, credenciais, hardware ou aprovação humana. De
 
 ## Aprovações humanas
 - `apps/site/src/app/api/__diag/route.ts`: mantido no repositório já neutralizado (responde `404`, não grava nada, verificado em servidor local); a exclusão definitiva do arquivo fica como decisão opcional do proprietário.
-- Push da `main` para `origin/main`: não executado por falta de autorização expressa nesta rodada (o gate do ambiente bloqueou o comando em tentativas anteriores). `origin/main` está em `31f8d67` ("EVOLUTION", conteúdo idêntico aos 3 commits locais, exceto caches `next-env.d.ts`) e a `main` local está 3 à frente / 1 atrás — é preciso `git fetch origin` + merge de `origin/main` e depois `git push origin main`.
+- Push da `main` para `origin/main`: não executado por falta de autorização expressa (o gate do ambiente bloqueou o comando em tentativas anteriores). Em 02/01/2027, `origin/main` está em `31f8d67` e o HEAD local em `04515c6` está 4 commits à frente / 1 atrás, além das alterações não commitadas desta rodada — é preciso `git fetch origin` + merge de `origin/main`, commit e `git push origin main` com autorização.
 - Deploy em produção (Vercel/Render/Supabase) não foi executado.
 - Troca de domínio na Vercel (`www.rmrestaurant.com.br` e `rmrestaurant.com.br`) para o projeto `rm-restaurant-site` não foi executada; a API da Vercel (`api.vercel.com`) não é alcançável deste ambiente sem liberação de rede.
 - Migração/limpeza dos bancos locais de teste (`rm_test*`) e remoção das contas de QA mantidas por enquanto; `rm_test` foi resetado nesta rodada.
@@ -22,7 +22,8 @@ Itens que dependem de terceiros, credenciais, hardware ou aprovação humana. De
 - Cielo e demais adquirentes: afiliação, credenciais e homologação.
 - Open Finance/conciliação bancária: certificados e credenciais PJ.
 - Fiscal: certificado A1 e CSC do estabelecimento.
-- Equipamentos (Etapa 8 do plano): bloqueada por hardware físico — a balança hoje só tem leitura por código de barras e não há integração com o robô JIMI.
-- Agentes (Etapa 4): auditoria em `docs/EVOLUTION-2027/AGENTES.md`; ampliação para os 10 papéis pedidos pendente.
-- 15 ideias (Etapa 5): analisadas em `docs/EVOLUTION-2027/IDEIAS-15.md`; ideias 2, 3, 5 e 14 já têm consulta somente leitura no assistente (`apps/api/src/lib/ai/tools.ts`), as demais pendentes.
-- Rodada de 01/01/2027 (noite): sem novos bloqueios externos; único item de aprovação em aberto é o push/merge de `origin/main` (`31f8d67`) descrito acima. Evidências em `HOMOLOGACAO-FINAL.md`.
+- Equipamentos (Etapa 8 do plano): parser de etiqueta e simulador (`apps/api/src/lib/scale.ts`, `POST /scale/simulate`, painel em `/scale-file`) estão implementados; integração serial/TCP com balança e robô JIMI continuam bloqueadas por modelo/protocolo/hardware físico.
+- Visão computacional (Etapa 4, item 4.2): bloqueada por câmeras/rede, modelo multimodal homologado (GPU/provedor), política de LGPD/retenção e fluxo de revisão humana; auditoria em `AUDITORIA-JIMI-VISAO.md`.
+- Agentes (Etapa 4): auditoria em `docs/EVOLUTION-2027/AGENTES.md`; 19 templates (incluindo `suporte` e `POST /ai/support/ask`) e comando por voz no navegador implementados. Os 10 papéis seguem parciais nos pontos de escrita/despacho e automação; JIMI/visão externos.
+- 15 ideias (Etapa 5): analisadas em `docs/EVOLUTION-2027/IDEIAS-15.md`; nesta rodada foram implementados simulador de negócios, previsão de movimento, cliente 360 preditivo, pontuação de fornecedores, rotas sugeridas e qualidade inteligente (lib `evolution.ts`, endpoints, painéis e ferramentas de leitura); compras autônomas, desenvolvedor autônomo, gêmeo digital, marketplace e escala inteligente como tela/agente próprio continuam pendentes.
+- Rodada de 02/01/2027: único item de aprovação em aberto é o push/merge de `origin/main` (`31f8d67`) com as alterações locais. Evidências em `HOMOLOGACAO-FINAL.md`.

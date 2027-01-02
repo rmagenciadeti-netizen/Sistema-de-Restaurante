@@ -1,6 +1,6 @@
 # RM Restaurant Evolution 2027 — 15 ideias de evolução
 
-Análise estratégica pedida na etapa 5 do escopo. Cada ideia indica em qual módulo real do sistema ela se apoia. A coluna "Situação" foi reconferida no código em 01/01/2027: as ideias 2, 3, 5 e 14 já têm consulta somente leitura no assistente (`apps/api/src/lib/ai/tools.ts` + `domains.ts`: `purchasingNeeds`, `wasteSummary`, `profitMargins`), sem ação automática de escrita; as demais seguem pendentes.
+Análise estratégica pedida na etapa 5 do escopo. Cada ideia indica em qual módulo real do sistema ela se apoia. A coluna "Situação" foi reconferida no código em 01/01/2027 e atualizada pela seção "Atualização verificada — 02/01/2027" no fim deste arquivo: as ideias 2, 3, 5 e 14 já tinham consulta somente leitura no assistente; nesta rodada foram agregadas previsão de movimento (ferramenta `forecast`), simulador de negócios, cliente 360 preditivo, pontuação de fornecedores, rotas sugeridas e qualidade inteligente. Nenhuma ideia executa escrita automática.
 
 ## 1. Inteligência preditiva de vendas
 - **Objetivo**: projetar faturamento e movimento por unidade, dia e turno.
@@ -158,3 +158,14 @@ Análise estratégica pedida na etapa 5 do escopo. Cada ideia indica em qual mó
 2. Ideias 7, 9, 15 (reaproveitam WhatsApp, Vendedor IA e Assistente).
 3. Ideias 1-por-turno, 3, 4, 6, 8, 10, 13 (média complexidade, mesma base).
 4. Ideia 11 (exige despacho e otimização em tempo real).
+
+## Atualização verificada — 02/01/2027
+- **1. Previsão de vendas**: parcial — projeção existente; `buildMovementForecast` (`apps/api/src/lib/evolution.ts`) calcula previsão por dia da semana e faixa de horário, exposta como ferramenta `forecast` do assistente (`/ai`); sem tela gerencial própria.
+- **6. Gestão de fornecedores**: OK (leitura) — `GET /purchasing/supplier-scores` (`routes/purchasing.ts`), painel em `/purchasing` e ferramenta `scores`; pontua preço, pontualidade e volume com histórico real.
+- **7. Fidelização de clientes**: parcial — campanhas existentes + `GET /customers/predictions` indica risco de perda e próxima compra por cliente; ainda sem rotina automática de campanha.
+- **8. CRM inteligente**: OK (leitura) — `GET /customers/predictions`, aba "Cliente 360 preditivo" em `/crm` e ferramenta `prediction`.
+- **10. Previsão de demanda por horário**: parcial — médias por dia/hora em `buildMovementForecast`, disponíveis via ferramenta `forecast`; falta painel de dimensionamento de cozinha/KDS.
+- **11. Otimização de entregas**: parcial — `GET /delivery/routes` + painel em `/delivery` + ferramenta `routes` sugerem ordenação por zona, prioridade e tempo estimado; não há despacho/roteirização em tempo real por GPS.
+- **Simulador de negócios e qualidade inteligente** (fora da numeração original): implementados — `GET /profit/business-simulator` + aba Simulador em `/pricing`; módulo `/api/v1/quality` + tela `/quality` (checklists, execuções ponderadas e ocorrências) com migration `20270102000000_evolution_quality`.
+- **Comando por voz**: implementado no navegador (`VoiceButton`/`ListenButton` em `ai-common.tsx`) para ditado e leitura das respostas, mantendo as mesmas permissões.
+- **Ainda pendentes**: 3 (alerta automático de desperdício), 4 (precificação automática), 9 (coocorrência de itens), 12 (resumo diário consolidado), 13 (rotinas ampliadas), 15 (pacote executivo), além de Compras Autônomas, Desenvolvedor Autônomo, Gêmeo Digital, Marketplace, Escala Inteligente como tela/agente e Visão Computacional (ver `AUDITORIA-JIMI-VISAO.md`).

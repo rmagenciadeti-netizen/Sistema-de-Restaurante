@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Auditoria Completa — RM Restaurant Evolution 2027</title>
+<style>
+:root{--bg:#0b0b0d;--panel:#141418;--panel2:#1b1b21;--gold:#d4af37;--gold-soft:#f0d98a;--text:#f3f1ea;--muted:#b9b5a8;--line:#2c2a22;--ok:#4caf7d;--warn:#e0a63a;--bad:#e05757;--blue:#6fa8dc}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:17px/1.65 Georgia,'Times New Roman',serif}
+header.top{padding:28px 28px 18px;border-bottom:1px solid var(--line);background:linear-gradient(135deg,#15120a,#0b0b0d 60%)}
+header.top .brand{letter-spacing:.22em;text-transform:uppercase;font:600 13px/1.4 Arial,Helvetica,sans-serif;color:var(--gold)}
+header.top h1{font-size:clamp(26px,4vw,40px);margin:8px 0 6px;color:var(--gold-soft)}
+header.top p{margin:2px 0;color:var(--muted);font-size:15px}
+.wrap{display:grid;grid-template-columns:290px 1fr;gap:0;min-height:80vh}
+nav.side{position:sticky;top:0;height:100vh;overflow:auto;border-right:1px solid var(--line);padding:18px 14px;font-family:Arial,Helvetica,sans-serif;font-size:14px;background:#0e0e11}
+nav.side h2{font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:var(--gold);margin:14px 8px 6px}
+nav.side a{display:block;color:var(--text);text-decoration:none;padding:6px 10px;border-radius:8px;margin:1px 0}
+nav.side a:hover{background:#1d1b14;color:var(--gold-soft)}
+nav.side .sub{padding-left:22px;color:var(--muted);font-size:13px}
+main{padding:26px clamp(16px,4vw,54px) 80px;max-width:1180px;min-width:0;overflow-x:clip}
+.toolbar{position:sticky;top:0;z-index:5;background:rgba(11,11,13,.95);padding:12px 0;border-bottom:1px solid var(--line);display:flex;gap:10px;flex-wrap:wrap;align-items:center;font-family:Arial,Helvetica,sans-serif}
+#q{flex:1;min-width:220px;padding:10px 14px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--text);font-size:15px}
+.btn{padding:9px 14px;border-radius:10px;border:1px solid var(--gold);background:transparent;color:var(--gold-soft);cursor:pointer;font:600 13px/1 Arial,sans-serif;letter-spacing:.04em}
+.btn:hover{background:#211d10}
+h2.sec{font-size:clamp(22px,3vw,30px);color:var(--gold-soft);border-bottom:2px solid var(--gold);padding-bottom:8px;margin:42px 0 14px;scroll-margin-top:70px}
+h3{font-size:21px;color:var(--gold);margin:26px 0 8px;scroll-margin-top:70px}
+h4{font-size:18px;color:var(--gold-soft);margin:18px 0 6px}
+a{color:var(--gold-soft)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin:14px 0}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:14px 0}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px}
+.kpi b{display:block;font:700 24px/1.2 Arial,sans-serif;color:var(--gold-soft)}
+.kpi span{font-size:13px;color:var(--muted);font-family:Arial,sans-serif}
+table{width:100%;border-collapse:collapse;margin:12px 0;font-size:15px;font-family:Arial,Helvetica,sans-serif;table-layout:fixed}
+th,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top;overflow-wrap:anywhere;word-break:break-word}
+code{overflow-wrap:anywhere}
+pre{max-width:100%}
+th{background:#1d1a10;color:var(--gold-soft);position:sticky;top:0}
+tr:nth-child(even) td{background:#111114}
+code{background:#1c1c22;padding:1px 5px;border-radius:5px;font-size:.9em;color:#f3df9e}
+pre{background:#101014;border:1px solid var(--line);border-radius:10px;padding:12px;overflow:auto;font-size:13px;line-height:1.5}
+.badge{display:inline-block;padding:2px 9px;border-radius:999px;font:700 11px/1.6 Arial,sans-serif;letter-spacing:.05em;text-transform:uppercase;border:1px solid}
+.ok{color:var(--ok);border-color:var(--ok)}
+.warn{color:var(--warn);border-color:var(--warn)}
+.bad{color:var(--bad);border-color:var(--bad)}
+.info{color:var(--blue);border-color:var(--blue)}
+details{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin:10px 0}
+details summary{cursor:pointer;font-weight:700;color:var(--gold-soft);font-size:17px;padding:4px 0}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:900px){.wrap{grid-template-columns:1fr}nav.side{position:relative;height:auto;border-right:0;border-bottom:1px solid var(--line)}.two{grid-template-columns:1fr}}
+.hidden{display:none!important}
+footer{border-top:1px solid var(--line);padding:20px;color:var(--muted);font-size:14px;font-family:Arial,sans-serif}
+@media print{
+  body{background:#fff;color:#111;font-size:11pt}
+  nav.side,.toolbar{display:none!important}
+  .wrap{display:block}
+  main{padding:0;max-width:none}
+  header.top{background:#fff;border-bottom:2px solid #111;color:#111}
+  header.top h1,header.top .brand,h2.sec,h3,h4{color:#111;border-color:#111}
+  .card,details,.kpi,table{background:#fff;border-color:#999;break-inside:avoid}
+  th{background:#eee;color:#111}
+  tr:nth-child(even) td{background:#f7f7f7}
+  details{display:block}
+  details>summary{list-style:none}
+  code{background:#f0f0f0;color:#111}
+  a{color:#111;text-decoration:underline}
+  h2.sec{break-before:page}
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand">RM Agência de TI — RM Restaurant SaaS</div>
+  <h1>Auditoria Completa — RM Restaurant Evolution 2027</h1>
+  <p>Inventário técnico, funcional, visual, estrutural e homologação geral · Relatório em português do Brasil</p>
+  <p>Repositório <code>rmagenciadeti-netizen/Sistema-de-Restaurante</code> · branch <code>main</code> · HEAD <code>04515c66a6a7aa373a6dd1279878cabcbc9e6f99</code> · leitura em 02/01/2027</p>
+</header>
+<div class="wrap">
+<nav class="side" aria-label="Índice">
+  <h2>Navegação</h2>
+  <a href="#resumo">Resumo executivo</a>
+  <a href="#catalogo">Catálogo de módulos</a>
+  <a href="#visual">Inventário visual</a>
+  <a class="sub" href="#visual">Telas e menus</a>
+  <a class="sub" href="#menus">19 grupos / 161 itens</a>
+  <a class="sub" href="#foradomenu">16 telas fora do menu</a>
+  <a href="#tecnico">Inventário técnico</a>
+  <a class="sub" href="#rotas">87 módulos de rota</a>
+  <a class="sub" href="#banco">Banco: 174 modelos</a>
+  <a class="sub" href="#migrations">92 migrations</a>
+  <a class="sub" href="#worker">Worker, SSE e segurança</a>
+  <a href="#integracoes">Mapa de integrações</a>
+  <a href="#homologacao">Matriz de homologação</a>
+  <a href="#git">Git e ambientes</a>
+  <a href="#pendencias">Pendências P0–P3</a>
+  <a href="#contradicoes">Contradições e lacunas</a>
+  <a href="#docs">Documentos da auditoria</a>
+  <h2>Arquivos-fonte</h2>
+  <a class="sub" href="../docs/AUDITORIA-EVOLUTION-2027/RELATORIO-GERAL-EVOLUTION-2027.md">RELATORIO-GERAL (MD)</a>
+  <a class="sub" href="../docs/AUDITORIA-EVOLUTION-2027/INVENTARIO-VISUAL.md">INVENTARIO-VISUAL (MD)</a>
+  <a class="sub" href="../docs/AUDITORIA-EVOLUTION-2027/INVENTARIO-TECNICO.md">INVENTARIO-TECNICO (MD)</a>
+  <a class="sub" href="../docs/AUDITORIA-EVOLUTION-2027/MAPA-DE-INTEGRACOES.md">MAPA-DE-INTEGRACOES (MD)</a>
+  <a class="sub" href="../docs/AUDITORIA-EVOLUTION-2027/MATRIZ-DE-HOMOLOGACAO.md">MATRIZ-DE-HOMOLOGACAO (MD)</a>
+  <a class="sub" href="../docs/AUDITORIA-EVOLUTION-2027/PENDENCIAS-E-PLANO-DE-CONCLUSAO.md">PENDENCIAS (MD)</a>
+</nav>
+<main>
+<div class="toolbar">
+  <input id="q" type="search" placeholder="Pesquisar em todo o relatório (módulo, arquivo, rota, tabela...)..." aria-label="Pesquisar">
+  <button class="btn" id="expandAll" type="button">Expandir tudo</button>
+  <button class="btn" id="collapseAll" type="button">Recolher tudo</button>
+  <button class="btn" id="printBtn" type="button">Imprimir / PDF</button>
+  <span id="count" style="color:var(--muted);font-size:13px"></span>
+</div>
+
+<section id="resumo" class="searchable">
+<h2 class="sec">Resumo executivo</h2>
+<p>Esta é uma auditoria de leitura. Nenhum arquivo de código, migration, dado de cliente ou ambiente de produção foi alterado. O sistema auditado é um SaaS de gestão para restaurantes com 5 aplicações (<code>api</code>, <code>web</code>, <code>admin</code>, <code>site</code>, <code>print-agent</code>) e 2 pacotes (<code>db</code>, <code>shared</code>), backend Express + Prisma + PostgreSQL e frontends Next.js.</p>
+<div class="kpis">
+  <div class="kpi"><b>5</b><span>aplicações no monorepo</span></div>
+  <div class="kpi"><b>99</b><span>páginas no app web</span></div>
+  <div class="kpi"><b>161</b><span>itens de menu em 19 grupos</span></div>
+  <div class="kpi"><b>87</b><span>módulos de rota com endpoints</span></div>
+  <div class="kpi"><b>822</b><span>declarações de rota na API</span></div>
+  <div class="kpi"><b>174</b><span>modelos no schema Prisma</span></div>
+  <div class="kpi"><b>92</b><span>pastas de migration (91 rastreadas)</span></div>
+  <div class="kpi"><b>187</b><span>arquivos de teste na API</span></div>
+</div>
+<div class="card">
+<strong>Situação em uma frase:</strong> a maior parte do escopo Evolution está presente no código e conectada a rotas, banco e testes; porém há trabalho local não versionado (55 modificados + 14 não rastreados antes desta auditoria; 21 não rastreados ao final, incluindo os 7 relatórios gerados), divergência de 4 commits à frente e 1 atrás de <code>origin/main</code>, uma migration de qualidade não rastreada/aplicada, e a suíte completa da API em execução nesta auditoria falhou no bloco de permissões financeiras (<code>financial-permissions.integration.test.ts</code>), com causa provável no percurso automático de rotas que esbarra na nova rota SSE <code>GET /api/v1/delivery/stream</code>.
+</div>
+<h3>O que está implementado e conectado no código</h3>
+<ul>
+<li>Núcleo operacional: PDV, pedidos, comandas, cozinha/KDS, produção, estoque, compras, delivery, entregadores, mesas, reservas, caixa, financeiro, comissões, relatórios, clientes/CRM, funcionários, impressão, cardápio digital e loja virtual.</li>
+<li>RM Evolution 2027: RM Central, RM Inteligente/Super IA e AI Core (agentes, memória, provisionamento com licença revalidada), RM Bancário (credenciamento por banco com certificado A1 selado), fiscal (Focus NFe e SEFAZ direto), integrações/marketplaces (iFood, Keeta, Rappi diretos; demais via RM Connect Bridge), WhatsApp Web/Cloud, Comunicação 360, Marketing Inteligente, Smart Migration, site comercial com checkout, qualidade e previsão de demanda.</li>
+<li>Entrega em tempo real: hub SSE em <code>apps/api/src/lib/live-events.ts</code>, snapshots em <code>apps/api/src/lib/courier-live.ts</code>, rotas em <code>courier-portal.ts</code>, <code>couriers.ts</code> e <code>delivery.ts</code>, telas <code>/delivery</code>, <code>/couriers</code>, <code>/entregador/[token]</code> e <code>/acompanhar/[token]</code>, com GPS obrigatório e validação de precisão/idade.</li>
+</ul>
+<h3>O que depende de credenciais, homologação ou ação externa</h3>
+<ul>
+<li>TEF: <span class="badge bad">sem provedor real</span> apenas simulador de desenvolvimento.</li>
+<li>Cielo: registrada só com credenciais (sem credenciais, 501). Pagamentos do site: somente Asaas marcado como implementado; FBank, Sicredi, Banco do Brasil, Cora e Inter aguardam credenciais/homologação.</li>
+<li>Bancos (A1/PJ), Focus NFe/SEFAZ, WhatsApp Cloud/SMTP, marketplaces e provedores de IA: código pronto, credenciais e homologação não verificadas nesta auditoria.</li>
+<li>99Food, Delivery Much, AiQFome, Delivery Direto, Anota AI e Delivery Manager atuam por BRIDGE (RM Connect); Helpness, Primavera, MT Entregas, Nova e Happy estão em <code>PENDING_PARTNER</code>.</li>
+</ul>
+</section>
+
+<section id="catalogo" class="searchable">
+<h2 class="sec">Catálogo de módulos (24 dossiês)</h2>
+<p>Cada módulo tem dossiê completo em <a href="../docs/AUDITORIA-EVOLUTION-2027/RELATORIO-GERAL-EVOLUTION-2027.md">RELATORIO-GERAL-EVOLUTION-2027.md</a>. Abaixo, finalidade, onde aparece e situação real.</p>
+<table>
+<thead><tr><th>#</th><th>Módulo</th><th>Onde aparece (principal)</th><th>API e regras</th><th>Situação</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>Acesso, usuários e permissões</td><td><code>apps/web/app/users</code>, <code>access</code>, <code>permissions</code>, <code>apps/api/src/lib/access/catalog/*.ts</code></td><td><code>routes/auth.ts</code>, <code>users.ts</code>, <code>access.ts</code>; middleware <code>middleware/auth.ts</code></td><td><span class="badge ok">Conectado</span> catálogo declarativo e testes de acesso</td></tr>
+<tr><td>2</td><td>Empresa, unidades, multiunidades e rede</td><td><code>apps/web/app/units</code>, <code>network</code>, <code>settings</code></td><td><code>routes/units.ts</code>, <code>network.ts</code>, <code>settings.ts</code></td><td><span class="badge ok">Conectado</span></td></tr>
+<tr><td>3</td><td>Administração SaaS, planos, licenças, contratos, cobrança</td><td>Telas do master/admin: <code>companies</code>, <code>tenants</code>, <code>plans</code>, <code>contracts</code>, <code>commercial</code>, <code>site-admin</code></td><td><code>tenants.ts</code>, <code>plans.ts</code>, <code>contracts.ts</code>, <code>commercial.ts</code>, <code>commercial-billing.ts</code>, <code>support.ts</code></td><td><span class="badge ok">Conectado</span></td></tr>
+<tr><td>4</td><td>Central operacional, alertas, autopilot</td><td><code>apps/web/app/command-center</code>, <code>alerts</code>, <code>dashboard</code></td><td><code>command-center.ts</code>, <code>alerts.ts</code>, <code>dashboard.ts</code></td><td><span class="badge ok">Conectado</span></td></tr>
+<tr><td>5</td><td>Operação: PDV, pedidos, mesas, comandas, reservas</td><td><code>apps/web/app/pdv</code>, <code>orders</code>, <code>tables</code>, <code>table-requests</code>, <code>reservations</code>, <code>pos-terminal</code></td><td><code>orders.ts</code>, <code>pos-terminal.ts</code>, <code>tables.ts</code>, <code>table-requests.ts</code>, <code>reservations.ts</code></td><td><span class="badge ok">Conectado</span></td></tr>
+<tr><td>6</td><td>RM Delivery, entregadores e rastreamento em tempo real</td><td><code>apps/web/app/delivery</code>, <code>couriers</code>, <code>entregador/[token]</code>, <code>acompanhar/[token]</code></td><td><code>delivery.ts</code>, <code>couriers.ts</code>, <code>courier-portal.ts</code>; <code>lib/courier-portal.ts</code>, <code>courier-live.ts</code>, <code>live-events.ts</code></td><td><span class="badge warn">Código pronto; testes/visual pendentes</span></td></tr>
+<tr><td>7</td><td>Cozinha/KDS, produção e impressão</td><td><code>apps/web/app/kitchen</code>, <code>production</code>, <code>printing</code></td><td><code>production.ts</code>, <code>printing.ts</code>, <code>print-agent.ts</code>; <code>apps/print-agent/src/agent.js</code></td><td><span class="badge ok">Conectado</span> <span class="badge warn">hardware não testado</span></td></tr>
+<tr><td>8</td><td>Produtos, cardápio, preços e promoções</td><td><code>apps/web/app/products</code>, <code>catalog</code>, <code>pricing</code>, <code>promotions</code>, <code>coupons</code>, <code>product-models</code></td><td><code>products.ts</code>, <code>catalog.ts</code>, <code>pricing.ts</code>, <code>promotions.ts</code>, <code>coupons.ts</code>, <code>product-tools.ts</code></td><td><span class="badge ok">Conectado</span></td></tr>
+<tr><td>9</td><td>Estoque, fichas, compras e fornecedores</td><td><code>apps/web/app/inventory</code>, <code>purchasing</code>, <code>suppliers</code></td><td><code>inventory.ts</code>, <code>purchasing.ts</code>; <code>lib/evolution.ts</code> (previsão/score)</td><td><span class="badge ok">Conectado</span></td></tr>
+<tr><td>10</td><td>Financeiro, caixa, lucro, comissões e BI</td><td><code>apps/web/app/financial</code>, <code>cash</code>, <code>profit</code>, <code>commissions</code>, <code>reports</code></td><td><code>financial.ts</code>, <code>cash.ts</code>, <code>profit.ts</code>, <code>commissions.ts</code>, <code>reports.ts</code>, <code>financial-categories.ts</code></td><td><span class="badge ok">Conectado</span> <span class="badge bad">falha na suíte de permissões</span></td></tr>
+<tr><td>11</td><td>Bancário, PIX, TEF, conciliação e DDA</td><td><code>apps/web/app/banking</code>, <code>tef</code>, <code>reconciliation</code></td><td><code>rm-connect.ts</code>, <code>bank-reconciliation.ts</code>, <code>tef.ts</code>, <code>payments.ts</code></td><td><span class="badge warn">Credenciais/homologação pendentes</span> TEF <span class="badge bad">só simulador</span></td></tr>
+<tr><td>12</td><td>Fiscal e tributos</td><td><code>apps/web/app/fiscal</code>, <code>tax-rules</code>, <code>fiscal-registry</code></td><td><code>fiscal.ts</code>, <code>fiscal-registry.ts</code>, <code>tax-rules.ts</code>; <code>lib/fiscal-*</code></td><td><span class="badge warn">Depende de certificado/SEFAZ/token</span></td></tr>
+<tr><td>13</td><td>Clientes, CRM, fidelidade e campanhas</td><td><code>apps/web/app/customers</code>, <code>crm</code></td><td><code>customers.ts</code>; <code>lib/crm.ts</code>, <code>lib/evolution.ts</code> (cliente 360)</td><td><span class="badge ok">Conectado</span></td></tr>
+<tr><td>14</td><td>WhatsApp, Comunicação 360, marketing e Vendedor IA</td><td><code>apps/web/app/whatsapp</code>, <code>comunicacao</code>, <code>marketing</code></td><td><code>whatsapp.ts</code>, <code>wa-comunicacao.ts</code>; worker de sessões/outbox</td><td><span class="badge warn">Depende de pareamento/credenciais</span></td></tr>
+<tr><td>15</td><td>RM Inteligência, assistente e ferramentas analíticas</td><td><code>apps/web/app/ai</code>, <code>assistant</code>, <code>intelligence</code></td><td><code>ai.ts</code>, <code>assistant.ts</code>, <code>intelligence.ts</code>; <code>lib/ai-provider.ts</code>, <code>lib/ai/</code>, <code>lib/assistant/</code></td><td><span class="badge warn">Depende de provedor/chave</span></td></tr>
+<tr><td>16</td><td>RM AI Core</td><td>Painel de plataforma de IA</td><td><code>ai-core.ts</code>, <code>platform-ai.ts</code>; <code>lib/ai-core/</code></td><td><span class="badge ok">Conectado</span> <span class="badge warn">credenciais não verificadas</span></td></tr>
+<tr><td>17</td><td>Simulador, previsões e qualidade</td><td><code>apps/web/app/scale-file</code>, painéis de previsão, <code>apps/web/app/quality</code></td><td><code>scale.ts</code>, <code>quality.ts</code>; <code>lib/evolution.ts</code>, <code>routes/quality.ts</code>; migration <code>20270102000000_evolution_quality</code></td><td><span class="badge warn">Não rastreado no Git; migration não aplicada</span></td></tr>
+<tr><td>18</td><td>Migração de dados (Smart Migration)</td><td><code>apps/web/app/migrations</code></td><td><code>migrations.ts</code>; modelos <code>Migration*</code></td><td><span class="badge ok">Conectado</span></td></tr>
+<tr><td>19</td><td>Marketplaces e integrações</td><td><code>apps/web/app/integrations</code>, <code>marketplaces</code></td><td><code>integrations.ts</code>, <code>rm-connect.ts</code>, <code>keeta-webhook.ts</code>, <code>rappi-webhook.ts</code>; <code>providers.config.ts</code></td><td><span class="badge warn">Depende de credenciamento</span></td></tr>
+<tr><td>20</td><td>Impressão e produção (agente local)</td><td><code>apps/print-agent</code>, tela <code>printing</code></td><td><code>print-agent.ts</code>, <code>printing.ts</code>; worker de impressão</td><td><span class="badge ok">Conectado</span> <span class="badge warn">impressora física não testada</span></td></tr>
+<tr><td>21</td><td>Site comercial, loja e proposta</td><td><code>apps/site</code> (7 páginas) e telas <code>site-admin</code>, <code>store</code>, <code>store-account</code>, <code>loja</code></td><td><code>site.ts</code>, <code>site-admin.ts</code>, <code>store.ts</code>, <code>store-account.ts</code>, <code>public-contracts.ts</code></td><td><span class="badge ok">Conectado</span></td></tr>
+<tr><td>22</td><td>Relatórios, BI e auditoria</td><td><code>apps/web/app/reports</code>, <code>audit</code>, <code>commercial-reports</code></td><td><code>reports.ts</code>, <code>reports-extra.ts</code>, <code>audit.ts</code>, <code>dashboard.ts</code></td><td><span class="badge ok">Conectado</span></td></tr>
+<tr><td>23</td><td>API aberta de parceiros e webhooks</td><td>Configurações de integração/API</td><td><code>open-api.ts</code>, <code>api-credentials.ts</code>, <code>webhooks.ts</code>; <code>lib/api-credentials.ts</code></td><td><span class="badge ok">Conectado</span> <span class="badge warn">entrega real não verificada</span></td></tr>
+<tr><td>24</td><td>Suporte, downloads, serviços e RH/Escalas</td><td><code>apps/web/app/support</code>, <code>services</code>, <code>employees</code>, <code>shifts</code>, <code>releases</code></td><td><code>support.ts</code>, <code>employees.ts</code>, <code>shifts.ts</code>, <code>releases.ts</code></td><td><span class="badge ok">Conectado</span></td></tr>
+</tbody>
+</table>
+</section>
+
+<section id="visual" class="searchable">
+<h2 class="sec">Inventário visual</h2>
+<p>Detalhamento completo (99 telas, colunas de funcionalidades, botões, origem dos dados e riscos) em <a href="../docs/AUDITORIA-EVOLUTION-2027/INVENTARIO-VISUAL.md">INVENTARIO-VISUAL.md</a>.</p>
+<div class="kpis">
+  <div class="kpi"><b>99</b><span>páginas no app web</span></div>
+  <div class="kpi"><b>83</b><span>páginas presentes no menu</span></div>
+  <div class="kpi"><b>16</b><span>páginas fora do menu</span></div>
+  <div class="kpi"><b>23</b><span>páginas no app admin</span></div>
+  <div class="kpi"><b>7</b><span>páginas no site público</span></div>
+  <div class="kpi"><b>132</b><span>telas no catálogo de acesso</span></div>
+  <div class="kpi"><b>89</b><span>telas no guia</span></div>
+</div>
+<h3 id="menus">19 grupos de menu e 161 itens</h3>
+<table>
+<thead><tr><th>Grupo</th><th>Itens</th><th>Conteúdo principal</th></tr></thead>
+<tbody>
+<tr><td>Início</td><td>2</td><td>Dashboard/visão inicial</td></tr>
+<tr><td>Central e Canais Digitais</td><td>6</td><td>Central operacional, cardápio digital, loja virtual, link virtual, canais e pedidos online</td></tr>
+<tr><td>Operação</td><td>12</td><td>PDV, pedidos, comandas, mesas, reservas, cozinha/KDS, produção, entregas</td></tr>
+<tr><td>Produtos e Suprimentos</td><td>12</td><td>Produtos, estoque, fichas, compras, fornecedores, preços, promoções</td></tr>
+<tr><td>RM Delivery</td><td>5</td><td>Central de delivery, entregadores, zonas, rastreamento, pedidos de entrega</td></tr>
+<tr><td>Gestão Financeira</td><td>14</td><td>Caixa, financeiro, lucro, comissões, banco/PIX, conciliação, TEF, relatórios</td></tr>
+<tr><td>Fiscal e Tributos</td><td>11</td><td>Notas emitidas, emissão NFC-e/NF-e/NFS-e, certificados, regras fiscais, contingência</td></tr>
+<tr><td>Relacionamento e Clientes</td><td>6</td><td>Clientes, CRM, fidelidade, campanhas</td></tr>
+<tr><td>RM Comunicação</td><td>4</td><td>WhatsApp, Comunicação 360, marketing, templates</td></tr>
+<tr><td>RM INTELLIGENCE</td><td>18</td><td>IA, Super IA, assistente, previsões, simulador, qualidade, inteligência de estoque/delivery</td></tr>
+<tr><td>Gestão e Resultados</td><td>17</td><td>Relatórios, auditoria, controle, metas, comissões, indicadores</td></tr>
+<tr><td>Conectividade</td><td>3</td><td>Integrações, marketplaces, impressão/agentes</td></tr>
+<tr><td>Administração</td><td>8</td><td>Usuários, permissões, unidades, configurações, aparência, serviços</td></tr>
+<tr><td>Integração e Migração</td><td>2</td><td>Smart Migration, importação</td></tr>
+<tr><td>RM AI Core</td><td>1</td><td>Painel de plataforma de IA</td></tr>
+<tr><td>Gestão de contratos</td><td>11</td><td>Modelos, contratos, assinaturas, aditivos, eventos</td></tr>
+<tr><td>Gestão comercial</td><td>11</td><td>Propostas, leads, checkout, assinaturas, cobrança</td></tr>
+<tr><td>Gestão Comercial e do Site</td><td>16</td><td>Páginas do site, mídia, planos publicados, marketing do site</td></tr>
+<tr><td>Administração da plataforma</td><td>2</td><td>Configuração global e saúde da plataforma</td></tr>
+</tbody>
+</table>
+<h3 id="foradomenu">Telas fora do menu e pontos de atenção</h3>
+<p>16 telas existem e são acessíveis por rota direta, mas não aparecem no menu (incluindo painéis operacionais e páginas públicas como <code>/entregador/[token]</code> e <code>/acompanhar/[token]</code>, acessadas por link, não por menu). O app <code>admin</code> tem 23 páginas que reexportam telas do <code>web</code> (ex.: <code>apps/admin/app/companies/page.tsx</code> → <code>../../../web/app/companies/page</code>). O site tem 7 páginas públicas. Riscos visuais registrados: telas novas de Evolution (<code>/quality</code>, <code>/scale-file</code>, <code>/ai</code>, <code>/delivery</code>, <code>/couriers</code>, <code>/entregador/[token]</code>, <code>/acompanhar/[token]</code>) não foram verificadas em navegador nesta auditoria a 390 px e 1280 px.</p>
+</section>
+
+<section id="tecnico" class="searchable">
+<h2 class="sec">Inventário técnico</h2>
+<p>Detalhes completos (tabela dos 174 modelos, lista dos 58 enums, 92 migrations, rotas, worker, segurança) em <a href="../docs/AUDITORIA-EVOLUTION-2027/INVENTARIO-TECNICO.md">INVENTARIO-TECNICO.md</a>.</p>
+<h3 id="rotas">API: 87 módulos de rota, 822 declarações</h3>
+<table>
+<thead><tr><th>Arquivo de rota</th><th>Endpoints</th><th>Arquivo de rota</th><th>Endpoints</th></tr></thead>
+<tbody>
+<tr><td><code>site-admin.ts</code></td><td>59</td><td><code>users.ts</code></td><td>5</td></tr>
+<tr><td><code>wa-comunicacao.ts</code></td><td>43</td><td><code>public-contracts.ts</code></td><td>5</td></tr>
+<tr><td><code>ai-core.ts</code></td><td>37</td><td><code>public.ts</code></td><td>5</td></tr>
+<tr><td><code>rm-connect.ts</code></td><td>31</td><td><code>pos-terminal.ts</code></td><td>5</td></tr>
+<tr><td><code>fiscal.ts</code></td><td>31</td><td><code>notifications.ts</code></td><td>5</td></tr>
+<tr><td><code>whatsapp.ts</code></td><td>28</td><td><code>cover-events.ts</code></td><td>5</td></tr>
+<tr><td><code>migrations.ts</code></td><td>27</td><td><code>units.ts</code>, <code>tables.ts</code>, <code>table-requests.ts</code>, <code>shifts.ts</code>, <code>scale.ts</code>, <code>reports.ts</code>, <code>promotions.ts</code>, <code>platform-ai.ts</code>, <code>intelligence.ts</code>, <code>guide.ts</code>, <code>financial-categories.ts</code>, <code>command-center.ts</code>, <code>carriers.ts</code></td><td>4 cada</td></tr>
+<tr><td><code>integrations.ts</code></td><td>20</td><td><code>reservations.ts</code>, <code>product-models.ts</code>, <code>print-agent.ts</code>, <code>employees.ts</code>, <code>coupons.ts</code>, <code>appearance.ts</code></td><td>3 cada</td></tr>
+<tr><td><code>fiscal-registry.ts</code></td><td>19</td><td><code>reports-extra.ts</code>, <code>releases.ts</code>, <code>product-tools.ts</code>, <code>network.ts</code>, <code>keeta-webhook.ts</code>, <code>dashboard.ts</code>, <code>commercial-reports.ts</code>, <code>category-schedules.ts</code>, <code>bank-reconciliation.ts</code>, <code>audit.ts</code></td><td>2 cada</td></tr>
+<tr><td><code>contracts.ts</code></td><td>19</td><td><code>rappi-webhook.ts</code>, <code>mobile.ts</code>, <code>assistant.ts</code>, <code>alerts.ts</code></td><td>1 cada</td></tr>
+<tr><td><code>inventory.ts</code></td><td>18</td><td colspan="2" rowspan="17" style="color:var(--muted)">Também com endpoints: <code>commercial.ts</code> 16, <code>access.ts</code> 16, <code>tenants.ts</code> 15, <code>site.ts</code> 15, <code>open-api.ts</code> 15, <code>products.ts</code> 14, <code>ai.ts</code> 14, <code>tef.ts</code> 13, <code>printing.ts</code> 13, <code>financial.ts</code> 12, <code>customers.ts</code> 12, <code>support.ts</code> 11, <code>homologations.ts</code> 11, <code>delivery.ts</code> 11, <code>auth.ts</code> 11, <code>purchasing.ts</code> 10, <code>webhooks.ts</code> 9, <code>production.ts</code> 9, <code>pricing.ts</code> 9, <code>orders.ts</code> 9, <code>couriers.ts</code> 9, <code>commercial-billing.ts</code> 9, <code>quality.ts</code> 8, <code>courier-portal.ts</code> 8, <code>company-registry.ts</code> 8, <code>catalog.ts</code> 8, <code>tax-rules.ts</code> 7, <code>settings.ts</code> 7, <code>profit.ts</code> 7, <code>commissions.ts</code> 7, <code>api-credentials.ts</code> 7, <code>store-account.ts</code> 6, <code>store.ts</code> 6, <code>plans.ts</code> 6, <code>payments.ts</code> 6, <code>payment-methods.ts</code> 6, <code>cash.ts</code> 6. Rotas inline de saúde em <code>apps/api/src/index.ts</code>.</td></tr>
+<tr><td><code>commercial.ts</code></td><td>16</td></tr>
+<tr><td><code>access.ts</code></td><td>16</td></tr>
+<tr><td><code>tenants.ts</code>, <code>site.ts</code>, <code>open-api.ts</code></td><td>15 cada</td></tr>
+<tr><td><code>products.ts</code>, <code>ai.ts</code></td><td>14 cada</td></tr>
+<tr><td><code>tef.ts</code>, <code>printing.ts</code></td><td>13 cada</td></tr>
+<tr><td><code>financial.ts</code>, <code>customers.ts</code></td><td>12 cada</td></tr>
+<tr><td><code>support.ts</code>, <code>homologations.ts</code>, <code>delivery.ts</code>, <code>auth.ts</code></td><td>11 cada</td></tr>
+<tr><td><code>purchasing.ts</code></td><td>10</td></tr>
+<tr><td><code>webhooks.ts</code>, <code>production.ts</code>, <code>pricing.ts</code>, <code>orders.ts</code>, <code>couriers.ts</code>, <code>commercial-billing.ts</code></td><td>9 cada</td></tr>
+<tr><td><code>quality.ts</code>, <code>courier-portal.ts</code>, <code>company-registry.ts</code>, <code>catalog.ts</code></td><td>8 cada</td></tr>
+<tr><td><code>tax-rules.ts</code>, <code>settings.ts</code>, <code>profit.ts</code>, <code>commissions.ts</code>, <code>api-credentials.ts</code></td><td>7 cada</td></tr>
+<tr><td><code>store-account.ts</code>, <code>store.ts</code>, <code>plans.ts</code>, <code>payments.ts</code>, <code>payment-methods.ts</code>, <code>cash.ts</code></td><td>6 cada</td></tr>
+<tr><td><code>users.ts</code>, <code>public-contracts.ts</code>, <code>public.ts</code>, <code>pos-terminal.ts</code>, <code>notifications.ts</code>, <code>cover-events.ts</code></td><td>5 cada</td></tr>
+<tr><td>demais listados acima</td><td>1–4</td></tr>
+</tbody>
+</table>
+<p><strong>Arquitetura de execução:</strong> <code>apps/api/src/index.ts</code> — Express com <code>trust proxy=1</code>, <code>helmet()</code>, CORS por allowlist (ORIGEM exata de <code>CORS_ORIGIN</code> + <code>RM_RESTAURANT_URL</code> + <code>RM_ADMIN_URL</code>; localhost e previews só fora de produção), rate limit por sessão (3000/15 min) ou IP (300/15 min), <code>print-agent</code> 1500/15 min, <code>inbound</code> 1000, caminhos de máquina fora do orçamento comum, health sem rate limit. Middleware <code>redactCosts</code> remove custos para perfis sem permissão financeira. CSRF por cookie <code>rm_csrf</code> + cabeçalho <code>x-csrf-token</code> + <code>Origin</code>; cookies <code>sameSite=lax</code>, <code>secure</code> em produção/HTTPS; JWT, MFA e senhas protegidas; auditoria em <code>AuditLog</code>.</p>
+<h3 id="worker">Worker, eventos e tempo real</h3>
+<ul>
+<li><code>apps/api/src/worker.ts</code>: processo separado (<code>npm run start:worker</code>/<code>worker</code>) ou embutido; libera pedidos agendados, executa automações por loja (padrão 15 min), outbox WhatsApp Cloud, sessões WhatsApp Web QR com eleição de líder no banco, polling iFood/Keeta/Rappi (padrão 60 s), SMTP, heartbeat <code>WorkerHeartbeat</code> consultável em <code>GET /api/v1/health/worker</code>, retentativas de banco e tratamento de rejeições.</li>
+<li><code>apps/api/src/lib/live-events.ts</code>: hub SSE com <code>LIVE_RETRY_MS=3000</code>, <code>LIVE_HEARTBEAT_MS=15000</code>, <code>MAX_LIVE_STREAMS=500</code>, <code>MAX_LIVE_CHANNELS=8</code>. Limitação: em memória por processo (não compartilhado entre instâncias).</li>
+<li><code>apps/api/src/lib/courier-live.ts</code>: snapshots e canais do cliente, entregador, restaurante e central.</li>
+<li>Rotas SSE: <code>GET /api/v1/public/courier/track/:trackingToken/stream</code>, portal do entregador, <code>GET /api/v1/delivery/stream</code> (<code>apps/api/src/routes/delivery.ts:27</code>) e <code>GET /api/v1/couriers/:id/live</code>.</li>
+</ul>
+<h3 id="banco">Banco de dados — 174 modelos, 58 enums, 92 migrations</h3>
+<div class="kpis">
+  <div class="kpi"><b>174</b><span>modelos Prisma</span></div>
+  <div class="kpi"><b>58</b><span>enums</span></div>
+  <div class="kpi"><b>267</b><span>chaves estrangeiras</span></div>
+  <div class="kpi"><b>196</b><span>índices</span></div>
+  <div class="kpi"><b>69</b><span>restrições únicas</span></div>
+  <div class="kpi"><b>125</b><span>modelos com tenantId</span></div>
+  <div class="kpi"><b>49</b><span>modelos sem tenantId</span></div>
+</div>
+<p>Schema em <code>packages/db/prisma/schema.prisma</code> (4.496 linhas). Os 49 modelos sem <code>tenantId</code> são globais de plataforma (ex.: <code>SaaSPlan</code>, <code>ContractTemplate</code>, <code>PermissionDefinition</code>, <code>PlatformAiConfig</code>, <code>GatewayCharge</code>, <code>AiCoreConnection</code>, <code>SitePage</code>) ou tabelas-filhas acessadas pelo pai (ex.: <code>OrderItem</code>, <code>PurchaseItem</code>, <code>RecipeIngredient</code>, <code>ModifierOption</code>), o que exige filtro pelo pai em toda consulta direta. A tabela completa dos 174 modelos com campos/FKs/índices está no <a href="../docs/AUDITORIA-EVOLUTION-2027/INVENTARIO-TECNICO.md">INVENTARIO-TECNICO.md</a>.</p>
+<h3 id="migrations">Migrations</h3>
+<p>92 pastas na árvore: 91 rastreadas + <code>20270102000000_evolution_quality</code> (não rastreada; cria <code>QualityChecklist</code>, <code>QualityRun</code>, <code>QualityOccurrence</code>). Nenhuma migration foi executada nesta auditoria. Observação: há duas pastas com prefixo <code>20261229120000</code> (<code>bank_credential_files</code> e <code>fiscal_document_qr_receipt</code>). A suíte completa recente (1237/1237 em 02/01/2027 01:26) foi executada antes das mudanças de entrega em tempo real.</p>
+</section>
+
+<section id="integracoes" class="searchable">
+<h2 class="sec">Mapa de integrações</h2>
+<p>Detalhes, arquivos, rotas, modelos e segurança de credenciais em <a href="../docs/AUDITORIA-EVOLUTION-2027/MAPA-DE-INTEGRACOES.md">MAPA-DE-INTEGRACOES.md</a>.</p>
+<table>
+<thead><tr><th>Categoria</th><th>Integração</th><th>Situação no código</th><th>Homologação / produção</th></tr></thead>
+<tbody>
+<tr><td>Marketplace</td><td>iFood</td><td>Adaptador direto (<code>lib/marketplace-ifood.ts</code>, <code>lib/ifood-poll.ts</code>)</td><td><span class="badge warn">Depende de credenciais; não verificado</span></td></tr>
+<tr><td>Marketplace</td><td>Keeta</td><td>Adaptador direto Open Delivery (<code>lib/marketplace-keeta.ts</code>, <code>routes/keeta-webhook.ts</code>)</td><td><span class="badge warn">Credenciamento/SIT/UAT pendente</span></td></tr>
+<tr><td>Marketplace</td><td>Rappi</td><td>Adaptador direto (<code>lib/marketplace-rappi.ts</code>, <code>routes/rappi-webhook.ts</code>)</td><td><span class="badge warn">Parceria/credenciais pendentes</span></td></tr>
+<tr><td>Marketplace</td><td>99Food, Delivery Much, AiQFome, Delivery Direto, Anota AI, Delivery Manager</td><td>Modo BRIDGE via RM Connect (<code>routes/inbound</code>, <code>routes/rm-connect.ts</code>)</td><td><span class="badge warn">Credenciamento/contrato pendente</span></td></tr>
+<tr><td>Marketplace</td><td>Helpness, Primavera, MT Entregas, Nova, Happy</td><td>Catálogo <code>PENDING_PARTNER</code></td><td><span class="badge bad">Sem API/adaptador</span></td></tr>
+<tr><td>Comunicação</td><td>WhatsApp Web (QR)</td><td>Baileys + sessões no banco + worker líder</td><td><span class="badge warn">Pareamento necessário; erro histórico de DNS</span></td></tr>
+<tr><td>Comunicação</td><td>WhatsApp Cloud API</td><td>Outbox + <code>WHATSAPP_TOKEN</code>/<code>PHONE_NUMBER_ID</code>/<code>TEMPLATES</code></td><td><span class="badge warn">Credenciais Meta não verificadas</span></td></tr>
+<tr><td>Comunicação</td><td>E-mail SMTP</td><td><code>smtpEmailProviderFromEnv</code></td><td><span class="badge warn">Credenciais SMTP não verificadas</span></td></tr>
+<tr><td>Comunicação</td><td>Webhooks de saída / Notificações</td><td><code>routes/webhooks.ts</code>, <code>routes/notifications.ts</code>, <code>WebhookEndpoint/Delivery</code></td><td><span class="badge info">Implementado; entrega não verificada</span></td></tr>
+<tr><td>Bancário</td><td>RM Conexão Bancária (multi-bancos)</td><td>Credenciamento por banco, certificado A1/PJ selado em <code>BankCredentialFile</code>, teste real de conexão</td><td><span class="badge warn">Credenciais por cliente pendentes</span></td></tr>
+<tr><td>Bancário</td><td>DDA/Boletos/Conciliação</td><td><code>routes/rm-connect.ts</code>, <code>routes/bank-reconciliation.ts</code>, <code>DdaBoleto</code>, <code>BankAccount</code></td><td><span class="badge warn">Depende de credenciais bancárias</span></td></tr>
+<tr><td>Pagamentos site</td><td>Asaas</td><td><code>implemented: true</code> em <code>lib/site-defaults.ts</code> (apiKey/webhookToken)</td><td><span class="badge warn">Credenciais não verificadas</span></td></tr>
+<tr><td>Pagamentos site</td><td>FBank, Sicredi, Banco do Brasil, Cora, Inter</td><td><code>implemented: false</code> (estrutura pronta)</td><td><span class="badge bad">Aguardam credenciais/homologação</span></td></tr>
+<tr><td>Pagamentos PDV</td><td>Cielo E-commerce API 3.0</td><td>Registrada só com MerchantId/MerchantKey; sem credenciais → 501</td><td><span class="badge warn">Credenciais não verificadas</span></td></tr>
+<tr><td>Pagamentos PDV</td><td>TEF</td><td><strong>Somente simulador de desenvolvimento</strong> (<code>TEF_ENABLE_SIMULATOR</code>)</td><td><span class="badge bad">Sem provedor real/homologação</span></td></tr>
+<tr><td>Fiscal</td><td>Focus NFe</td><td><code>FocusNfeProvider</code> registrado por padrão; token por empresa</td><td><span class="badge warn">Não verificado</span></td></tr>
+<tr><td>Fiscal</td><td>SEFAZ direto</td><td><code>SefazProvider</code>, certificado A1 + mTLS, contingência</td><td><span class="badge warn">Certificado/homologação pendentes</span></td></tr>
+<tr><td>Fiscal</td><td>NF-e, NFC-e, NFS-e, CSC</td><td>Rotas <code>fiscal.ts</code> (31), <code>fiscal-registry.ts</code> (19), <code>tax-rules.ts</code> (7)</td><td><span class="badge warn">Emissão real não verificada</span></td></tr>
+<tr><td>Impressão</td><td>Agente local / impressoras</td><td><code>apps/print-agent/src/agent.js</code>, <code>routes/printing.ts</code>, <code>routes/print-agent.ts</code></td><td><span class="badge warn">Hardware não testado</span></td></tr>
+<tr><td>IA</td><td>RM Inteligente / Assistente / Super IA / AI Core</td><td><code>routes/ai.ts</code>, <code>assistant.ts</code>, <code>platform-ai.ts</code>, <code>ai-core.ts</code>; <code>lib/ai-provider.ts</code>, <code>lib/ai-core/</code></td><td><span class="badge warn">Provedor/chave/custos não verificados</span></td></tr>
+<tr><td>Entrega</td><td>SSE + Google Maps</td><td><code>lib/live-events.ts</code>, <code>courier-live.ts</code>; link Google Maps no acompanhamento</td><td><span class="badge info">Código pronto; sem teste em dispositivo/GPS real</span></td></tr>
+<tr><td>API aberta</td><td>Open API + credenciais</td><td><code>routes/open-api.ts</code> (15), <code>api-credentials.ts</code> (7)</td><td><span class="badge info">Implementado; não verificado em uso</span></td></tr>
+<tr><td>Dados</td><td>CNPJ (BrasilAPI / publica.cnpj.ws)</td><td><code>lib/cnpj-lookup.ts</code>, <code>lib/cnpj.ts</code></td><td><span class="badge info">Chamadas reais não verificadas</span></td></tr>
+</tbody>
+</table>
+</section>
+
+<section id="homologacao" class="searchable">
+<h2 class="sec">Matriz de homologação</h2>
+<p>Tabela completa com comandos e evidências em <a href="../docs/AUDITORIA-EVOLUTION-2027/MATRIZ-DE-HOMOLOGACAO.md">MATRIZ-DE-HOMOLOGACAO.md</a>. Todos os testes de banco usaram PostgreSQL local isolado em <code>127.0.0.1:5433</code>, nunca o Supabase de produção.</p>
+<h3>Executado nesta auditoria (02/01/2027)</h3>
+<table>
+<thead><tr><th>Verificação</th><th>Resultado real</th><th>Observação</th></tr></thead>
+<tbody>
+<tr><td>Suíte completa da API (job <code>auditoria-evolution-api-20270102</code>, banco isolado <code>rm_audit_20270102</code>)</td><td><span class="badge bad">Falha</span> 5 subtestes em <code>financial-permissions.integration.test.ts</code></td><td>Timeout de 300 s no percurso de rotas GET; causa provável: rota SSE <code>GET /api/v1/delivery/stream</code> não excluída do percurso do teste</td></tr>
+<tr><td>Testes do app web (<code>npm test --workspace apps/web</code>)</td><td><span class="badge ok">Sem falhas</span> <code>ℹ fail 0</code></td><td>Contagem total de <code>pass</code> não capturada no recorte de saída</td></tr>
+<tr><td>API de produção (somente leitura)</td><td><code>/health/live</code> e <code>/health</code> → HTTP 200 <code>{"status":"ok"}</code></td><td>Não comprova versão publicada nem fluxo autenticado</td></tr>
+<tr><td>Frontends publicados (somente leitura)</td><td>Site 200; web 307; admin 307</td><td>Redirecionamentos não seguidos; não comprova telas</td></tr>
+</tbody>
+</table>
+<h3>Registrado em rodadas anteriores (não reexecutado agora)</h3>
+<table>
+<thead><tr><th>Data</th><th>Escopo</th><th>Banco/ambiente</th><th>Resultado registrado</th></tr></thead>
+<tbody>
+<tr><td>02/01/2027 01:26</td><td>Suíte completa da API (job <code>api-evolution-final3</code>) — antes das mudanças de entrega em tempo real</td><td>PostgreSQL local <code>rm_evolution_20270102c</code></td><td><span class="badge ok">1237/1237 pass</span>, exit 0</td></tr>
+<tr><td>02/01/2027</td><td>Testes focados da API (courier portal, storefront, access, access enforcement, guide)</td><td>PostgreSQL local <code>rm_live_check</code></td><td><span class="badge ok">61/61 pass</span></td></tr>
+<tr><td>02/01/2027</td><td>Testes web</td><td>Node local</td><td><span class="badge ok">202/202 pass</span></td></tr>
+<tr><td>02/01/2027</td><td>Typecheck api/web/admin/site e builds api/web</td><td>Local</td><td><span class="badge ok">Saída 0 / concluídos</span></td></tr>
+<tr><td>31/12/2026</td><td>Suíte completa da API (job <code>api-audit-20261231</code>)</td><td>PostgreSQL local</td><td><span class="badge ok">1196/1196 pass</span>, exit 0</td></tr>
+</tbody>
+</table>
+<h3>Não verificado nesta auditoria</h3>
+<ul>
+<li>Typecheck e builds não foram rerodados agora; resultado anterior é de antes de eventuais mudanças locais.</li>
+<li>Nenhuma tela verificada em navegador (390 px/1280 px), nem GPS/EventSource em dispositivo real.</li>
+<li>Nenhuma integração externa testada com credenciais reais (marketplaces, bancos, fiscal, WhatsApp, SMTP, pagamentos, IA, TEF, impressoras).</li>
+<li>Teste do <code>print-agent</code> não executado; <code>admin</code> e <code>site</code> não possuem testes próprios.</li>
+<li>Banco de produção/Supabase não acessado; consistência schema × banco real não verificada; migration de qualidade não aplicada.</li>
+<li>Nenhum pentest, varredura de dependências ou teste de carga.</li>
+</ul>
+</section>
+
+<section id="git" class="searchable">
+<h2 class="sec">Git e ambientes</h2>
+<h3>Estado do Git na leitura (02/01/2027)</h3>
+<table>
+<thead><tr><th>Item</th><th>Situação</th></tr></thead>
+<tbody>
+<tr><td>Branch atual</td><td><code>main</code></td></tr>
+<tr><td><code>HEAD</code> local</td><td><code>04515c66a6a7aa373a6dd1279878cabcbc9e6f99</code> — “fix(ai-core): reactivate only marks connection connected after a passed probe; docs audit 01/01 night”</td></tr>
+<tr><td><code>origin/main</code></td><td><code>31f8d673539ece2a146870dcbb5636755c22d5f2</code> — “EVOLUTION”</td></tr>
+<tr><td>Divergência</td><td>4 commits à frente, 1 atrás de <code>origin/main</code></td></tr>
+<tr><td>Working tree</td><td>55 arquivos modificados + 14 não rastreados antes desta auditoria (21 não rastreados ao final, incluindo os 7 relatórios gerados)</td></tr>
+<tr><td>Não rastreados relevantes</td><td><code>apps/api/src/lib/courier-live.ts</code>, <code>evolution.ts</code>, <code>evolution.test.ts</code>, <code>live-events.ts</code>, <code>apps/api/src/routes/quality.ts</code>, <code>apps/web/app/quality/page.tsx</code>, componentes de previsão/planejamento/simulador/score de fornecedor, migration <code>20270102000000_evolution_quality</code>, docs <code>AUDITORIA-JIMI-VISAO.md</code>, <code>ENTREGA-TEMPO-REAL.md</code>, <code>reports/entrega-tempo-real.html</code></td></tr>
+<tr><td>Modificados relevantes</td><td>rotas <code>ai.ts</code>, <code>courier-portal.ts</code>, <code>couriers.ts</code>, <code>customers.ts</code>, <code>delivery.ts</code>, <code>profit.ts</code>, <code>purchasing.ts</code>, <code>scale.ts</code>, <code>index.ts</code>; <code>middleware/auth.ts</code>; schema Prisma; telas de entrega/CRM/preço/compras/IA; catálogos/menu; <code>apps/print-agent/src/agent.js</code></td></tr>
+<tr><td>Operações Git realizadas nesta auditoria</td><td><strong>Nenhuma</strong> (sem reset, checkout, clean, rebase, commit ou push)</td></tr>
+</tbody>
+</table>
+<h3>Ambientes identificados</h3>
+<ul>
+<li><strong>Desenvolvimento:</strong> monorepo local; PostgreSQL de teste em <code>127.0.0.1:5433</code> via <code>scripts/test-db.sh</code>; preview local na porta 3000 serve <code>apps/admin</code> conforme registrado em rodadas anteriores.</li>
+<li><strong>Homologação:</strong> não há ambiente dedicado de homologação documentado; homologações ocorrem em bancos/parceiros externos e bancos locais isolados.</li>
+<li><strong>Produção:</strong> API/worker no Render (<code>render.yaml</code>), frontends <code>web</code>, <code>admin</code> e <code>site</code> na Vercel, PostgreSQL no Supabase. URLs públicas verificadas apenas por HTTP simples (status), sem login.</li>
+<li><strong>Variáveis necessárias (nomes, sem valores):</strong> <code>DATABASE_URL</code>, <code>JWT_SECRET</code>, <code>ENCRYPTION_KEY</code>, <code>MFA_ENCRYPTION_KEY</code>, <code>CORS_ORIGIN</code>, <code>RM_RESTAURANT_URL</code>, <code>RM_ADMIN_URL</code>, <code>API_INTERNAL_URL</code>, <code>WHATSAPP_TOKEN</code>, <code>WHATSAPP_PHONE_NUMBER_ID</code>, <code>WHATSAPP_TEMPLATES</code>, <code>SMTP_*</code>, <code>IFOOD_*</code>, <code>KEETA_*</code>, <code>RAPPI_*</code>, token Focus NFe por empresa, credenciais bancárias/fiscais por empresa, chave de IA.</li>
+<li><strong>Migrations em produção:</strong> não verificadas nesta auditoria. A migration de qualidade não está rastreada nem aplicada.</li>
+</ul>
+</section>
+
+<section id="pendencias" class="searchable">
+<h2 class="sec">Pendências e plano de conclusão (P0–P3)</h2>
+<p>Lista completa com arquivos, dependências, impacto e critério de validação em <a href="../docs/AUDITORIA-EVOLUTION-2027/PENDENCIAS-E-PLANO-DE-CONCLUSAO.md">PENDENCIAS-E-PLANO-DE-CONCLUSAO.md</a>.</p>
+<h3>P0 — Crítico</h3>
+<ul>
+<li><strong>P0-1 — Suíte da API reprovada em <code>financial-permissions.integration.test.ts</code>:</strong> percurso de rotas GET pendura na rota SSE <code>/api/v1/delivery/stream</code> (<code>apps/api/src/routes/delivery.ts:27</code>) até o timeout de 300 s; os 4 subtestes seguintes falham em cascata. Validar corrigindo o percurso (ex.: ignorar <code>*/stream</code>/<code>event-stream</code>) e rerodando o teste e a suíte completa.</li>
+<li><strong>P0-2 — Divergência Git e trabalho não versionado:</strong> 55 modificados + 14 não rastreados (21 não rastreados ao final, incluindo os 7 relatórios gerados), 4 commits à frente e 1 atrás de <code>origin/main</code>. Exige revisão, commits temáticos, merge e push (somente com autorização).</li>
+<li><strong>P0-3 — Migration <code>20270102000000_evolution_quality</code> não rastreada/aplicada:</strong> backup prévio, rastrear no Git e aplicar em homologação/produção com aprovação.</li>
+<li><strong>P0-4 — Evidência de não vazamento de custos:</strong> bloqueada até resolver P0-1.</li>
+</ul>
+<h3>P1 — Alto</h3>
+<ul>
+<li><strong>P1-1 —</strong> SSE não publicado em <code>apps/api/src/lib/store-order.ts</code> (pedido da loja online) e <code>apps/api/src/lib/order-effects.ts</code> (cancelamentos).</li>
+<li><strong>P1-2 —</strong> Hub SSE (<code>apps/api/src/lib/live-events.ts</code>) é em memória por processo; múltiplas instâncias no Render não compartilham eventos (necessário pub/sub externo).</li>
+<li><strong>P1-3 —</strong> TEF sem provedor real (apenas simulador de desenvolvimento).</li>
+<li><strong>P1-4 —</strong> Credenciais e homologação de iFood, Keeta, Rappi, bridges (99Food/Delivery Much/AiQFome/Delivery Direto/Anota AI/Delivery Manager), bancos (A1/PJ), Focus NFe/SEFAZ, WhatsApp Cloud, SMTP, Cielo e provedores de IA.</li>
+<li><strong>P1-5 —</strong> WhatsApp Web QR em produção (erro histórico de DNS <code>web.whatsapp.com</code>; pareamento e reconexão a validar).</li>
+<li><strong>P1-6 —</strong> Worker em produção com heartbeat ativo e observabilidade (<code>GET /api/v1/health/worker</code>).</li>
+</ul>
+<h3>P2 — Médio</h3>
+<ul>
+<li>Documentação contraditória: <code>docs/EVOLUTION-2027/MODULOS-E-INTEGRACOES.md</code> cita caminhos inexistentes (<code>apps/web/app/link</code>, <code>apps/api/src/routes/sales.ts</code>, <code>apps/api/src/routes/banking.ts</code>); número de migrations divergente; contagens antigas de testes.</li>
+<li>Sem testes próprios em <code>apps/admin</code> e <code>apps/site</code>.</li>
+<li>Verificação visual (390 px/1280 px) e em dispositivo real com GPS/EventSource das telas novas.</li>
+<li>Duplicidade de prefixo de migration <code>20261229120000</code> (não renomear migration já aplicada).</li>
+<li>Arquivos temporários/logs e <code>tsconfig.tsbuildinfo</code> no working tree.</li>
+<li>Open Finance e balanças físicas sem adaptador próprio.</li>
+</ul>
+<h3>P3 — Baixo</h3>
+<ul>
+<li>JIMI/visão/hardware (<code>docs/EVOLUTION-2027/AUDITORIA-JIMI-VISAO.md</code>); homologação do <code>print-agent</code> com impressoras reais; revisão do relatório <code>reports/entrega-tempo-real.html</code> em 390 px; atualização contínua da documentação.</li>
+</ul>
+<h3>Ordem recomendada</h3>
+<ol>
+<li>Corrigir com autorização o percurso SSE do teste de permissões e rerodar a suíte completa até <code>fail 0</code>.</li>
+<li>Revisar/versionar working tree, reconciliar <code>main</code> com <code>origin/main</code>, backup e aplicar migration de qualidade com aprovação.</li>
+<li>Publicar SSE em <code>store-order.ts</code> e <code>order-effects.ts</code> e planejar pub/sub para múltiplas instâncias.</li>
+<li>Concluir homologações externas por integração.</li>
+<li>Fechar P2/P3 (documentação, testes admin/site, browser 390/1280, GPS real).</li>
+</ol>
+</section>
+
+<section id="contradicoes" class="searchable">
+<h2 class="sec">Contradições e lacunas identificadas</h2>
+<ul>
+<li><code>docs/EVOLUTION-2027/MODULOS-E-INTEGRACOES.md</code> cita caminhos inexistentes: <code>apps/web/app/link</code>, <code>apps/api/src/routes/sales.ts</code>, <code>apps/api/src/routes/banking.ts</code>.</li>
+<li>Documento informa 91 migrations; a árvore tem 92 pastas (91 rastreadas + <code>20270102000000_evolution_quality</code>).</li>
+<li>Documentos antigos citam suítes 1227/1225+2/1222; a última suíte completa registrada antes da entrega em tempo real foi 1237/1237 (02/01/2027 01:26). A execução atual da auditoria falhou em <code>financial-permissions.integration.test.ts</code> (5 subtestes).</li>
+<li><code>store-order.ts</code> e <code>order-effects.ts</code> não publicam SSE.</li>
+<li>Hub SSE em memória não é compartilhado entre processos.</li>
+<li>Arquivos de qualidade/entrega em tempo real estão localmente não rastreados; não há evidência de estarem em produção.</li>
+<li>Não foram encontrados adaptadores reais de TEF, Open Finance próprio ou balança física; TEF é apenas simulador de desenvolvimento.</li>
+</ul>
+</section>
+
+<section id="docs" class="searchable">
+<h2 class="sec">Documentos da auditoria</h2>
+<table>
+<thead><tr><th>Documento</th><th>Conteúdo</th></tr></thead>
+<tbody>
+<tr><td><a href="../docs/AUDITORIA-EVOLUTION-2027/RELATORIO-GERAL-EVOLUTION-2027.md">RELATORIO-GERAL-EVOLUTION-2027.md</a></td><td>Visão completa, módulos em 24 dossiês, arquitetura, segurança, Git, ambientes, contradições, respostas às perguntas finais</td></tr>
+<tr><td><a href="../docs/AUDITORIA-EVOLUTION-2027/INVENTARIO-VISUAL.md">INVENTARIO-VISUAL.md</a></td><td>Telas, menus (19 grupos/161 itens), 99 telas do app, 16 fora do menu, app admin, site, componentes, estados e riscos visuais</td></tr>
+<tr><td><a href="../docs/AUDITORIA-EVOLUTION-2027/INVENTARIO-TECNICO.md">INVENTARIO-TECNICO.md</a></td><td>Backend, 87 módulos de rota (822 declarações), worker, SSE, segurança, 174 modelos, 58 enums, 92 migrations, testes</td></tr>
+<tr><td><a href="../docs/AUDITORIA-EVOLUTION-2027/MAPA-DE-INTEGRACOES.md">MAPA-DE-INTEGRACOES.md</a></td><td>Integrações por categoria, arquivos, rotas, modelos, dependências e situação de homologação</td></tr>
+<tr><td><a href="../docs/AUDITORIA-EVOLUTION-2027/MATRIZ-DE-HOMOLOGACAO.md">MATRIZ-DE-HOMOLOGACAO.md</a></td><td>Execuções com data, comando, ambiente, resultado e evidência; o que não foi verificado</td></tr>
+<tr><td><a href="../docs/AUDITORIA-EVOLUTION-2027/PENDENCIAS-E-PLANO-DE-CONCLUSAO.md">PENDENCIAS-E-PLANO-DE-CONCLUSAO.md</a></td><td>Pendências P0–P3 com arquivos, impacto, dependências, validação e ordem recomendada</td></tr>
+<tr><td><a href="#resumo">reports/auditoria-evolution-2027.html</a></td><td>Esta versão HTML navegável (tema escuro preto e dourado, busca, expandir/recolher, impressão)</td></tr>
+</tbody>
+</table>
+</section>
+
+<footer>
+Relatório gerado por auditoria de leitura em 02/01/2027 · RM Agência de TI — RM Restaurant SaaS · Nenhum código, dado de cliente, migration ou ambiente de produção foi alterado nesta auditoria. Os caminhos citados existem no repositório na data da leitura, salvo quando apontados como inexistentes em documentos antigos.
+</footer>
+</main>
+</div>
+<script>
+(function(){
+  var q=document.getElementById('q'),count=document.getElementById('count');
+  var sections=[].slice.call(document.querySelectorAll('main section, main .card, main details, main table'));
+  function run(){
+    var term=q.value.trim().toLowerCase();
+    var secs=[].slice.call(document.querySelectorAll('section.searchable'));
+    secs.forEach(function(sec){
+      if(!term){sec.classList.remove('hidden');return;}
+      var txt=sec.textContent.toLowerCase();
+      sec.classList.toggle('hidden',txt.indexOf(term)===-1);
+    });
+    var vis=[].slice.call(document.querySelectorAll('section.searchable')).filter(function(s){return !s.classList.contains('hidden');});
+    count.textContent=term?(vis.length+' seção(ões) com resultado para "'+q.value+'"'):'';
+  }
+  q.addEventListener('input',run);
+  document.getElementById('expandAll').addEventListener('click',function(){document.querySelectorAll('details').forEach(function(d){d.open=true});});
+  document.getElementById('collapseAll').addEventListener('click',function(){document.querySelectorAll('details').forEach(function(d){d.open=false});});
+  document.getElementById('printBtn').addEventListener('click',function(){window.print();});
+})();
+</script>
+</body>
+</html>

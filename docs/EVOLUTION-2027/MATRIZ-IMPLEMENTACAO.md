@@ -1,6 +1,6 @@
 # RM Restaurant Evolution 2027 — Matriz escopo × implementação real
 
-Base: árvore local em `main` (`3582060`), contagens diretas nesta rodada (01/01/2027): 175 arquivos em `apps/api/src/routes` (inclui testes), 186 arquivos de teste da API, 98 páginas em `apps/web`, 23 no Admin, 7 no site, 91 migrations, 171 modelos Prisma, 18 templates de agente no AI Core. Statuses: **OK** implementado com teste; **PARCIAL** existe mas com lacuna confirmada; **EXTERNO** bloqueado por credencial/hardware/aprovação.
+Base: árvore local em `main` (HEAD `04515c6` + alterações de 02/01/2027 ainda não commitadas). Contagens diretas em 02/01/2027: 177 arquivos em `apps/api/src/routes` (inclui testes), 187 arquivos de teste da API, 99 páginas em `apps/web`, 23 no Admin, 7 no site, 92 migrations, 174 modelos Prisma, 19 templates de agente no AI Core, 132 telas no catálogo de acesso e 89 no guia. A tabela abaixo registra a auditoria de 01/01/2027; a seção "Atualização verificada — 02/01/2027" no fim corrige os itens concluídos nesta rodada. Statuses: **OK** implementado com teste; **PARCIAL** existe mas com lacuna confirmada; **EXTERNO** bloqueado por credencial/hardware/aprovação.
 
 | Eixo do escopo | Estado | Evidência principal |
 |---|---|---|
@@ -29,3 +29,17 @@ Base: árvore local em `main` (`3582060`), contagens diretas nesta rodada (01/01
 | Deploy produção, domínio `rmrestaurant.com.br`, migrations Supabase | EXTERNO | `PENDENCIAS-EXTERNAS.md` e `CHECKLIST-PRODUCAO.md` (aprovação do proprietário) |
 
 Fonte única dos requisitos: `ESCOPO-MESTRE-COMPLETO.md`. Nenhum requisito foi descartado; itens PARCIAL/EXTERNO seguem abertos com dono e condição de desbloqueio.
+
+## Atualização verificada — 02/01/2027
+
+| Eixo do escopo | Estado atualizado | Evidência principal |
+|---|---|---|
+| Simulador de negócios e análises da evolução (previsão de movimento, cliente 360 preditivo, fornecedores, rotas, qualidade) | OK (leitura) | `apps/api/src/lib/evolution.ts`, `evolution.test.ts` (6/6); ferramentas `simulator`, `forecast`, `prediction`, `scores`, `routes` em `apps/api/src/lib/ai/tools.ts` e `domains.ts` |
+| Endpoints e telas dos módulos | OK | `GET /profit/business-simulator` + aba Simulador em `/pricing`; `GET /purchasing/supplier-scores` + painel em `/purchasing`; `GET /customers/predictions` + aba Cliente 360 preditivo em `/crm`; `GET /delivery/routes` + painel em `/delivery` |
+| Qualidade inteligente (checklists, execuções ponderadas, ocorrências) | OK | `packages/db/prisma/schema.prisma` (`QualityChecklist`, `QualityRun`, `QualityOccurrence`), migration `20270102000000_evolution_quality`, `apps/api/src/routes/quality.ts`, `/quality` em `apps/web/app/quality/page.tsx`, testes em `catalog-tools.integration.test.ts` |
+| Balança: parser de etiqueta e simulador | OK (etiqueta); EXTERNO (serial/TCP) | `apps/api/src/lib/scale.ts`, `POST /scale/simulate` em `routes/scale.ts`, simulador em `/scale-file`; testes em `operations.test.ts` e `catalog-tools.integration.test.ts`; protocolo físico depende do equipamento |
+| Etapa 4: suporte e coordenação | OK | Template `suporte` em `ai-core/catalog.ts` (19 templates), `POST /ai/support/ask` em `routes/ai.ts`, aba "Suporte e coordenação" em `/ai`; testes em `ai-core.test.ts` e `ai-core.integration.test.ts`; não executa ações críticas |
+| Etapa 4: comando por voz | OK (navegador) | `apps/web/components/ai/ai-common.tsx` (`VoiceButton`, `ListenButton`), usado no assistente, suporte e Modo Professor; mesmas permissões/rotas; sem suporte no navegador o botão não aparece |
+| Etapa 4: robô JIMI e visão computacional | EXTERNO | `AUDITORIA-JIMI-VISAO.md`: nenhuma referência a JIMI no código; sem câmera/modelo multimodal/política de retenção; bloqueado por protocolo/hardware/credenciais |
+| Catálogo de acesso e guia | OK | `generate-access-screens.mjs` → 132 telas; `generate-guide-screens.mjs` → 89 telas |
+| Git | PARCIAL (push pendente) | `main` local em `04515c6` está 4 commits à frente / 1 atrás de `origin/main` (`31f8d67`) + alterações desta rodada não commitadas; push exige autorização expressa |

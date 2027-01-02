@@ -38,3 +38,15 @@ Nenhum bloqueio novo. Mantêm-se: deploy/domínio (aprovação), credenciamentos
 - Documentação corrigida: `IDEIAS-15.md` (ideias 2, 3, 5 e 14 já têm consulta somente leitura no assistente via `apps/api/src/lib/ai/tools.ts`).
 - `npx tsc --noEmit -p apps/api/tsconfig.json` e `npm run build --workspace apps/api` após a correção: **OK**.
 - Git: `origin/main` passou a ter `31f8d67` ("EVOLUTION"), de conteúdo idêntico ao dos 3 commits locais (diferença só nos caches `next-env.d.ts`); `main` local está 3 à frente e 1 atrás. Push não executado (sem autorização expressa nesta rodada).
+
+## Rodada de fechamento — 02/01/2027
+
+Banco isolado `rm_evolution_20270102b` em `127.0.0.1:5433` (recriado e migrado por `scripts/test-db.sh reset`); nenhum banco de produção/Supabase foi usado.
+
+- Suíte completa da API (`node --import tsx --test --test-force-exit --test-concurrency=1 $(find src -name '*.test.ts')`, `RUN_DB_TESTS=1 RUN_NETWORK_TESTS=1`, `JWT_SECRET` 64 e `MFA_ENCRYPTION_KEY`/`ENCRYPTION_KEY` 64 hex): **1237 testes, 1237 pass, 0 fail, 0 cancelled, 0 skipped** (duração 610627 ms, saída 0).
+- `npx tsc --noEmit` em `apps/api`, `apps/web`, `apps/admin` e `apps/site`: **OK** (saída 0 nos quatro).
+- `npm test --workspace apps/web`: **201 testes, 201 pass, 0 fail** (saída 0).
+- `npm run build --workspace <app>` em `api`, `web`, `admin` e `site`: **OK** (saída 0 nos quatro).
+- Correções desta rodada: migração `20270102000000_evolution_quality` incluída na auditoria estática de migrações; `PUT /quality/checklists/:id` e `POST /quality/occurrences` alinhados ao catálogo de acesso e aos papéis das rotas; papéis específicos de `/profit/business-simulator` e `/customers/predictions` alinhados ao catálogo; teste de cache da SUPER IA atualizado para as duas análises determinísticas do painel de delivery.
+- Catálogos regenerados: `access-screens.generated.json` com 132 telas e `screens.generated.json` com 89 telas.
+- Limitação de interface: o preview gerenciado na porta 3000 está servindo `apps/admin` (login administrativo) e a ferramenta de navegador só acessa a porta 3000; as telas novas do `apps/web` (`/quality`, `/scale-file`, `/ai`) não foram verificadas visualmente em 390 px/1280 px nesta rodada.

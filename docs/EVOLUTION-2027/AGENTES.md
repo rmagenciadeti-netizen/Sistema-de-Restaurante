@@ -1,6 +1,6 @@
 # RM Restaurant Evolution 2027 — Agentes de IA (auditoria da Etapa 4)
 
-Auditoria do que já existe no código em 01/01/2027 e o que falta para os 10 papéis do escopo.
+Auditoria do que já existe no código em 01/01/2027 e ampliação verificada em 02/01/2027 (19 templates de agente no catálogo, incluindo o novo `suporte`).
 
 ## O que já existe
 - **AI Core** (`apps/api/src/lib/ai-core/`): catálogo de agentes (`catalog.ts`: `atendente`, `vendedor`, `marketing`, `financeiro`, `vendas`, `estoque`), conexões e chaves (`connections.ts`), provisionamento por tenant (`provisioning.ts`), limite de chamadas (`endpoint-guard.ts`), memória (`memory.ts`), monitor (`monitor.ts`), ponte de gateway (`gateway-bridge.ts`) e rotas `apps/api/src/routes/ai-core.ts` com painel em `apps/web/app/ai-core` e `apps/admin/app/ai-core`.
@@ -20,7 +20,7 @@ Auditoria do que já existe no código em 01/01/2027 e o que falta para os 10 pa
 | F. RM Gestor IA | domínio `management`, `intelligence.ts`, `insights.ts` | PARCIAL — indicadores e projeção de faturamento; resumo executivo diário pendente |
 | G. RM Cozinha IA | domínio `production` + KDS | PARCIAL — fila e tempo de preparo; previsão de demanda por horário pendente |
 | H. RM Delivery IA | domínio `delivery` + RM Entregador com GPS | PARCIAL — indicadores de entrega; distribuição/otimização de rotas pendente |
-| I. RM Suporte IA | não existe | PENDENTE — nenhum agente de diagnóstico/ajuda ao usuário |
+| I. RM Suporte IA | template `suporte` em `ai-core/catalog.ts`, rota `POST /ai/support/ask` em `routes/ai.ts`, aba "Suporte e coordenação" em `/ai` (`SupportBox`), voz/leitura no navegador (`VoiceButton`/`ListenButton`) | CONCLUÍDO (orientação/diagnóstico/encaminhamento) — consulta somente leitura à base do RM e ferramentas permitidas; não executa ações críticas e orienta abrir chamado em Suporte; testes em `ai-core.test.ts` e `ai-core.integration.test.ts` |
 | J. RM Autopilot | `automations.ts` + worker | PARCIAL — executa rotinas cadastradas; sem catálogo amplo nem confirmação para ações financeiras/destrutivas no agente |
 
 ## Regras que o código já respeita
@@ -29,9 +29,9 @@ Auditoria do que já existe no código em 01/01/2027 e o que falta para os 10 pa
 - Isolamento por tenant nas consultas e nos testes de integração.
 - Ações de escrita do Vendedor IA passam pelo mesmo motor de pedidos/estoque com idempotência.
 
-## Lacunas da Etapa 4
-1. RM Suporte IA (diagnóstico e orientação) não existe.
-2. RM Agente Central não despacha tarefas entre agentes nem mantém contexto compartilhado; hoje só roteia perguntas.
-3. Previsão de demanda por horário, sugestão de compras automática e análise de resultado de campanha não estão ligadas aos agentes.
+## Lacunas da Etapa 4 (atualizado em 02/01/2027)
+1. RM Suporte IA: resolvido — template `suporte` provisionado com o módulo `intelligence`, rota `POST /ai/support/ask`, aba própria em `/ai`, registro de execução e bloqueio quando pausado/módulo suspenso. Comando por voz (ditado e leitura) disponível no navegador com as mesmas permissões. Visão computacional e robô JIMI seguem externos/bloqueados por hardware e documentação — ver `AUDITORIA-JIMI-VISAO.md`.
+2. RM Agente Central não despacha tarefas de escrita entre agentes nem mantém contexto compartilhado; hoje só roteia perguntas.
+3. Previsão de movimento por dia/hora (`buildMovementForecast`, ferramenta `forecast`), pontuação de fornecedores (`GET /purchasing/supplier-scores`), cliente 360 preditivo (`GET /customers/predictions`) e rotas sugeridas (`GET /delivery/routes`) já existem como leitura; sugestão automática de compras e análise de resultado de campanha ainda não estão ligadas aos agentes.
 4. RM Autopilot precisa de catálogo de rotinas e confirmação explícita para ações financeiras.
-5. Não foram criados agentes novos nesta rodada; o escopo pede implementação, não apenas documentação.
+5. Visão computacional (item 4.2) e JIMI: auditoria registrada, sem integração declarada até haver equipamento/protocolo/modelo homologado.

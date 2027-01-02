@@ -1,11 +1,11 @@
 # RM Restaurant Evolution 2027 — Inventário da situação real
 
-Levantado sobre o código em `main` (atualizado em 01/01/2027, commit `3582060`). Números conferidos por contagem direta no repositório nesta data.
+Levantado sobre o código em `main` e reconferido por contagem direta em 02/01/2027 (HEAD local `04515c6` + alterações desta rodada, ainda não commitadas).
 
 ## Números do sistema
-- Arquivos em `apps/api/src/routes`: 175 (inclui testes) | endpoints registrados: 794 (contagem de 31/12/2026)
-- Páginas do app do restaurante (`apps/web`): 98 | páginas do Admin (`apps/admin`): 23 | site (`apps/site`): 7
-- Modelos Prisma: 171 | arquivos de teste da API: 186 | migrations: 91
+- Arquivos em `apps/api/src/routes`: 177 (inclui testes) | endpoints registrados: 794 (contagem de 31/12/2026) + novos endpoints desta rodada listados abaixo
+- Páginas do app do restaurante (`apps/web`): 99 | páginas do Admin (`apps/admin`): 23 | site (`apps/site`): 7
+- Modelos Prisma: 174 | arquivos de teste da API: 187 | migrations: 92 | templates de agente: 19 | telas no catálogo de acesso: 132 | telas no guia: 89
 - Módulos licenciáveis no catálogo (`MODULE_CATALOG` / `MODULE_DEFAULTS`): 22
   `pos, tables, delivery, kds, printing, inventory, financial, employees, reports, fiscal, marketing, whatsapp, integrations, intelligence, profit, network, command-center, wa-seller, wa-order-notices, wa-marketing, wa-birthdays, wa-campaigns, wa-reports`
 
@@ -24,17 +24,27 @@ Levantado sobre o código em `main` (atualizado em 01/01/2027, commit `3582060`)
 - **Multiloja**: `Unit`, `network`, preço por unidade, visão consolidada.
 - **CRM/Marketing 360**: leads, propostas, contratos, campanhas, cupons, fidelidade, aniversários.
 
-## Lacunas confirmadas (o que o escopo pede e não existe)
-1. **Balanças**: só existe leitura por código de barras (`settings.scale`); não há protocolo de balança (serial/TCP) auditado.
-2. **Robô JIMI**: não há integração nem auditoria de compatibilidade.
-3. **15 ideias**: parcialmente cobertas (multiloja, cliente 360, campanhas, cardápio dinâmico por horário/categoria, estoque/desperdício em `intelligence/stock`, alertas). Não existem: Simulador de Negócios, Visão Computacional, Comando por Voz, Previsão de Movimento, Compras Autônomas, Escala Inteligente, Desenvolvedor Autônomo, Gêmeo Digital, Marketplace de Fornecedores, Qualidade Inteligente, Conselho Empresarial IA como telas/agentes próprios.
-4. **Admin 2.0**: gestão de restaurantes/planos/módulos/infra existe parcialmente; falta consolidação visual e ações em lote.
+## Lacunas confirmadas (o que o escopo pede e ainda não existe ou está bloqueado)
+1. **Balanças**: parser EAN-13 e simulador de etiqueta implementados (`apps/api/src/lib/scale.ts`, `POST /scale/simulate`, painel em `/scale-file`); protocolo serial/TCP da balança continua não auditado e depende do modelo/equipamento.
+2. **Robô JIMI**: auditoria registrada em `AUDITORIA-JIMI-VISAO.md`; integração bloqueada por protocolo/SDK e hardware do fabricante.
+3. **Visão computacional**: não implementada; bloqueada por câmeras/rede, modelo com suporte a imagens e política de privacidade — ver `AUDITORIA-JIMI-VISAO.md`.
+4. **15 ideias**: Simulador de Negócios, Previsão de Movimento, Cliente 360 preditivo, Pontuação de Fornecedores, Rotas sugeridas, Qualidade Inteligente e Comando por Voz foram implementados nesta rodada (ver abaixo); continuam sem implementação própria: Compras Autônomas, Escala Inteligente como tela/agente, Desenvolvedor Autônomo, Gêmeo Digital, Marketplace de Fornecedores e Conselho Empresarial IA.
+5. **Admin 2.0**: gestão de restaurantes/planos/módulos/infra existe parcialmente; falta consolidação visual e ações em lote.
 
 ## Correções desta rodada (01/01/2027, AI Core)
 - `apps/api/src/lib/ai-core/provisioning.ts`: agente existente volta a ser bloqueado quando o módulo contratado do template fica suspenso (antes retornava o agente sem reverificar o módulo).
 - `apps/api/src/lib/ai-core/memory.ts`: conhecimento do tenant sem correspondência com a consulta não é mais apresentado como resposta (relevância calculada antes do bônus de tenant).
 - Regressões adicionadas em `apps/api/src/routes/ai-core.integration.test.ts` (2 testes novos).
 
+## Entregas desta rodada (02/01/2027)
+- **Análises da evolução**: `apps/api/src/lib/evolution.ts` + `evolution.test.ts` (simulador de cenários, previsão de movimento por dia/hora, cliente 360 preditivo, pontuação de fornecedores, rotas sugeridas, indicadores de qualidade) e ferramentas de leitura no assistente (`apps/api/src/lib/ai/tools.ts`, `domains.ts`).
+- **Endpoints e telas**: `GET /profit/business-simulator` (painel `/pricing?tab=simulator`), `GET /purchasing/supplier-scores` (painel em `/purchasing`), `GET /customers/predictions` (aba Cliente 360 preditivo em `/crm`), `GET /delivery/routes` (painel em `/delivery`).
+- **Qualidade inteligente**: modelos `QualityChecklist`, `QualityRun`, `QualityOccurrence`, migration `20270102000000_evolution_quality`, rotas `/api/v1/quality` (checklists, execuções com nota ponderada, ocorrências), tela `/quality` e feature no catálogo de acesso (`operation.ts`).
+- **Balança**: `POST /scale/simulate` (analisar etiqueta ou gerar código de exemplo) e simulador em `/scale-file`; testes em `operations.test.ts` e `catalog-tools.integration.test.ts`.
+- **Etapa 4**: template `suporte` (RM Suporte e Coordenação), rota `POST /ai/support/ask`, aba "Suporte e coordenação" em `/ai`, ditado/leitura por voz no navegador (`ai-common.tsx`) e auditoria `AUDITORIA-JIMI-VISAO.md`.
+- **Catálogos**: `generate-access-screens.mjs` (132 telas) e `generate-guide-screens.mjs` (89 telas) regenerados.
+
 ## Bloqueios externos (não resolvíveis em código)
-- Equipamentos físicos (balanças, impressoras, JIMI) exigem modelo/protocolo e teste em bancada.
+- Equipamentos físicos (balanças seriais/TCP, impressoras, JIMI) exigem modelo/protocolo e teste em bancada.
+- Visão computacional exige câmera/modelo multimodal/política de privacidade.
 - Push/deploy para produção depende de aprovação do ambiente.
