@@ -1,13 +1,19 @@
-export const STORAGE_KEY = 'rmg_tema';
+const STORAGE_KEY = 'rmg_tema';
 
-export function contrastRatio(hexA, hexB) {
-  const lum = (hex) => {
-    const h = String(hex).replace('#', '');
-    const rgb = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255)
-      .map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
-    return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
-  };
-  const a = lum(hexA), b = lum(hexB);
+function hexToRgb(hex) {
+  const h = String(hex).replace('#', '').trim();
+  const expanded = h.length === 3 ? h.split('').map((c) => c + c).join('') : h;
+  return [0, 2, 4].map((i) => parseInt((expanded.slice(i, i + 2) || '0').padEnd(2, '0'), 16) / 255);
+}
+
+function luminance(hex) {
+  const rgb = hexToRgb(hex).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+}
+
+function contrastRatio(hexA, hexB) {
+  const a = luminance(hexA);
+  const b = luminance(hexB);
   return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 }
 
@@ -21,9 +27,23 @@ function hslToHex(h, s, l) {
   return `#${f(0)}${f(8)}${f(4)}`;
 }
 
-export const THEMES = {
-  dark: { name: 'Escuro', vars: { '--bg': '#0b0b0d', '--panel': '#15151a', '--panel-2': '#1d1d24', '--text': '#f4f1e8', '--muted': '#b8b2a2', '--border': '#2e2c33', '--accent': '#d4af37', '--accent-text': '#141006', '--danger': '#ff6b6b', '--ok': '#5fd38d' } },
-  light: { name: 'Claro', vars: { '--bg': '#f7f5ef', '--panel': '#ffffff', '--panel-2': '#f0ece0', '--text': '#1b1a17', '--muted': '#5c574b', '--border': '#d8d2c2', '--accent': '#7f5f08', '--accent-text': '#fffdf5', '--danger': '#b3261e', '--ok': '#146c3a' } },
+const THEMES = {
+  dark: {
+    label: 'Escuro',
+    vars: {
+      '--bg': '#0e1520', '--panel': '#151f2e', '--panel-2': '#1d2a3b', '--text': '#e9eff7',
+      '--muted': '#a9b8cb', '--border': '#324258', '--accent': '#ffb020', '--accent-strong': '#ffc65c',
+      '--accent-text': '#17202d', '--danger': '#ff929a', '--ok': '#71dfb0',
+    },
+  },
+  light: {
+    label: 'Claro',
+    vars: {
+      '--bg': '#f2f5f9', '--panel': '#ffffff', '--panel-2': '#e8eef5', '--text': '#111b2b',
+      '--muted': '#526276', '--border': '#c5d1e0', '--accent': '#a65300', '--accent-strong': '#864200',
+      '--accent-text': '#ffffff', '--danger': '#b42318', '--ok': '#087443',
+    },
+  },
 };
 
 function readableAccent(hue, sat, startL, textColor, step) {
@@ -36,37 +56,61 @@ function readableAccent(hue, sat, startL, textColor, step) {
   return hex;
 }
 
-export function generateRandomPalette(rng = Math.random, mode = 'dark') {
+function pickText(bg, light = '#f4f8fd', dark = '#111820') {
+  return contrastRatio(light, bg) >= contrastRatio(dark, bg) ? light : dark;
+}
+
+function generateRandomPalette(rng = Math.random, mode = 'dark') {
   const baseHue = Math.floor(rng() * 360);
   const accentHue = (baseHue + 120 + Math.floor(rng() * 120)) % 360;
   if (mode === 'light') {
-    const accent = readableAccent(accentHue, 0.65, 0.32, '#ffffff', -0.015);
-    return { '--bg': hslToHex(baseHue, 0.25, 0.97), '--panel': '#ffffff', '--panel-2': hslToHex(baseHue, 0.25, 0.92), '--text': '#141310', '--muted': '#4b4740', '--border': hslToHex(baseHue, 0.2, 0.82), '--accent': accent, '--accent-text': '#ffffff', '--danger': '#a4221b', '--ok': '#16653a' };
+    const accent = readableAccent(accentHue, 0.65, 0.3, '#ffffff', -0.015);
+    const muted = hslToHex(baseHue, 0.14, 0.34);
+    return {
+      '--bg': hslToHex(baseHue, 0.25, 0.97), '--panel': '#ffffff', '--panel-2': hslToHex(baseHue, 0.25, 0.92),
+      '--text': '#111820', '--muted': muted, '--border': hslToHex(baseHue, 0.2, 0.8),
+      '--accent': accent, '--accent-strong': readableAccent(accentHue, 0.72, 0.24, '#ffffff', -0.015),
+      '--accent-text': '#ffffff', '--danger': '#a4221b', '--ok': '#16653a',
+    };
   }
-  return { '--bg': hslToHex(baseHue, 0.35, 0.07), '--panel': hslToHex(baseHue, 0.3, 0.12), '--panel-2': hslToHex(baseHue, 0.3, 0.17), '--text': '#f5f3ec', '--muted': '#c4bfb4', '--border': hslToHex(baseHue, 0.25, 0.28), '--accent': readableAccent(accentHue, 0.7, 0.6, '#101010', 0.015), '--accent-text': '#101010', '--danger': '#ff7b7b', '--ok': '#6ee7a0' };
+  const bg = hslToHex(baseHue, 0.35, 0.07);
+  const panel = hslToHex(baseHue, 0.3, 0.12);
+  const panel2 = hslToHex(baseHue, 0.3, 0.17);
+  const text = '#f5f6f8';
+  const accent = readableAccent(accentHue, 0.72, 0.62, '#111820', 0.015);
+  return {
+    '--bg': bg, '--panel': panel, '--panel-2': panel2, '--text': text,
+    '--muted': pickText(panel, '#b8c2cf', '#52606f'), '--border': hslToHex(baseHue, 0.25, 0.3),
+    '--accent': accent, '--accent-strong': readableAccent(accentHue, 0.72, 0.7, '#111820', 0.015),
+    '--accent-text': pickText(accent, '#f4f8fd', '#111820'), '--danger': '#ff999f', '--ok': '#7ee2b8',
+  };
 }
 
-export function loadTheme(storage) {
+const DEFAULT_THEME = { mode: 'dark', vars: THEMES.dark.vars };
+
+function loadTheme(storage) {
   try {
     const raw = storage?.getItem(STORAGE_KEY);
-    if (!raw) return { mode: 'dark', vars: THEMES.dark.vars };
+    if (!raw) return DEFAULT_THEME;
     const saved = JSON.parse(raw);
-    if (saved.mode === 'random' && saved.vars) return { mode: 'random', vars: saved.vars };
-    if (THEMES[saved.mode]) return { mode: saved.mode, vars: THEMES[saved.mode].vars };
-  } catch { /* ignore */ }
-  return { mode: 'dark', vars: THEMES.dark.vars };
+    if (saved?.mode === 'random' && saved.vars) return saved;
+    if (THEMES[saved?.mode]) return { mode: saved.mode, vars: THEMES[saved.mode].vars };
+  } catch { /* armazenamento indisponível */ }
+  return DEFAULT_THEME;
 }
 
-export function saveTheme(storage, theme) {
-  try { storage?.setItem(STORAGE_KEY, JSON.stringify(theme)); } catch { /* ignore */ }
+function saveTheme(storage, theme) {
+  try { storage?.setItem(STORAGE_KEY, JSON.stringify(theme)); } catch { /* armazenamento indisponível */ }
 }
 
-export function applyTheme(root, theme) {
-  for (const [k, v] of Object.entries(theme.vars)) root.style.setProperty(k, v);
+function applyTheme(root, theme) {
+  for (const [key, value] of Object.entries(theme.vars)) root.style.setProperty(key, value);
   root.dataset.theme = theme.mode;
 }
 
-export function randomTheme(mode, rng = Math.random) {
-  const vars = generateRandomPalette(rng, mode);
-  return { mode: 'random', base: mode, vars };
+function randomTheme(mode = 'dark', rng = Math.random) {
+  const base = mode === 'light' ? 'light' : 'dark';
+  return { mode: 'random', base, vars: generateRandomPalette(rng, base) };
 }
+
+export { applyTheme, contrastRatio, generateRandomPalette, loadTheme, randomTheme, saveTheme, STORAGE_KEY, THEMES };
